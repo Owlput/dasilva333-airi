@@ -27,7 +27,9 @@ describe('createVoiceInputBinding', () => {
     const second = {} as MediaStream
     const lifecycle = createVoiceInputBinding({
       async start({ stream }) {
-        events.push(stream === first ? 'start first' : 'start second')
+        events.push(stream === first
+          ? 'start first'
+          : 'start second')
         if (stream === first)
           await new Promise<void>((resolve) => { finishStart = resolve })
       },
@@ -48,7 +50,10 @@ describe('createVoiceInputBinding', () => {
 
   it('skips stale startup when toggled off before the queued work begins', async () => {
     const start = vi.fn(async () => {})
-    const lifecycle = createVoiceInputBinding({ start, stop: async () => {} })
+    const lifecycle = createVoiceInputBinding({
+      start,
+      stop: async () => {},
+    })
     const stream = {} as MediaStream
 
     const enabling = lifecycle.update({ stream, mode: 'stream' })

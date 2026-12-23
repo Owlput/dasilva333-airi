@@ -1,3 +1,8 @@
+import type { Card, ccv3 } from '@proj-airi/ccc'
+
+import type { DisplayModel } from '../../../../../../stores/display-models'
+import type { VoiceProfile } from '../../../../../../stores/providers/types'
+import type { AiriExtension } from '../../../../../../stores/modules/airi-card'
 import type { ChatHistoryItem, ChatSlices } from '../../../../../../types/chat'
 import type { OnboardingV3DraftState } from '../stores/useOnboardingV3Draft'
 
@@ -31,6 +36,40 @@ import { providerDeclaring, providerDefaultModel, providerProvides } from '../..
 import { useSettingsRemoteHost } from '../../../../../../stores/settings/remote-host'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { useSyncEngineStore } from '../../../../../../stores/sync-engine'
+
+type OnboardingCardDraft = Card | ccv3.CharacterCardV3
+
+interface OnboardingAiriExtension extends AiriExtension {
+  vision?: { enabled?: boolean, provider?: string, model?: string, strategy?: string }
+}
+
+/** The card fields the onboarding commit reads, from either the v3 `data` envelope or a flat card. */
+interface ImportedCardData {
+  name?: string
+  nickname?: string
+  description?: string
+  personality?: string
+  scenario?: string
+  system_prompt?: string
+  systemPrompt?: string
+  post_history_instructions?: string
+  postHistoryInstructions?: string
+  first_mes?: string
+  alternate_greetings?: string[]
+  greetings?: string[]
+  message_example?: unknown
+  messageExample?: [string, string][]
+  extensions?: { airi?: OnboardingAiriExtension }
+}
+
+function getImportedCardData(card: OnboardingCardDraft): ImportedCardData {
+  const raw: unknown = 'data' in card ? card.data : card
+  return raw as ImportedCardData
+}
+
+type CompiledCardPayload = (Card | ccv3.CharacterCardV3) & {
+  data?: { extensions?: { airi?: OnboardingAiriExtension } }
+}
 
 /**
  * The provider that replays a saved voice profile, and the one that stands for "no speech".
@@ -98,7 +137,7 @@ export interface ResolvedPersona {
   greetings: string[]
   messageExample: [string, string][]
   firstGreeting: string
-  importedCardRaw?: any
+  importedCardRaw?: OnboardingCardDraft
 }
 
 export function resolveCanonicalCompanionName(draft: OnboardingV3DraftState, persona?: Partial<ResolvedPersona>): string {
@@ -106,7 +145,8 @@ export function resolveCanonicalCompanionName(draft: OnboardingV3DraftState, per
     return draft.companionName.trim()
   if (persona?.nickname && persona.nickname !== persona.name)
     return persona.nickname.trim()
-  const rawData = (persona as any)?.importedCardRaw?.data || (persona as any)?.importedCardRaw || (draft.importedCardDraft as any)?.data || draft.importedCardDraft
+  const rawCard = persona?.importedCardRaw ?? draft.importedCardDraft
+  const rawData = rawCard ? getImportedCardData(rawCard) : undefined
   if (rawData?.nickname && rawData.nickname !== rawData.name)
     return rawData.nickname.trim()
   const airiExt = rawData?.extensions?.airi
@@ -135,8 +175,13 @@ export function resolvePersona(draft: OnboardingV3DraftState, userName: string):
   const imported = draft.importedCardDraft
 
   if (imported) {
-    const rawData = (imported as any).data || imported
-    const greetings = (rawData.greetings || (rawData.first_mes ? [rawData.first_mes, ...(rawData.alternate_greetings || [])] : [])) as string[]
+    const rawData = getImportedCardData(imported)
+    const greetings = (rawData.greetings || (rawData.first_mes
+      ? [
+          rawData.first_mes,
+          ...(rawData.alternate_greetings || []),
+        ]
+      : [])) as string[]
     const firstGreeting = greetings[0]
       ? applyPronounsAndUser(greetings[0], userName, userGender)
       : `Hello ${userName}! Everything is calibrated and ready to go.`
@@ -164,7 +209,9 @@ export function resolvePersona(draft: OnboardingV3DraftState, userName: string):
     const firstGreeting = greetings[0] || `Hello ${userName}! Everything is calibrated and ready to go. Let's step onto the stage together!`
 
     const isKnownPreset = Object.values(STARTER_CHARACTERS).some(c => c.name === draft.companionName) || ['ReLU', 'Dr. Aria', 'Lupin', 'Airi'].includes(draft.companionName || '')
-    const nickname = (draft.companionName && !isKnownPreset) ? draft.companionName : p.name
+    const nickname = (draft.companionName && !isKnownPreset)
+      ? draft.companionName
+      : p.name
 
     return {
       name: p.name,
@@ -188,7 +235,9 @@ export function resolvePersona(draft: OnboardingV3DraftState, userName: string):
   const firstGreeting = greetings[0] || `Hello ${userName}! Everything is calibrated and ready to go. Let's step onto the stage together!`
 
   const isKnownPreset = Object.values(STARTER_CHARACTERS).some(c => c.name === draft.companionName) || ['ReLU', 'Dr. Aria', 'Lupin', 'Airi'].includes(draft.companionName || '')
-  const nickname = (draft.companionName && !isKnownPreset) ? draft.companionName : d.name
+  const nickname = (draft.companionName && !isKnownPreset)
+    ? draft.companionName
+    : d.name
 
   return {
     name: d.name,
@@ -217,9 +266,18 @@ export function resolvePersona(draft: OnboardingV3DraftState, userName: string):
  * 4. Smart Silence Directive -> heartbeats.prompt + card.data.system_prompt
  * 5. Text Journal Directive -> textJournal.widgetInstruction + generation.known.allowedTools
  */
-export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: any): void {
-  const isV3 = 'data' in card
-  const data = isV3 ? card.data : card
+interface PromptDirectiveCardData {
+  system_prompt: string
+  extensions: { airi: OnboardingAiriExtension }
+}
+
+function getPromptDirectiveData(card: unknown): PromptDirectiveCardData {
+  const candidate = card as Partial<PromptDirectiveCardData> & { data?: PromptDirectiveCardData }
+  return ('data' in candidate && candidate.data ? candidate.data : candidate) as PromptDirectiveCardData
+}
+
+export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: unknown): void {
+  const data = getPromptDirectiveData(card)
   data.extensions = data.extensions || {}
   data.extensions.airi = data.extensions.airi || {}
   const airi = data.extensions.airi
@@ -232,7 +290,7 @@ export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: any
   const isSpeechEnabled = Boolean(draft.modules?.speech && !isSpeechUnbound(draft.ttsProvider))
   const isThinkAloudEnabled = isSpeechEnabled && Boolean(draft.subconsciousTier1 || (draft.subconsciousAsides && draft.pacingPreset !== 'disabled'))
   if (isThinkAloudEnabled) {
-    airi.acting = airi.acting || {}
+    airi.acting = airi.acting || ({} as NonNullable<AiriExtension['acting']>)
     const currentMannerism = (airi.acting.speechMannerismPrompt || '').trim()
     if (!currentMannerism.includes('think_aloud')) {
       airi.acting.speechMannerismPrompt = currentMannerism
@@ -271,7 +329,7 @@ export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: any
   const isSmartSilenceEnabled = isSensoryActive && (draft.smartSilenceDirectiveEnabled !== false)
   if (isSmartSilenceEnabled) {
     if (draft.modules?.sensory) {
-      airi.heartbeats = airi.heartbeats || {}
+      airi.heartbeats = airi.heartbeats || ({} as NonNullable<AiriExtension['heartbeats']>)
       airi.heartbeats.prompt = airi.heartbeats.prompt || DEFAULT_HEARTBEATS_PROMPT
     }
     const silenceHeading = '## Interaction Directive: Smart Silence'
@@ -308,14 +366,14 @@ export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: any
   airi.generation.known.allowedTools = Array.from(toolsSet)
 }
 
-export function isVessel3D(modelId: string, displayModels: any[] = []): boolean {
+export function isVessel3D(modelId: string, displayModels: DisplayModel[] = []): boolean {
   if (modelId === 'preset-vrm-1' || modelId === 'preset-vrm-2')
     return true
   if (modelId === 'preset-live2d-2')
     return false
   const spotlight = SPOTLIGHT_MODELS.find(m => m.id === modelId)
   if (spotlight) {
-    const fmt = (spotlight as any).format?.toLowerCase() || ''
+    const fmt = spotlight.format.toLowerCase()
     return fmt === 'vrm' || fmt === 'mmd' || fmt.includes('vrm') || fmt.includes('pmx')
   }
   const custom = displayModels.find(m => m.id === modelId)
@@ -332,10 +390,10 @@ export function isVessel3D(modelId: string, displayModels: any[] = []): boolean 
 }
 
 export function populateAiriExtensions(
-  airi: any,
+  airi: OnboardingAiriExtension,
   draft: OnboardingV3DraftState,
   activeModelId: string,
-  displayModels: any[] = [],
+  displayModels: DisplayModel[] = [],
   persona?: ResolvedPersona,
 ): void {
   const isSpeechEnabled = Boolean(draft.modules?.speech && !isSpeechUnbound(draft.ttsProvider))
@@ -354,7 +412,7 @@ export function populateAiriExtensions(
     const charBaseModel = draft.ttsModel || providerDefaultModel(charBaseProvider, 'text-to-speech')
     const charRawVoice = draft.ttsVoiceId || getProviderDefinition(charBaseProvider)?.taskVoices?.speech?.[0]?.id || ''
 
-    const charVoiceProfile = {
+    const charVoiceProfile: unknown = {
       id: charProfileId,
       name: `${charName}'s Voice`,
       baseProvider: charBaseProvider,
@@ -384,9 +442,9 @@ export function populateAiriExtensions(
     }
 
     const existingProfiles = (airi.voice_profiles || []).filter(
-      (p: any) => p && p.id !== charProfileId,
+      p => p && p.id !== charProfileId,
     )
-    airi.voice_profiles = [charVoiceProfile, ...existingProfiles]
+    airi.voice_profiles = [charVoiceProfile as VoiceProfile, ...existingProfiles]
 
     airi.modules.speech = {
       provider: profileWrapperProviderId(),
@@ -403,21 +461,24 @@ export function populateAiriExtensions(
   }
 
   // Update actor modules and visual_assets manifestations if present
-  if (airi.visual_assets) {
-    Object.keys(airi.visual_assets).forEach((key) => {
-      const asset = airi.visual_assets[key]
+  const visualAssets = airi.visual_assets
+  if (visualAssets) {
+    const modulesByKey: unknown = airi.modules
+    const modules = modulesByKey as Record<string, { manifestation?: { modelId?: string }, speech?: AiriExtension['modules']['speech'] }>
+    Object.keys(visualAssets).forEach((key) => {
+      const asset = visualAssets[key]
       if (asset && !asset.isBase) {
         asset.manifestation = asset.manifestation || {}
         if (!asset.manifestation.modelId) {
           asset.manifestation.modelId = activeModelId
         }
-        if (airi.modules[key]) {
-          airi.modules[key].manifestation = airi.modules[key].manifestation || {}
-          if (!airi.modules[key].manifestation.modelId) {
-            airi.modules[key].manifestation.modelId = activeModelId
+        if (modules[key]) {
+          modules[key].manifestation = modules[key].manifestation || {}
+          if (!modules[key].manifestation.modelId) {
+            modules[key].manifestation.modelId = activeModelId
           }
           if (draft.modules?.speech) {
-            airi.modules[key].speech = { ...airi.modules.speech }
+            modules[key].speech = { ...airi.modules.speech }
             asset.speech = { ...airi.modules.speech }
           }
         }
@@ -439,13 +500,23 @@ export function populateAiriExtensions(
     speechExpressionPrompt: airi.acting?.speechExpressionPrompt || '',
     speechMannerismPrompt: airi.acting?.speechMannerismPrompt || '',
     ...((draft.cueAllowlist && Object.keys(draft.cueAllowlist.emotions || {}).length > 0)
-      ? { cueAllowlist: JSON.parse(JSON.stringify(draft.cueAllowlist)), compiledWhitelist: JSON.parse(JSON.stringify(draft.cueAllowlist)) }
+      ? {
+          cueAllowlist: JSON.parse(JSON.stringify(draft.cueAllowlist)),
+          compiledWhitelist: JSON.parse(JSON.stringify(draft.cueAllowlist)),
+        }
       : (draft.compiledWhitelist && Object.keys(draft.compiledWhitelist.emotions || {}).length > 0)
-          ? { cueAllowlist: JSON.parse(JSON.stringify(draft.compiledWhitelist)), compiledWhitelist: JSON.parse(JSON.stringify(draft.compiledWhitelist)) }
+          ? {
+              cueAllowlist: JSON.parse(JSON.stringify(draft.compiledWhitelist)),
+              compiledWhitelist: JSON.parse(JSON.stringify(draft.compiledWhitelist)),
+            }
           : {}),
     pacing: {
       enabled: isSpeechEnabled && draft.pacingPreset !== 'disabled',
-      pacingProfile: draft.pacingPreset === 'snappy' ? 'snappy' : draft.pacingPreset === 'deep' ? 'deep_cot' : 'balanced',
+      pacingProfile: draft.pacingPreset === 'snappy'
+        ? 'snappy'
+        : draft.pacingPreset === 'deep'
+          ? 'deep_cot'
+          : 'balanced',
       dynamicAsidesEnabled: isSpeechEnabled && Boolean(draft.subconsciousTier2),
       semanticExtractorEnabled: isSpeechEnabled && Boolean(draft.subconsciousTier2),
     },
@@ -474,12 +545,20 @@ export function populateAiriExtensions(
   if (draft.modules?.screen ?? draft.modules?.proactivity ?? draft.modules?.sensory) {
     airi.screenWatching = {
       enabled: Boolean(draft.screenWatcherEnabled),
-      deliveryMode: draft.screenWatcherMode === 'voice-and-bubble' ? 'both' : draft.screenWatcherMode === 'bubble-only' ? 'bubble_only' : draft.screenWatcherMode === 'voice-only' ? 'tts_only' : 'off',
+      deliveryMode: draft.screenWatcherMode === 'voice-and-bubble'
+        ? 'both'
+        : draft.screenWatcherMode === 'bubble-only'
+          ? 'bubble_only'
+          : draft.screenWatcherMode === 'voice-only'
+            ? 'tts_only'
+            : 'off',
       sourceType: 'displays',
       sourceId: 'primary',
       captureIntervalMs: draft.screenWatcherInterval || 2000,
       downscalePercent: 50,
-      workload: draft.screenWatcherTier === 'moondream' ? 'screen:interpret' : 'screen:ocr',
+      workload: draft.screenWatcherTier === 'moondream'
+        ? 'screen:interpret'
+        : 'screen:ocr',
       publishToContext: true,
       interestTags: [],
       deferWhileSpeaking: true,
@@ -523,6 +602,11 @@ export function populateAiriExtensions(
     airi.dreamState = {
       enabled: Boolean(draft.memoryDreamStateEnabled),
       strictAfkGating: true,
+      journalingThreshold: 'balanced',
+      maxSessionsPerDay: 4,
+      sessionTimeoutMinutes: 60,
+      afkThresholdMinutes: 5,
+      minConversationTurns: 4,
     }
     airi.textJournal = {
       injectJournalContext: Boolean(draft.memoryLongTermJournalEnabled),
@@ -531,10 +615,14 @@ export function populateAiriExtensions(
 
   // Grounding & Situational Awareness
   const isGroundingConfigured = draft.sensorGroundingEnabled !== undefined
-  airi.groundingEnabled = isGroundingConfigured ? Boolean(draft.sensorGroundingEnabled) : (airi.groundingEnabled ?? true)
+  airi.groundingEnabled = isGroundingConfigured
+    ? Boolean(draft.sensorGroundingEnabled)
+    : (airi.groundingEnabled ?? true)
   airi.groundingMemoryEnabled = airi.groundingMemoryEnabled ?? true
   airi.groundingTopicsEnabled = airi.groundingTopicsEnabled ?? true
-  airi.salienceGateEnabled = draft.salienceGatingEnabled !== undefined ? Boolean(draft.salienceGatingEnabled) : (airi.salienceGateEnabled ?? true)
+  airi.salienceGateEnabled = draft.salienceGatingEnabled !== undefined
+    ? Boolean(draft.salienceGatingEnabled)
+    : (airi.salienceGateEnabled ?? true)
   if (airi.recentTopics === undefined) {
     airi.recentTopics = []
   }
@@ -557,10 +645,12 @@ export function populateAiriExtensions(
 export function compileCardPayload(
   draft: OnboardingV3DraftState,
   resolvedPersona: ResolvedPersona,
-  displayModels: any[] = [],
-): any {
+  displayModels: DisplayModel[] = [],
+): CompiledCardPayload {
   const isNoModel = draft.experienceArchetype === 'quiet' || draft.vesselDisplayModelId === ''
-  const activeModelId = isNoModel ? '' : (draft.vesselDisplayModelId || 'preset-live2d-2')
+  const activeModelId = isNoModel
+    ? ''
+    : (draft.vesselDisplayModelId || 'preset-live2d-2')
 
   // If user used AI Character Creator or imported a card, preserve its assets and coalesce extensions.airi
   const rawTarget = draft.personaSource === 'creator'
@@ -613,11 +703,13 @@ export function compileCardPayload(
       tags: [
         draft.experienceArchetype,
         ...(STARTER_CHARACTERS[draft.personaCardId || 'default']?.tag
-          ? [STARTER_CHARACTERS[draft.personaCardId || 'default'].tag.toLowerCase()]
+          ? [
+              STARTER_CHARACTERS[draft.personaCardId || 'default'].tag.toLowerCase(),
+            ]
           : []),
       ].filter(Boolean),
       extensions: {
-        airi: {},
+        airi: {} as OnboardingAiriExtension,
       },
     },
   }
@@ -684,7 +776,7 @@ export function useStarterCardCommit() {
     // 2. Persist Voice Profile
     const charName = resolveCanonicalCompanionName(draft, persona)
     const charProfileId = resolveVoiceProfileId(charName)
-    let charVoiceProfile: any = null
+    let charVoiceProfile: unknown = null
 
     if (draft.modules?.speech) {
       try {
@@ -721,7 +813,7 @@ export function useStarterCardCommit() {
           },
         }
 
-        speechStore.saveVoiceProfile(charVoiceProfile as any)
+        speechStore.saveVoiceProfile(charVoiceProfile as VoiceProfile)
         speechStore.activeSpeechProvider = profileWrapperProviderId()
         speechStore.activeSpeechModel = 'virtual'
         speechStore.activeSpeechVoiceId = charProfileId
@@ -752,11 +844,15 @@ export function useStarterCardCommit() {
 
     // 4. Update Display Model Capabilities
     const isNoModel = draft.experienceArchetype === 'quiet' || draft.vesselDisplayModelId === ''
-    const activeModelId = isNoModel ? '' : (draft.vesselDisplayModelId || 'preset-live2d-2')
+    const activeModelId = isNoModel
+      ? ''
+      : (draft.vesselDisplayModelId || 'preset-live2d-2')
     if (draft.expressionMappings && Object.keys(draft.expressionMappings).length > 0 && activeModelId) {
       try {
         const model = await displayModelsStore.getDisplayModel(activeModelId)
-        const expressionCapabilities = [...(model?.expressionCapabilities || [])]
+        const expressionCapabilities = [
+          ...(model?.expressionCapabilities || []),
+        ]
         for (const [rawKey, label] of Object.entries(draft.expressionMappings)) {
           const existing = expressionCapabilities.find(e => e.rawKey === rawKey)
           if (existing) {
@@ -777,7 +873,7 @@ export function useStarterCardCommit() {
     }
 
     // 4. Compile & Persist AiriCard
-    const payload = compileCardPayload(draft, persona, displayModelsStore.displayModels)
+    const payload = compileCardPayload(draft, persona, displayModelsStore.displayModels) as CompiledCardPayload
 
     // Ensure desktop MCP servers (open-websearch, filesystem) are configured in mcp.json if allowedTools are present
     const allowedTools = payload.data?.extensions?.airi?.generation?.known?.allowedTools
@@ -811,7 +907,9 @@ export function useStarterCardCommit() {
       const greetingSlice: ChatSlices = {
         type: 'text',
         text: cleanGreetingText,
-        ...(actorId ? { actorId, startsActor: true } : {}),
+        ...(actorId
+          ? { actorId, startsActor: true }
+          : {}),
       }
       const greetingItem: ChatHistoryItem = {
         id: nanoid(),

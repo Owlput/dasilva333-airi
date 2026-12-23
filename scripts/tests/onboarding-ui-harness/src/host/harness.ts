@@ -8,6 +8,8 @@
  */
 import type { OnboardingV3DraftState } from '@proj-airi/stage-ui/components/scenarios/dialogs/onboarding/v3/stores/useOnboardingV3Draft'
 
+import { errorMessageFrom } from '@moeru/std'
+
 /** Where the page's own complaints are collected. */
 export interface HarnessLog {
   errors: string[]
@@ -97,8 +99,12 @@ export function captureConsole(log: HarnessLog): void {
     const original = console[level].bind(console)
     // eslint-disable-next-line no-console
     console[level] = (...args: unknown[]) => {
-      const line = args.map(arg => typeof arg === 'string' ? arg : (arg instanceof Error ? arg.message : String(arg))).join(' ')
-      ;(level === 'warn' ? log.warnings : log.consoleErrors).push(line)
+      const line = args.map(arg => typeof arg === 'string'
+        ? arg
+        : (errorMessageFrom(arg) ?? (String(arg)))).join(' ')
+      ;(level === 'warn'
+        ? log.warnings
+        : log.consoleErrors).push(line)
       original(...args)
     }
   }

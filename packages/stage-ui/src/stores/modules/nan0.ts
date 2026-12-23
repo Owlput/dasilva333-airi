@@ -31,10 +31,9 @@ import { useSettingsUserProfile } from '../settings/user-profile'
 import { useAiriCardStore } from './airi-card'
 import { useSystemOneStore } from './system-one'
 
-// NOTICE: the kernel runtime (~320 KB gzip) loads lazily behind a single shared
-// promise. The boot chain (App -> proactivity -> chat -> this store) imports this
-// module at startup, but every value use below is inside an async action or the
-// mood watcher — none of which run before the first cognition turn.
+// NOTICE: the kernel runtime (~320 KB gzip) loads lazily behind one shared promise.
+// The boot chain imports this module, but every value use is inside an async action
+// or the mood watcher, none of which run before the first cognition turn.
 let nan0RuntimePromise: Promise<typeof import('@proj-airi/nan0-runtime')> | null = null
 function loadNan0Runtime() {
   if (!nan0RuntimePromise)
@@ -42,13 +41,11 @@ function loadNan0Runtime() {
   return nan0RuntimePromise
 }
 
-// NOTICE: Architectural Invariant - Multi-Window Single-Leader Model (Pass 11 & Domain 5)
-// In AIRI Electron desktop (stage-tamagotchi), only the Main Window (Control Strip / Stage at '#/' or '')
-// is the orchestrator for sensory proactivity, speech, and Nan0Kernel execution.
-// Secondary windows (like the Chatbox '#/chat' or Actor Stage '#/actor') are UI display mirrors.
-// They MUST NEVER instantiate Nan0Kernel or execute prepareTurn(). Doing so causes split-brain state,
-// duplicate shadow engines, and competing writes to localStorage ('nan0/kernel-state/*').
-// Secondary windows hydrate via hydrateFromStorage() and receive live state over BroadcastChannel('airi:nan0:state-sync').
+// NOTICE: Multi-window single-leader model (Pass 11 & Domain 5).
+// Only the Main Window runs Nan0Kernel and proactive orchestration. Secondary windows
+// (Chatbox, Actor Stage) are display mirrors: never instantiate the kernel or call
+// prepareTurn(), which splits state and duplicates writes. They hydrate from storage
+// and receive state over BroadcastChannel.
 export function isMainWindow(): boolean {
   if (typeof window === 'undefined')
     return true
@@ -58,15 +55,10 @@ export function isMainWindow(): boolean {
   return hash === '' || hash === '#/' || hash === '#' || hash === '#!/'
 }
 
-// NOTICE: write-throttle decorator for the kernel state store. Nan0Kernel
-// issues a full load -> merge -> JSON.stringify -> localStorage.setItem cycle
-// (plus structuredClones) on every internal step, so a single chat turn fans
-// out to several synchronous multi-megabyte persistence cycles that stall the
-// main thread and feed compressor/swap pressure. This collapses them: at most
-// one disk write per 30s / 5 buffered saves, plus an explicit flush on SPEAK
-// turns (the durability point — silence/proactive turns can safely lag).
-// Single-writer only (leader window owns the kernel), so skipping intermediate
-// merges is safe: the next real save unions by id and the candidate wins ties.
+// NOTICE: write-throttle for the kernel store. Each Nan0Kernel step does a full
+// load/merge/stringify/setItem cycle plus structuredClone, stalling the thread with
+// multi-megabyte writes. Allow one write per 30s or 5 saves, with an explicit flush
+// on SPEAK turns. The single leader can skip intermediate merges safely.
 const KERNEL_SAVE_MIN_INTERVAL_MS = 30_000
 const KERNEL_SAVE_MAX_BUFFERED = 5
 
@@ -187,12 +179,16 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
   const isPouting = computed(() => demandsSilence.value && (emotions.value.pride ?? 0) >= 0.7)
 
   // AIRI Avatar MoodState Synchrony (Pass 11 & Domain 5)
-  // NOTICE: was a sync computed over deriveMood; the runtime cannot be imported
-  // eagerly (see loadNan0Runtime). Mood is re-derived by the watcher below on every
-  // emotions mutation, so readers keep the same reactive contract one microtask
-  // later. The seed mirrors the switch's default branch for the zero-valued
-  // NAN0_DEFAULT_EMOTIONS initial state.
-  const derivedAiriMood = shallowRef<MoodState>({ current: 'neutral', intensity: 0.2, valence: 0, arousal: 0, lastUpdate: Date.now() })
+  // NOTICE: this was a sync computed over deriveMood; the runtime must load lazily.
+  // The watcher below re-derives mood on every emotions mutation, preserving readers'
+  // reactive contract one microtask later. The seed mirrors deriveMood's zero-valued default.
+  const derivedAiriMood = shallowRef<MoodState>({
+    current: 'neutral',
+    intensity: 0.2,
+    valence: 0,
+    arousal: 0,
+    lastUpdate: Date.now(),
+  })
   watch(emotions, async (value) => {
     const { deriveMood } = await loadNan0Runtime()
     const profile = deriveMood(value)
@@ -406,7 +402,10 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
           const parsed = JSON.parse(raw)
           if (parsed && typeof parsed === 'object') {
             if (parsed.emotionalState && typeof parsed.emotionalState === 'object') {
-              emotions.value = { ...NAN0_DEFAULT_EMOTIONS, ...parsed.emotionalState }
+              emotions.value = {
+                ...NAN0_DEFAULT_EMOTIONS,
+                ...parsed.emotionalState,
+              }
             }
             const lastThought = Array.isArray(parsed.thoughts) && parsed.thoughts.length > 0
               ? parsed.thoughts[parsed.thoughts.length - 1]
@@ -420,7 +419,9 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
             if (lastDecision?.finalDecision) {
               decision.value = lastDecision.finalDecision
               decisionReason.value = lastDecision.suppressionReason
-                || (lastDecision.reasonCodes?.length ? lastDecision.reasonCodes.join(', ') : 'Nan0 Decision')
+                || (lastDecision.reasonCodes?.length
+                  ? lastDecision.reasonCodes.join(', ')
+                  : 'Nan0 Decision')
             }
           }
         }
@@ -436,7 +437,7 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
   async function ensureKernel(cardId?: string, config?: Nan0KernelConfig): Promise<Nan0Kernel> {
     if (!isMainWindow()) {
       console.warn('[Nan0Store] Secondary renderer window detected. Nan0Kernel orchestration is restricted to the main stage window.')
-      return kernel.value as any
+      return kernel.value as unknown
     }
 
     const targetCardId = cardId || activeCardId.value || 'default'
@@ -475,10 +476,10 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
 
         const res = await llmStore.generate(
           mId,
-          provider as any,
+          provider as unknown,
           [
             { role: 'system', content: request.system },
-            ...request.messages.map(m => ({ role: m.role as any, content: m.content })),
+            ...request.messages.map(m => ({ role: m.role as unknown, content: m.content })),
           ],
           {
             headers,
@@ -501,10 +502,10 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
       }
       const stateStr = typeof state === 'string'
         ? state
-        : typeof (state as any)?.toPromptString === 'function'
-          ? (state as any).toPromptString()
+        : typeof (state as unknown)?.toPromptString === 'function'
+          ? (state as unknown).toPromptString()
           : (state && typeof state === 'object' && 'target_turn' in state)
-              ? formatSystemOnePromptState(state as any)
+              ? formatSystemOnePromptState(state as unknown)
               : JSON.stringify(state)
       const res = await systemOneStore.execute(stateStr, questions, model)
       const normalizedAnswers: Record<string, { choice: string, confidence?: number, probabilities?: Record<string, number> }> = {}
@@ -524,8 +525,8 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
 
     const entityLedgerStore = useEntityLedgerStore()
     const entityLedger: Nan0EntityLedgerAdapter = {
-      getOrCreateEntity: (label, type, attrs) => entityLedgerStore.activeLedger.getOrCreateEntity(label, type as any, attrs),
-      applyPCLClaim: claim => entityLedgerStore.activeLedger.applyPCLClaim(claim as any),
+      getOrCreateEntity: (label, type, attrs) => entityLedgerStore.activeLedger.getOrCreateEntity(label, type as unknown, attrs),
+      applyPCLClaim: claim => entityLedgerStore.activeLedger.applyPCLClaim(claim as unknown),
       queryClaims: (subject, predicate, currentOnly) => entityLedgerStore.activeLedger.queryClaims(subject, predicate, currentOnly),
     }
 
@@ -547,14 +548,20 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
           signal: controller.signal,
         })
         const facts: Nan0EpistemicFact[] = results.map(res => ({
-          source: (res as any).isKgClaim ? 'entity_ledger' : (res as any).kind === 'stmm_summary' ? 'stmm' : 'journal',
+          source: (res as unknown).isKgClaim
+            ? 'entity_ledger'
+            : (res as unknown).kind === 'stmm_summary'
+                ? 'stmm'
+                : 'journal',
           title: res.title,
           content: res.content,
           relevance: res.score,
-          subject: (res as any).subject,
-          predicate: (res as any).predicate,
-          object: (res as any).object,
-          date: res.createdAt ? new Date(res.createdAt).toISOString() : undefined,
+          subject: (res as unknown).subject,
+          predicate: (res as unknown).predicate,
+          object: (res as unknown).object,
+          date: res.createdAt
+            ? new Date(res.createdAt).toISOString()
+            : undefined,
         }))
         return { facts }
       }
@@ -570,7 +577,7 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
     const userProfileStore = useSettingsUserProfile()
     const airiCardStore = useAiriCardStore()
     const currentCard = airiCardStore.cards.get(targetCardId) || airiCardStore.activeCard
-    const cardAnchor = (currentCard as any)?.extensions?.airi?.cognition?.affect?.companionAnchorOverride?.trim()
+    const cardAnchor = (currentCard as unknown)?.extensions?.airi?.cognition?.affect?.companionAnchorOverride?.trim()
     const globalName = userProfileStore.name?.trim()
     const effectiveOwnerName = cardAnchor || globalName || 'User'
 
@@ -601,15 +608,21 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
     if (snapshot.emotionalState) {
       setEmotions(snapshot.emotionalState)
     }
-    const lastThought = snapshot.thoughts?.length ? snapshot.thoughts[snapshot.thoughts.length - 1] : undefined
+    const lastThought = snapshot.thoughts?.length
+      ? snapshot.thoughts[snapshot.thoughts.length - 1]
+      : undefined
     if (lastThought?.narrative || lastThought?.privateText) {
       innerMonologue.value = lastThought.narrative || lastThought.privateText || ''
     }
-    const lastDecision = snapshot.decisions?.length ? snapshot.decisions[snapshot.decisions.length - 1] : undefined
+    const lastDecision = snapshot.decisions?.length
+      ? snapshot.decisions[snapshot.decisions.length - 1]
+      : undefined
     if (lastDecision?.finalDecision) {
       decision.value = lastDecision.finalDecision
       decisionReason.value = lastDecision.suppressionReason
-        || (lastDecision.reasonCodes?.length ? lastDecision.reasonCodes.join(', ') : 'Nan0 Decision')
+        || (lastDecision.reasonCodes?.length
+          ? lastDecision.reasonCodes.join(', ')
+          : 'Nan0 Decision')
     }
 
     // Initialize shadow engine for reflex observation
@@ -628,7 +641,9 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
           setReflex({
             group,
             label: meta.label,
-            confidence: proposal.status === 'accepted' ? 0.95 : 0.8,
+            confidence: proposal.status === 'accepted'
+              ? 0.95
+              : 0.8,
             cluster: meta.cluster,
             icon: meta.icon,
           })
@@ -676,7 +691,9 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
           setReflex({
             group,
             label: meta.label,
-            confidence: prepared.reflexOutcome.confidence ?? (prepared.reflexOutcome.source === 'system_one_jev' ? 0.95 : 0.8),
+            confidence: prepared.reflexOutcome.confidence ?? (prepared.reflexOutcome.source === 'system_one_jev'
+              ? 0.95
+              : 0.8),
             cluster: meta.cluster,
             icon: meta.icon,
           }, false)
@@ -694,10 +711,16 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
       const finalDecision = prepared.decision.finalDecision
       const allowed = prepared.decision.allowed
       const reason = prepared.decision.suppressionReason
-        || (prepared.decision.reasonCodes.length > 0 ? prepared.decision.reasonCodes.join(', ') : 'Nan0 Decision')
+        || (prepared.decision.reasonCodes.length > 0
+          ? prepared.decision.reasonCodes.join(', ')
+          : 'Nan0 Decision')
 
       setExecutiveState(
-        finalDecision === 'SPEAK' && allowed ? 'SPEAK' : finalDecision === 'SILENCE' ? 'SILENCE' : 'WAIT',
+        finalDecision === 'SPEAK' && allowed
+          ? 'SPEAK'
+          : finalDecision === 'SILENCE'
+            ? 'SILENCE'
+            : 'WAIT',
         reason,
         false,
       )

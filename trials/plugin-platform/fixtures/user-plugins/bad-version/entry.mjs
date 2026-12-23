@@ -1,3 +1,5 @@
+import process from 'node:process'
+
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,4 +12,8 @@ mkdirSync(base, { recursive: true })
 // of enablement or developer override (§4.2, §7.4).
 appendFileSync(join(base, 'activity.log'), `EXEC bad-version ${process.pid}\n`)
 
-export function registerChat() { return { send: t => t } }
+export function registerChat() {
+  return {
+    send: t => t,
+  }
+}

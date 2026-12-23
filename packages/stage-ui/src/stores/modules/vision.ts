@@ -169,14 +169,12 @@ export const useVisionStore = defineStore('vision', () => {
     status.value = 'capturing'
 
     try {
-      // NOTICE: the witness copy is persisted into chat history as a base64
-      // turn attachment and then cloned on every future stream delta — a
-      // 1280x720 PNG per heartbeat compounds into the exact blowup that took
-      // machines down. 640x360 is plenty for scene commentary; the OCR-grade
-      // native capture path (screen-watcher) is untouched.
-      const result = await captureSnapshot({ width: 640, height: 360 }) as any
+      // NOTICE: witness images become base64 chat attachments and are cloned on every
+      // stream delta; a 1280x720 PNG per heartbeat compounds into memory exhaustion.
+      // 640x360 suffices for scene commentary; the OCR-grade screen-watcher path is unchanged.
+      const result = await captureSnapshot({ width: 640, height: 360 })
 
-      if (result?.error === 'permission_denied') {
+      if (result && 'error' in result) {
         console.error('[Vision Store] Heartbeat: Screen capture failed due to permissions.')
         toast.error('Vision failed: Camera/Screen permissions required.', {
           action: {

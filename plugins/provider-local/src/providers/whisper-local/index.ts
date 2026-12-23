@@ -139,7 +139,12 @@ export const providerWhisperLocal = defineProvider<WhisperLocalConfig>({
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.whisper-local.title'),
   description: 'Private & Secure - In-browser transcription via WebGPU',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.whisper-local.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
   icon: 'i-lobe-icons:huggingface',
   requiresCredentials: false,
   isAvailableBy: isBrowserAndMemoryEnough,

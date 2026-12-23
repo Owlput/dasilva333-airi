@@ -7,7 +7,7 @@
  * (cursor popover) shifts downstream bytes and file length, and the stub
  * reported CHANGED for `01 -> 02`, defeating the 0-cost filter.
  * This implementation decodes pixels and computes a real 32x32 average-hash
- * (aHash) with Hamming distance, which is robust to PNG encoder noise.
+ * (aHash) with Hamming distance, which tolerates PNG encoder noise.
  */
 
 import fs from 'node:fs'
@@ -51,7 +51,9 @@ export async function computePerceptualHash(imagePath: string): Promise<Perceptu
   const hexBytes: number[] = []
   let byteAcc = 0
   for (let i = 0; i < HASH_BITS; i++) {
-    const bit = data[i] >= mean ? 1 : 0
+    const bit = data[i] >= mean
+      ? 1
+      : 0
     bits[i] = bit
     byteAcc = (byteAcc << 1) | bit
     if (i % 8 === 7) {
@@ -85,7 +87,13 @@ export function hammingDistance(a: Uint8Array, b: Uint8Array): number {
  */
 export async function computeImageDelta(fileA: string, fileB: string, threshold = 0.02): Promise<PixelDeltaResult> {
   if (!fs.existsSync(fileA) || !fs.existsSync(fileB)) {
-    return { hasChanged: true, hammingDistance: HASH_BITS, normalizedDistance: 1, hashA: 'missing', hashB: 'missing' }
+    return {
+      hasChanged: true,
+      hammingDistance: HASH_BITS,
+      normalizedDistance: 1,
+      hashA: 'missing',
+      hashB: 'missing',
+    }
   }
 
   const bufA = fs.readFileSync(fileA)
@@ -93,7 +101,13 @@ export async function computeImageDelta(fileA: string, fileB: string, threshold 
   const hashA = await computePerceptualHash(fileA)
 
   if (bufA.equals(bufB)) {
-    return { hasChanged: false, hammingDistance: 0, normalizedDistance: 0, hashA: hashA.hex, hashB: hashA.hex }
+    return {
+      hasChanged: false,
+      hammingDistance: 0,
+      normalizedDistance: 0,
+      hashA: hashA.hex,
+      hashB: hashA.hex,
+    }
   }
 
   const hashB = await computePerceptualHash(fileB)

@@ -1,5 +1,7 @@
 import type { VRMCore } from '@pixiv/three-vrm-core'
 
+import process from 'node:process'
+
 import { ref } from 'vue'
 
 interface EmotionState {
@@ -10,6 +12,11 @@ interface EmotionState {
     curve?: (t: number) => number
   }[]
   blendDuration?: number
+}
+
+interface VRMDebugWindow extends Window {
+  vrm?: VRMCore
+  expressionManager?: VRMCore['expressionManager']
 }
 
 export function useVRMEmote(vrm: VRMCore) {
@@ -23,7 +30,7 @@ export function useVRMEmote(vrm: VRMCore) {
   // Track which expressions the PREVIOUS emotion was managing,
   // so we can fade them out when switching emotions.
   const previouslyManagedExpressions = ref(new Set<string>())
-  const resetTimeout = ref<number>()
+  const resetTimeout = ref<ReturnType<typeof setTimeout>>()
 
   // Utility functions
   const lerp = (start: number, end: number, t: number): number => {
@@ -31,7 +38,9 @@ export function useVRMEmote(vrm: VRMCore) {
   }
 
   const easeInOutCubic = (t: number): number => {
-    return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+    return t < 0.5
+      ? 4 * t * t * t
+      : 1 - (-2 * t + 2) ** 3 / 2
   }
 
   const clampIntensity = (value: number): number => {
@@ -43,59 +52,81 @@ export function useVRMEmote(vrm: VRMCore) {
   // Using slightly lower values (0.7–0.8) for primary expressions to
   // prevent the "too raw / smiles too much" problem reported in #590.
   const emotionStates = new Map<string, EmotionState>([
-    ['happy', {
-      expression: [
-        { name: 'happy', value: 0.7, duration: 0.3 },
-        { name: 'aa', value: 0.2 },
-      ],
-      blendDuration: 0.4,
-    }],
-    ['sad', {
-      expression: [
-        { name: 'sad', value: 0.7 },
-        { name: 'oh', value: 0.15 },
-      ],
-      blendDuration: 0.4,
-    }],
-    ['angry', {
-      expression: [
-        { name: 'angry', value: 0.7 },
-        { name: 'ee', value: 0.3 },
-      ],
-      blendDuration: 0.3,
-    }],
-    ['surprised', {
-      expression: [
-        { name: 'surprised', value: 0.8 },
-        { name: 'oh', value: 0.4 },
-      ],
-      blendDuration: 0.15,
-    }],
-    ['neutral', {
-      expression: [
-        { name: 'neutral', value: 1.0 },
-      ],
-      blendDuration: 0.6,
-    }],
-    ['think', {
-      expression: [
-        { name: 'think', value: 0.7 },
-      ],
-      blendDuration: 0.5,
-    }],
-    ['cool', {
-      expression: [
-        { name: 'Pixel glasses', value: 1.0 },
-      ],
-      blendDuration: 0.3,
-    }],
+    [
+      'happy',
+      {
+        expression: [
+          { name: 'happy', value: 0.7, duration: 0.3 },
+          { name: 'aa', value: 0.2 },
+        ],
+        blendDuration: 0.4,
+      },
+    ],
+    [
+      'sad',
+      {
+        expression: [
+          { name: 'sad', value: 0.7 },
+          { name: 'oh', value: 0.15 },
+        ],
+        blendDuration: 0.4,
+      },
+    ],
+    [
+      'angry',
+      {
+        expression: [
+          { name: 'angry', value: 0.7 },
+          { name: 'ee', value: 0.3 },
+        ],
+        blendDuration: 0.3,
+      },
+    ],
+    [
+      'surprised',
+      {
+        expression: [
+          { name: 'surprised', value: 0.8 },
+          { name: 'oh', value: 0.4 },
+        ],
+        blendDuration: 0.15,
+      },
+    ],
+    [
+      'neutral',
+      {
+        expression: [
+          { name: 'neutral', value: 1.0 },
+        ],
+        blendDuration: 0.6,
+      },
+    ],
+    [
+      'think',
+      {
+        expression: [
+          { name: 'think', value: 0.7 },
+        ],
+        blendDuration: 0.5,
+      },
+    ],
+    [
+      'cool',
+      {
+        expression: [
+          { name: 'Pixel glasses', value: 1.0 },
+        ],
+        blendDuration: 0.3,
+      },
+    ],
   ])
 
   // Expose the VRM for debugging (no megazord hack — the library handles defaults correctly)
   if (vrm.expressionManager) {
     if (typeof window !== 'undefined') {
-      ;(window as any).vrm = vrm
-      ;(window as any).expressionManager = vrm.expressionManager
+      const debugWindow = window as VRMDebugWindow
+      debugWindow.vrm = vrm
+      debugWindow.expressionManager = vrm.expressionManager
     }
   }
 
@@ -131,7 +162,9 @@ export function useVRMEmote(vrm: VRMCore) {
     // logging retains objects in devtools and churns GC under swap pressure.
     // Throttle to one log per emotion key per 5s, dev only.
     const logKey = `${emotionName}:${Math.round(intensity * 10)}`
-    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now())
+    const now = (typeof performance !== 'undefined'
+      ? performance.now()
+      : Date.now())
     if (logKey !== lastEmotionKey || now - lastEmotionLogAt > 5000) {
       lastEmotionKey = logKey
       lastEmotionLogAt = now
@@ -149,7 +182,9 @@ export function useVRMEmote(vrm: VRMCore) {
       const targetName = resolveExpressionName(emotionName)
       if (targetName) {
         emotionStates.set(emotionName, {
-          expression: [{ name: targetName, value: intensity }],
+          expression: [
+            { name: targetName, value: intensity },
+          ],
           blendDuration: 0.3,
         })
       }
@@ -207,7 +242,7 @@ export function useVRMEmote(vrm: VRMCore) {
     resetTimeout.value = setTimeout(() => {
       setEmotion('neutral')
       resetTimeout.value = undefined
-    }, ms) as unknown as number
+    }, ms)
   }
 
   /**
@@ -302,3 +337,5 @@ export function useVRMEmote(vrm: VRMCore) {
     dispose,
   }
 }
+
+export type VRMEmote = ReturnType<typeof useVRMEmote>

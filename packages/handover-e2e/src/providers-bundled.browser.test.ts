@@ -392,9 +392,8 @@ describe('the production bundled table on the real platform', () => {
     // SpeechRecognition backend (removed for determinism; headless Chromium's presence
     // varies by build), the plugin answers its documented refusal through streams and
     // promise, never a throw at the host.
-    const w = window as unknown as Record<string, unknown>
-    delete w.SpeechRecognition
-    delete w.webkitSpeechRecognition
+    Reflect.deleteProperty(window, 'SpeechRecognition')
+    Reflect.deleteProperty(window, 'webkitSpeechRecognition')
     const streamTranscribe = getProviderPluginService('streamInputTranscription') as (media: MediaStream) => { text: Promise<string>, textStream: ReadableStream<string> }
     const session = streamTranscribe(new MediaStream())
     await expect(session.text).rejects.toThrow(/Web Speech API/)

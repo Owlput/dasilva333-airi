@@ -14,6 +14,7 @@ import type {
   UnloadModelOptions,
 } from './definitions'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { isApplePlatform, isStageCapacitor } from '@proj-airi/stage-shared'
 
@@ -28,7 +29,9 @@ export function formatBytes(bytes: number, decimals = 1): string {
   if (!bytes || Number.isNaN(bytes) || bytes <= 0)
     return '0 B'
   const k = 1024
-  const dm = decimals < 0 ? 0 : decimals
+  const dm = decimals < 0
+    ? 0
+    : decimals
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
   const i = Math.floor(Math.log(bytes) / Math.log(k))
   return `${Number.parseFloat((bytes / k ** i).toFixed(dm))} ${sizes[i]}`
@@ -39,14 +42,21 @@ export function formatBytes(bytes: number, decimals = 1): string {
  */
 function createSafeFallbackTelemetry(partial?: Partial<HardwareTelemetry>, raw?: Record<string, unknown>): HardwareTelemetry {
   const isWeb = typeof navigator !== 'undefined'
-  const navMemory = isWeb && 'deviceMemory' in navigator ? (navigator as any).deviceMemory * 1024 * 1024 * 1024 : 4 * 1024 * 1024 * 1024
-  const cpuCores = isWeb ? navigator.hardwareConcurrency || 4 : 4
+  const navMemoryGB = isWeb
+    ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4
+    : 4
+  const navMemory = navMemoryGB * 1024 * 1024 * 1024
+  const cpuCores = isWeb
+    ? navigator.hardwareConcurrency || 4
+    : 4
   const userAgent = isWeb ? navigator.userAgent : 'Unknown Environment'
 
   return {
     deviceModel: partial?.deviceModel || 'Generic Web / Desktop Client',
     rawMachineId: partial?.rawMachineId || 'web-environment',
-    chipFamily: partial?.chipFamily || (isWeb && /Mac/i.test(userAgent) ? 'Apple Silicon (Web)' : 'Browser Runtime'),
+    chipFamily: partial?.chipFamily || (isWeb && /Mac/i.test(userAgent)
+      ? 'Apple Silicon (Web)'
+      : 'Browser Runtime'),
     cpuCores: partial?.cpuCores || cpuCores,
     totalMemoryBytes: partial?.totalMemoryBytes || navMemory,
     totalMemoryFormatted: partial?.totalMemoryFormatted || formatBytes(partial?.totalMemoryBytes || navMemory),
@@ -55,7 +65,9 @@ function createSafeFallbackTelemetry(partial?: Partial<HardwareTelemetry>, raw?:
     gpuDeviceName: partial?.gpuDeviceName || 'Browser WebGPU / WebGL Engine',
     hasUnifiedMemory: partial?.hasUnifiedMemory ?? true,
     maxWorkingSetBytes: partial?.maxWorkingSetBytes || Math.floor(navMemory * 0.4),
-    osVersion: partial?.osVersion || (isWeb ? `${navigator.platform || 'Web'} (${userAgent.slice(0, 40)}...)` : 'Web 1.0'),
+    osVersion: partial?.osVersion || (isWeb
+      ? `${navigator.platform || 'Web'} (${userAgent.slice(0, 40)}...)`
+      : 'Web 1.0'),
     isCoreAIAvailable: partial?.isCoreAIAvailable ?? false,
     isNeuralEngineAvailable: partial?.isNeuralEngineAvailable ?? false,
     rawDiagnostics: raw || {
@@ -69,7 +81,7 @@ function createSafeFallbackTelemetry(partial?: Partial<HardwareTelemetry>, raw?:
 }
 
 /**
- * Robust wrapper around NativeAI plugin with graceful error handling on every method.
+ * Wrapper around the NativeAI plugin with error handling on every method.
  */
 export const NativeAI = {
   isNative(): boolean {
@@ -114,11 +126,14 @@ export const NativeAI = {
           : { ...result },
       }
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.warn('[NativeAI] getHardwareTelemetry failed, using safe fallback:', err)
+      const stack = typeof err === 'object' && err !== null && 'stack' in err && typeof err.stack === 'string'
+        ? err.stack
+        : undefined
       return createSafeFallbackTelemetry(undefined, {
-        error: String(err?.message || err),
-        stack: err?.stack,
+        error: errorMessageFrom(err) ?? String(err),
+        stack,
         platform: Capacitor.getPlatform(),
       })
     }
@@ -150,7 +165,7 @@ export const NativeAI = {
         engine: response?.engine || 'Capacitor Native Swift',
       }
     }
-    catch (err: any) {
+    catch (err: unknown) {
       const now = Date.now()
       console.warn('[NativeAI] Ping failed:', err)
       return {
@@ -159,7 +174,7 @@ export const NativeAI = {
         serverTimestamp: now,
         roundtripLatencyMs: Number((now - clientTimestamp).toFixed(2)),
         platform: 'error',
-        engine: `Failed: ${String(err?.message || err)}`,
+        engine: `Failed: ${errorMessageFrom(err) ?? String(err)}`,
       }
     }
   },
@@ -291,7 +306,7 @@ export const NativeAI = {
 
     const isCached = await this.isModelCached(options.modelId)
     if (!isCached) {
-      console.log(`[NativeAI] Model ${options.modelId} not cached. Auto-downloading on-device weights...`)
+      console.info(`[NativeAI] Model ${options.modelId} not cached. Auto-downloading on-device weights...`)
       await this.downloadModel(
         {
           modelId: options.modelId,
@@ -391,7 +406,9 @@ export const NativeAI = {
         finishReason: 'error',
         error: String(err),
       })
-      return { stop: async () => {} }
+      return {
+        stop: async () => {},
+      }
     }
   },
 
@@ -443,7 +460,12 @@ export const NativeAI = {
       ;(async () => {
         for (let i = 0; i < totalTokens; i++) {
           if (isCancelled) {
-            onToken({ requestId, token: '', isFinished: true, finishReason: 'cancelled' })
+            onToken({
+              requestId,
+              token: '',
+              isFinished: true,
+              finishReason: 'cancelled',
+            })
             return
           }
 
@@ -519,7 +541,9 @@ export const NativeAI = {
         finishReason: 'error',
         error: String(err),
       })
-      return { stop: async () => {} }
+      return {
+        stop: async () => {},
+      }
     }
   },
 }

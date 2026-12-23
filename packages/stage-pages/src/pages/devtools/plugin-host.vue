@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PluginRecordSummary } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 
+import { errorMessageFrom } from '@moeru/std'
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 import { Button, Callout, Checkbox, Input, SelectTab, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -262,9 +263,7 @@ async function withPending(
     await work()
   }
   catch (error) {
-    toast.error(error instanceof Error
-      ? error.message
-      : fallbackMessage)
+    toast.error(errorMessageFrom(error) ?? (fallbackMessage))
   }
   finally {
     pending.value = null

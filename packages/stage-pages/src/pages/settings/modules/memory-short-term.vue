@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { JournalPreviewModal, MarkdownRenderer } from '@proj-airi/stage-ui/components'
 import { useAiriCardStore, useEchoesStore, useJournalPreviewStore, useShortTermMemoryStore } from '@proj-airi/stage-ui/stores'
 import { Button, FieldInput, FieldSelect } from '@proj-airi/ui'
@@ -31,7 +32,9 @@ function cleanSummary(text: string) {
 const characterOptions = computed<CharacterOption[]>(() => {
   return Array.from(cards.value.entries()).map(([id, card]) => ({
     value: id,
-    label: card.nickname?.trim() ? `${card.name} (${card.nickname.trim()})` : card.name,
+    label: card.nickname?.trim()
+      ? `${card.name} (${card.nickname.trim()})`
+      : card.name,
   }))
 })
 
@@ -62,7 +65,7 @@ async function rebuildFromHistory() {
     toast.success(`Short-term rebuild complete. Created ${result.created}, updated ${result.updated}, skipped ${result.skipped}.`, { id })
   }
   catch (rebuildError) {
-    const message = rebuildError instanceof Error ? rebuildError.message : String(rebuildError)
+    const message = errorMessageFrom(rebuildError) ?? (String(rebuildError))
     toast.error(`Short-term rebuild failed: ${message}`, { id })
   }
 }
@@ -82,7 +85,7 @@ async function rebuildToday() {
     }
   }
   catch (rebuildError) {
-    const message = rebuildError instanceof Error ? rebuildError.message : String(rebuildError)
+    const message = errorMessageFrom(rebuildError) ?? (String(rebuildError))
     toast.error(`Today's rebuild failed: ${message}`, { id })
   }
 }
@@ -97,7 +100,7 @@ async function synthesizeEchoes() {
     toast.success(`Generated ${newChips.length} new echo chips.`, { id })
   }
   catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessageFrom(err) ?? (String(err))
     toast.error(`Echo synthesis failed: ${message}`, { id })
   }
 }
@@ -108,7 +111,7 @@ async function handleDeleteBlock(id: string) {
     toast.success('Daily summary block deleted.')
   }
   catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessageFrom(err) ?? (String(err))
     toast.error(`Failed to delete block: ${message}`)
   }
 }
@@ -158,7 +161,7 @@ watch([windowSize, tokensPerDay], ([newWindowSize, newTokensPerDay]) => {
             },
           },
         },
-      } as any)
+      } as unknown)
     }
   }
 })

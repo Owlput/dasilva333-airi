@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useProvidersStore } from '../providers'
-import { setProviderDefinitionSource, resetProviderDefinitionSource } from '../providers/catalog'
+import { resetProviderDefinitionSource, setProviderDefinitionSource } from '../providers/catalog'
 import {
   JEV_AFFECT_SCHEMA,
   JEV_RERANK_CRITERIA,
@@ -49,11 +49,8 @@ describe('system 1 coprocessor architecture', () => {
   })
 
   // NOTICE: catalogue assertions for openrouter-ai/typesafe-ai/laya-local moved to
-  // the provider packages; a `packages/` suite may not import their definitions.  // which of `openrouter-ai`, `typesafe-ai` and `laya-local` declares `system1`,
-  // and how `openrouter-ai`'s instance forces its Jev model prefix. Those
-  // definitions belong to `plugins/provider-online` and `plugins/provider-local`,
-  // and a `packages/` suite may not import them, so the assertions moved with the
-  // definitions. What stays here is the store's own arithmetic and bookkeeping.
+  // the provider packages because a `packages/` suite may not import their definitions.
+  // What stays here is the store's own arithmetic and bookkeeping.
   describe('rerank score fusion arithmetic', () => {
     it('computes 70/30 fused score with 0..3 Jev normalization', () => {
       const rawJevScore = 3.0 // Perfect candidate
@@ -101,8 +98,26 @@ describe('system 1 coprocessor architecture', () => {
       // Which providers run on this device is a fact their definitions declare, so the
       // catalogue has to hold the two this suite routes between.
       setProviderDefinitionSource(() => [
-        { id: 'openrouter-ai', name: 'OpenRouter', description: 'Cloud', tasks: ['chat'], fields: {}, nameLocalize: () => 'OpenRouter', descriptionLocalize: () => 'Cloud', business: () => ({ deployment: 'cloud' }) },
-        { id: 'laya-local', name: 'Laya', description: 'Local', tasks: ['system1'], fields: {}, nameLocalize: () => 'Laya', descriptionLocalize: () => 'Local', business: () => ({ deployment: 'local' }) },
+        {
+          id: 'openrouter-ai',
+          name: 'OpenRouter',
+          description: 'Cloud',
+          tasks: ['chat'],
+          fields: {},
+          nameLocalize: () => 'OpenRouter',
+          descriptionLocalize: () => 'Cloud',
+          business: () => ({ deployment: 'cloud' }),
+        },
+        {
+          id: 'laya-local',
+          name: 'Laya',
+          description: 'Local',
+          tasks: ['system1'],
+          fields: {},
+          nameLocalize: () => 'Laya',
+          descriptionLocalize: () => 'Local',
+          business: () => ({ deployment: 'local' }),
+        },
       ] as never)
     })
 
@@ -121,7 +136,9 @@ describe('system 1 coprocessor architecture', () => {
 
       // Mock cloud provider instance
       const mockCloudSystemOne = vi.fn().mockResolvedValue({
-        answers: { cat: { choice: 'c1' } },
+        answers: {
+          cat: { choice: 'c1' },
+        },
         usage: { input_tokens: 42, output_tokens: 0 },
       })
       vi.spyOn(providersStore, 'getProviderInstance').mockResolvedValue({
@@ -129,7 +146,9 @@ describe('system 1 coprocessor architecture', () => {
       } as any)
 
       store.activeProvider = 'openrouter-ai'
-      await store.execute('test prompt', { cat: { type: 'choice' } })
+      await store.execute('test prompt', {
+        cat: { type: 'choice' },
+      })
 
       expect(store.systemOneCloudTokens).toBe(42)
       expect(store.systemOneLocalTokens).toBe(0)
@@ -137,7 +156,9 @@ describe('system 1 coprocessor architecture', () => {
 
       // Mock local provider instance
       const mockLocalSystemOne = vi.fn().mockResolvedValue({
-        answers: { cat: { choice: 'c1' } },
+        answers: {
+          cat: { choice: 'c1' },
+        },
         usage: { input_tokens: 15, output_tokens: 0 },
       })
       vi.spyOn(providersStore, 'getProviderInstance').mockResolvedValue({
@@ -145,7 +166,9 @@ describe('system 1 coprocessor architecture', () => {
       } as any)
 
       store.activeProvider = 'laya-local'
-      await store.execute('test prompt 2', { cat: { type: 'choice' } })
+      await store.execute('test prompt 2', {
+        cat: { type: 'choice' },
+      })
 
       expect(store.systemOneCloudTokens).toBe(42)
       expect(store.systemOneLocalTokens).toBe(15)

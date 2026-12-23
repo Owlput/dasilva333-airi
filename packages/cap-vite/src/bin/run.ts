@@ -2,6 +2,8 @@
 
 import process from 'node:process'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { runCapVite } from '..'
 import { getCapViteCliHelpText, parseCapViteCliArgs } from '../cli'
 
@@ -19,6 +21,6 @@ async function main() {
 }
 
 void main().catch((error) => {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+  process.stderr.write(`${errorMessageFrom(error) ?? (String(error))}\n`)
   process.exit(1)
 })

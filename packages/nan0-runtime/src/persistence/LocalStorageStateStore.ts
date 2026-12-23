@@ -65,8 +65,14 @@ function mergeEmotionalState(
     emotionalStateSchemaVersion: 1,
     emotionalStateRevision: Math.max(persistedRevision, candidateRevision),
     emotionalState: candidateRevision >= persistedRevision
-      ? { ...persistedVector, ...candidateVector }
-      : { ...candidateVector, ...persistedVector },
+      ? {
+          ...persistedVector,
+          ...candidateVector,
+        }
+      : {
+          ...candidateVector,
+          ...persistedVector,
+        },
   }
 }
 

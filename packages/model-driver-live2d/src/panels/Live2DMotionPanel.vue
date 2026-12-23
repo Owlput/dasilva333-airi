@@ -20,6 +20,7 @@ import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { Live2DMotionPolicy } from '../motion'
 import type { StoredLive2DModel } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, FieldCheckbox, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
@@ -106,9 +107,7 @@ async function load() {
     policy.value = await readModelMotionPolicy(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -127,9 +126,7 @@ function apply(next: Live2DMotionPolicy) {
     policy.value = previewModelMotionPolicy(props.services, props.modelId, next)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
     return
   }
   void commit()
@@ -140,9 +137,7 @@ async function commit() {
     await commitModelMotionPolicy(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 

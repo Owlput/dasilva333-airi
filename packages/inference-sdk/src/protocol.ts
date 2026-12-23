@@ -165,11 +165,10 @@ export function createRequestId(): string {
   return `req_${Date.now().toString(36)}_${(counter++).toString(36)}`
 }
 
-// NOTICE: Patterns observed in WebGPU device loss errors across Chromium,
-// Firefox, Safari, and ONNX Runtime Web / transformers.js. Because we do not
-// own the GPUDevice (it is created internally by transformers.js / ORT-web),
-// we cannot attach a `device.lost` promise handler directly — string matching
-// on thrown errors is the only available detection signal.
+// NOTICE: WebGPU device-loss error text observed across Chromium, Firefox,
+// Safari, and ONNX Runtime Web / transformers.js. Those libraries create the
+// GPUDevice internally, so we cannot attach a `device.lost` handler; string
+// matching on thrown errors is our only detection signal.
 // References:
 //   - https://gpuweb.github.io/gpuweb/#gpudevicelostinfo
 //   - https://github.com/huggingface/transformers.js/issues/715
@@ -319,6 +318,8 @@ export function throwIfAborted(signal: AbortSignal | undefined): void {
     const reason = signal.reason
     if (reason instanceof Error)
       throw reason
-    throw new InferenceAbortError(typeof reason === 'string' ? reason : undefined)
+    throw new InferenceAbortError(typeof reason === 'string'
+      ? reason
+      : undefined)
   }
 }

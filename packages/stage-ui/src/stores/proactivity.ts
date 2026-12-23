@@ -2,6 +2,7 @@ import type { ActiveWindowEntry, SystemLoadAverages } from '@proj-airi/stage-sha
 
 import type { ChatStreamEventContext, StreamingAssistantMessage } from '../types/chat'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import {
   debug,
@@ -71,6 +72,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
   debug('[Proactivity] Proactivity Store initialized.')
 
+  const isDreamStateEvaluating = ref(false)
+  const isHeartbeatEvaluating = ref(false)
+
   const isPipeBusy = computed(() => {
     return checkIsPipeBusy({
       sending: Boolean(chatOrchestrator.sending),
@@ -81,9 +85,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
     })
   })
 
-  const registeredTools = ref<(any | (() => Promise<any[] | undefined>))[]>([])
+  const registeredTools = ref<(unknown | (() => Promise<unknown[] | undefined>))[]>([])
 
-  function registerTools(tools: any | any[] | (() => Promise<any[] | undefined>)) {
+  function registerTools(tools: unknown | unknown[] | (() => Promise<unknown[] | undefined>)) {
     if (Array.isArray(tools)) {
       registeredTools.value.push(...tools)
     }
@@ -93,19 +97,31 @@ export const useProactivityStore = defineStore('proactivity', () => {
   }
 
   const lastHeartbeatTime = ref<number>(Date.now())
-  const isDreamStateEvaluating = ref(false)
   const isUpdatingSensors = ref(false)
-  const isHeartbeatEvaluating = ref(false)
-  let heartbeatInterval: any = null
+  let heartbeatInterval: unknown = null
 
-  const isElectron = typeof window !== 'undefined' && !!(window as any).electron
-  const getIdleTimeInvoke = isElectron ? useElectronEventaInvoke(sensorsGetIdleTime) : null
-  const getActiveWindowInvoke = isElectron ? useElectronEventaInvoke(sensorsGetActiveWindow) : null
-  const getActiveWindowHistoryInvoke = isElectron ? useElectronEventaInvoke(sensorsGetActiveWindowHistory) : null
-  const getSystemLoadInvoke = isElectron ? useElectronEventaInvoke(sensorsGetSystemLoad) : null
-  const getLocalTimeInvoke = isElectron ? useElectronEventaInvoke(sensorsGetLocalTime) : null
-  const getVolumeLevelInvoke = isElectron ? useElectronEventaInvoke(sensorsGetVolumeLevel) : null
-  const setTrackingEnabledInvoke = isElectron ? useElectronEventaInvoke(sensorsSetTrackingEnabled) : null
+  const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+  const getIdleTimeInvoke = isElectron
+    ? useElectronEventaInvoke(sensorsGetIdleTime)
+    : null
+  const getActiveWindowInvoke = isElectron
+    ? useElectronEventaInvoke(sensorsGetActiveWindow)
+    : null
+  const getActiveWindowHistoryInvoke = isElectron
+    ? useElectronEventaInvoke(sensorsGetActiveWindowHistory)
+    : null
+  const getSystemLoadInvoke = isElectron
+    ? useElectronEventaInvoke(sensorsGetSystemLoad)
+    : null
+  const getLocalTimeInvoke = isElectron
+    ? useElectronEventaInvoke(sensorsGetLocalTime)
+    : null
+  const getVolumeLevelInvoke = isElectron
+    ? useElectronEventaInvoke(sensorsGetVolumeLevel)
+    : null
+  const setTrackingEnabledInvoke = isElectron
+    ? useElectronEventaInvoke(sensorsSetTrackingEnabled)
+    : null
 
   const idleTimeSec = ref<number | undefined>(undefined)
   const activeWinStr = ref('')
@@ -171,12 +187,24 @@ export const useProactivityStore = defineStore('proactivity', () => {
       const probes = [
         // Only trigger load if not already initialized or loading
         timePromise('textJournalStore.load', textJournalStore.load()),
-        timePromise('getIdleTime', getIdleTimeInvoke ? getIdleTimeInvoke() : Promise.resolve(undefined)),
-        timePromise('getActiveWindow', getActiveWindowInvoke ? getActiveWindowInvoke() : Promise.resolve(undefined)),
-        timePromise('getActiveWindowHistory', getActiveWindowHistoryInvoke ? getActiveWindowHistoryInvoke() : Promise.resolve([])),
-        timePromise('getSystemLoad', getSystemLoadInvoke ? getSystemLoadInvoke() : Promise.resolve(null)),
-        timePromise('getLocalTime', getLocalTimeInvoke ? getLocalTimeInvoke() : Promise.resolve(undefined)),
-        timePromise('getVolumeLevel', getVolumeLevelInvoke ? getVolumeLevelInvoke() : Promise.resolve(undefined)),
+        timePromise('getIdleTime', getIdleTimeInvoke
+          ? getIdleTimeInvoke()
+          : Promise.resolve(undefined)),
+        timePromise('getActiveWindow', getActiveWindowInvoke
+          ? getActiveWindowInvoke()
+          : Promise.resolve(undefined)),
+        timePromise('getActiveWindowHistory', getActiveWindowHistoryInvoke
+          ? getActiveWindowHistoryInvoke()
+          : Promise.resolve([])),
+        timePromise('getSystemLoad', getSystemLoadInvoke
+          ? getSystemLoadInvoke()
+          : Promise.resolve(null)),
+        timePromise('getLocalTime', getLocalTimeInvoke
+          ? getLocalTimeInvoke()
+          : Promise.resolve(undefined)),
+        timePromise('getVolumeLevel', getVolumeLevelInvoke
+          ? getVolumeLevelInvoke()
+          : Promise.resolve(undefined)),
       ]
 
       const [
@@ -197,25 +225,25 @@ export const useProactivityStore = defineStore('proactivity', () => {
       }
 
       // Map settled results back to reactive state
-      if (idleMsResult.status === 'fulfilled' && (idleMsResult as any).value !== undefined) {
-        idleTimeSec.value = Math.floor((idleMsResult as any).value / 1000)
+      if (idleMsResult.status === 'fulfilled' && (idleMsResult as unknown).value !== undefined) {
+        idleTimeSec.value = Math.floor((idleMsResult as unknown).value / 1000)
 
         debug(`[Proactivity] Sensor tick -> Idle: ${idleTimeSec.value}s`)
       }
       if (activeWinResult.status === 'fulfilled') {
-        activeWinStr.value = (activeWinResult as any).value?.title || ''
+        activeWinStr.value = (activeWinResult as unknown).value?.title || ''
       }
       if (winHistoryResult.status === 'fulfilled') {
-        winHistory.value = (winHistoryResult as any).value || []
+        winHistory.value = (winHistoryResult as unknown).value || []
       }
       if (sysLoadResult.status === 'fulfilled') {
-        sysLoad.value = (sysLoadResult as any).value
+        sysLoad.value = (sysLoadResult as unknown).value
       }
-      if (locTimeResult.status === 'fulfilled' && (locTimeResult as any).value) {
-        locTime.value = (locTimeResult as any).value
+      if (locTimeResult.status === 'fulfilled' && (locTimeResult as unknown).value) {
+        locTime.value = (locTimeResult as unknown).value
       }
       if (volLevelResult.status === 'fulfilled') {
-        volLevel.value = (volLevelResult as any).value
+        volLevel.value = (volLevelResult as unknown).value
       }
 
       // Single-pass optimization for usage metrics
@@ -224,7 +252,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
       const journalEntries = textJournalStore.entries ?? []
       recentJournalEntryCount.value = journalEntries.reduce((count, entry) => {
-        return (entry.characterId === currentCardId && (entry.createdAt || 0) > oneHourAgo) ? count + 1 : count
+        return (entry.characterId === currentCardId && (entry.createdAt || 0) > oneHourAgo)
+          ? count + 1
+          : count
       }, 0)
 
       // Combined message metrics (TTS, STT, Total) in one pass
@@ -433,7 +463,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
     }
 
     const todayKey = getTodayKey()
-    const dailyRunCount = config.dailyRunDate === todayKey ? (config.dailyRunCount ?? 0) : 0
+    const dailyRunCount = config.dailyRunDate === todayKey
+      ? (config.dailyRunCount ?? 0)
+      : 0
     const maxSessionsPerDay = config.maxSessionsPerDay || 4
     if (!options?.force && dailyRunCount >= maxSessionsPerDay) {
       return
@@ -506,13 +538,19 @@ export const useProactivityStore = defineStore('proactivity', () => {
               lastProcessedAt: lastTurnAt,
               dailyRunDate: todayKey,
               dailyRunCount: dailyRunCount + 1,
-              pendingDreamChips: config.injectDreamContext && hasDreamChips ? pendingDreamChips : undefined,
-              pendingDreamTimestamp: config.injectDreamContext && hasDreamChips ? Date.now() : undefined,
-              pendingDreamMood: config.injectDreamContext && dreamMood ? dreamMood : undefined,
+              pendingDreamChips: config.injectDreamContext && hasDreamChips
+                ? pendingDreamChips
+                : undefined,
+              pendingDreamTimestamp: config.injectDreamContext && hasDreamChips
+                ? Date.now()
+                : undefined,
+              pendingDreamMood: config.injectDreamContext && dreamMood
+                ? dreamMood
+                : undefined,
             },
           },
         },
-      } as any)
+      } as unknown)
 
       await eventLogStore.appendEvent({
         category: 'memory',
@@ -556,11 +594,10 @@ export const useProactivityStore = defineStore('proactivity', () => {
       return
     }
 
-    // Heartbeats inject the active session's recent turns, and this loop ticks
-    // independently of which route is mounted. The session store is hydrated by
-    // its chat surfaces now, so a settings-only route would otherwise read an
-    // empty session here. A failed hydration must not reject the heartbeat, so
-    // it degrades to a history-less observation instead.
+    // Heartbeats inject the active session's recent turns and tick regardless of route.
+    // Chat surfaces now hydrate the session store, so a settings-only route could read
+    // empty history. Hydration failure must not reject the heartbeat; it degrades to
+    // an observation without history.
     try {
       await chatSession.ensureInitialized()
     }
@@ -579,12 +616,11 @@ export const useProactivityStore = defineStore('proactivity', () => {
       await refreshIdleTimeOnly()
     }
 
-    // NOTICE: Architectural Invariant - Heartbeats are an active-user companion check-in.
-    // They fire every `intervalMinutes` (wall-clock elapsed timer) while the user is actively working at their desk.
-    // Presence Gate (`pauseWhenAfk`): If the user is away (idle >= afkThresholdMinutes, default 5m),
-    // heartbeats pause so the AI does not talk to an empty room or waste credits.
-    // Heartbeats must NEVER require user inactivity/idle time (which deadlocks with pauseWhenAfk).
-    // Background idle processing belongs strictly to Dream State (`strictAfkGating`).
+    // NOTICE: heartbeats check in while the user is actively working. They fire every
+    // `intervalMinutes` (wall-clock elapsed), but pause when idle reaches
+    // `afkThresholdMinutes` (default 5m) to avoid empty-room speech.
+    // They must never require inactivity; that would deadlock with pauseWhenAfk.
+    // Background idle processing belongs to Dream State.
     const gateResult = evaluateHeartbeatGating({
       now: now.getTime(),
       lastHeartbeatTime: lastHeartbeatTime.value,
@@ -632,8 +668,12 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
       const contextsSnapshot = chatContext.getContextsSnapshot()
       const validModuleEntries = Object.entries(contextsSnapshot).map(([key, messages]) => {
-        const messageTexts = (Array.isArray(messages) ? messages : [messages])
-          .map(m => m && typeof m === 'object' && 'text' in m ? m.text : String(m))
+        const messageTexts = (Array.isArray(messages)
+          ? messages
+          : [messages])
+          .map(m => m && typeof m === 'object' && 'text' in m
+            ? m.text
+            : String(m))
           .filter(t => t && t.trim() && !t.includes('No special expressions or props currently active') && !t.includes('No stickers are currently available') && !t.includes('Current Scene: Unknown Location'))
         return [key, messageTexts] as const
       }).filter(([_, texts]) => texts.length > 0)
@@ -648,13 +688,11 @@ export const useProactivityStore = defineStore('proactivity', () => {
       const sessionId = chatSession.activeSessionId
       const sessionMessages = chatSession.sessionMessages[sessionId] || []
 
-      // NOTICE: Defensive character ownership check. The sessionMessages map holds every
-      // session ever loaded in memory (across all characters). Even after isEnsuringSession
-      // clears, a brief race or the RECOVERY BRIDGE loading candidate sessions could leave
-      // activeSessionId pointing at a session from a different character. We verify ownership
-      // via the session meta before injecting any messages, to prevent another character's
-      // conversation history (e.g. a previous roleplay session) from leaking into this
-      // character's proactive observation prompt.
+      // NOTICE: Defensive character ownership check. sessionMessages holds every session
+      // ever loaded across characters. After isEnsuringSession clears, a race or a
+      // recovery bridge can leave activeSessionId pointing at another character.
+      // Verify the session meta before injecting messages so another character's
+      // history cannot leak into this observation prompt.
       const sessionMeta = chatSession.getSessionMeta(sessionId)
       const sessionOwnerCharacterId = sessionMeta?.characterId
       const currentCharacterId = activeCardId.value
@@ -667,7 +705,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
       }
       else {
         const usePrefixCacheFraming = config?.prefixCacheOptimized !== false
-        const historyToInject = usePrefixCacheFraming ? sessionMessages : sessionMessages.slice(-6)
+        const historyToInject = usePrefixCacheFraming
+          ? sessionMessages
+          : sessionMessages.slice(-6)
 
         for (const msg of historyToInject) {
           if (msg.role === 'user' || msg.role === 'assistant') {
@@ -676,7 +716,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
               msgContent = msg.content as string
             }
             else if (Array.isArray(msg.content)) {
-              msgContent = (msg.content as any[]).map((part: any) => {
+              msgContent = (msg.content as unknown[]).map((part: unknown) => {
                 if (typeof part === 'string')
                   return part
                 if (part && typeof part === 'object' && 'text' in part)
@@ -732,7 +772,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
       }
 
       debug('[Proactivity] Resolving Provider Instance:', { activeProviderId, activeModel })
-      const activeProvider = await providersStore.getProviderInstance(activeProviderId) as any
+      const activeProvider = await providersStore.getProviderInstance(activeProviderId) as unknown
 
       if (!activeProvider) {
         debug('[Proactivity] Aborted: Failed to instantiate LLM provider.', { activeProviderId })
@@ -782,9 +822,14 @@ export const useProactivityStore = defineStore('proactivity', () => {
       const composedMessageSnapshot = toRaw(chatSession.sessionMessages[sessionId] || [])
 
       const rawStreamingContext: ChatStreamEventContext = {
-        message: { role: 'user', content: '[Heartbeat Check]', createdAt: Date.now(), id: nanoid() },
+        message: {
+          role: 'user',
+          content: '[Heartbeat Check]',
+          createdAt: Date.now(),
+          id: nanoid(),
+        },
         contexts: toRaw(chatContext.getContextsSnapshot()),
-        composedMessage: composedMessageSnapshot as any,
+        composedMessage: composedMessageSnapshot as unknown,
       }
 
       // Deep clone to ensure serializability for IPC (prevents DataCloneError)
@@ -862,10 +907,15 @@ export const useProactivityStore = defineStore('proactivity', () => {
       await chatOrchestrator.emitAssistantResponseEndHooks(trimmedReply, streamingContext)
 
       // Inscribe the proactive turn properly
-      chatSession.inscribeTurn(buildingMessage as any, sessionId)
+      chatSession.inscribeTurn(buildingMessage as unknown, sessionId)
 
       if (sessionId === chatSession.activeSessionId) {
-        chatOrchestrator.streamingMessage = { role: 'assistant', content: '', slices: [], tool_results: [] }
+        chatOrchestrator.streamingMessage = {
+          role: 'assistant',
+          content: '',
+          slices: [],
+          tool_results: [],
+        }
       }
 
       await chatOrchestrator.emitAssistantMessageHooks(buildingMessage, trimmedReply, streamingContext)
@@ -879,7 +929,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
         category: 'proactivity',
         type: 'heartbeat_spoke',
         source: activeCard.value?.name || 'AIRI',
-        textSummary: `${activeCard.value?.name || 'Character'} proactively spoke: "${trimmedReply.slice(0, 80)}${trimmedReply.length > 80 ? '...' : ''}"`,
+        textSummary: `${activeCard.value?.name || 'Character'} proactively spoke: "${trimmedReply.slice(0, 80)}${trimmedReply.length > 80
+          ? '...'
+          : ''}"`,
         payload: {
           message: trimmedReply,
           provider: activeProviderId,
@@ -897,7 +949,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
     }
     catch (err) {
       console.error('[Proactivity] Error during heartbeat evaluation:', err)
-      const errorMsg = err instanceof Error ? err.message : String(err)
+      const errorMsg = errorMessageFrom(err) ?? (String(err))
       await eventLogStore.appendEvent({
         category: 'proactivity',
         type: 'heartbeat_failed',
@@ -918,11 +970,11 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
   // Diagnostic Hook
   if (typeof window !== 'undefined') {
-    (window as any).triggerHeartbeat = (force = true) => {
+    (window as unknown).triggerHeartbeat = (force = true) => {
       debug('[Proactivity] Manual trigger initiated via window.triggerHeartbeat')
       return evaluateHeartbeat({ force })
     }
-    ;(window as any).triggerDreamState = (force = true) => {
+    ;(window as unknown).triggerDreamState = (force = true) => {
       return evaluateDreamState({ force })
     }
   }
@@ -931,7 +983,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
     // Cross-generation stale clear: if a previous HMR generation's interval
     // survived (dispose missed or raced), kill it before starting ours so
     // heartbeat/sensor calls can never multiply across reloads.
-    const hotData = import.meta.hot?.data as { heartbeatInterval?: any } | undefined
+    const hotData = import.meta.hot?.data as { heartbeatInterval?: unknown } | undefined
     if (hotData?.heartbeatInterval) {
       clearInterval(hotData.heartbeatInterval)
       hotData.heartbeatInterval = null
@@ -953,7 +1005,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
       clearInterval(heartbeatInterval)
       heartbeatInterval = null
     }
-    const hotData = import.meta.hot?.data as { heartbeatInterval?: any } | undefined
+    const hotData = import.meta.hot?.data as { heartbeatInterval?: unknown } | undefined
     if (hotData?.heartbeatInterval) {
       clearInterval(hotData.heartbeatInterval)
       hotData.heartbeatInterval = null
@@ -962,8 +1014,8 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
   // Resolves all registered tools (static + async factory functions) into a flat array.
   // Used by both the Proactivity heartbeat pipeline AND the LiveSessionStore for Gemini Bidi tool injection.
-  async function resolveRegisteredTools(): Promise<any[]> {
-    const all: any[] = []
+  async function resolveRegisteredTools(): Promise<unknown[]> {
+    const all: unknown[] = []
     for (const t of registeredTools.value) {
       if (typeof t === 'function') {
         const resolved = await t()
@@ -1012,7 +1064,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
           },
         },
       },
-    } as any)
+    } as unknown)
 
     debug(`[Proactivity] Cycled heartbeat interval: ${current}m → ${next}m`)
   }
@@ -1044,7 +1096,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
           },
         },
       },
-    } as any)
+    } as unknown)
 
     debug(`[Proactivity] Toggled respectSchedule: ${!next} → ${next}`)
   }

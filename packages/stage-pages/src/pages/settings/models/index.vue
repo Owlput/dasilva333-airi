@@ -49,7 +49,10 @@ async function extractColorsFromModel() {
 }
 
 watch(
-  [() => route.query.action, modelSettingsRef],
+  [
+    () => route.query.action,
+    modelSettingsRef,
+  ],
   ([action, refVal]) => {
     if (action === 'explore') {
       router.replace('/settings/models/explore')

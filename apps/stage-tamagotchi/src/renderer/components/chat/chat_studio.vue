@@ -28,7 +28,7 @@ function handleConfigureStudio() {
     return
   void openSettings({
     route: `/settings/airi-card?cardId=${activeCardId.value}&tab=studio`,
-  }).catch((err: any) => {
+  }).catch((err: unknown) => {
     console.error('Failed to open Studio settings:', err)
   })
 }
@@ -78,7 +78,7 @@ const parsedProseMap = computed(() => {
   }
 
   // 2. Matches place settings: ### Setting: name
-  const placeRegex = /###\s+Setting:\s+([^\n]+)\n([\s\S]*?)(?=\n###|$)/g
+  const placeRegex = /###[ \t]+Setting:[ \t]*(\S[^\n]*)\n([\s\S]*?)(?=\n###|$)/g
   let placeMatch
   while ((placeMatch = placeRegex.exec(combinedText)) !== null) {
     const rawName = placeMatch[1].trim()
@@ -96,8 +96,8 @@ const characters = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, any>
-  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, any>
+  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
+  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
 
   const list: Array<{
     key: string
@@ -163,7 +163,9 @@ const characters = computed(() => {
       if (!avatarUrl) {
         const rawPrompt = mod.prompt || asset.prompt || ''
         const match = wizardStore.findCatalogCharacter(rawPrompt)
-        const canonicalTrigger = match ? match.trigger : rawPrompt.split(',')[0]?.trim()
+        const canonicalTrigger = match
+          ? match.trigger
+          : rawPrompt.split(',')[0]?.trim()
         avatarUrl = wizardStore.getCharacterThumbUrl(canonicalTrigger) || ''
       }
 
@@ -186,14 +188,16 @@ const characters = computed(() => {
   // Gen 1 Single Character Card fallback: coalesce using the card's root identity
   // Only inject when there are truly no actor-type concepts and no model bindings anywhere
   if (isGen1SingleCharacterCard) {
-    const displayName = (activeCard.value as any).nickname || activeCard.value.name || 'Main Character'
+    const displayName = (activeCard.value as unknown).nickname || activeCard.value.name || 'Main Character'
     const mainModelId = cardModules.displayModelId
     const speech = cardModules.speech
     let avatarUrl = getModelPreviewUrl(mainModelId)
     if (!avatarUrl) {
       const rawPrompt = activeCard.value.systemPrompt || ''
       const match = wizardStore.findCatalogCharacter(rawPrompt)
-      const canonicalTrigger = match ? match.trigger : rawPrompt.split(',')[0]?.trim()
+      const canonicalTrigger = match
+        ? match.trigger
+        : rawPrompt.split(',')[0]?.trim()
       avatarUrl = wizardStore.getCharacterThumbUrl(canonicalTrigger) || ''
     }
 
@@ -221,8 +225,8 @@ const places = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, any>
-  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, any>
+  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
+  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
 
   const list: Array<{
     key: string
@@ -278,8 +282,8 @@ const otherConcepts = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, any>
-  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, any>
+  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
+  const cardModules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
 
   const list: Array<{
     key: string

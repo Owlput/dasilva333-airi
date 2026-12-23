@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { OAuthProvider } from '@proj-airi/stage-ui/libs/auth'
 
+import { errorMessageFrom } from '@moeru/std'
 import { LoginDrawer } from '@proj-airi/stage-ui/components/auth'
 import { fetchSession, signIn } from '@proj-airi/stage-ui/libs/auth'
 import { Button } from '@proj-airi/ui'
@@ -24,7 +25,7 @@ async function handleSignIn(provider: OAuthProvider) {
     await signIn(provider)
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : 'An unknown error occurred')
+    toast.error(errorMessageFrom(error) ?? ('An unknown error occurred'))
   }
   finally {
     loading.value[provider] = false

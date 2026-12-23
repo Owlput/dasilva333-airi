@@ -26,7 +26,12 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 /** The taxonomy's reading order, and the order this page groups providers in. */
-const KIND_ORDER: readonly ProviderKind[] = ['convert', 'generate', 'decide', 'measure']
+const KIND_ORDER: readonly ProviderKind[] = [
+  'convert',
+  'generate',
+  'decide',
+  'measure',
+]
 
 const KIND_ICONS: Record<ProviderKind, string> = {
   convert: 'i-solar:transfer-horizontal-bold-duotone',
@@ -63,7 +68,9 @@ interface ProfileForm {
 const { t, te } = useI18n()
 
 function translated(key: string): string {
-  return te(key) ? t(key) : key
+  return te(key)
+    ? t(key)
+    : key
 }
 
 const groups = ref<ProviderGroup[]>([])
@@ -75,7 +82,9 @@ const isSaving = ref(false)
 
 const formFields = computed<readonly ProviderConfigField[]>(() => {
   const current = form.value
-  return current ? (profileDeclaration(current.providerId)?.fields ?? []) : []
+  return current
+    ? (profileDeclaration(current.providerId)?.fields ?? [])
+    : []
 })
 
 const formDisplayName = computed(() => form.value?.displayName ?? '')
@@ -111,7 +120,9 @@ async function reload() {
             declaration,
             profiles: await listProfiles(manifest.id),
             activeId: activeProfileId(manifest.id),
-            canStore: declaration ? await canStoreProfiles(manifest.id) : false,
+            canStore: declaration
+              ? await canStoreProfiles(manifest.id)
+              : false,
           }
         }),
     )
@@ -148,11 +159,15 @@ function initialValues(
     }
 
     if (field.kind === 'number') {
-      values[field.id] = typeof raw === 'number' ? raw : undefined
+      values[field.id] = typeof raw === 'number'
+        ? raw
+        : undefined
       continue
     }
 
-    values[field.id] = typeof raw === 'string' ? raw : ''
+    values[field.id] = typeof raw === 'string'
+      ? raw
+      : ''
   }
   return values
 }
@@ -217,19 +232,26 @@ function setDraft(fieldId: string, value: unknown) {
 }
 
 function setDisplayName(value: unknown) {
-  if (form.value)
-    form.value.displayName = value === undefined || value === null ? '' : String(value)
+  if (form.value) {
+    form.value.displayName = value === undefined || value === null
+      ? ''
+      : String(value)
+  }
   issues.value = []
 }
 
 function textValue(fieldId: string): string {
   const value = form.value?.values[fieldId]
-  return typeof value === 'string' ? value : ''
+  return typeof value === 'string'
+    ? value
+    : ''
 }
 
 function numberValue(fieldId: string): number | undefined {
   const value = form.value?.values[fieldId]
-  return typeof value === 'number' ? value : undefined
+  return typeof value === 'number'
+    ? value
+    : undefined
 }
 
 function booleanValue(fieldId: string): boolean {
@@ -256,7 +278,9 @@ function issuesFor(fieldId: string): ProfileIssue[] {
 function issuesOf(failure: { issues: ProfileIssue[], code: string, message: string }): ProfileIssue[] {
   return failure.issues.length > 0
     ? failure.issues
-    : [{ code: failure.code, message: failure.message }]
+    : [
+        { code: failure.code, message: failure.message },
+      ]
 }
 
 function issueText(issue: ProfileIssue): string {

@@ -83,7 +83,9 @@ export function useArcadeCollector() {
         for (let c = 0; c < diffWidth; c++) {
           const idx = (r * diffWidth + c) * 4
           const lum = data[idx] + data[idx + 1] + data[idx + 2]
-          rowStr += lum > 40 ? '1' : '0'
+          rowStr += lum > 40
+            ? '1'
+            : '0'
         }
         currentGrid.push(rowStr)
       }
@@ -165,8 +167,12 @@ export function useArcadeCollector() {
         recordedFrames.value.push({
           t: elapsedMs.value,
           keys: intervalKeys,
-          added: added.length > 0 ? added : undefined,
-          removed: removed.length > 0 ? removed : undefined,
+          added: added.length > 0
+            ? added
+            : undefined,
+          removed: removed.length > 0
+            ? removed
+            : undefined,
         })
       }
 

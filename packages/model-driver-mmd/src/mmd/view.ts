@@ -198,7 +198,9 @@ export class MMDView {
 
     const urls = new Map<string, string>()
     let modelBlobUrl = ''
-    let modelFormat: 'pmx' | 'pmd' = hint === 'pmd' ? 'pmd' : 'pmx'
+    let modelFormat: 'pmx' | 'pmd' = hint === 'pmd'
+      ? 'pmd'
+      : 'pmx'
 
     if (isZipBytes(bytes)) {
       const zip = await JSZip.loadAsync(bytes)
@@ -217,7 +219,9 @@ export class MMDView {
       }
     }
     else {
-      modelFormat = hint === 'pmd' ? 'pmd' : 'pmx'
+      modelFormat = hint === 'pmd'
+        ? 'pmd'
+        : 'pmx'
       modelBlobUrl = URL.createObjectURL(new Blob([bytes as BlobPart]))
       this.blobUrls.push(modelBlobUrl)
     }
@@ -307,7 +311,9 @@ export class MMDView {
     mesh.traverse((object) => {
       if (!(object instanceof MeshCls))
         return
-      const materials = (Array.isArray(object.material) ? object.material : [object.material]) as unknown as MMDColorMaterial[]
+      const materials = (Array.isArray(object.material)
+        ? object.material
+        : [object.material]) as unknown as MMDColorMaterial[]
       for (const material of materials) {
         if (material.map)
           material.map.colorSpace = SRGBColorSpace
@@ -365,7 +371,9 @@ export class MMDView {
   }
 
   private setGravity(magnitude: number): void {
-    const physics = this.mesh ? this.helper?.objects.get(this.mesh)?.physics : undefined
+    const physics = this.mesh
+      ? this.helper?.objects.get(this.mesh)?.physics
+      : undefined
     physics?.setGravity?.(new Vector3(0, -magnitude, 0))
   }
 
@@ -393,12 +401,16 @@ export class MMDView {
     this.mesh.traverse((object) => {
       if (!(object instanceof MeshCls))
         return
-      const materials = Array.isArray(object.material) ? object.material : [object.material]
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : [object.material]
       for (const material of materials) {
         // NOTICE: cache the authored `transparent` once: restoring opacity to 1 must not force-disable
         // transparency on a material the rig authored as such (MMD.vue:333-350).
         const cached = material.userData.__origTransparent as boolean | undefined
-        const original = typeof cached === 'boolean' ? cached : (material.userData.__origTransparent = material.transparent ?? false)
+        const original = typeof cached === 'boolean'
+          ? cached
+          : (material.userData.__origTransparent = material.transparent ?? false)
         const opacity = overrides[material.name] ?? 1
         material.opacity = opacity
         material.transparent = original || opacity < 1
@@ -421,7 +433,9 @@ export class MMDView {
   private influence(name: string): number {
     const index = this.mesh?.morphTargetDictionary?.[name]
     const influences = this.mesh?.morphTargetInfluences
-    return index === undefined || !influences ? 0 : influences[index] ?? 0
+    return index === undefined || !influences
+      ? 0
+      : influences[index] ?? 0
   }
 
   private setInfluence(name: string, weight: number): void {
@@ -517,7 +531,9 @@ export class MMDView {
   }
 
   motionNames(): string[] {
-    return [...this.registry.keys()]
+    return [
+      ...this.registry.keys(),
+    ]
   }
 
   motionDurationMs(name: string): number | undefined {
@@ -531,8 +547,12 @@ export class MMDView {
    */
   playMotion(name: string, repeat: boolean): { handled: boolean, finished: Promise<boolean> } {
     const decision = motionPlayDecision(this.registry.has(name), repeat)
-    if (!decision.registered || !this.mixer)
-      return { handled: false, finished: Promise.resolve(false) }
+    if (!decision.registered || !this.mixer) {
+      return {
+        handled: false,
+        finished: Promise.resolve(false),
+      }
+    }
 
     const clip = this.registry.get(name)!
     const action = this.mixer.clipAction(clip)
@@ -546,7 +566,10 @@ export class MMDView {
 
     if (!decision.reportsFinish) {
       // Looping (or the mixer-less edge the decision covers): no completion is ever reported.
-      return { handled: true, finished: Promise.resolve(false) }
+      return {
+        handled: true,
+        finished: Promise.resolve(false),
+      }
     }
     const finished = new Promise<boolean>((resolve) => {
       this.pendingSettle.set(action, resolve)
@@ -637,12 +660,26 @@ export class MMDView {
     const resolved = resolveGazeBones(byName.keys())
     this.eyeBones = resolved.eyes.flatMap((name) => {
       const bone = byName.get(name)
-      return bone ? [{ bone, rest: bone.quaternion.clone() }] : []
+      return bone
+        ? [
+            {
+              bone,
+              rest: bone.quaternion.clone(),
+            },
+          ]
+        : []
     })
     // Rotating 両目 after the helper is too late — the grant solver already ran inside helper.update(); the
     // eye bones themselves are what the eyeballs are skinned to (legacy gaze.ts:47-58).
-    const head = resolved.head ? byName.get(resolved.head) : undefined
-    this.headBone = head ? { bone: head, rest: head.quaternion.clone() } : undefined
+    const head = resolved.head
+      ? byName.get(resolved.head)
+      : undefined
+    this.headBone = head
+      ? {
+          bone: head,
+          rest: head.quaternion.clone(),
+        }
+      : undefined
   }
 
   /**
@@ -726,7 +763,12 @@ export class MMDView {
       return
     const size = this.bounds.getSize(new Vector3())
     const center = this.bounds.getCenter(new Vector3())
-    const fit = computeCameraFit({ size, center, fovDeg: this.camera.fov, aspect: this.camera.aspect })
+    const fit = computeCameraFit({
+      size,
+      center,
+      fovDeg: this.camera.fov,
+      aspect: this.camera.aspect,
+    })
     this.camera.position.set(fit.x, fit.y, fit.z)
     this.camera.near = fit.near
     this.camera.far = fit.far
@@ -776,7 +818,9 @@ export class MMDView {
   describeExpressions(): { rawMorphs: string[], slots: Array<{ slot: string, name: string }> } {
     return {
       rawMorphs: [...this.rawMorphs],
-      slots: [...this.nameBySlot.entries()].map(([slot, name]) => ({ slot, name })),
+      slots: [
+        ...this.nameBySlot.entries(),
+      ].map(([slot, name]) => ({ slot, name })),
     }
   }
 
@@ -785,15 +829,21 @@ export class MMDView {
     this.mesh?.traverse((object) => {
       if (!(object instanceof MeshCls))
         return
-      const materials = Array.isArray(object.material) ? object.material : [object.material]
+      const materials = Array.isArray(object.material)
+        ? object.material
+        : [object.material]
       for (const material of materials)
         seen.set(material.name || '(unnamed)', material.opacity)
     })
-    return [...seen.entries()].map(([name, opacity]) => ({ name, opacity }))
+    return [
+      ...seen.entries(),
+    ].map(([name, opacity]) => ({ name, opacity }))
   }
 
   boneNames(): string[] {
-    return this.mesh ? this.mesh.skeleton.bones.map(bone => bone.name) : []
+    return this.mesh
+      ? this.mesh.skeleton.bones.map(bone => bone.name)
+      : []
   }
 
   hasEyeBones(): boolean {
@@ -805,7 +855,11 @@ export class MMDView {
     // (https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toDataURL).
     try {
       const canvas = this.renderer.domElement
-      return { dataUrl: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height }
+      return {
+        dataUrl: canvas.toDataURL('image/png'),
+        width: canvas.width,
+        height: canvas.height,
+      }
     }
     catch {
       return null
@@ -837,7 +891,9 @@ export class MMDView {
     return {
       loaded: this.mesh !== undefined,
       motionNames: this.motionNames(),
-      slotNames: [...this.nameBySlot.keys()],
+      slotNames: [
+        ...this.nameBySlot.keys(),
+      ],
     }
   }
 

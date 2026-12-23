@@ -42,13 +42,17 @@ function fakeStorage() {
     },
     async getBytes(key: string) {
       const value = rows.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, value: Uint8Array) {
       rows.set(key, value)
     },
     async keys() {
-      return [...rows.keys()]
+      return [
+        ...rows.keys(),
+      ]
     },
     watch<T>(_key: string, _handler: (value: T | undefined) => void) {
       return () => {}
@@ -80,7 +84,9 @@ describe('inspectArchiveEntries (pure listing)', () => {
   ])
 
   it('picks the PMX, counts texture extensions only, and lists the sibling', () => {
-    const result = inspectArchiveEntries([...sizes.keys()], sizes, 'miku.zip')
+    const result = inspectArchiveEntries([
+      ...sizes.keys(),
+    ], sizes, 'miku.zip')
     if (!result.ok)
       throw new Error('inspect failed')
     expect(result.value.name).toBe('miku')
@@ -92,12 +98,16 @@ describe('inspectArchiveEntries (pure listing)', () => {
   })
 
   it('refuses an archive with no model file', () => {
-    const result = inspectArchiveEntries(['readme.txt'], new Map([['readme.txt', 1]]), 'junk.zip')
+    const result = inspectArchiveEntries(['readme.txt'], new Map([
+      ['readme.txt', 1],
+    ]), 'junk.zip')
     expect(!result.ok && result.error.code).toBe(ContractFailureCode.UNSUPPORTED_INPUT)
   })
 
   it('names from the archive when the model basename is empty after stripping', () => {
-    const result = inspectArchiveEntries(['MODEL.PMD'], new Map([['MODEL.PMD', 10]]), 'package.zip')
+    const result = inspectArchiveEntries(['MODEL.PMD'], new Map([
+      ['MODEL.PMD', 10],
+    ]), 'package.zip')
     if (!result.ok)
       throw new Error('inspect failed')
     expect(result.value.name).toBe('MODEL')
@@ -107,7 +117,16 @@ describe('inspectArchiveEntries (pure listing)', () => {
 
 describe('inspectMMDFile', () => {
   it('inspects a zip archive through JSZip', async () => {
-    const archive = await zipBytes([['a/model.pmx', pmx()], ['a/tex.png', new Uint8Array([1])]])
+    const archive = await zipBytes([
+      [
+        'a/model.pmx',
+        pmx(),
+      ],
+      [
+        'a/tex.png',
+        new Uint8Array([1]),
+      ],
+    ])
     const result = await inspectMMDFile(file('model-set.zip', archive))
     if (!result.ok)
       throw new Error('inspect failed')
@@ -131,8 +150,15 @@ describe('inspectMMDFile', () => {
 
 describe('normalizeMMDImportFiles', () => {
   it('stores a zip verbatim — the archive is the asset', async () => {
-    const archive = await zipBytes([['x/model.pmd', pmx('PMD')]])
-    const result = await normalizeMMDImportFiles([file('set.zip', archive)])
+    const archive = await zipBytes([
+      [
+        'x/model.pmd',
+        pmx('PMD'),
+      ],
+    ])
+    const result = await normalizeMMDImportFiles([
+      file('set.zip', archive),
+    ])
     if (!result.ok)
       throw new Error('normalize failed')
     expect(result.value.format).toBe('zip')
@@ -140,7 +166,9 @@ describe('normalizeMMDImportFiles', () => {
   })
 
   it('re-packs a loose model into a single lowercased-entry zip', async () => {
-    const result = await normalizeMMDImportFiles([file('Miku.PMX', pmx())])
+    const result = await normalizeMMDImportFiles([
+      file('Miku.PMX', pmx()),
+    ])
     if (!result.ok)
       throw new Error('normalize failed')
     expect(result.value.format).toBe('pmx')
@@ -159,7 +187,12 @@ describe('normalizeMMDImportFiles', () => {
     if (!result.ok)
       throw new Error('normalize failed')
     const zip = await JSZip.loadAsync(result.value.bytes)
-    expect(Object.keys(zip.files).sort()).toEqual(['alt.pmd', 'body.png', 'model.pmx', 'toon.spa'])
+    expect(Object.keys(zip.files).sort()).toEqual([
+      'alt.pmd',
+      'body.png',
+      'model.pmx',
+      'toon.spa',
+    ])
   })
 
   it('refuses an empty selection', async () => {
@@ -172,7 +205,11 @@ describe('probeMMDFile', () => {
   it('answers a blocking finding for an unrecognizable first file and commits to nothing', async () => {
     let notified = 0
     const probe = await probeMMDFile({
-      input: { files: [file('notes.txt', new TextEncoder().encode('hi'))] } as ModelProbeInput,
+      input: {
+        files: [
+          file('notes.txt', new TextEncoder().encode('hi')),
+        ],
+      } as ModelProbeInput,
       storage: fakeStorage(),
       driverId: MMD_DRIVER_ID as ModelDriverId,
       notify: () => notified++,
@@ -191,7 +228,11 @@ describe('probeMMDFile', () => {
     const storage = fakeStorage()
     let notified = 0
     const probe = await probeMMDFile({
-      input: { files: [file('miku.pmx', pmx())] } as ModelProbeInput,
+      input: {
+        files: [
+          file('miku.pmx', pmx()),
+        ],
+      } as ModelProbeInput,
       storage,
       driverId: MMD_DRIVER_ID as ModelDriverId,
       notify: () => notified++,
@@ -202,14 +243,18 @@ describe('probeMMDFile', () => {
     expect(probe.value.name).toBe('miku')
 
     const commit = await probe.value.confirmImport({
-      selections: [{ partIndex: 0, modelId: 'model_9', profileId: 'profile_9' }],
+      selections: [
+        { partIndex: 0, modelId: 'model_9', profileId: 'profile_9' },
+      ],
     })
     if (!commit.ok)
       throw new Error('commit failed')
     expect(notified).toBe(1)
     const entry = commit.value.entries[0]
     expect(entry && entry.result.ok).toBe(true)
-    expect(entry && entry.result.ok ? entry.result.value.modelDriverId : '').toBe(MMD_DRIVER_ID)
+    expect(entry && entry.result.ok
+      ? entry.result.value.modelDriverId
+      : '').toBe(MMD_DRIVER_ID)
 
     const record = await readModelRecord(storage, 'model_9')
     expect(record?.name).toBe('miku')
@@ -238,9 +283,20 @@ describe('importMMDFile (the dev-route one-call path)', () => {
 
   it('commits the same shape the two-phase probe commits', async () => {
     const storage = fakeStorage()
-    const archive = await zipBytes([['model/x.pmx', pmx()], ['model/tex.png', new Uint8Array([1])]])
+    const archive = await zipBytes([
+      [
+        'model/x.pmx',
+        pmx(),
+      ],
+      [
+        'model/tex.png',
+        new Uint8Array([1]),
+      ],
+    ])
     const result = await importMMDFile({
-      files: [file('x.zip', archive)],
+      files: [
+        file('x.zip', archive),
+      ],
       storage,
       driverId: MMD_DRIVER_ID as ModelDriverId,
       modelId: 'model_1',

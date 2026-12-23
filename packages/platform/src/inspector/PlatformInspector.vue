@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PlatformInstanceState, SdkInstanceState } from '../types'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -134,9 +135,7 @@ async function withPending(action: PendingAction, work: () => Promise<void>, fal
     await work()
   }
   catch (error) {
-    toast.error(error instanceof Error
-      ? error.message
-      : fallback)
+    toast.error(errorMessageFrom(error) ?? (fallback))
   }
   finally {
     pending.value = null

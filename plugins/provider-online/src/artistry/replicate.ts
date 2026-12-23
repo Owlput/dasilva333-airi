@@ -8,16 +8,22 @@ const MAX_PROMPT_CHARS = 2000
 
 function stringSetting(settings: ArtistryJobSettings, key: string): string {
   const value = settings[key]
-  return typeof value === 'string' ? value.trim() : ''
+  return typeof value === 'string'
+    ? value.trim()
+    : ''
 }
 
 function numberSetting(settings: ArtistryJobSettings, key: string, fallback: number): number {
   const value = settings[key]
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback
 }
 
 function truncatePrompt(prompt: string): string {
-  return prompt.length <= MAX_PROMPT_CHARS ? prompt : `${prompt.slice(0, MAX_PROMPT_CHARS)}...`
+  return prompt.length <= MAX_PROMPT_CHARS
+    ? prompt
+    : `${prompt.slice(0, MAX_PROMPT_CHARS)}...`
 }
 
 /**
@@ -30,7 +36,9 @@ function fillPlaceholders(value: unknown, prompt: string, image: string): unknow
     let result = value
     if (result.includes('{{IMAGE}}')) {
       // A file input wants a data URL, and the caller may already have sent one.
-      const dataUrl = image.startsWith('data:') ? image : `data:image/jpeg;base64,${image}`
+      const dataUrl = image.startsWith('data:')
+        ? image
+        : `data:image/jpeg;base64,${image}`
       result = result.replace(/\{\{IMAGE\}\}/g, dataUrl)
     }
     if (result.includes('{{PROMPT}}'))
@@ -91,7 +99,9 @@ function predictUrl(model: string): string {
 
 function submitBody(model: string, input: Record<string, unknown>): Record<string, unknown> {
   const [, version] = model.split(':')
-  return version ? { version, input } : { input }
+  return version
+    ? { version, input }
+    : { input }
 }
 
 function settleOf(payload: unknown): ArtistrySettlement {
@@ -101,20 +111,29 @@ function settleOf(payload: unknown): ArtistrySettlement {
   if (status === 'succeeded')
     return { state: 'succeeded' }
   if (status === 'failed' || status === 'canceled') {
-    const message = typeof record.error === 'string' ? record.error : 'The provider reported a failed prediction.'
+    const message = typeof record.error === 'string'
+      ? record.error
+      : 'The provider reported a failed prediction.'
     return { state: 'failed', error: message }
   }
 
-  const label = status === 'starting' ? 'Queued' : 'Rendering'
+  const label = status === 'starting'
+    ? 'Queued'
+    : 'Rendering'
   return { state: 'running', actionLabel: label }
 }
 
 function outputUrl(payload: unknown): string | undefined {
   const output = (payload as { output?: unknown })?.output
-  const first = Array.isArray(output) ? output[0] : output
+  const first = Array.isArray(output)
+    ? output[0]
+    : output
 
-  if (typeof first === 'string')
-    return first.startsWith('http') ? first : undefined
+  if (typeof first === 'string') {
+    return first.startsWith('http')
+      ? first
+      : undefined
+  }
   if (first && typeof first === 'object') {
     const url = (first as { url?: unknown }).url
     if (typeof url === 'string')
@@ -256,13 +275,18 @@ const editModels: ArtistryModelOption[] = [
     promptPrefix: 'The woman\'s dress is changed to black',
     options: {
       turbo: true,
-      images: [{ value: '{{IMAGE}}' }],
+      images: [
+        { value: '{{IMAGE}}' },
+      ],
       aspect_ratio: '1:1',
     },
   },
 ]
 
-const models: ArtistryModelOption[] = [...creationModels, ...editModels]
+const models: ArtistryModelOption[] = [
+  ...creationModels,
+  ...editModels,
+]
 
 /**
  * Replicate queues a prediction and answers with it later, so the driver declares the
@@ -295,7 +319,12 @@ const declaration: ArtistryDriverDeclaration = {
       default: DEFAULT_ASPECT_RATIO,
       options: ['1:1', '16:9', '9:16', '4:3', '3:4'].map(value => ({ value, label: value })),
     },
-    { key: 'inferenceSteps', label: 'Inference Steps', control: 'number', default: DEFAULT_STEPS },
+    {
+      key: 'inferenceSteps',
+      label: 'Inference Steps',
+      control: 'number',
+      default: DEFAULT_STEPS,
+    },
   ],
   job: {
     submit(input, settings) {
@@ -306,19 +335,23 @@ const declaration: ArtistryDriverDeclaration = {
       const model = input.model?.trim() || stringSetting(settings, 'model') || DEFAULT_MODEL
       const prediction = buildInput(input, settings)
 
-      return [{
-        url: predictUrl(model),
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          Prefer: 'wait',
+      return [
+        {
+          url: predictUrl(model),
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Prefer: 'wait',
+          },
+          body: submitBody(model, prediction),
         },
-        body: submitBody(model, prediction),
-      }]
+      ]
     },
     jobId(payload) {
       const id = (payload as { id?: unknown })?.id
-      return typeof id === 'string' ? id : undefined
+      return typeof id === 'string'
+        ? id
+        : undefined
     },
     poll(jobId, _input, settings) {
       return {
@@ -329,7 +362,9 @@ const declaration: ArtistryDriverDeclaration = {
     settle: settleOf,
     artifact(payload) {
       const url = outputUrl(payload)
-      return url ? { url } : undefined
+      return url
+        ? { url }
+        : undefined
     },
   },
 }

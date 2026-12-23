@@ -4,6 +4,8 @@ import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { ModelInfo, VoiceInfo } from '../../types'
 import type { VoicevoxSynthesisParameters } from '../voicevox/engine'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { baseUrlField, speechFieldKey } from '../../fields'
 import { defineProvider } from '../registry'
 import { fetchEngineVersion, fetchSpeakers, synthesizeSpeech } from '../voicevox/engine'
@@ -67,7 +69,9 @@ const aivisSpeechFields = {
 } satisfies ProviderFormFields<AivisSpeechConfig>
 
 function resolveBaseUrl(config: AivisSpeechConfig): string {
-  return typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
+  return typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
 }
 
 function resolveSynthesisParameters(config: AivisSpeechConfig): VoicevoxSynthesisParameters {
@@ -124,7 +128,10 @@ export const providerAivisSpeech = defineProvider<AivisSpeechConfig>({
             { signal: init?.signal ?? undefined },
           )
 
-          return new Response(wav, { headers: { 'Content-Type': 'audio/wav' }, status: 200 })
+          return new Response(wav, {
+            headers: { 'Content-Type': 'audio/wav' },
+            status: 200,
+          })
         },
       }),
     }
@@ -150,7 +157,9 @@ export const providerAivisSpeech = defineProvider<AivisSpeechConfig>({
           id: String(style.id),
           name: `${speaker.name} / ${style.name}`,
           provider: 'aivis-speech',
-          languages: [{ code: 'ja', title: 'Japanese' }],
+          languages: [
+            { code: 'ja', title: 'Japanese' },
+          ],
         })))
       }
       catch {
@@ -163,33 +172,46 @@ export const providerAivisSpeech = defineProvider<AivisSpeechConfig>({
   // that can tell them it is not running.
   validationRequiredWhen: () => true,
   validators: {
-    validateProvider: [({ t }) => ({
-      id: 'aivis-speech:check-connectivity',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-connectivity.title'),
-      validator: async (config) => {
-        const baseUrl = resolveBaseUrl(config)
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 5000)
+    validateProvider: [
+      ({ t }) => ({
+        id: 'aivis-speech:check-connectivity',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-connectivity.title'),
+        validator: async (config) => {
+          const baseUrl = resolveBaseUrl(config)
+          const controller = new AbortController()
+          const timeout = setTimeout(() => controller.abort(), 5000)
 
-        try {
-          await fetchEngineVersion(baseUrl, { signal: controller.signal })
-        }
-        catch (error) {
-          const reason = `Cannot reach AivisSpeech engine: ${error instanceof Error ? error.message : 'Unknown error'}\nMake sure the engine is running on ${baseUrl}.`
-          return {
-            errors: [{ error: error instanceof Error ? error : new Error(reason) }],
-            reason,
-            reasonKey: '',
-            valid: false,
+          try {
+            await fetchEngineVersion(baseUrl, { signal: controller.signal })
           }
-        }
-        finally {
-          clearTimeout(timeout)
-        }
+          catch (error) {
+            const reason = `Cannot reach AivisSpeech engine: ${errorMessageFrom(error) ?? ('Unknown error')}\nMake sure the engine is running on ${baseUrl}.`
+            return {
+              errors: [
+                {
+                  error: error instanceof Error
+                    ? error
+                    : new Error(reason),
+                },
+              ],
+              reason,
+              reasonKey: '',
+              valid: false,
+            }
+          }
+          finally {
+            clearTimeout(timeout)
+          }
 
-        return { errors: [], reason: '', reasonKey: '', valid: true }
-      },
-    })],
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
+        },
+      }),
+    ],
   },
   capabilities: {
     speech: {

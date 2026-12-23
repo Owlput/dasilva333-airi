@@ -35,7 +35,7 @@ const definition = protoLoader.loadSync(
   },
 )
 
-const loaded = grpcModule.loadPackageDefinition(definition) as any
+const loaded = grpcModule.loadPackageDefinition(definition) as unknown
 const RelayService = loaded.airi.platform.Relay
 
 export interface RelayServer {

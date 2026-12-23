@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 /**
  * LevelDB Integrity Guard for Electron Main Process
  *
@@ -15,10 +16,12 @@
  * corruptions, creates a forensic diagnostic dump, presents a clear user warning,
  * and halts the process before Chromium can nuke the data.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
+import { Buffer } from 'node:buffer'
+
+import { errorMessageFrom } from '@moeru/std'
 import { dialog } from 'electron'
 
 // ============================================================================
@@ -31,7 +34,9 @@ const crc32cTable = new Uint32Array(256)
 for (let i = 0; i < 256; i++) {
   let crc = i
   for (let j = 0; j < 8; j++) {
-    crc = (crc & 1) ? (CRC32C_POLYNOMIAL ^ (crc >>> 1)) : (crc >>> 1)
+    crc = (crc & 1)
+      ? (CRC32C_POLYNOMIAL ^ (crc >>> 1))
+      : (crc >>> 1)
   }
   crc32cTable[i] = crc >>> 0
 }
@@ -150,7 +155,7 @@ export function validateLevelDbWalLog(filePath: string): WalValidationResult {
       valid: false,
       totalRecords: 0,
       lastValidOffset: 0,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessageFrom(err) ?? (String(err)),
     }
   }
 }
@@ -277,7 +282,7 @@ export function ensureLevelDBIntegrityOrHalt(userDataPath: string): boolean {
           const repair = attemptWalRepair(rawBuf, result.lastValidOffset)
 
           if (repair.repaired && repair.repairedBuf) {
-            console.log(
+            console.info(
               `[LevelDBGuard] Auto-repair succeeded using strategy '${repair.strategy}'! `
               + `Preserved ${repair.totalRecords} records in ${logFile}. `
               + `Forensic snapshot saved to ${diagDir}. Continuing startup safely.`,
@@ -327,7 +332,7 @@ export function ensureLevelDBIntegrityOrHalt(userDataPath: string): boolean {
       }
     }
 
-    console.log('[LevelDBGuard] IndexedDB LevelDB integrity verified (clean).')
+    console.info('[LevelDBGuard] IndexedDB LevelDB integrity verified (clean).')
     return true
   }
   catch (err) {

@@ -1,3 +1,5 @@
+import process from 'node:process'
+
 export interface McpToolDescriptor {
   serverName: string
   name: string
@@ -54,6 +56,12 @@ export interface McpToolBridge {
   applyAndRestart?: () => Promise<unknown>
 }
 
+declare global {
+  interface Window {
+    __AIRI_MCP_BRIDGE__?: McpToolBridge
+  }
+}
+
 export async function ensureMcpServersForAllowedTools(allowedTools: string[] | undefined): Promise<boolean> {
   if (!allowedTools || !allowedTools.length)
     return false
@@ -108,7 +116,9 @@ export async function ensureMcpServersForAllowedTools(allowedTools: string[] | u
     // 2. Ensure filesystem if filesystem is enabled
     if (hasFilesystem) {
       if (!servers.filesystem) {
-        const home = typeof process !== 'undefined' && process.env?.HOME ? process.env.HOME : '/Users'
+        const home = typeof process !== 'undefined' && process.env?.HOME
+          ? process.env.HOME
+          : '/Users'
         servers.filesystem = {
           command: 'npx',
           args: [
@@ -132,7 +142,7 @@ export async function ensureMcpServersForAllowedTools(allowedTools: string[] | u
     }
 
     if (changed) {
-      console.log('[mcp-tool-bridge] 🛠️ Automatically updating mcp.json with required server configs:', Object.keys(servers))
+      console.info('[mcp-tool-bridge] 🛠️ Automatically updating mcp.json with required server configs:', Object.keys(servers))
       await bridge.updateConfig({ mcpServers: servers })
       if (bridge.applyAndRestart) {
         bridge.applyAndRestart().catch((err) => {
@@ -161,14 +171,14 @@ export function setMcpToolBridge(nextBridge: McpToolBridge) {
 
   // Expose globally for cross-context stability
   if (typeof window !== 'undefined') {
-    ;(window as any).__AIRI_MCP_BRIDGE__ = nextBridge
+    window.__AIRI_MCP_BRIDGE__ = nextBridge
   }
 }
 
 export function clearMcpToolBridge() {
   bridge = undefined
   if (typeof window !== 'undefined') {
-    delete (window as any).__AIRI_MCP_BRIDGE__
+    delete window.__AIRI_MCP_BRIDGE__
   }
 }
 
@@ -177,7 +187,9 @@ export function clearMcpToolBridge() {
  * Returns undefined if the bridge is not initialized.
  */
 export function tryGetMcpToolBridge(): McpToolBridge | undefined {
-  return bridge || (typeof window !== 'undefined' ? (window as any).__AIRI_MCP_BRIDGE__ : undefined)
+  return bridge || (typeof window !== 'undefined'
+    ? window.__AIRI_MCP_BRIDGE__
+    : undefined)
 }
 
 /**

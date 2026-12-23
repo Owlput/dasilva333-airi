@@ -33,7 +33,12 @@ export async function setupSettingsWindowInvokes(params: {
 
   const { context } = createContext(ipcMain, params.settingsWindow)
 
-  await setupBaseWindowElectronInvokes({ context, window: params.settingsWindow, i18n: params.i18n, serverChannel: params.serverChannel })
+  await setupBaseWindowElectronInvokes({
+    context,
+    window: params.settingsWindow,
+    i18n: params.i18n,
+    serverChannel: params.serverChannel,
+  })
 
   createWidgetsService({ context, widgetsManager: params.widgetsManager, window: params.settingsWindow })
   createAutoUpdaterService({ context, window: params.settingsWindow, service: params.autoUpdater })

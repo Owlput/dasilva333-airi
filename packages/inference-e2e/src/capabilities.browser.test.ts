@@ -37,12 +37,15 @@ describe('the test browser', () => {
   it('exposes WebGPU, and says whether it has an adapter', () => {
     // Both halves are load-bearing: the object is always there, the adapter is
     // what the provider suites gate on.
-    expect((navigator as unknown as { gpu?: unknown }).gpu).toBeDefined()
+    const gpuApi = navigator.gpu
+    expect(gpuApi).toBeDefined()
 
     console.info(
-      `[inference-e2e] webgpu: api=${(navigator as unknown as { gpu?: unknown }).gpu ? 'yes' : 'no'} `
-      + `adapter=${gpu.available ? `${gpu.vendor}/${gpu.architecture}` : 'none'} f16=${gpu.shaderF16} `
-      + `mode=${gpu.available ? 'gpu' : 'cpu'}`,
+      `[inference-e2e] webgpu: api=${gpuApi ? 'yes' : 'no'} `
+      + `adapter=${gpu.available
+        ? `${gpu.vendor}/${gpu.architecture}`
+        : 'none'} f16=${gpu.shaderF16} `
+        + `mode=${gpu.available ? 'gpu' : 'cpu'}`,
     )
   })
 
@@ -67,10 +70,9 @@ describe('the test browser', () => {
 
   it('can store a model-sized blob in Cache Storage', async () => {
     // Laya stores its 414 MB ONNX file in `laya-cache`, WebLLM its weight shards,
-    // and transformers every artefact it downloads. If the origin's quota is
-    // smaller than one model, those providers fail at `cache.put` with "Unexpected
-    // internal error" —which looks like a broken model, so it is worth asserting
-    // the capability directly.
+    // and transformers every artefact it downloads. If the origin's quota is smaller
+    // than one model, those providers fail at `cache.put` with "Unexpected internal
+    // error", which looks like a broken model; assert the capability directly.
     const estimate = await navigator.storage.estimate()
     console.info(`[inference-e2e] storage: quota=${Math.round((estimate.quota ?? 0) / 1024 / 1024)} MB used=${Math.round((estimate.usage ?? 0) / 1024 / 1024)} MB`)
 
@@ -78,8 +80,13 @@ describe('the test browser', () => {
     const cache = await caches.open('inference-e2e-capability')
     const url = 'https://example.invalid/model-shard.bin'
     try {
-      await cache.put(url, new Response(new Blob([new Uint8Array(size)]), {
-        headers: { 'content-length': String(size), 'content-type': 'application/octet-stream' },
+      await cache.put(url, new Response(new Blob([
+        new Uint8Array(size),
+      ]), {
+        headers: {
+          'content-length': String(size),
+          'content-type': 'application/octet-stream',
+        },
       }))
       const stored = await cache.match(url)
       expect(stored).toBeDefined()
@@ -91,8 +98,13 @@ describe('the test browser', () => {
       for (const megabytes of [128, 200, 414]) {
         const bytes = megabytes * 1024 * 1024
         try {
-          await cache.put(`https://example.invalid/shard-${megabytes}.bin`, new Response(new Blob([new Uint8Array(bytes)]), {
-            headers: { 'content-length': String(bytes), 'content-type': 'application/octet-stream' },
+          await cache.put(`https://example.invalid/shard-${megabytes}.bin`, new Response(new Blob([
+            new Uint8Array(bytes),
+          ]), {
+            headers: {
+              'content-length': String(bytes),
+              'content-type': 'application/octet-stream',
+            },
           }))
           console.info(`[inference-e2e] cache.put ${megabytes} MB: ok`)
         }
@@ -117,15 +129,11 @@ describe('the test browser', () => {
   })
 
   it('decodes a PNG *URL* into a RawImage the same size', async () => {
-    // The two providers that read an image from a URL (`blip`, `moondream`) call
-    // `RawImage.fromURL`, and this used to return a RawImage of 0x0: the pixels
-    // were decoded (1,048,576 bytes) but the dimensions were lost, so the provider
-    // built a zero-sized `ImageData` and threw
-    // `IndexSizeError: The source width is zero`. The cause was ours, not the
-    // library's: `patches/@huggingface__transformers.patch` closed the
-    // `ImageBitmap` before reading its width and height back, and a closed bitmap
-    // reports 0. The patch now captures the dimensions before detaching, so this
-    // is a plain assertion again instead of an `it.fails` pin.
+    // The two providers that read an image URL (`blip`, `moondream`) call
+    // `RawImage.fromURL`, which once returned 0x0: pixels decoded but dimensions
+    // lost, so a zero-sized ImageData threw `IndexSizeError`. Our transformers patch
+    // closed the ImageBitmap before reading its width and height; it now captures
+    // them first, so this is a plain assertion.
     const image = await RawImage.fromURL(subjectCanvas(512, 512).toDataURL('image/png'))
     expect(image.width).toBe(512)
     expect(image.height).toBe(512)

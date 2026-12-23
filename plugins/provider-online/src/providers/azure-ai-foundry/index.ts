@@ -38,7 +38,7 @@ export const providerAzureAIFoundry = defineProvider<AzureAIFoundryConfig>({
       apiKey: async () => (config.apiKey ?? '').trim(),
       resourceName: (config.resourceName ?? '').trim(),
       apiVersion: config.apiVersion?.trim(),
-    }) as any
+    })
   },
 
   extraMethods: {
@@ -48,14 +48,16 @@ export const providerAzureAIFoundry = defineProvider<AzureAIFoundryConfig>({
       if (!modelId)
         return []
 
-      return [{
-        id: modelId,
-        name: modelId,
-        provider: 'azure-ai-foundry',
-        description: '',
-        contextLength: 0,
-        deprecated: false,
-      } satisfies ModelInfo]
+      return [
+{
+  id: modelId,
+  name: modelId,
+  provider: 'azure-ai-foundry',
+  description: '',
+  contextLength: 0,
+  deprecated: false,
+} satisfies ModelInfo,
+      ]
     },
   },
   validationRequiredWhen(config) {
@@ -68,20 +70,37 @@ export const providerAzureAIFoundry = defineProvider<AzureAIFoundryConfig>({
         name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
         validator: async (config) => {
           const errors: Array<{ error: unknown }> = []
-          const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-          const resourceName = typeof config.resourceName === 'string' ? config.resourceName.trim() : ''
-          const modelId = typeof config.modelId === 'string' ? config.modelId.trim() : ''
+          const apiKey = typeof config.apiKey === 'string'
+            ? config.apiKey.trim()
+            : ''
+          const resourceName = typeof config.resourceName === 'string'
+            ? config.resourceName.trim()
+            : ''
+          const modelId = typeof config.modelId === 'string'
+            ? config.modelId.trim()
+            : ''
 
-          if (!apiKey)
-            errors.push({ error: new Error('API key is required.') })
-          if (!resourceName)
-            errors.push({ error: new Error('Resource name is required.') })
-          if (!modelId)
-            errors.push({ error: new Error('Model ID is required.') })
+          if (!apiKey) {
+            errors.push({
+              error: new Error('API key is required.'),
+            })
+          }
+          if (!resourceName) {
+            errors.push({
+              error: new Error('Resource name is required.'),
+            })
+          }
+          if (!modelId) {
+            errors.push({
+              error: new Error('Model ID is required.'),
+            })
+          }
 
           return {
             errors,
-            reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
             reasonKey: '',
             valid: errors.length === 0,
           }

@@ -20,7 +20,7 @@ export function publishDebugBridge(pinia: Pinia, stores: Record<string, DebugSto
   if (typeof window === 'undefined')
     return
 
-  const bridge = ((window as any).airi ??= {})
+  const bridge = ((window as unknown).airi ??= {})
 
   for (const [name, resolve] of Object.entries(stores)) {
     Object.defineProperty(bridge, name, {

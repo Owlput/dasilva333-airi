@@ -42,11 +42,20 @@ export const MessageExampleSchema = array(
 
 export const AiriCognitionSchema = looseObject({
   enabled: optional(boolean()),
-  processor: optional(union([literal('none'), literal('local_nan0'), literal('universe_rag')])),
+  processor: optional(union([
+    literal('none'),
+    literal('local_nan0'),
+    literal('universe_rag'),
+  ])),
   provider: optional(string()),
   model: optional(string()),
   affect: optional(looseObject({
-    preset: optional(union([literal('gremlin'), literal('companion'), literal('analyst'), literal('sentry')])),
+    preset: optional(union([
+      literal('gremlin'),
+      literal('companion'),
+      literal('analyst'),
+      literal('sentry'),
+    ])),
     baselineSuspicion: optional(number()),
     baselineAttachment: optional(number()),
     baselinePride: optional(number()),
@@ -104,12 +113,18 @@ const AiriModulesSchema = object({
   })),
   displayModelId: optional(string()),
   vrm: optional(object({
-    source: optional(union([literal('file'), literal('url')])),
+    source: optional(union([
+      literal('file'),
+      literal('url'),
+    ])),
     file: optional(string()),
     url: optional(string()),
   })),
   live2d: optional(object({
-    source: optional(union([literal('file'), literal('url')])),
+    source: optional(union([
+      literal('file'),
+      literal('url'),
+    ])),
     file: optional(string()),
     url: optional(string()),
     activeExpressions: optional(record(string(), number())),
@@ -142,7 +157,11 @@ const AiriHeartbeatSchema = object({
 const AiriDreamStateSchema = object({
   enabled: boolean(),
   strictAfkGating: boolean(),
-  journalingThreshold: union([literal('minimal'), literal('balanced'), literal('lush')]),
+  journalingThreshold: union([
+    literal('minimal'),
+    literal('balanced'),
+    literal('lush'),
+  ]),
   maxSessionsPerDay: number(),
   sessionTimeoutMinutes: number(),
   afkThresholdMinutes: number(),
@@ -176,19 +195,36 @@ const AiriShortTermMemorySchema = object({
 
 const AiriScreenWatchingSchema = object({
   enabled: boolean(),
-  deliveryMode: optional(union([literal('both'), literal('bubble_only'), literal('tts_only'), literal('off')])),
-  sourceType: optional(union([literal('displays'), literal('applications'), literal('auto_focused')])),
+  deliveryMode: optional(union([
+    literal('both'),
+    literal('bubble_only'),
+    literal('tts_only'),
+    literal('off'),
+  ])),
+  sourceType: optional(union([
+    literal('displays'),
+    literal('applications'),
+    literal('auto_focused'),
+  ])),
   sourceId: optional(string()),
   captureIntervalMs: optional(number()),
   downscalePercent: optional(number()),
-  workload: optional(union([literal('attention-guard'), literal('screen:interpret'), literal('screen:ocr')])),
+  workload: optional(union([
+    literal('attention-guard'),
+    literal('screen:interpret'),
+    literal('screen:ocr'),
+  ])),
   publishToContext: optional(boolean()),
   interestTags: optional(array(string())),
   deferWhileSpeaking: optional(boolean()),
   maxPerHour: optional(number()),
   hysteresisMinutes: optional(number()),
   enableVlm: optional(boolean()),
-  vlmTier: optional(union([literal('lightweight'), literal('moondream'), literal('external')])),
+  vlmTier: optional(union([
+    literal('lightweight'),
+    literal('moondream'),
+    literal('external'),
+  ])),
   respectSchedule: optional(boolean()),
   pauseWhenAfk: optional(boolean()),
   afkThresholdMinutes: optional(number()),
@@ -200,7 +236,10 @@ const AiriOutfitSchema = object({
   icon: optional(string()),
   tag: optional(string()),
   meshes: optional(array(string())),
-  type: optional(union([literal('base'), literal('overlay')])),
+  type: optional(union([
+    literal('base'),
+    literal('overlay'),
+  ])),
   expressions: optional(record(string(), number())),
   defaultEnabled: optional(boolean()),
 })
@@ -279,7 +318,11 @@ const AiriExtensionSchema = looseObject({
   groundingTopicsEnabled: optional(boolean()),
   groundingDirectorScratchpadEnabled: optional(boolean()),
   salienceGateEnabled: optional(boolean()),
-  firstHopProcessor: optional(union([literal('default'), literal('nan0'), literal('universe_rag')])),
+  firstHopProcessor: optional(union([
+    literal('default'),
+    literal('nan0'),
+    literal('universe_rag'),
+  ])),
   universeRag: optional(looseObject({
     enabled: optional(boolean()),
     minScore: optional(number()),
@@ -354,7 +397,10 @@ const AiriExtensionSchema = looseObject({
     autonomousEnabled: optional(boolean()),
     autonomousThreshold: optional(number()),
     autonomousHistoryDepth: optional(number()),
-    autonomousModelMode: optional(union([literal('inherit'), literal('custom')])),
+    autonomousModelMode: optional(union([
+      literal('inherit'),
+      literal('custom'),
+    ])),
     autonomousProvider: optional(string()),
     autonomousModel: optional(string()),
     autonomousMonitorEnabled: optional(boolean()),

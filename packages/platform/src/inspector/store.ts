@@ -1,5 +1,6 @@
 import type { PlatformEnumeration, PlatformInstance, PlatformInstanceSnapshot } from '../types'
 
+import { errorMessageFrom } from '@moeru/std'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
@@ -94,9 +95,7 @@ export const usePlatformInspectorStore = defineStore('devtools:platform-inspecto
       return nextSnapshot
     }
     catch (cause) {
-      error.value = cause instanceof Error
-        ? cause.message
-        : 'Platform inspector request failed.'
+      error.value = errorMessageFrom(cause) ?? ('Platform inspector request failed.')
       throw cause
     }
     finally {

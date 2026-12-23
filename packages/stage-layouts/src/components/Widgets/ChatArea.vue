@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ProviderRequirementNotice } from '@proj-airi/inference-sdk/provider-settings'
 import { estimateTokens, formatTokenCount } from '@proj-airi/stage-shared'
 import {
@@ -25,7 +26,7 @@ import { toast } from 'vue-sonner'
 import { BackgroundDialogPicker } from '../Backgrounds'
 
 const props = defineProps<{
-  tools?: any[]
+  tools?: unknown[]
 }>()
 
 const showContext = ref(false)
@@ -63,9 +64,7 @@ function handleSendError(error: unknown) {
     toast.error(blockedMessage())
     return
   }
-  toast.error(error instanceof Error
-    ? error.message
-    : String(error))
+  toast.error(errorMessageFrom(error) ?? (String(error)))
 }
 
 // Initialize shared useChatComposer composable

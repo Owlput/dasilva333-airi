@@ -1,4 +1,3 @@
-import type { EventContext } from '@moeru/eventa'
 import type { Analyser, AnalyserBeatEvent, AnalyserWorkletParameters } from '@nekopaw/tempora'
 
 import type { BeatSyncDetectorEventMap, BeatSyncDetectorState } from './types'
@@ -56,13 +55,13 @@ export function createBeatSyncDetector(options: CreateBeatSyncDetectorOptions): 
   let inputAnalyserNode: AnalyserNode | undefined
   let inputAnalyserBuffer: Uint8Array<ArrayBuffer> | undefined
 
-  const listeners: { [K in keyof BeatSyncDetectorEventMap]: Array<(...args: any) => void> } = {
+  const listeners: { [K in keyof BeatSyncDetectorEventMap]: Array<BeatSyncDetectorEventMap[K]> } = {
     stateChange: [],
     beat: [],
   }
 
   const emit = <E extends keyof BeatSyncDetectorEventMap>(event: E, ...args: Parameters<BeatSyncDetectorEventMap[E]>) => {
-    listeners[event].forEach(listener => listener(...args))
+    (listeners[event] as Array<BeatSyncDetectorEventMap[E]>).forEach(listener => (listener as (...args: Parameters<BeatSyncDetectorEventMap[E]>) => void)(...args))
   }
 
   const stop = () => {
@@ -204,7 +203,7 @@ export function createBeatSyncDetector(options: CreateBeatSyncDetectorOptions): 
   })
 
   const off = <E extends keyof BeatSyncDetectorEventMap>(event: E, listener: BeatSyncDetectorEventMap[E]) => {
-    const listenerFns = listeners[event]
+    const listenerFns = listeners[event] as Array<BeatSyncDetectorEventMap[E]>
     if (!listenerFns) {
       throw new Error(`Unknown event: ${event}`)
     }
@@ -215,7 +214,7 @@ export function createBeatSyncDetector(options: CreateBeatSyncDetectorOptions): 
   }
 
   const on = <E extends keyof BeatSyncDetectorEventMap>(event: E, listener: BeatSyncDetectorEventMap[E]) => {
-    const listenerFns = listeners[event]
+    const listenerFns = listeners[event] as Array<BeatSyncDetectorEventMap[E]>
     if (!listenerFns) {
       throw new Error(`Unknown event: ${event}`)
     }
@@ -255,7 +254,8 @@ function getDetector() {
   return detector
 }
 
-let context: EventContext<any, any> | undefined
+type BeatSyncContext = ReturnType<typeof createContext>
+let context: BeatSyncContext | undefined
 function getContext() {
   if (!context)
     context = createContext()
@@ -263,7 +263,8 @@ function getContext() {
   return context
 }
 
-let electronMainContext: EventContext<any, any> | undefined
+type ElectronBeatSyncContext = ReturnType<typeof import('@moeru/eventa/adapters/electron/renderer').createContext>['context']
+let electronMainContext: ElectronBeatSyncContext | undefined
 async function ensureElectronBeatSyncWindow() {
   if (!isStageTamagotchi())
     return

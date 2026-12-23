@@ -15,6 +15,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DViewSettings } from '../settings'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout, FieldCheckbox, FieldRange, SelectTab, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -77,9 +78,7 @@ async function load() {
     settings.value = await readViewSettings(props.services)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -92,9 +91,7 @@ function preview<K extends keyof Live2DViewSettings>(key: K, value: Live2DViewSe
     settings.value = previewViewSettings(props.services, settings.value, { [key]: value })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -105,9 +102,7 @@ async function commit() {
     await commitViewSettings(props.services)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 

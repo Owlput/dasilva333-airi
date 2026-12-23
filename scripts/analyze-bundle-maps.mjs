@@ -1,8 +1,10 @@
+import process from 'node:process'
+
 // Analyzes vite SOURCE_MAP=true output: attributes each chunk's bytes to its
 // source modules (via the mappings stream, not content-size guessing), then
 // aggregates by npm package / workspace package.
 // Usage: node scripts/analyze-bundle-maps.mjs <dist-dir> [--top 25] [--chunk <name-filter>]
-import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const distDir = process.argv[2] ?? 'apps/stage-web/dist'
@@ -30,7 +32,9 @@ function decodeVlqSegment(str) {
     else {
       const negate = value & 1
       value >>= 1
-      out.push(negate ? -value : value)
+      out.push(negate
+        ? -value
+        : value)
       shift = 0
       value = 0
     }
@@ -64,7 +68,10 @@ function classifySource(src) {
   const ws = src.match(/[/\\](packages|plugins|apps|internal)[/\\]([^/\\]+)/)
   if (ws)
     return { kind: ws[1], name: `${ws[1]}/${ws[2]}` }
-  return { kind: 'other', name: src.split(/[\\/]/).slice(-2).join('/') }
+  return {
+    kind: 'other',
+    name: src.split(/[\\/]/).slice(-2).join('/'),
+  }
 }
 
 function analyzeChunk(chunkPath) {
@@ -96,13 +103,19 @@ function analyzeChunk(chunkPath) {
     const lineLen = (lines[li] ?? '').length
     for (let i = 0; i < parsed.length; i++) {
       const start = parsed[i]
-      const end = i + 1 < parsed.length ? parsed[i + 1] : lineLen
+      const end = i + 1 < parsed.length
+        ? parsed[i + 1]
+        : lineLen
       const span = Math.max(0, end - start)
       const src = map.sources[srcIdx] ?? 'unknown'
       perSource.set(src, (perSource.get(src) ?? 0) + span)
     }
   }
-  return { chunk: relative(distDir, chunkPath), chunkBytes: statSync(chunkPath).size, perSource }
+  return {
+    chunk: relative(distDir, chunkPath),
+    chunkBytes: statSync(chunkPath).size,
+    perSource,
+  }
 }
 
 const assetsDir = join(distDir, 'assets')
@@ -111,7 +124,7 @@ if (chunkFilter)
   chunks = chunks.filter(c => c.chunk.includes(chunkFilter))
 
 if (chunks.length === 0) {
-  console.log('no chunks with .map files found — was SOURCE_MAP=true used?')
+  console.info('no chunks with .map files found — was SOURCE_MAP=true used?')
   process.exit(1)
 }
 
@@ -126,28 +139,34 @@ for (const c of chunks) {
   }
 }
 
-console.log(`chunks analyzed: ${chunks.length}, mapped bytes total: ${(mappedTotal / 1024 / 1024).toFixed(2)} MB`)
-console.log(`\nTop ${topN} contributors across analyzed chunks:`)
-const sorted = [...agg.entries()].sort((a, b) => b[1] - a[1])
+console.info(`chunks analyzed: ${chunks.length}, mapped bytes total: ${(mappedTotal / 1024 / 1024).toFixed(2)} MB`)
+console.info(`\nTop ${topN} contributors across analyzed chunks:`)
+const sorted = [
+  ...agg.entries(),
+].sort((a, b) => b[1] - a[1])
 for (const [key, bytes] of sorted.slice(0, topN))
-  console.log(`  ${(bytes / 1024).toFixed(0).padStart(8)} KB  ${key}`)
+  console.info(`  ${(bytes / 1024).toFixed(0).padStart(8)} KB  ${key}`)
 
-console.log('\nPer-chunk top 8:')
+console.info('\nPer-chunk top 8:')
 for (const c of chunks.sort((a, b) => b.chunkBytes - a.chunkBytes).slice(0, 6)) {
-  const inner = [...c.perSource.entries()].sort((a, b) => b[1] - a[1])
+  const inner = [
+    ...c.perSource.entries(),
+  ].sort((a, b) => b[1] - a[1])
   const byPkg = new Map()
   for (const [src, bytes] of inner) {
     const k = classifySource(src)
     const key = `${k.kind}::${k.name}`
     byPkg.set(key, (byPkg.get(key) ?? 0) + bytes)
   }
-  console.log(`\n  ${c.chunk} (${(c.chunkBytes / 1024).toFixed(0)} KB)`)
-  for (const [key, bytes] of [...byPkg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8))
-    console.log(`    ${(bytes / 1024).toFixed(0).padStart(7)} KB  ${key}`)
+  console.info(`\n  ${c.chunk} (${(c.chunkBytes / 1024).toFixed(0)} KB)`)
+  for (const [key, bytes] of [
+    ...byPkg.entries(),
+  ].sort((a, b) => b[1] - a[1]).slice(0, 8))
+    console.info(`    ${(bytes / 1024).toFixed(0).padStart(7)} KB  ${key}`)
 }
 
 if (drill) {
-  console.log(`\nDrill: files under "${drill}" per chunk`)
+  console.info(`\nDrill: files under "${drill}" per chunk`)
   const files = new Map()
   for (const c of chunks) {
     for (const [src, bytes] of c.perSource) {
@@ -157,6 +176,8 @@ if (drill) {
       files.set(rel, (files.get(rel) ?? 0) + bytes)
     }
   }
-  for (const [rel, bytes] of [...files.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30))
-    console.log(`  ${(bytes / 1024).toFixed(0).padStart(7)} KB  ${rel}`)
+  for (const [rel, bytes] of [
+    ...files.entries(),
+  ].sort((a, b) => b[1] - a[1]).slice(0, 30))
+    console.info(`  ${(bytes / 1024).toFixed(0).padStart(7)} KB  ${rel}`)
 }

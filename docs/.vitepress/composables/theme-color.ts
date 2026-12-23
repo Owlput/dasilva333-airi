@@ -1,7 +1,14 @@
-import Color from 'colorjs.io'
-
 import { withRetry } from '@moeru/std'
 import { useDark } from '@vueuse/core'
+
+function normalizeColor(value: string): string {
+  const context = document.createElement('canvas').getContext('2d')
+  if (!context) {
+    return value
+  }
+  context.fillStyle = value
+  return context.fillStyle
+}
 
 export function themeColorFromPropertyOf(colorFromClass: string, property: string): () => Promise<string> {
   return async () => {
@@ -37,7 +44,7 @@ export function useThemeColor(colorFrom: () => string | Promise<string>) {
     if (!('window' in globalThis) || globalThis.window == null)
       return
 
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', new Color(await colorFrom()).to('srgb').toString({ format: 'hex' }))
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', normalizeColor(await colorFrom()))
   }
 
   return {

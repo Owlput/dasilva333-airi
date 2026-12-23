@@ -45,7 +45,9 @@ export interface Live2DFit {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 /**

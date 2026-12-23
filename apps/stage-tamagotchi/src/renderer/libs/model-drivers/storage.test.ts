@@ -42,7 +42,9 @@ class IndexedDbShapedBackend implements UnstorageLike {
   private makeKey(key: string) {
     // `unstorage` strips the mountpoint before it hands a key to a mounted driver, and the driver then prepends
     // its own `base`. Reproduced, because the composed key unstorage returns is what breaks the scan.
-    const relative = key.startsWith(NAMESPACE) ? key.slice(NAMESPACE.length) : key
+    const relative = key.startsWith(NAMESPACE)
+      ? key.slice(NAMESPACE.length)
+      : key
     return `${DRIVER_BASE}:${relative}`
   }
 
@@ -70,8 +72,12 @@ class IndexedDbShapedBackend implements UnstorageLike {
   async getKeys(base = ''): Promise<string[]> {
     // `mountpoint + normalizeKey(driverKey)`, then `filterKeyByBase` — the whole of unstorage's `getKeys` for a
     // single mount whose driver ignores `base`.
-    const normalizedBase = base ? `${normalizeKey(base)}:` : ''
-    return [...this.data.keys()]
+    const normalizedBase = base
+      ? `${normalizeKey(base)}:`
+      : ''
+    return [
+      ...this.data.keys(),
+    ]
       .map(key => `${NAMESPACE}${normalizeKey(key)}`)
       .filter(key => key.startsWith(normalizedBase))
   }
@@ -82,7 +88,9 @@ class HonestBackend implements UnstorageLike {
   readonly data = new Map<string, unknown>()
 
   private makeKey(key: string) {
-    return key.startsWith(NAMESPACE) ? key : `${NAMESPACE}${key}`
+    return key.startsWith(NAMESPACE)
+      ? key
+      : `${NAMESPACE}${key}`
   }
 
   async getItem<T>(key: string): Promise<T | null> {
@@ -106,7 +114,9 @@ class HonestBackend implements UnstorageLike {
   }
 
   async getKeys(base = ''): Promise<string[]> {
-    return [...this.data.keys()].filter(key => key.startsWith(base))
+    return [
+      ...this.data.keys(),
+    ].filter(key => key.startsWith(base))
   }
 }
 
@@ -134,8 +144,14 @@ describe('the backend shape the port exists for', () => {
  * `stage-renderer-sdk`) implements the `vitest` subset these suites need, and `each` is not in it.
  */
 const BACKENDS: Array<[label: string, create: () => UnstorageLike]> = [
-  ['indexedb-shaped', () => new IndexedDbShapedBackend()],
-  ['contract-honouring', () => new HonestBackend()],
+  [
+    'indexedb-shaped',
+    () => new IndexedDbShapedBackend(),
+  ],
+  [
+    'contract-honouring',
+    () => new HonestBackend(),
+  ],
 ]
 
 for (const [label, createBackend] of BACKENDS) {
@@ -278,7 +294,9 @@ describe('createUnstoragePort with an explicit namespace', () => {
         store.delete(key)
       },
       async getKeys(base = '') {
-        return [...store.keys()].filter(key => key.startsWith(base))
+        return [
+          ...store.keys(),
+        ].filter(key => key.startsWith(base))
       },
     }
     const port: WindowStorage = createUnstoragePort(backend, { namespace: 'outbox:', driverBase: 'airi-sync-queue' })

@@ -136,13 +136,15 @@ export const useHearingStore = defineStore('hearing-store', () => {
 
   async function transcription(
     providerId: string,
-    provider: TranscriptionProviderWithExtraOptions<string, any>,
+    provider: TranscriptionProviderWithExtraOptions<string, unknown>,
     model: string,
     input: HearingTranscriptionInput,
     format?: 'json' | 'verbose_json',
     options?: HearingTranscriptionInvokeOptions,
   ): Promise<HearingTranscriptionResult> {
-    const normalizedInput = (input instanceof File ? { file: input } : input ?? {}) as {
+    const normalizedInput = (input instanceof File
+      ? { file: input }
+      : input ?? {}) as {
       file?: File
       inputAudioStream?: ReadableStream<ArrayBuffer>
     }
@@ -216,7 +218,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
       return {
         mode: 'generate',
         ...result,
-      } as any
+      }
     }
 
     const response = await generateTranscription({
@@ -248,7 +250,9 @@ export const useHearingStore = defineStore('hearing-store', () => {
       return
 
     if (Object.keys(providersStore.providerMetadata).length > 0 && activeTranscriptionProvider.value) {
-      const baseId = activeTranscriptionProvider.value.includes(':') ? activeTranscriptionProvider.value.split(':')[0] : activeTranscriptionProvider.value
+      const baseId = activeTranscriptionProvider.value.includes(':')
+        ? activeTranscriptionProvider.value.split(':')[0]
+        : activeTranscriptionProvider.value
       if (!providersStore.providerMetadata[baseId]) {
         console.warn(`[Hearing] Provider ${activeTranscriptionProvider.value} no longer exists. Resetting.`)
         activeTranscriptionProvider.value = ''

@@ -1,4 +1,3 @@
-import type { Plugin } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
 import Tres from '@tresjs/core'
@@ -56,10 +55,9 @@ const pinia = createPinia()
 // TODO: vite-plugin-vue-layouts is long deprecated, replace with another layout solution
 const routeRecords = setupLayouts(routes as RouteRecordRaw[])
 
-// NOTICE: Always use createWebHashHistory for Pocket / Capacitor / WKWebView environments.
-// When bundled inside native iOS (Capacitor), the local bundle serves from `capacitor://localhost/index.html`.
-// HTML5 History mode (createWebHistory) parses pathname as `/index.html` which fails to match `/` routes,
-// causing a blank white screen. Hash history cleanly resolves `#/` to the root route on all native webviews.
+// NOTICE: Use createWebHashHistory for Pocket, Capacitor, and WKWebView.
+// HTML5 History parses the native bundle path as `/index.html`, which misses
+// `/` routes and can show a blank screen. Hash history resolves `#/` correctly.
 const router = createRouter({
   routes: routeRecords,
   history: createWebHashHistory(),
@@ -90,8 +88,7 @@ app.config.errorHandler = (err, _instance, info) => {
 
 app
   .use(MotionPlugin)
-  // TODO: Fix autoAnimatePlugin type error
-  .use(autoAnimatePlugin as unknown as Plugin)
+  .use(autoAnimatePlugin)
   .use(router)
   .use(pinia)
   .use(i18n)

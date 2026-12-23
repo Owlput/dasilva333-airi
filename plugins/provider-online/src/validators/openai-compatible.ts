@@ -52,12 +52,12 @@ function extractStatusCode(error: unknown): number | null {
   return null
 }
 
-function extractModelId(model: any): string {
+function extractModelId(model: unknown): string {
   if (!model)
     return ''
   if (typeof model === 'string')
     return model
-  if (typeof model.id === 'string')
+  if (typeof model === 'object' && 'id' in model && typeof model.id === 'string')
     return model.id
 
   return ''
@@ -89,8 +89,14 @@ async function resolveModels<TConfig extends { apiKey?: string | null, baseUrl?:
     return listModels({ baseURL: baseUrl, apiKey: apiKey || '' })
   }
 
-  const rawUrl = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : (config.baseUrl ? String(config.baseUrl) : '')
-  const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+  const rawUrl = typeof config.baseUrl === 'string'
+    ? config.baseUrl.trim()
+    : (config.baseUrl
+        ? String(config.baseUrl)
+        : '')
+  const apiKey = typeof config.apiKey === 'string'
+    ? config.apiKey.trim()
+    : ''
 
   try {
     return await queryModels(rawUrl, apiKey)
@@ -160,7 +166,9 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
       }
     }
 
-    const normalizedModel = options?.normalizeModelId ? options.normalizeModelId(model) : model
+    const normalizedModel = options?.normalizeModelId
+      ? options.normalizeModelId(model)
+      : model
 
     try {
       await generateText({
@@ -176,12 +184,21 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
     }
     catch (e) {
       if (isNetworkError(e)) {
-        return { connectivityOk: false, chatOk: false, error: e, errorMessage: errorMessageFrom(e) }
+        return {
+          connectivityOk: false,
+          chatOk: false,
+          error: e,
+          errorMessage: errorMessageFrom(e),
+        }
       }
 
       const status = extractStatusCode(e)
       const chatOk = status === 400 || Boolean(status && status >= 200 && status < 300)
-      return { connectivityOk: true, chatOk, errorMessage: errorMessageFrom(e) }
+      return {
+        connectivityOk: true,
+        chatOk,
+        errorMessage: errorMessageFrom(e),
+      }
     }
   }
 
@@ -236,28 +253,47 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
     name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
     validator: async (config) => {
       const errors: Array<{ error: unknown }> = []
-      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-      const baseUrl = (config.baseUrl as string | URL | undefined) instanceof URL ? config.baseUrl?.toString() : (typeof config.baseUrl === 'string' ? config.baseUrl.trim() : '')
+      const apiKey = typeof config.apiKey === 'string'
+        ? config.apiKey.trim()
+        : ''
+      const baseUrl = (config.baseUrl as string | URL | undefined) instanceof URL
+        ? config.baseUrl?.toString()
+        : (typeof config.baseUrl === 'string'
+            ? config.baseUrl.trim()
+            : '')
 
-      if (!options?.skipApiKeyCheck && !apiKey)
-        errors.push({ error: new Error('API key is required.') })
-      if (!baseUrl)
-        errors.push({ error: new Error('Base URL is required.') })
+      if (!options?.skipApiKeyCheck && !apiKey) {
+        errors.push({
+          error: new Error('API key is required.'),
+        })
+      }
+      if (!baseUrl) {
+        errors.push({
+          error: new Error('Base URL is required.'),
+        })
+      }
 
       if (baseUrl) {
         try {
           const parsed = new URL(baseUrl)
-          if (!parsed.host)
-            errors.push({ error: new Error('Base URL is not absolute. Check your input.') })
+          if (!parsed.host) {
+            errors.push({
+              error: new Error('Base URL is not absolute. Check your input.'),
+            })
+          }
         }
         catch {
-          errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
+          errors.push({
+            error: new Error('Base URL is invalid. It must be an absolute URL.'),
+          })
         }
       }
 
       return {
         errors,
-        reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+        reason: errors.length > 0
+          ? errors.map(item => (item.error as Error).message).join(', ')
+          : '',
         reasonKey: '',
         valid: errors.length === 0,
       }
@@ -272,7 +308,9 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
       validator: async (config) => {
         const errors: Array<{ error: unknown }> = []
         const baseUrl = String(config.baseUrl ?? '')
-        const modelsUrl = baseUrl.endsWith('/') ? `${baseUrl}models` : `${baseUrl}/models`
+        const modelsUrl = baseUrl.endsWith('/')
+          ? `${baseUrl}models`
+          : `${baseUrl}/models`
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 10_000)
 
@@ -280,7 +318,9 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
           const response = await fetch(modelsUrl, {
             method: 'GET',
             headers: {
-              ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
+              ...(config.apiKey
+                ? { Authorization: `Bearer ${config.apiKey}` }
+                : {}),
               ...additionalHeaders,
             },
             signal: controller.signal,
@@ -289,9 +329,15 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
           if (response.status >= 500) {
             const errorMessage = `Server error: HTTP ${response.status}`
             const reason = options?.connectivityFailureReason
-              ? options.connectivityFailureReason({ config, error: new Error(errorMessage), errorMessage })
+              ? options.connectivityFailureReason({
+                  config,
+                  error: new Error(errorMessage),
+                  errorMessage,
+                })
               : `Connectivity check failed: ${errorMessage}`
-            errors.push({ error: new Error(reason) })
+            errors.push({
+              error: new Error(reason),
+            })
           }
         }
         catch (e) {
@@ -299,7 +345,9 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
           const reason = options?.connectivityFailureReason
             ? options.connectivityFailureReason({ config, error: e, errorMessage })
             : `Connectivity check failed: ${errorMessage}`
-          errors.push({ error: new Error(reason) })
+          errors.push({
+            error: new Error(reason),
+          })
         }
         finally {
           clearTimeout(timeout)
@@ -307,7 +355,9 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
 
         return {
           errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+          reason: errors.length > 0
+            ? errors.map(item => (item.error as Error).message).join(', ')
+            : '',
           reasonKey: '',
           valid: errors.length === 0,
         }
@@ -329,12 +379,16 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
           contextOptions as { validationCache?: Map<string, unknown> } | undefined,
         )
         if (!result.chatOk) {
-          errors.push({ error: new Error(`Chat completions check failed: ${result.errorMessage || 'Unknown error.'}`) })
+          errors.push({
+            error: new Error(`Chat completions check failed: ${result.errorMessage || 'Unknown error.'}`),
+          })
         }
 
         return {
           errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+          reason: errors.length > 0
+            ? errors.map(item => (item.error as Error).message).join(', ')
+            : '',
           reasonKey: '',
           valid: errors.length === 0,
         }
@@ -352,7 +406,9 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
         try {
           const models = await resolveModels(config, provider, providerExtra)
           if (!models || models.length === 0) {
-            errors.push({ error: new Error('Model list check failed: no models found') })
+            errors.push({
+              error: new Error('Model list check failed: no models found'),
+            })
           }
         }
         catch (e) {
@@ -360,12 +416,16 @@ export function createOpenAICompatibleValidators<TConfig extends { apiKey?: stri
           const reason = options?.modelListFailureReason
             ? options.modelListFailureReason({ config, error: e, errorMessage })
             : `Model list check failed: ${errorMessage}`
-          errors.push({ error: new Error(reason) })
+          errors.push({
+            error: new Error(reason),
+          })
         }
 
         return {
           errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+          reason: errors.length > 0
+            ? errors.map(item => (item.error as Error).message).join(', ')
+            : '',
           reasonKey: '',
           valid: errors.length === 0,
         }

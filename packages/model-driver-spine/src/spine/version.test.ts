@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_SPINE_VERSION, detectSpineVersionFromBinary, detectSpineVersionFromJson, SUPPORTED_SPINE_VERSIONS } from './version'
 
+const encoder = new TextEncoder()
+
 function encodeVarint(value: number): number[] {
   const out: number[] = []
   let v = value
@@ -17,13 +19,9 @@ function encodeVarint(value: number): number[] {
   return out
 }
 
-function bin(text: string): Uint8Array {
-  return new TextEncoder().encode(text)
-}
-
 describe('detectSpineVersionFromBinary', () => {
   it('reads the 4.0+ header: 8-byte hash then a varint-prefixed version', () => {
-    const version = bin('4.2.18')
+    const version = encoder.encode('4.2.18')
     const data = new Uint8Array([
       ...Array.from({ length: 8 }, (_, i) => i),
       ...encodeVarint(version.length + 1),
@@ -33,8 +31,8 @@ describe('detectSpineVersionFromBinary', () => {
   })
 
   it('reads the ≤3.8 header: varint-prefixed hash, then varint-prefixed version', () => {
-    const hash = bin('deadbeefcafebabe')
-    const version = bin('3.8.99')
+    const hash = encoder.encode('deadbeefcafebabe')
+    const version = encoder.encode('3.8.99')
     const data = new Uint8Array([
       ...encodeVarint(hash.length + 1),
       ...hash,
@@ -47,7 +45,7 @@ describe('detectSpineVersionFromBinary', () => {
   it('regex-sweeps the first 200 bytes when both headers miss', () => {
     const junk = new Uint8Array([
       ...Array.from({ length: 40 }).fill(0),
-      ...bin('xx4.1.05yy'),
+      ...encoder.encode('xx4.1.05yy'),
       ...new Array(200).fill(0),
     ])
     expect(detectSpineVersionFromBinary(junk)).toBe('4.1')

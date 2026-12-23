@@ -21,7 +21,7 @@ describe('providerKokoroLocal', () => {
   })
 
   it('creates a provider whose speech surface names the engine', async () => {
-    const provider = await providerKokoroLocal.createProvider({ model: 'q4f16' }) as unknown as {
+    const provider = await providerKokoroLocal.createProvider({ model: 'q4f16' }) as {
       speech: () => { baseURL?: string, model?: string, fetch?: unknown }
     }
     const speech = provider.speech()

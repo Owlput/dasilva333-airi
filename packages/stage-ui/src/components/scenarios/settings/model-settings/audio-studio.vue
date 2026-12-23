@@ -98,8 +98,8 @@ const form = ref<VoiceProfile>({
 
 // Available options for the form based on selection
 
-const availableModels = ref<any[]>([])
-const availableVoices = ref<any[]>([])
+const availableModels = ref<unknown[]>([])
+const availableVoices = ref<unknown[]>([])
 const isLoadingModels = ref(false)
 const isLoadingVoices = ref(false)
 
@@ -143,7 +143,9 @@ watch(activeProfile, (newProfile) => {
     // Auto-migrate old profiles so the UI lights up
     if (loaded.ust.enabled && !loaded.ust.asterisks && !loaded.ust.squareBrackets) {
       const legacyMode = loaded.ust.mode || 'mute'
-      const defaultAction = legacyMode === 'custom' ? 'ignore' : legacyMode
+      const defaultAction = legacyMode === 'custom'
+        ? 'ignore'
+        : legacyMode
 
       loaded.ust.asterisks = defaultAction
       loaded.ust.squareBrackets = defaultAction
@@ -283,7 +285,7 @@ async function playTestVoice() {
       return
     }
 
-    const provider = await providersStore.getProviderInstance(providerId) as any
+    const provider = await providersStore.getProviderInstance(providerId) as unknown
     const providerConfig = providersStore.getProviderConfig(providerId)
 
     // Apply the UST text stripping rules configured in our form to the text
@@ -358,10 +360,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div flex="~ col lg:row gap-6" class="w-full text-sm">
+  <div flex="~ col gap-6 lg:row" class="w-full text-sm">
     <!-- Profile List Sidebar -->
     <div class="min-w-[240px] flex flex-col gap-4 rounded-2xl bg-neutral-100/50 p-4 lg:w-[30%] dark:bg-neutral-900/30">
-      <div flex="~ row items-center justify-between">
+      <div flex="~ row justify-between items-center">
         <h3 class="text-base text-neutral-500 font-bold dark:text-neutral-400">
           Voice Library
         </h3>
@@ -629,7 +631,7 @@ onUnmounted(() => {
 
       <!-- UST Settings Panel -->
       <div class="flex flex-col gap-6 rounded-2xl bg-neutral-100/50 p-6 dark:bg-neutral-900/30">
-        <div flex="~ row items-center justify-between">
+        <div flex="~ row justify-between items-center">
           <div>
             <h3 class="text-base text-neutral-500 font-bold dark:text-neutral-400">
               Universal Speech Transformer

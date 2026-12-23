@@ -1,5 +1,6 @@
 import type { ElectronMcpToolDescriptor } from '../../../../shared/eventa'
 
+import { errorMessageFrom } from '@moeru/std'
 import { tryGetMcpToolBridge } from '@proj-airi/stage-ui/stores/mcp-tool-bridge'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { tool } from '@xsai/tool'
@@ -34,7 +35,7 @@ const tools = [
     name: 'mcp_list_tools',
     description: 'Discovery: List all tools available on the connected MCP servers. Use this first to see what capabilities are available.',
     execute: async () => {
-      console.log('[mcp_list_tools] 🔍 Discovery initiated...')
+      console.info('[mcp_list_tools] 🔍 Discovery initiated...')
       try {
         const bridge = tryGetMcpToolBridge()
         if (!bridge) {
@@ -45,9 +46,11 @@ const tools = [
         const tools = filterToolsForCard(rawTools)
 
         const names = tools.map(t => t.name)
-        const servers = [...new Set(tools.map(t => t.serverName))]
+        const servers = [
+          ...new Set(tools.map(t => t.serverName)),
+        ]
 
-        console.log('[mcp_list_tools] ✅ Discovery complete. Found:', {
+        console.info('[mcp_list_tools] ✅ Discovery complete. Found:', {
           total: tools.length,
           servers,
           tools: names,
@@ -61,7 +64,9 @@ const tools = [
       }
       catch (error) {
         console.warn('[mcp_list_tools] ❌ Failed to list tools:', error)
-        return { error: String(error) }
+        return {
+          error: String(error),
+        }
       }
     },
     parameters: z.object({}).strict(),
@@ -70,11 +75,11 @@ const tools = [
     name: 'mcp_call_tool',
     description: 'Execution: Call a specific tool on an MCP server. Requires a qualified name in "server::tool" format (found via mcp_list_tools).',
     execute: async ({ name, parameters }) => {
-      console.log(`[mcp_call_tool] 🚀 Calling tool "${name}"...`, { parameters })
+      console.info(`[mcp_call_tool] 🚀 Calling tool "${name}"...`, { parameters })
 
       // FORGIVENESS: If the model gets confused and tries to "call" the listing tool, redirect it.
       if (name === 'mcp_list_tools') {
-        console.log('[mcp_call_tool] 💡 FORGIVENESS: Redirecting list request to discovery bridge...')
+        console.info('[mcp_call_tool] 💡 FORGIVENESS: Redirecting list request to discovery bridge...')
         try {
           const bridge = tryGetMcpToolBridge()
           if (!bridge) {
@@ -86,12 +91,19 @@ const tools = [
           return {
             tools,
             names: tools.map(t => t.name),
-            servers: [...new Set(tools.map(t => t.serverName))],
+            servers: [
+              ...new Set(tools.map(t => t.serverName)),
+            ],
           }
         }
         catch (e) {
           console.error('[mcp_call_tool] ❌ Redirected list failed:', e)
-          return { isError: true, content: [{ type: 'text', text: 'Failed to list tools during rescue redirection.' }] }
+          return {
+            isError: true,
+            content: [
+              { type: 'text', text: 'Failed to list tools during rescue redirection.' },
+            ],
+          }
         }
       }
 
@@ -106,20 +118,22 @@ const tools = [
         if (!allowed.some(t => t.name === name)) {
           return {
             isError: true,
-            content: [{ type: 'text', text: `Tool "${name}" is not permitted or enabled for this character card.` }],
+            content: [
+              { type: 'text', text: `Tool "${name}" is not permitted or enabled for this character card.` },
+            ],
           }
         }
 
         const parametersObject = Object.fromEntries(parameters.map(({ name, value }) => [name, value]))
 
-        console.log(`[mcp_call_tool] 🌉 Bridge found, executing "${name}"...`)
+        console.info(`[mcp_call_tool] 🌉 Bridge found, executing "${name}"...`)
 
         const result = await bridge.callTool({
           name,
           arguments: parametersObject,
         })
 
-        console.log(`[mcp_call_tool] ✅ Result for "${name}":`, result)
+        console.info(`[mcp_call_tool] ✅ Result for "${name}":`, result)
         return result satisfies {
           content?: Record<string, unknown>[]
           isError?: boolean
@@ -129,7 +143,7 @@ const tools = [
       }
       catch (error) {
         console.error(`[mcp_call_tool] ❌ Error calling "${name}":`, error)
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessageFrom(error) ?? (String(error))
         return {
           isError: true,
           content: [

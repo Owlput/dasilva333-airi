@@ -44,7 +44,9 @@ export const useJournalPreviewStore = defineStore('journal-preview', () => {
       title: entry.title,
       content: entry.content,
       id: entry.id,
-      entryType: entry.entryType || (entry.type !== 'text' && entry.type !== 'image' ? entry.type : undefined),
+      entryType: entry.entryType || (entry.type !== 'text' && entry.type !== 'image'
+        ? entry.type
+        : undefined),
       echoType: entry.echoType,
       relevanceScore: entry.relevanceScore,
       evidenceIndices: entry.evidenceIndices,
@@ -59,7 +61,9 @@ export const useJournalPreviewStore = defineStore('journal-preview', () => {
   function openEchoPreview(chip: Partial<EchoChip> & { content: string, id?: string }) {
     previewModal.value = {
       type: 'text',
-      title: chip.type ? (chip.type.charAt(0).toUpperCase() + chip.type.slice(1).replace('_', ' ')) : 'Echo Memory',
+      title: chip.type
+        ? (chip.type.charAt(0).toUpperCase() + chip.type.slice(1).replace('_', ' '))
+        : 'Echo Memory',
       content: chip.content,
       id: chip.id,
       entryType: 'echo',

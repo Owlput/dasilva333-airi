@@ -11,6 +11,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 
 import type { SpineViewSettings } from '../settings'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, FieldRange, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -90,9 +91,7 @@ async function save(): Promise<void> {
     saved.value = { ...settings.value }
   }
   catch (cause) {
-    notice.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    notice.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     saving.value = false

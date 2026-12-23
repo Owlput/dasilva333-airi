@@ -48,7 +48,7 @@ function createGlMock(options: GlMockOptions = {}) {
     },
   }
 
-  return gl as unknown as WebGLRenderingContext
+  return gl as WebGLRenderingContext
 }
 
 describe('isCanvasRegionTransparent', () => {
@@ -71,7 +71,9 @@ describe('isCanvasRegionTransparent', () => {
   })
 
   it('returns false when an opaque pixel is inside the circular region', () => {
-    const gl = createGlMock({ hotPixel: { x: 50, y: 49, alpha: 255 } })
+    const gl = createGlMock({
+      hotPixel: { x: 50, y: 49, alpha: 255 },
+    })
 
     const result = isCanvasRegionTransparent({
       gl,
@@ -89,7 +91,9 @@ describe('isCanvasRegionTransparent', () => {
   })
 
   it('ignores opaque pixels outside the circular region but inside read bounds', () => {
-    const gl = createGlMock({ hotPixel: { x: 80, y: 80, alpha: 255 } })
+    const gl = createGlMock({
+      hotPixel: { x: 80, y: 80, alpha: 255 },
+    })
 
     const result = isCanvasRegionTransparent({
       gl,

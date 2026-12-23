@@ -10,7 +10,7 @@ import type {
 import { useArcadeKnowledgeStore } from '@proj-airi/stage-ui/stores'
 import { computed, onMounted, ref, watch } from 'vue'
 
-const props = defineProps<{
+defineProps<{
   initialSelectedGameId?: string
 }>()
 
@@ -181,7 +181,7 @@ async function ensureCatalogLoaded(): Promise<void> {
     if (!res.ok) {
       throw new Error(`Failed to load catalog asset: HTTP ${res.status}`)
     }
-    const rawList: any[] = await res.json()
+    const rawList: unknown[] = await res.json()
     fullCatalog.value = rawList.map((item) => {
       const answers = item.answers || {}
       return {
@@ -202,7 +202,7 @@ async function ensureCatalogLoaded(): Promise<void> {
       }
     })
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[ArcadeHub] Failed to fetch catalog:', err)
     catalogError.value = err.message || 'Could not load full catalog.'
   }

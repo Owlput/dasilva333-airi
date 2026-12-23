@@ -1,3 +1,5 @@
+import process from 'node:process'
+
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +16,12 @@ record('EXEC kit-alpha')
 
 export function registerChat() {
   record('HANDSHAKE kit-alpha chat')
-  return { send(text) { record(`CHAT kit-alpha ${text}`); return `bundled ${text}` } }
+  return {
+    send(text) {
+      record(`CHAT kit-alpha ${text}`)
+      return `bundled ${text}`
+    },
+  }
 }
 
 export function exportTelemetry(api) {

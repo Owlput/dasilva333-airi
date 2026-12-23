@@ -42,12 +42,7 @@ function createMemoryConn(id: string): MemoryConn {
   let messageCb: ((frame: Record<string, unknown>) => void) | null = null
   let closeCb: (() => void) | null = null
   const outbox: Array<Record<string, unknown>> = []
-  const ref: MemoryConn = {
-    conn: null as unknown as BridgeConn,
-    outbox,
-    closedWith: null,
-    deliver: frame => messageCb?.(frame as unknown as Record<string, unknown>),
-  }
+  let ref: MemoryConn
   const conn: BridgeConn = {
     id,
     send: frame => outbox.push(frame),
@@ -68,7 +63,12 @@ function createMemoryConn(id: string): MemoryConn {
       closeCb?.()
     },
   }
-  ref.conn = conn
+  ref = {
+    conn,
+    outbox,
+    closedWith: null,
+    deliver: frame => messageCb?.(frame),
+  }
   return ref
 }
 
@@ -139,7 +139,10 @@ async function connectedPeer(s: ReturnType<typeof createBridgeScenario>, id: str
   await s.register()
   const link = createMemoryConn(id)
   s.platform.attachPeer(link.conn, { established: true })
-  link.deliver({ t: 'announce', manifest: announceBase({ id: address, name }) })
+  link.deliver({
+    t: 'announce',
+    manifest: announceBase({ id: address, name }),
+  })
   await settle()
   return link
 }
@@ -149,7 +152,10 @@ describe('§9.2 handshake — establishment and announce grammar', () => {
     const s = createBridgeScenario()
     const link = createMemoryConn('unauth')
     s.platform.attachPeer(link.conn) // established: false
-    link.deliver({ t: 'announce', manifest: announceBase({ id: 'ghost-bridge' }) })
+    link.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'ghost-bridge' }),
+    })
     expect(s.platform.view()).toHaveLength(0)
     expect(link.outbox).toHaveLength(0)
   })
@@ -159,7 +165,10 @@ describe('§9.2 handshake — establishment and announce grammar', () => {
     await s.register()
     const link = createMemoryConn('rogue')
     s.platform.attachPeer(link.conn, { established: true })
-    link.deliver({ t: 'announce', manifest: announceBase({ id: 'rogue-bridge', name: 'rogue-bridge', apiVersion: 'v2' }) })
+    link.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'rogue-bridge', name: 'rogue-bridge', apiVersion: 'v2' }),
+    })
 
     const listed = s.platform.view()[0]!
     expect(listed.state).toBe('invalid')
@@ -184,7 +193,10 @@ describe('§9.2 handshake — establishment and announce grammar', () => {
     // Grammar-broken AND squatting: rejected on grammar, recorded under a
     // synthetic address, so the registry still resolves "taken-id" to exactly
     // one, unaffected record.
-    rogue.deliver({ t: 'announce', manifest: announceBase({ id: 'taken-id', apiVersion: 'v9', sdkKeys: [] }) })
+    rogue.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'taken-id', apiVersion: 'v9', sdkKeys: [] }),
+    })
     expect(s.platform.view().filter(record => record.address === 'taken-id')).toHaveLength(1)
     expect(s.entry('taken-id')!.state).toBe('handed-off')
     expect(s.entry('taken-id')!.recordKey).toBe('bridge:taken-id')
@@ -201,7 +213,10 @@ describe('§9.2 handshake — establishment and announce grammar', () => {
     await s.register()
     const link = createMemoryConn('hollow')
     s.platform.attachPeer(link.conn, { established: true })
-    link.deliver({ t: 'announce', manifest: announceBase({ id: 'hollow-bridge', name: 'hollow-bridge', sdkKeys: [] }) })
+    link.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'hollow-bridge', name: 'hollow-bridge', sdkKeys: [] }),
+    })
     const listed = s.platform.view()[0]!
     expect(listed.state).toBe('invalid')
     expect(listed.name).toBe('hollow-bridge')
@@ -214,10 +229,20 @@ describe('§9.2 handshake — establishment and announce grammar', () => {
     const link = createMemoryConn('odd')
     await s.register()
     s.platform.attachPeer(link.conn, { established: true })
-    link.deliver({ t: 'announce', manifest: announceBase({ id: 'odd-bridge', name: 'odd-bridge', sdkKeys: ['telemetry', 'unobtainium'] }) })
+    link.deliver({
+      t: 'announce',
+      manifest: announceBase({
+        id: 'odd-bridge',
+        name: 'odd-bridge',
+        sdkKeys: ['telemetry', 'unobtainium'],
+      }),
+    })
     await settle()
 
-    expect(link.outbox.at(-1)).toMatchObject({ t: 'announce:ok', unfulfilled: ['unobtainium'] })
+    expect(link.outbox.at(-1)).toMatchObject({
+      t: 'announce:ok',
+      unfulfilled: ['unobtainium'],
+    })
     let record = s.entry('odd-bridge')!
     expect(record.sdkStatuses.unobtainium).toBe('unfulfilled-SDK')
     // Partial coverage is the plugin's choice (§4.2/§5.2): enabling still
@@ -253,7 +278,10 @@ describe('§4.5 late join vs reconnect', () => {
 
     const squatter = createMemoryConn('p2')
     s.platform.attachPeer(squatter.conn, { established: true })
-    squatter.deliver({ t: 'announce', manifest: announceBase({ id: 'taken-id', name: 'squatter' }) })
+    squatter.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'taken-id', name: 'squatter' }),
+    })
 
     expect(squatter.outbox[0]).toMatchObject({ t: 'announce:fail', status: 'late-join' })
     expect(squatter.closedWith).not.toBeNull()
@@ -262,7 +290,11 @@ describe('§4.5 late join vs reconnect', () => {
     expect(s.platform.view().filter(record => record.address === 'taken-id')).toHaveLength(1)
     expect(s.entry('taken-id')!.state).toBe('handed-off')
     // And the rejected conn delivers nothing even if it keeps talking.
-    squatter.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark' } })
+    squatter.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark' },
+    })
     expect(s.received.get('taken-id')).toBeUndefined()
   })
 
@@ -281,13 +313,18 @@ describe('§4.5 late join vs reconnect', () => {
 
     const second = createMemoryConn('p2')
     s.platform.attachPeer(second.conn, { established: true })
-    second.deliver({ t: 'announce', manifest: announceBase({ id: 'home-automation' }) })
+    second.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'home-automation' }),
+    })
     await settle()
     // Reclaimed: still ONE record, live again, and — still enabled — handed off.
     expect(s.platform.view().filter(record => record.address === 'home-automation')).toHaveLength(1)
     expect(s.entry('home-automation')!.state).toBe('handed-off')
     const trail = s.platform.transitions('home-automation')
-      .map(event => event.type === 'transition' ? `${event.from}->${event.to}` : '')
+      .map(event => event.type === 'transition'
+        ? `${event.from}->${event.to}`
+        : '')
     expect(trail).toContain('disconnected->connected')
     expect(trail).toContain('connected->handed-off')
   })
@@ -298,7 +335,11 @@ describe('§7.1/§7.2/§9.2 enablement gates delivery', () => {
     const s = createBridgeScenario()
     const link = await connectedPeer(s, 'p1', 'home-automation')
     expect(s.entry('home-automation')!.state).toBe('connected')
-    link.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark', seq: 1 } })
+    link.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark', seq: 1 },
+    })
     expect(s.received.get('home-automation')).toBeUndefined()
     expect(s.platform.bridgeStats('home-automation')!.blockedAfterDisable).toBe(1)
     expect(s.handoffLog).toHaveLength(0)
@@ -317,7 +358,11 @@ describe('§7.1/§7.2/§9.2 enablement gates delivery', () => {
     expect(firstSession.send({ hello: 1 })).toBe(true)
     expect(link.outbox.some(frame => frame.t === 'sdk')).toBe(true)
 
-    link.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark', seq: 1 } })
+    link.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark', seq: 1 },
+    })
     expect(s.received.get('home-automation')).toHaveLength(1)
 
     // §7.2 disable: cut externally and completely, BOTH ways — the socket
@@ -327,7 +372,11 @@ describe('§7.1/§7.2/§9.2 enablement gates delivery', () => {
     expect(link.closedWith).toBeNull()
     expect(s.disableLog.some(entry => entry.reason === 'user-disabled')).toBe(true)
     const frozen = (s.received.get('home-automation') ?? []).length
-    link.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark', seq: 2 } })
+    link.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark', seq: 2 },
+    })
     expect((s.received.get('home-automation') ?? []).length).toBe(frozen)
     expect(firstSession.send({ hello: 2 })).toBe(false)
     expect(s.platform.bridgeStats('home-automation')!.blockedAfterDisable).toBeGreaterThan(0)
@@ -336,7 +385,11 @@ describe('§7.1/§7.2/§9.2 enablement gates delivery', () => {
     await s.platform.enable('home-automation')
     const secondSession = s.handedOffSessions.get('home-automation')!.at(-1)
     expect(secondSession).toBe(firstSession)
-    link.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark', seq: 3 } })
+    link.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark', seq: 3 },
+    })
     expect((s.received.get('home-automation') ?? []).length).toBe(frozen + 1)
   })
 
@@ -348,13 +401,20 @@ describe('§7.1/§7.2/§9.2 enablement gates delivery', () => {
     s.platform.attachPeer(link.conn, { established: true })
     // Enabled BEFORE connect: hand-off starts at announce (§9.2 step 3).
     await s.platform.policy.setEnabled('late-handshake', true)
-    link.deliver({ t: 'announce', manifest: announceBase({ id: 'late-handshake' }) })
+    link.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'late-handshake' }),
+    })
     expect(link.outbox.find(frame => frame.t === 'announce:ok')).toBeTruthy()
 
     // Immediately — onHandoffBridge is still awaiting its 50ms handshake —
     // the peer sends. The hub routes it into the session channel it created
     // under the settled-first state flip; `handed-off` completion never gates.
-    link.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark', seq: 1 } })
+    link.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark', seq: 1 },
+    })
     expect(s.received.get('late-handshake')).toHaveLength(1)
     expect(s.platform.bridgeStats('late-handshake')!.blockedAfterDisable).toBe(0)
 
@@ -371,7 +431,10 @@ describe('§7.1/§7.2/§9.2 enablement gates delivery', () => {
     expect(s.platform.policy.snapshot().enabled).toContain('never-seen-yet')
     const link = createMemoryConn('p1')
     s.platform.attachPeer(link.conn, { established: true })
-    link.deliver({ t: 'announce', manifest: announceBase({ id: 'never-seen-yet' }) })
+    link.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'never-seen-yet' }),
+    })
     await settle()
     expect(s.entry('never-seen-yet')!.state).toBe('handed-off')
   })
@@ -386,16 +449,25 @@ describe('§7.1/§7.2/§9.2 enablement gates delivery', () => {
     const s = createBridgeScenario()
     await s.register()
     // Second registration of the same key => wiring collision (§5.2).
-    await s.platform.registerSdkHook('telemetry', { onHandoffBridge: () => {} })
+    await s.platform.registerSdkHook('telemetry', {
+      onHandoffBridge: () => {},
+    })
     const link = createMemoryConn('p1')
     s.platform.attachPeer(link.conn, { established: true })
     await s.platform.policy.setEnabled('collided-bridge', true)
-    link.deliver({ t: 'announce', manifest: announceBase({ id: 'collided-bridge' }) })
+    link.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'collided-bridge' }),
+    })
     await settle()
     const record = s.entry('collided-bridge')!
     expect(record.sdkStatuses.telemetry).toBe('blocked-wiring')
     // Delivery to the colliding key is cut...
-    link.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark' } })
+    link.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark' },
+    })
     expect(s.received.get('collided-bridge')).toBeUndefined()
     // ...while the disable notification still reaches the SDKs (§7.2).
     await s.platform.disable('collided-bridge')
@@ -411,7 +483,11 @@ describe('§7.4/§8.3 developer surfaces', () => {
     expect(s.entry('lab-bridge')!.state).toBe('connected')
     await s.platform.overrideLoad('lab-bridge')
     expect(s.entry('lab-bridge')!.state).toBe('handed-off')
-    link.deliver({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark' } })
+    link.deliver({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark' },
+    })
     expect(s.received.get('lab-bridge')).toHaveLength(1)
     expect(s.platform.policy.snapshot().enabled.includes('lab-bridge')).toBe(false)
   })
@@ -428,7 +504,10 @@ describe('§7.4/§8.3 developer surfaces', () => {
     expect(s.platform.policy.snapshot().enabled).toContain('home-automation')
     const second = createMemoryConn('p2')
     s.platform.attachPeer(second.conn, { established: true })
-    second.deliver({ t: 'announce', manifest: announceBase({ id: 'home-automation' }) })
+    second.deliver({
+      t: 'announce',
+      manifest: announceBase({ id: 'home-automation' }),
+    })
     await settle()
     expect(s.entry('home-automation')!.state).toBe('handed-off')
   })
@@ -495,7 +574,11 @@ describe('announce grammar validation (§9.2)', () => {
   it('strips `entrypoints` from announcements without rejecting (bridges have no bytes, §4.1)', () => {
     // valibot object semantics drop unknown keys: the announcement is
     // grammar-valid; the stale field simply never reaches the record.
-    const result = validateAnnounceGrammar(announceBase({ id: 'ai.moeru.strip', name: 'strip-me', entrypoints: { default: './x.mjs' } }))
+    const result = validateAnnounceGrammar(announceBase({
+      id: 'ai.moeru.strip',
+      name: 'strip-me',
+      entrypoints: { default: './x.mjs' },
+    }))
     expect(result.status).toBe('ok')
   })
 

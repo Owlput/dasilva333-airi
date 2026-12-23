@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-
+import fs from 'node:fs'
 /**
  * scripts/upstream-tracker.mjs
  *
@@ -14,9 +14,8 @@
  * Zero Working-Tree Impact: Strictly uses `git fetch upstream main --quiet`
  * and read-only queries (git log, git diff). Does not touch checked-out branch or index.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import { execFileSync, execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -252,7 +251,9 @@ function runGit(args, cwd = REPO_ROOT) {
     }).trim()
   }
   catch (err) {
-    const stderr = err.stderr ? err.stderr.toString().trim() : err.message
+    const stderr = err.stderr
+      ? err.stderr.toString().trim()
+      : err.message
     throw new Error(`Git error (git ${args}): ${stderr}`)
   }
 }
@@ -328,7 +329,9 @@ function fetchUpstreamPRs(repo = UPSTREAM_REPO, limit = 100) {
     }))
   }
   catch (err) {
-    const stderr = err.stderr ? err.stderr.toString().trim() : err.message
+    const stderr = err.stderr
+      ? err.stderr.toString().trim()
+      : err.message
     console.warn(`[UpstreamTracker] Warning: GitHub PR fetch via gh failed (${stderr}). Proceeding with Git commit checks only.`)
     return null
   }
@@ -456,8 +459,12 @@ function inspectDelta(fromSha, toSha) {
       const { subsystem, risk } = classifyFile(filePath)
       files.push({
         filePath,
-        additions: additions === '-' ? 0 : Number.parseInt(additions, 10),
-        deletions: deletions === '-' ? 0 : Number.parseInt(deletions, 10),
+        additions: additions === '-'
+          ? 0
+          : Number.parseInt(additions, 10),
+        deletions: deletions === '-'
+          ? 0
+          : Number.parseInt(deletions, 10),
         subsystem,
         risk,
       })
@@ -516,7 +523,9 @@ function formatTerminalBrief(delta, prDelta) {
   if (hasCommits) {
     lines.push('📋 Commits:')
     for (const c of commits) {
-      const prStr = c.prNumber ? `(PR #${c.prNumber})` : ''
+      const prStr = c.prNumber
+        ? `(PR #${c.prNumber})`
+        : ''
       lines.push(`  • [${c.shortSha}] ${c.subject} ${prStr} — ${c.author} (${c.date})`)
     }
 
@@ -545,8 +554,12 @@ function formatTerminalBrief(delta, prDelta) {
     if (prDelta.statusChanges.length > 0) {
       lines.push(`  🔄 Status & Lifecycle Changes (${prDelta.statusChanges.length}):`)
       for (const pr of prDelta.statusChanges) {
-        const stateTransition = pr.prevState !== pr.toState ? `${pr.prevState} ➔ ${pr.toState}` : ''
-        const draftTransition = pr.prevDraft !== pr.toDraft ? (pr.toDraft ? '➔ Draft' : 'Draft ➔ Ready') : ''
+        const stateTransition = pr.prevState !== pr.toState
+          ? `${pr.prevState} ➔ ${pr.toState}`
+          : ''
+        const draftTransition = pr.prevDraft !== pr.toDraft
+          ? (pr.toDraft ? '➔ Draft' : 'Draft ➔ Ready')
+          : ''
         const changeDesc = [stateTransition, draftTransition].filter(Boolean).join(', ')
         lines.push(`      • #${pr.number}: ${pr.title} (${changeDesc})`)
         lines.push(`        ${pr.url}`)
@@ -555,7 +568,9 @@ function formatTerminalBrief(delta, prDelta) {
     if (prDelta.commentChanges.length > 0) {
       lines.push(`  💬 Discussion Activity (${prDelta.commentChanges.length}):`)
       for (const pr of prDelta.commentChanges) {
-        const sign = pr.delta > 0 ? `+${pr.delta}` : `${pr.delta}`
+        const sign = pr.delta > 0
+          ? `+${pr.delta}`
+          : `${pr.delta}`
         lines.push(`      • #${pr.number}: ${pr.title} (${sign} new comments, total ${pr.newCount})`)
         lines.push(`        ${pr.url}`)
       }
@@ -570,7 +585,9 @@ function formatTerminalBrief(delta, prDelta) {
       if (info) {
         const stateStr = info.isDraft ? 'Draft' : info.state
         const commentChange = prDelta?.commentChanges?.find(c => c.number === w.number)
-        const updateNotice = commentChange ? ` 🚨 (+${commentChange.delta} comments, ${commentChange.newCount} total!)` : ''
+        const updateNotice = commentChange
+          ? ` 🚨 (+${commentChange.delta} comments, ${commentChange.newCount} total!)`
+          : ''
         lines.push(`  • #${w.number} [${stateStr}] (${info.commentsCount} comments)${updateNotice}: ${info.title}`)
         lines.push(`    ↳ ${w.focus}`)
         lines.push(`    ↳ ${info.url}`)
@@ -595,7 +612,9 @@ function formatMarkdownSection(delta, prDelta, customNotes = '') {
   const hasPRChanges = prChangesCount > 0
 
   if (hasCommits) {
-    const prPart = hasPRChanges ? `, ${prChangesCount} PR update(s)` : ''
+    const prPart = hasPRChanges
+      ? `, ${prChangesCount} PR update(s)`
+      : ''
     lines.push(`\n## [${today}] Upstream Delta: \`${fromSha.slice(0, 8)}..${toSha.slice(0, 8)}\` (${commits.length} commits, ${filesCount} files${prPart})`)
   }
   else {
@@ -642,8 +661,12 @@ function formatMarkdownSection(delta, prDelta, customNotes = '') {
     if (prDelta.statusChanges.length > 0) {
       lines.push(`#### 🔄 PR Status & Lifecycle Changes (${prDelta.statusChanges.length})`)
       for (const pr of prDelta.statusChanges) {
-        const stateTransition = pr.prevState !== pr.toState ? `\`${pr.prevState}\` ➔ \`${pr.toState}\`` : ''
-        const draftTransition = pr.prevDraft !== pr.toDraft ? (pr.toDraft ? '➔ `Draft`' : '`Draft` ➔ `Ready`') : ''
+        const stateTransition = pr.prevState !== pr.toState
+          ? `\`${pr.prevState}\` ➔ \`${pr.toState}\``
+          : ''
+        const draftTransition = pr.prevDraft !== pr.toDraft
+          ? (pr.toDraft ? '➔ `Draft`' : '`Draft` ➔ `Ready`')
+          : ''
         const changeDesc = [stateTransition, draftTransition].filter(Boolean).join(', ')
         lines.push(`- [#${pr.number}](${pr.url}) \`${pr.title}\` — ${changeDesc}`)
       }
@@ -652,7 +675,9 @@ function formatMarkdownSection(delta, prDelta, customNotes = '') {
     if (prDelta.commentChanges.length > 0) {
       lines.push(`#### 💬 Discussion Activity (${prDelta.commentChanges.length})`)
       for (const pr of prDelta.commentChanges) {
-        const sign = pr.delta > 0 ? `+${pr.delta}` : `${pr.delta}`
+        const sign = pr.delta > 0
+          ? `+${pr.delta}`
+          : `${pr.delta}`
         lines.push(`- [#${pr.number}](${pr.url}) \`${pr.title}\` — *${sign} comments (${pr.prevCount} ➔ ${pr.newCount} total)*`)
       }
       lines.push('')
@@ -667,7 +692,9 @@ function formatMarkdownSection(delta, prDelta, customNotes = '') {
       if (info) {
         const stateStr = info.isDraft ? 'Draft' : info.state
         const commentChange = prDelta?.commentChanges?.find(c => c.number === w.number)
-        const updateNotice = commentChange ? ` — 🚨 **+${commentChange.delta} comments** (${commentChange.newCount} total)` : ` — *(${info.commentsCount} comments)*`
+        const updateNotice = commentChange
+          ? ` — 🚨 **+${commentChange.delta} comments** (${commentChange.newCount} total)`
+          : ` — *(${info.commentsCount} comments)*`
         lines.push(`- [#${w.number}](${info.url}) \`${info.title}\` [${stateStr}]${updateNotice}`)
         lines.push(`  - *Focus*: ${w.focus}`)
       }
@@ -754,10 +781,14 @@ async function main() {
     'help': { type: 'boolean', short: 'h', default: false },
   }
 
-  const { values } = parseArgs({ args: process.argv.slice(2), options, allowPositionals: true })
+  const { values } = parseArgs({
+    args: process.argv.slice(2),
+    options,
+    allowPositionals: true,
+  })
 
   if (values.help) {
-    console.log(`
+    console.info(`
 Usage: node scripts/upstream-tracker.mjs [options]
 
 Commands:
@@ -779,7 +810,7 @@ Commands:
 
   // Mode 1: Initialization
   if (values.init) {
-    console.log('[UpstreamTracker] Fetching upstream...')
+    console.info('[UpstreamTracker] Fetching upstream...')
     fetchUpstream()
     const targetSha = values.sha || getUpstreamHeadSha()
     state.last_inspected_sha = targetSha
@@ -809,7 +840,7 @@ Commands:
       saveState(state)
       ensureRadarLogHeader()
     }
-    console.log(`✅ [UpstreamTracker] Initialized snapshot baseline at: ${targetSha} (tracking ${prCount} PRs)`)
+    console.info(`✅ [UpstreamTracker] Initialized snapshot baseline at: ${targetSha} (tracking ${prCount} PRs)`)
     process.exit(0)
   }
 
@@ -832,7 +863,9 @@ Commands:
   }
 
   // PR Activity Check
-  const fetchedPrs = values['skip-prs'] ? null : fetchUpstreamPRs()
+  const fetchedPrs = values['skip-prs']
+    ? null
+    : fetchUpstreamPRs()
   const prDelta = inspectPRDelta(state.tracked_prs, fetchedPrs, state.last_run_timestamp)
 
   const isShaUnchanged = baseSha === currentUpstreamSha
@@ -841,10 +874,15 @@ Commands:
 
   if (hasNoCommits && hasNoPRChanges) {
     if (values.json) {
-      console.log(JSON.stringify({ status: 'UP_TO_DATE', sha: currentUpstreamSha, commits: 0, prChanges: 0 }))
+      console.info(JSON.stringify({
+        status: 'UP_TO_DATE',
+        sha: currentUpstreamSha,
+        commits: 0,
+        prChanges: 0,
+      }))
     }
     else {
-      console.log(`🟢 UP_TO_DATE: Upstream is unchanged at ${currentUpstreamSha.slice(0, 8)}. 0 new commits and 0 PR changes since last check.`)
+      console.info(`🟢 UP_TO_DATE: Upstream is unchanged at ${currentUpstreamSha.slice(0, 8)}. 0 new commits and 0 PR changes since last check.`)
     }
     // Update baseline PR map if we just performed an initial baseline population
     if (!values['dry-run'] && prDelta.available && Object.keys(state.tracked_prs).length === 0) {
@@ -855,11 +893,17 @@ Commands:
   }
 
   const delta = isShaUnchanged
-    ? { fromSha: baseSha, toSha: currentUpstreamSha, commits: [], filesCount: 0, groupedSubsystems: {} }
+    ? {
+        fromSha: baseSha,
+        toSha: currentUpstreamSha,
+        commits: [],
+        filesCount: 0,
+        groupedSubsystems: {},
+      }
     : inspectDelta(baseSha, currentUpstreamSha)
 
   if (values.json) {
-    console.log(JSON.stringify({
+    console.info(JSON.stringify({
       status: 'NEW_ACTIVITY',
       sha: { from: baseSha, to: currentUpstreamSha },
       commits: delta.commits,
@@ -870,16 +914,16 @@ Commands:
   }
   else if (values.format === 'md') {
     const md = formatMarkdownSection(delta, prDelta, values.notes)
-    console.log(md)
+    console.info(md)
   }
   else {
-    console.log(formatTerminalBrief(delta, prDelta))
+    console.info(formatTerminalBrief(delta, prDelta))
   }
 
   if (values['append-log'] && !values['dry-run']) {
     const md = formatMarkdownSection(delta, prDelta, values.notes)
     appendToRadarLog(md)
-    console.log(`\n📝 [UpstreamTracker] Prepending entry to ${path.relative(process.cwd(), RADAR_LOG_FILE)}`)
+    console.info(`\n📝 [UpstreamTracker] Prepending entry to ${path.relative(process.cwd(), RADAR_LOG_FILE)}`)
   }
 
   const shouldUpdateState = !values['dry-run'] && (values['update-state'] || (values['append-log'] && !values.since))
@@ -898,7 +942,7 @@ Commands:
       pr_changes_count: prDelta.totalChanges,
     })
     saveState(state)
-    console.log(`✅ [UpstreamTracker] Advanced baseline SHA to ${currentUpstreamSha.slice(0, 8)} (tracking ${Object.keys(state.tracked_prs).length} PRs)`)
+    console.info(`✅ [UpstreamTracker] Advanced baseline SHA to ${currentUpstreamSha.slice(0, 8)} (tracking ${Object.keys(state.tracked_prs).length} PRs)`)
   }
 }
 

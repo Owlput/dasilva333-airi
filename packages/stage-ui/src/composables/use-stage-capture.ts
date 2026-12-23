@@ -28,6 +28,14 @@ export interface UseStageCaptureOptions {
   captureModelFrame: () => Promise<Blob | null>
 }
 
+interface ElectronStageWindow extends Window {
+  electron?: {
+    ipcRenderer?: {
+      invoke: (channel: string) => Promise<ArrayBuffer | null>
+    }
+  }
+}
+
 /**
  * Listens for the stage's selfie requests and turns one into a stored background.
  *
@@ -60,10 +68,11 @@ export function useStageCapture(options: UseStageCaptureOptions) {
       let blob: Blob | null = null
 
       if (includeBg) {
-        if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
+        const electronWindow = typeof window !== 'undefined' ? window as ElectronStageWindow : undefined
+        if (electronWindow?.electron?.ipcRenderer) {
           debug('[stage-capture] Taking stage window screenshot via Electron IPC')
           try {
-            const buffer = await (window as any).electron.ipcRenderer.invoke('stage:capture-window')
+            const buffer = await electronWindow.electron.ipcRenderer.invoke('stage:capture-window')
             if (buffer) {
               const rawBlob = new Blob([buffer], { type: 'image/png' })
               const windowWidth = window.innerWidth
@@ -103,7 +112,9 @@ export function useStageCapture(options: UseStageCaptureOptions) {
       }
 
       const title = `Selfie - ${new Date().toLocaleString()}`
-      const metadata = request.channelId ? { discordChannelId: request.channelId } : undefined
+      const metadata = request.channelId
+        ? { discordChannelId: request.channelId }
+        : undefined
       await backgroundStore.addBackground('selfie', blob, title, undefined, request.characterId, undefined, undefined, undefined, metadata)
       debug('[stage-capture] successfully added selfie background to store.')
     }

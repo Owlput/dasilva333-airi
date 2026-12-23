@@ -45,7 +45,9 @@ export function cholesky(matrix: readonly number[][], _singularMessage?: string)
       }
       else {
         const diag = lower[column][column] || 1e-12
-        lower[row][column] = Number.isFinite(value) ? value / diag : 0
+        lower[row][column] = Number.isFinite(value)
+          ? value / diag
+          : 0
       }
     }
   }
@@ -68,7 +70,9 @@ export function solvePositiveDefinite(
       for (let column = 0; column < row; column++)
         value -= lower[row][column] * intermediate[column][output]
       const diag = lower[row][row] || 1e-12
-      intermediate[row][output] = Number.isFinite(value) ? value / diag : 0
+      intermediate[row][output] = Number.isFinite(value)
+        ? value / diag
+        : 0
     }
   }
 
@@ -79,7 +83,9 @@ export function solvePositiveDefinite(
       for (let column = row + 1; column < size; column++)
         value -= lower[column][row] * solution[column][output]
       const diag = lower[row][row] || 1e-12
-      solution[row][output] = Number.isFinite(value) ? value / diag : 0
+      solution[row][output] = Number.isFinite(value)
+        ? value / diag
+        : 0
     }
   }
   return solution

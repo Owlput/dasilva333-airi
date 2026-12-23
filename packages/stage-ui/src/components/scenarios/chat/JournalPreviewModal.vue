@@ -32,7 +32,9 @@ async function handlePromoteToJournal() {
   try {
     const textJournalStore = useTextJournalStore()
     const modal = previewModal.value
-    const quotes = modal.citedText?.length ? `\n\n> ${modal.citedText.join('\n> ')}` : ''
+    const quotes = modal.citedText?.length
+      ? `\n\n> ${modal.citedText.join('\n> ')}`
+      : ''
     await textJournalStore.createEntry({
       title: modal.content,
       content: `Promoted from Echo Memory [${modal.echoType || 'moment'}]: ${modal.content}.${quotes}`,

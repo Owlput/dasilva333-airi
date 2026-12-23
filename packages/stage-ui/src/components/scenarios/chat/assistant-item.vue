@@ -34,13 +34,12 @@ const emit = defineEmits<{
   (e: 'copy'): void
   (e: 'delete'): void
 }>()
-const activeSpokenText = computed(() => chatOrchestrator.activeSpokenText)
-const activeSpokenColor = computed(() => chatOrchestrator.activeSpokenColor)
-
 const showJournalModal = ref(false)
 
 const chatSession = useChatSessionStore()
 const chatOrchestrator = useChatOrchestratorStore()
+const activeSpokenText = computed(() => chatOrchestrator.activeSpokenText)
+const activeSpokenColor = computed(() => chatOrchestrator.activeSpokenColor)
 
 const formattedTime = computed(() => {
   if (!props.message.createdAt)
@@ -55,7 +54,9 @@ const actorAwareSlices = computed(() => hydrateLegacyActorSlices(slices.value, p
 // The shrink-wrap visual container constraints
 const containerClasses = computed(() => [
   'flex',
-  props.variant === 'mobile' ? 'mr-0' : 'mr-12',
+  props.variant === 'mobile'
+    ? 'mr-0'
+    : 'mr-12',
 ])
 
 const copyText = computed(() => getChatHistoryItemCopyText(props.message as ChatHistoryItem))
@@ -113,7 +114,7 @@ async function handleFork(universeId?: string) {
         universeId,
       })
       toast.success('Conversation forked successfully!')
-      console.log(`[AssistantItem] Forked session created: ${newSessionId}`)
+      console.info(`[AssistantItem] Forked session created: ${newSessionId}`)
     }
     catch (error) {
       console.error('Failed to fork session:', error)
@@ -143,7 +144,7 @@ async function handleJournalSubmit(data: { scope: 'all' | 'turns', turns?: numbe
   if (clickedIndex === -1)
     return
 
-  let contextMessages: any[] = []
+  let contextMessages: unknown[] = []
   if (data.scope === 'all') {
     contextMessages = allMessages.slice(0, clickedIndex + 1)
   }
@@ -197,7 +198,7 @@ async function handleForkAndSwitch(universeId?: string) {
       chatSession.activeSessionId = newSessionId
 
       toast.success('Conversation forked and switched!')
-      console.log(`[AssistantItem] Forked session created: ${newSessionId}`)
+      console.info(`[AssistantItem] Forked session created: ${newSessionId}`)
     }
     catch (error) {
       console.error('Failed to fork session:', error)
@@ -270,7 +271,7 @@ async function handleCommitEdit() {
         return
 
       const raw = props.message.content
-      let updatedContent: any
+      let updatedContent: unknown
       if (typeof raw === 'string') {
         updatedContent = newText
       }
@@ -416,9 +417,9 @@ const mood = computed(() => {
   }
 
   // Fallback: Message categorization
-  if (!(props.message.categorization as any)?.mood)
+  if (!(props.message.categorization as unknown)?.mood)
     return null
-  const m = String((props.message.categorization as any).mood).toLowerCase().trim()
+  const m = String((props.message.categorization as unknown).mood).toLowerCase().trim()
   if (m === 'null' || m === '')
     return null
   return m
@@ -457,8 +458,12 @@ const MOOD_ARCHETYPE_COLORS: Record<string, { border: string, bg: string, glow: 
 
 // Box constraints combining feature layout with main's dynamic border FX
 const boxClasses = computed(() => {
-  const baseClasses = props.variant === 'mobile' ? 'px-2 py-2 text-sm' : 'px-3 py-3'
-  const isDark = typeof document !== 'undefined' ? document.documentElement.classList.contains('dark') : true
+  const baseClasses = props.variant === 'mobile'
+    ? 'px-2 py-2 text-sm'
+    : 'px-3 py-3'
+  const isDark = typeof document !== 'undefined'
+    ? document.documentElement.classList.contains('dark')
+    : true
 
   if (!mood.value) {
     return [
@@ -480,7 +485,9 @@ const boxClasses = computed(() => {
   return [
     baseClasses,
     `border-${c}-500/50 shadow-[0_0_15px_rgba(var(--un-colors-${c}-500),0.2)]`,
-    isDark ? `bg-${c}-900/40 text-${c}-100` : `bg-${c}-100 text-${c}-900`,
+    isDark
+      ? `bg-${c}-900/40 text-${c}-100`
+      : `bg-${c}-100 text-${c}-900`,
     'transition-all duration-300',
   ]
 })
@@ -521,15 +528,17 @@ const resolvedSlices = computed(() => {
     }
 
     if (slice.type === 'tool-call') {
-      const toolCallId = (slice.toolCall as any)?.id || (slice.toolCall as any)?.toolCallId
+      const toolCallId = (slice.toolCall as unknown)?.id || (slice.toolCall as unknown)?.toolCallId
       if (toolCallId) {
-        const result = toolResults.value.find((tr: any) => tr.toolCallId === toolCallId || tr.id === toolCallId)
+        const result = toolResults.value.find((tr: unknown) => tr.toolCallId === toolCallId || tr.id === toolCallId)
         if (result) {
           rs.push({
             type: 'tool-call',
             toolCall: slice.toolCall,
             state: 'done',
-            result: typeof result.result === 'string' ? result.result : JSON.stringify(result.result),
+            result: typeof result.result === 'string'
+              ? result.result
+              : JSON.stringify(result.result),
           })
           continue
         }
@@ -545,7 +554,7 @@ const resolvedSlices = computed(() => {
       continue
     }
 
-    if ((slice as any).type === 'reasoning') {
+    if ((slice as unknown).type === 'reasoning') {
       // Typically skipped, reasoning can be styled separately or omitted
     }
   }
@@ -608,8 +617,12 @@ const dynamicStyles = computed(() => {
     const customColor = visualAssets[actorId]?.textColor
     if (customColor) {
       const isHex = customColor.startsWith('#') && customColor.length === 7
-      const bgOpacity = isHex ? `${customColor}14` : customColor
-      const borderOpacity = isHex ? `${customColor}33` : customColor
+      const bgOpacity = isHex
+        ? `${customColor}14`
+        : customColor
+      const borderOpacity = isHex
+        ? `${customColor}33`
+        : customColor
 
       css += `.actor-color-${actorId} { color: ${customColor} !important; }\n`
       css += `.actor-chip-${actorId} { background-color: ${bgOpacity} !important; color: ${customColor} !important; border: 1px solid ${borderOpacity} !important; }\n`
@@ -635,7 +648,7 @@ const dynamicStyles = computed(() => {
 
 <template>
   <div v-if="message.role === 'assistant'" class="group ph-no-capture w-full !max-w-full" :class="containerClasses">
-    <component is="style" v-html="dynamicStyles" />
+    <style v-html="dynamicStyles" />
     <JournalMomentModal
       :open="showJournalModal"
       :message-id="message.id"
@@ -664,7 +677,7 @@ const dynamicStyles = computed(() => {
           <!-- We rely on layout styling for this -->
           <div
             :ref="setMeasuredElement"
-            flex="~ col" shadow="sm neutral-200/50 dark:none"
+            flex="~ col" shadow="neutral-200/50 sm dark:none"
             h="unset <sm:fit" relative rounded-xl
             class="max-w-full"
             :class="[boxClasses, hasReasoning ? 'min-w-0 w-full' : 'min-w-20 w-fit']"

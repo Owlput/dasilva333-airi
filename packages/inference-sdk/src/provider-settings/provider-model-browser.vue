@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiriCardStore, ConsciousnessStore, ProviderSettingsStore } from './host-types'
+
 import { FieldSelect } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -9,9 +11,9 @@ const props = defineProps<{
   /** Currently active instance id; defaults to primary (`*`). */
   instanceId?: string
   /** Host-owned store instances keep this presentational SDK component free of Pinia wiring. */
-  providersStore: any
-  consciousnessStore: any
-  airiCardStore: any
+  providersStore: ProviderSettingsStore
+  consciousnessStore: ConsciousnessStore
+  airiCardStore: AiriCardStore
 }>()
 
 const model = defineModel<string>({ required: false, default: '' })
@@ -105,7 +107,7 @@ function handleSaveAndActivate() {
           },
         },
       },
-    } as any)
+    } as never)
   }
 
   isSaved.value = true

@@ -76,7 +76,9 @@ export async function setupSplashWindowManager(): Promise<SplashWindowManager> {
     })
 
   return {
-    getWindow: () => (window.isDestroyed() ? undefined : window),
+    getWindow: () => (window.isDestroyed()
+      ? undefined
+      : window),
     hasWindow: () => !window.isDestroyed(),
     show: () => {
       if (!window.isDestroyed())

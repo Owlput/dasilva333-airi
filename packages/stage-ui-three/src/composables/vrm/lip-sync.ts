@@ -75,9 +75,9 @@ export function useVRMLipSync(audioNode: Ref<AudioBufferSourceNode | undefined, 
       projected[lip] = Math.max(projected[lip], rawVal * amp)
     }
 
-    // winner + runner
-    // Original code: all AEIOU mouth shape blended together. Because the A mouth shape has the largest deformation, mixing A-E-I-O-U based on their raw weights causes the combined result to be biased heavily toward A in most cases.
-    // Improved code: Only the 2 mouth shapes with the largest weights will be blended.
+    // Blend only the two strongest vowels. Blending all AEIOU shapes biased the
+    // result toward A because its deformation dominates; the strongest pair
+    // preserves the intended mouth shape.
     let winner: LipKey = 'I'
     let runner: LipKey = 'E'
     let winnerVal = -Infinity
@@ -116,9 +116,13 @@ export function useVRMLipSync(audioNode: Ref<AudioBufferSourceNode | undefined, 
       const from = smoothState[key]
       const to = target[key]
       // lerp
-      const rate = 1 - Math.exp(-(to > from ? ATTACK : RELEASE) * delta)
+      const rate = 1 - Math.exp(-(to > from
+        ? ATTACK
+        : RELEASE) * delta)
       smoothState[key] = from + (to - from) * rate
-      const weight = (smoothState[key] <= 0.01 ? 0 : smoothState[key]) * 0.7
+      const weight = (smoothState[key] <= 0.01
+        ? 0
+        : smoothState[key]) * 0.7
       vrm.expressionManager.setValue(BLENDSHAPE_MAP[key], weight)
     }
   }

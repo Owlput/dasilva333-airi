@@ -119,7 +119,9 @@ function initializeAssignments(features: readonly number[][], stateCount: number
     }
   }
 
-  const centroids = [[...features[quietestIndex]]]
+  const centroids = [
+    [...features[quietestIndex]],
+  ]
   while (centroids.length < stateCount) {
     let farthestIndex = 0
     let farthestDistance = -1
@@ -171,7 +173,9 @@ function createInitialExpectations(assignments: readonly number[], stateCount: n
   const probabilityFloor = 0.001
   const gamma = assignments.map(assignedState => Array.from(
     { length: stateCount },
-    (_, state) => state === assignedState ? 1 - probabilityFloor * (stateCount - 1) : probabilityFloor,
+    (_, state) => state === assignedState
+      ? 1 - probabilityFloor * (stateCount - 1)
+      : probabilityFloor,
   ))
   const transitionCounts = Array.from(
     { length: stateCount },
@@ -261,7 +265,9 @@ function maximizeParameters(
 ): Pick<Parameters, 'initialProbabilities' | 'transitionProbabilities' | 'states'> {
   const initialProbabilities = normalizeProbabilities(expectation.gamma[0].map(value => value + 0.1))
   const transitionProbabilities = expectation.transitionCounts.map((row, state) => normalizeProbabilities(
-    row.map((value, nextState) => value + (state === nextState ? 2 : 0.1)),
+    row.map((value, nextState) => value + (state === nextState
+      ? 2
+      : 0.1)),
   ))
   const states = Array.from({ length: options.stateCount }, (_, state) => {
     const coefficients = fitStateCoefficients(sourceModel.trainingFrames, expectation.gamma, state, sourceModel, options)

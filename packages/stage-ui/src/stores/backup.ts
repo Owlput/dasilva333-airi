@@ -1,3 +1,4 @@
+import { errorMessageFrom } from '@moeru/std'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 
@@ -11,7 +12,7 @@ export const useBackupStore = defineStore('backup', () => {
   const dataMaintenance = useDataMaintenance()
 
   async function triggerBackup() {
-    console.log('[Backup] Triggering backup...')
+    console.info('[Backup] Triggering backup...')
 
     try {
       const timestamp = new Date().toISOString().replace(/:/g, '-')
@@ -40,7 +41,7 @@ export const useBackupStore = defineStore('backup', () => {
       files[`airi-localstorage-${timestamp}.json`] = JSON.stringify(storageData, null, 2)
 
       // Save as bundle (ZIP)
-      const result = await (window as any).electron.ipcRenderer.invoke('save-backup-bundle', {
+      const result = await window.electron.ipcRenderer.invoke('save-backup-bundle', {
         timestamp,
         files,
         customPath: backupPath.value,
@@ -48,7 +49,7 @@ export const useBackupStore = defineStore('backup', () => {
 
       // Update last backup time
       lastBackupTime.value = Date.now()
-      console.log('[Backup] Backup completed successfully!')
+      console.info('[Backup] Backup completed successfully!')
       return result.path
     }
     catch (error) {
@@ -59,7 +60,7 @@ export const useBackupStore = defineStore('backup', () => {
 
   async function listBackups() {
     try {
-      const result = await (window as any).electron.ipcRenderer.invoke('list-backups', {
+      const result = await window.electron.ipcRenderer.invoke('list-backups', {
         customPath: backupPath.value,
       })
       return result.directories || []
@@ -71,9 +72,9 @@ export const useBackupStore = defineStore('backup', () => {
   }
 
   async function restoreBackup(backupDir: string, options: { characters: boolean, sessions: boolean, memory: boolean, localStorage: boolean }) {
-    console.log(`[Backup] Restoring backup from ${backupDir} with options:`, options)
+    console.info(`[Backup] Restoring backup from ${backupDir} with options:`, options)
     try {
-      const res = await (window as any).electron.ipcRenderer.invoke('read-backup-files', { backupDir })
+      const res = await window.electron.ipcRenderer.invoke('read-backup-files', { backupDir })
       if (!res.success) {
         throw new Error(res.error || 'Failed to read backup files')
       }
@@ -115,7 +116,7 @@ export const useBackupStore = defineStore('backup', () => {
           for (const [key, value] of Object.entries(storageData)) {
             // CRITICAL: Skip any keys starting with 'airi_cc_' to prevent writing bloated base64 Data URIs back to LocalStorage
             if (key.startsWith('airi_cc_')) {
-              console.log(`[Backup Restore] Skipping bloated image color cache key: ${key.substring(0, 100)}...`)
+              console.info(`[Backup Restore] Skipping bloated image color cache key: ${key.substring(0, 100)}...`)
               continue
             }
             localStorage.setItem(key, value)
@@ -127,7 +128,10 @@ export const useBackupStore = defineStore('backup', () => {
     }
     catch (error) {
       console.error('[Backup] Restore failed:', error)
-      return { success: false, error: error instanceof Error ? error.message : String(error) }
+      return {
+        success: false,
+        error: errorMessageFrom(error) ?? (String(error)),
+      }
     }
   }
 

@@ -72,7 +72,7 @@ export class Client<C = undefined> {
   private readonly opts: Required<Omit<ClientOptions<C>, 'token' | 'manifest' | 'configSchema' | 'caller' | 'purpose'>> & Pick<ClientOptions<C>, 'token' | 'manifest' | 'configSchema' | 'caller' | 'purpose'>
   private readonly eventListeners = new Map<
     keyof WebSocketEvents<C>,
-    Set<(data: WebSocketBaseEvent<any, any>) => void | Promise<void>>
+    Set<(data: WebSocketEvent<C>) => void | Promise<void>>
   >()
 
   constructor(options: ClientOptions<C>) {
@@ -200,18 +200,19 @@ export class Client<C = undefined> {
 
         this.handleMessageBound(event)
       }
-      ws.onerror = (event: any) => {
+      ws.onerror = (event: Event) => {
         if (!isCurrentSocket()) {
           return
         }
 
+        const socketEvent = event as Event & { error?: unknown }
         settle(() => {
           this.stopHeartbeat()
           this.websocket = undefined
           this.connected = false
 
           this.opts.onError?.(event)
-          reject(event?.error ?? new Error('WebSocket error'))
+          reject(socketEvent.error ?? new Error('WebSocket error'))
         })
       }
       ws.onclose = () => {
@@ -328,7 +329,7 @@ export class Client<C = undefined> {
       // Execute all listeners concurrently
       const executions: Promise<void>[] = []
       for (const listener of listeners) {
-        executions.push(Promise.resolve(listener(data as any)))
+        executions.push(Promise.resolve(listener(data)))
       }
 
       await Promise.allSettled(executions)
@@ -348,7 +349,7 @@ export class Client<C = undefined> {
       listeners = new Set()
       this.eventListeners.set(event, listeners)
     }
-    listeners.add(callback as any)
+    listeners.add(callback as (data: WebSocketEvent<C>) => void | Promise<void>)
   }
 
   offEvent<E extends keyof WebSocketEvents<C>>(
@@ -361,7 +362,7 @@ export class Client<C = undefined> {
     }
 
     if (callback) {
-      listeners.delete(callback as any)
+      listeners.delete(callback as (data: WebSocketEvent<C>) => void | Promise<void>)
       if (!listeners.size) {
         this.eventListeners.delete(event)
       }

@@ -1,4 +1,5 @@
 import type { ChatHistoryItem } from '../../types/chat'
+import type { ShortTermMemoryBlock } from '../../types/short-term-memory'
 
 import { echoChipsRepo } from '../../database/repos/echo-chips.repo'
 import { useAiriCardStore } from '../modules/airi-card'
@@ -316,7 +317,7 @@ export async function updateRecentTopics(
   sessionId: string,
   currentUserId: string,
   messages: ChatHistoryItem[],
-  stmBlocks: any[],
+  stmBlocks: ShortTermMemoryBlock[],
   universeId: string,
 ) {
   const cardStore = useAiriCardStore()
@@ -351,7 +352,11 @@ export async function updateRecentTopics(
       content = msg.content
     }
     else if (Array.isArray(msg.content)) {
-      content = msg.content.map(p => (typeof p === 'string' ? p : (p && typeof p === 'object' && 'text' in p ? String(p.text) : ''))).join(' ')
+      content = msg.content.map(p => (typeof p === 'string'
+        ? p
+        : (p && typeof p === 'object' && 'text' in p
+            ? String(p.text)
+            : ''))).join(' ')
     }
     const extracted = extractTextTopics(content)
     addTopics(extracted, 1.0, distance)
@@ -408,5 +413,5 @@ export async function updateRecentTopics(
         recentTopics: sortedTopics,
       },
     },
-  } as any)
+  })
 }

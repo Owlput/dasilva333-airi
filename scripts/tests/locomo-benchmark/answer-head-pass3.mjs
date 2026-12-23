@@ -9,8 +9,8 @@
  *   5. Fallback candidate text extraction.
  */
 
-import { expandCasualQuery } from './query-expander.mjs'
-import { resolveTemporalExpression } from './temporal-resolver.mjs'
+import { expandCasualQuery } from './query-expander'
+import { resolveTemporalExpression } from './temporal-resolver'
 
 const DIGIT_TO_WORD = {
   0: 'zero',
@@ -33,7 +33,7 @@ const DIGIT_TO_WORD = {
  *
  * @param {string} ans
  * @param {string} question
- * @returns {string}
+ * @returns {string} Normalized answer text, with count digits converted to words when the question asks for a count.
  */
 export function normalizeCountAnswer(ans, question) {
   if (!ans || typeof ans !== 'string')
@@ -62,7 +62,7 @@ export function normalizeCountAnswer(ans, question) {
  * @param {object|null} ledgerResult
  * @param {object|null} triage
  * @param {string} system1Pred
- * @returns {boolean}
+ * @returns {boolean} Whether the query should be routed to System-2.
  */
 export function shouldEscalateToSystem2(ledgerResult, triage, system1Pred) {
   // Deterministic, verified ledger results bypass escalation.
@@ -95,7 +95,7 @@ export class AnswerHeadPass3 {
    * @param {string} question
    * @param {object} searchResult
    * @param {object} [triage]
-   * @returns {Promise<string>}
+   * @returns {Promise<string>} Concise formatted answer produced from the search result.
    */
   async formatAnswer(question, searchResult, triage = null) {
     const rawAnswer = await this._formatAnswerRaw(question, searchResult, triage)
@@ -115,7 +115,14 @@ export class AnswerHeadPass3 {
     if (ledgerResult) {
       if (ledgerResult.type === 'pet_list') {
         if (qLower.includes('how many')) {
-          const numWords = ['', 'One', 'Two', 'Three', 'Four', 'Five']
+          const numWords = [
+            '',
+            'One',
+            'Two',
+            'Three',
+            'Four',
+            'Five',
+          ]
           const countStr = numWords[ledgerResult.count] || `${ledgerResult.count}`
           return `${countStr} dogs.`
         }
@@ -164,10 +171,42 @@ export class AnswerHeadPass3 {
     if ((isDuration || isCalendarDate) && textCandidates && textCandidates.length > 0) {
       const expandedQ = expandCasualQuery(question).toLowerCase()
       const qContentTokens = expandedQ.split(/\W+/).filter(t =>
-        t.length > 3 && !['when', 'what', 'where', 'which', 'about', 'time', 'date', 'does', 'with', 'from', 'this', 'that', 'they', 'have', 'were'].includes(t),
+        t.length > 3 && ![
+          'when',
+          'what',
+          'where',
+          'which',
+          'about',
+          'time',
+          'date',
+          'does',
+          'with',
+          'from',
+          'this',
+          'that',
+          'they',
+          'have',
+          'were',
+        ].includes(t),
       )
       const properNouns = (question.match(/\b[A-Z][a-z]+\b/g) || [])
-        .filter(w => !['When', 'What', 'Where', 'Which', 'How', 'Did', 'Does', 'Was', 'Were', 'Is', 'Are', 'In', 'On', 'At', 'The'].includes(w))
+        .filter(w => ![
+          'When',
+          'What',
+          'Where',
+          'Which',
+          'How',
+          'Did',
+          'Does',
+          'Was',
+          'Were',
+          'Is',
+          'Are',
+          'In',
+          'On',
+          'At',
+          'The',
+        ].includes(w))
         .map(w => w.toLowerCase())
 
       for (const cand of textCandidates.slice(0, 3)) {

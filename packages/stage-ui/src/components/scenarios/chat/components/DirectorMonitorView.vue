@@ -81,7 +81,10 @@ function parseScratchpad(scratch?: string) {
       }
     }
     else if (line.trim()) {
-      pairs.push({ key: 'State', value: line.trim() })
+      pairs.push({
+        key: 'State',
+        value: line.trim(),
+      })
     }
   }
   return pairs
@@ -99,7 +102,7 @@ async function copyPrompt(promptText: string, noteId: string) {
       }
     }, 2000)
   }
-  catch (err) {
+  catch {
     // Clipboard failed
   }
 }

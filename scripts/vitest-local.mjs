@@ -48,9 +48,15 @@ const realExec = childProcess.exec
 childProcess.exec = function patchedExec(...args) {
   const [command, options, callback] = args
   if (typeof command === 'string' && command.trim() === 'net use') {
-    const done = typeof options === 'function' ? options : callback
+    const done = typeof options === 'function'
+      ? options
+      : callback
     queueMicrotask(() => done?.(null, '', ''))
-    return { kill() {}, on() {}, unref() {} }
+    return {
+      kill() {},
+      on() {},
+      unref() {},
+    }
   }
   return realExec.apply(this, args)
 }
@@ -137,7 +143,9 @@ async function loadConfig(packageDir) {
     fileName: path,
   })
 
-  const copy = join(packageDir, `${basename(name, name.endsWith('.mts') ? '.mts' : '.ts')}.vitest-local.mjs`)
+  const copy = join(packageDir, `${basename(name, name.endsWith('.mts')
+    ? '.mts'
+    : '.ts')}.vitest-local.mjs`)
   writeFileSync(copy, outputText, 'utf8')
   try {
     const module = await import(`file://${copy}`)
@@ -177,7 +185,10 @@ const vitest = await startVitest('test', filters, {
   ...loadedVite,
   configFile: false,
   esbuild: false,
-  plugins: [typescriptInProcess(), ...(loadedPlugins ?? [])],
+  plugins: [
+    typescriptInProcess(),
+    ...(loadedPlugins ?? []),
+  ],
 })
 
 await vitest?.close()
@@ -185,4 +196,6 @@ await vitest?.close()
 const failed = vitest?.state.getCountOfFailedTests() ?? 1
 if (failed > 0)
   console.error(`[vitest-local] ${failed} test(s) failed in ${root}`)
-process.exit(failed > 0 ? 1 : 0)
+process.exit(failed > 0
+  ? 1
+  : 0)

@@ -77,7 +77,9 @@ vi.mock('@proj-airi/inference-sdk/runtime', () => ({
 }))
 
 const recordDeviceLoss = vi.fn()
-const runMock = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+const runMock = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+  yield: async () => {},
+}))
 vi.mock('@proj-airi/inference-sdk/coordinator', () => ({
   getGPUCoordinator: () => ({
     requestAllocation: vi.fn(() => ({ modelId: 'test', estimatedBytes: 0 })),
@@ -100,14 +102,15 @@ vi.mock('@proj-airi/stage-shared', () => ({
   },
 }))
 
-// Keep the contract real, but make `consumeLoadStream` a spy that delegates to
-// the real consumer by default. One test overrides it to resolve immediately so
-// the provider can reach 'ready' without driving the full Eventa load stream
-// protocol — leaving the actual code under test (the convert failure path)
-// fully real.
+// Keep the contract real, but spy on `consumeLoadStream` and delegate to the real
+// consumer by default. One test resolves it immediately so the provider reaches
+// 'ready' without the full Eventa load stream, leaving the convert failure path real.
 vi.mock('@proj-airi/inference-sdk/contract', async (importActual) => {
   const actual = await importActual<typeof import('@proj-airi/inference-sdk/contract')>()
-  return { ...actual, consumeLoadStream: vi.fn(actual.consumeLoadStream) }
+  return {
+    ...actual,
+    consumeLoadStream: vi.fn(actual.consumeLoadStream),
+  }
 })
 
 describe('kokoro provider - singleton recovery', () => {
@@ -175,7 +178,10 @@ describe('kokoro provider - singleton recovery', () => {
 
     const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'no-such-model' })
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'LOAD_FAILED' } })
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'LOAD_FAILED' },
+    })
     expect(provider.state).toBe('idle')
   })
 })
@@ -196,7 +202,9 @@ describe('kokoro provider - device loss resilience', () => {
   beforeEach(() => {
     recordDeviceLoss.mockClear()
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -228,7 +236,10 @@ describe('kokoro provider - device loss resilience', () => {
 
     const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu', signal: controller.signal })
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'CANCELLED' },
+    })
   })
 
   it('should pass the caller abort signal through to the GPU executor', async () => {
@@ -283,21 +294,11 @@ describe('kokoro provider - device loss resilience', () => {
   it('should handle a single in-flight convert worker crash exactly once (Issue: double handleWorkerError)', async () => {
     // ROOT CAUSE:
     //
-    // A fatal worker ErrorEvent during an in-flight streaming convert reaches
-    // handleWorkerError twice for the SAME crash:
-    //   1. the native 'error' listener (initializeWorker) -> handleWorkerError,
-    //      which aborts the in-flight convert via `inflightAbort`.
-    //   2. that abort errors the convert stream, whose rejection surfaces in
-    //      convert's catch -> handleWorkerError again.
-    //
-    // handleWorkerError had no idempotency guard, so one device loss advanced
-    // deviceLossCount / recordDeviceLoss and scheduled the restart twice,
-    // hitting MAX_RESTARTS after half the real failures.
-    //
-    // We fixed this with a re-entrancy guard so one worker death is handled
-    // once; the guard re-arms when a fresh worker is created. (A stream invoke
-    // does not reject on a fatal worker error in beta.5 — hence `inflightAbort`
-    // is what unblocks the in-flight convert.)
+    // A fatal worker ErrorEvent during a streaming convert reached
+    // handleWorkerError twice: from the native 'error' listener (which aborts the
+    // convert via `inflightAbort`), then from the aborted stream's rejection.
+    // Without a guard, one device loss scheduled two restarts, hitting MAX_RESTARTS
+    // early. We guard re-entry, re-arming for a fresh worker.
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
@@ -305,7 +306,9 @@ describe('kokoro provider - device loss resilience', () => {
     // load consumer directly. The convert path below stays fully real.
     vi.mocked(consumeLoadStream).mockResolvedValueOnce({
       device: 'webgpu',
-      metadata: { voices: { af_heart: {} } },
+      metadata: {
+        voices: { af_heart: {} },
+      },
     } as any)
     await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
@@ -346,23 +349,12 @@ describe('kokoro provider - device loss resilience', () => {
   it('should restore ready and keep the worker alive when an in-flight convert is cancelled (Issue: abort routed to handleWorkerError)', async () => {
     // ROOT CAUSE:
     //
-    // convert()'s outer catch routed every non-notReady error through
-    // handleWorkerError(), including the InferenceAbortError produced by a caller
-    // cancellation:
-    //
-    //   }).catch((error) => {
-    //     if (error === notReadyError) throw error
-    //     handleWorkerError(...)   // <- AbortError reached here
-    //     throw error
-    //   })
-    //
-    // handleWorkerError tears the worker down (destroyWorker) and schedules a
-    // restart, so cancelling one generation unloaded the model (state fell back
-    // to 'idle' after the restart) and advanced restartAttempts — even though the
-    // worker never failed. activate already exempts cancellation; convert did not.
-    //
-    // We fixed this by restoring state='ready' on caller-abort (worker + loaded
-    // model are intact) and exempting cancellation from the outer catch.
+    // convert()'s catch routed non-notReady errors through
+    // handleWorkerError(), including InferenceAbortError from caller cancellation.
+    // That tears down the worker and schedules a restart: cancelling unloaded the
+    // model and advanced restartAttempts though the worker never failed. activate
+    // exempted cancellation; convert did not. Abort now restores state='ready' and
+    // skips the catch.
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
@@ -370,7 +362,9 @@ describe('kokoro provider - device loss resilience', () => {
     // below stays fully real.
     vi.mocked(consumeLoadStream).mockResolvedValueOnce({
       device: 'webgpu',
-      metadata: { voices: { af_heart: {} } },
+      metadata: {
+        voices: { af_heart: {} },
+      },
     } as any)
     await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
@@ -404,7 +398,9 @@ describe('kokoro provider - restart timer cleanup', () => {
     vi.useFakeTimers()
     recordDeviceLoss.mockClear()
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -418,23 +414,19 @@ describe('kokoro provider - restart timer cleanup', () => {
   it('should cancel a pending restart timer on terminate so no orphan worker is created (Issue: leaked restart timer)', async () => {
     // ROOT CAUSE:
     //
-    // scheduleRestart() called setTimeout() but discarded the handle, and
-    // terminate() never cleared it. After a crash (state='error') the restart
-    // timer stayed armed; terminating the provider — or replacing it via
-    // getKokoroProvider(), which discards 'error'/'terminated' singletons —
-    // dropped the reference while the timer kept ticking. It then fired
-    // ensureStarted() -> initializeWorker(), spawning a Worker nobody owns and
-    // nobody terminates (a leaked worker + GPUDevice).
-    //
-    // We fixed this by storing the timer handle and clearing it in terminate()
-    // (and terminating the old singleton before replacing it in
-    // getKokoroProvider).
+    // scheduleRestart() discarded its setTimeout handle and terminate() never
+    // cleared it. After a crash the timer stayed armed; terminate or replace via
+    // getKokoroProvider() dropped the reference while it kept ticking, spawning an
+    // orphan Worker and GPUDevice. We store the handle, clear it in terminate(),
+    // and terminate the old singleton.
     const { createKokoroProvider } = await import('./client')
     const provider = createKokoroProvider()
 
     vi.mocked(consumeLoadStream).mockResolvedValueOnce({
       device: 'webgpu',
-      metadata: { voices: { af_heart: {} } },
+      metadata: {
+        voices: { af_heart: {} },
+      },
     } as any)
     await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'q4-webgpu' })
     expect(provider.state).toBe('ready')
@@ -478,7 +470,15 @@ function bridgeWorker(
 
   const { context } = createContext(workerEndpoint)
   defineStreamInvokeHandler(context, kokoroLoadEvent, async function* (req) {
-    yield { kind: 'ready', info: { device: req.device, metadata: { voices: { af_heart: {} } } } } satisfies LoadStreamItem
+    yield {
+      kind: 'ready',
+      info: {
+        device: req.device,
+        metadata: {
+          voices: { af_heart: {} },
+        },
+      },
+    } satisfies LoadStreamItem
   })
   defineStreamInvokeHandler(context, kokoroGenerateEvent, generate)
 }
@@ -486,7 +486,9 @@ function bridgeWorker(
 describe('kokoro provider - streaming convert', () => {
   beforeEach(() => {
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -497,8 +499,14 @@ describe('kokoro provider - streaming convert', () => {
 
   it('should stream synthesized segments and accumulate them into one WAV artifact', async () => {
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
-      yield { samples: new Float32Array([0.1, 0.2]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
-      yield { samples: new Float32Array([0.3]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
+      yield {
+        samples: new Float32Array([0.1, 0.2]),
+        samplingRate: 24_000,
+      } satisfies KokoroGenerateChunk
+      yield {
+        samples: new Float32Array([0.3]),
+        samplingRate: 24_000,
+      } satisfies KokoroGenerateChunk
     })
 
     const { createKokoroProvider } = await import('./client')
@@ -521,7 +529,9 @@ describe('kokoro provider - convert inactivity timeout', () => {
     vi.useFakeTimers()
     recordDeviceLoss.mockClear()
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -534,12 +544,11 @@ describe('kokoro provider - convert inactivity timeout', () => {
   // User request: a caller cancel must NOT restart the worker (covered above),
   // but a wedged worker should be recovered by the generation timeout instead.
   it('should restart a wedged worker via the inactivity timeout without counting it as a device loss', async () => {
-    // A worker that never streams an audio segment is wedged, not crashed: the
-    // native 'error' listener never fires. The provider's first-output deadline
-    // (TIMEOUTS.KOKORO_GENERATE_FIRST_CHUNK) aborts the stream and surfaces a
-    // TIMEOUT failure, which the catch routes through host.handleWorkerError
-    // so the worker is torn down and restarted. A wedge is a TIMEOUT, not a
-    // DEVICE_LOST, so device-loss accounting stays untouched.
+    // A worker that never streams an audio segment is wedged, not crashed: no
+    // 'error' event fires. The provider's first-output deadline
+    // (KOKORO_GENERATE_FIRST_CHUNK) aborts and surfaces TIMEOUT, which routes
+    // through handleWorkerError to tear down and restart the worker. A wedge is
+    // TIMEOUT, not DEVICE_LOST, so device-loss accounting stays untouched.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       // Never yields an audio chunk; the worker "hangs" mid-generation.
       await new Promise<never>(() => {})
@@ -577,18 +586,10 @@ describe('kokoro provider - convert inactivity timeout', () => {
   it('should re-acquire the model on the next convert after a wedge restart (Issue: bare worker after restart)', async () => {
     // ROOT CAUSE:
     //
-    // On a wedge, handleWorkerError respawns a BARE worker and sets phase
-    // 'idle', but the model was gone — so every subsequent convert() failed
-    // 'Model not loaded. Call activate() first.' until a caller manually
-    // reloaded. scheduleRestart only did:
-    //
-    //   ensure()        // fresh, model-less worker
-    //   phase = 'idle'
-    //
-    // We fixed this with a load-on-demand guard in convert(): when the worker
-    // came back bare ('idle') and a prior activation is remembered, it replays
-    // activate before synthesizing. Recovery stays lazy (no eager reload), so a
-    // model the caller has stopped using is never reloaded in the background.
+    // On a wedge, handleWorkerError respawns a BARE worker ('idle') without its model,
+    // so convert() failed 'Model not loaded' until manual activate. convert() loads on
+    // demand: when the worker is bare and prior activation is remembered, it replays
+    // activate first. Recovery stays lazy, so unused models never reload.
     let generateCalls = 0
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       generateCalls++
@@ -597,7 +598,10 @@ describe('kokoro provider - convert inactivity timeout', () => {
         await new Promise<never>(() => {})
         return
       }
-      yield { samples: new Float32Array([0.1]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
+      yield {
+        samples: new Float32Array([0.1]),
+        samplingRate: 24_000,
+      } satisfies KokoroGenerateChunk
     })
 
     const { createKokoroProvider } = await import('./client')
@@ -633,7 +637,10 @@ describe('kokoro provider - convert inactivity timeout', () => {
     let segmentYielded = false
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       // Yield segment 1 immediately
-      yield { samples: new Float32Array([0.1]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
+      yield {
+        samples: new Float32Array([0.1]),
+        samplingRate: 24_000,
+      } satisfies KokoroGenerateChunk
       segmentYielded = true
       // Hang on segment 2
       await new Promise<never>(() => {})

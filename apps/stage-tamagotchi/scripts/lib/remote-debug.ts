@@ -69,7 +69,9 @@ export async function waitFor<T>(
     await sleep(intervalMs)
   }
 
-  const suffix = lastError instanceof Error ? `: ${lastError.message}` : ''
+  const suffix = lastError instanceof Error
+    ? `: ${lastError.message}`
+    : ''
   throw new Error(`${label} timed out after ${timeoutMs}ms${suffix}`)
 }
 
@@ -113,11 +115,16 @@ export class CdpClient {
     this.socket = socket
     this.socket.addEventListener('message', (event) => {
       const payload = JSON.parse(String(event.data)) as Record<string, unknown>
-      const id = typeof payload.id === 'number' ? payload.id : undefined
+      const id = typeof payload.id === 'number'
+        ? payload.id
+        : undefined
       if (id === undefined) {
         // Messages without `id` are protocol events, not command responses.
-        if (typeof payload.method === 'string')
-          this.emitEvent(payload.method, isRecord(payload.params) ? payload.params : {})
+        if (typeof payload.method === 'string') {
+          this.emitEvent(payload.method, isRecord(payload.params)
+            ? payload.params
+            : {})
+        }
         return
       }
 

@@ -147,7 +147,9 @@ export function stemWord(word) {
     word = word.slice(0, -2)
   }
   else if (word.endsWith('ies')) {
-    word = word.length === 4 ? word.slice(0, -1) : word.slice(0, -2)
+    word = word.length === 4
+      ? word.slice(0, -1)
+      : word.slice(0, -2)
   }
   else if (word.endsWith('ss')) {
     // unchanged
@@ -159,7 +161,9 @@ export function stemWord(word) {
   // Step 1b (with NLTK extension for -ied)
   let extra1b = false
   if (word.endsWith('ied')) {
-    word = word.length === 4 ? `${word.slice(0, -3)}ie` : `${word.slice(0, -3)}i`
+    word = word.length === 4
+      ? `${word.slice(0, -3)}ie`
+      : `${word.slice(0, -3)}i`
   }
   else if (word.endsWith('eed')) {
     const stem = word.slice(0, -3)
@@ -208,7 +212,9 @@ export function stemWord(word) {
   for (const [suff, repl] of STEP2_RULES) {
     if (word.endsWith(suff)) {
       const stem = word.slice(0, -suff.length)
-      if (suff === 'logi' ? measure(word.slice(0, -3)) > 0 : measure(stem) > 0) {
+      if (suff === 'logi'
+        ? measure(word.slice(0, -3)) > 0
+        : measure(stem) > 0) {
         word = stem + repl
       }
       break

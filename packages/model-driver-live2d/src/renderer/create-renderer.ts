@@ -33,6 +33,7 @@ import type { Live2DMotionPolicy } from '../motion'
 import type { StoredLive2DModel } from '../storage'
 import type { Live2DAuthoring, Live2DCapture, Live2DLoadOutcome, Live2DProfileOutcome, Live2DRenderer, Live2DRendererState } from './interface'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   RendererMountReadinessState as Readiness,
   RendererPointerPhase,
@@ -318,9 +319,7 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
         moveTo(Readiness.MODEL_ERROR)
         return {
           ok: false,
-          refusal: { code: 'internal', message: `Could not load the Live2D model: ${error instanceof Error
-            ? error.message
-            : String(error)}` },
+          refusal: { code: 'internal', message: `Could not load the Live2D model: ${errorMessageFrom(error) ?? (String(error))}` },
         }
       }
 
@@ -328,10 +327,10 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
       loadedRecord = await readModelRecord(services.storage, model.modelId)
       releaseProfile()
 
-      // A re-parse put the archive's own textures back, and the staged edits are the picture the user is looking at, so
-      // they are re-applied rather than silently dropped: the export list must not describe something no longer on
-      // screen. A staged payload that no longer decodes is refused by `replaceAtlas`, and that is not a load failure —
-      // the model itself loaded fine, and one unreadable texture is not a reason to refuse the character.
+      // A re-parse restores the archive's own textures, so re-apply the user's staged
+      // edits instead of dropping them: export must match the picture on screen. A
+      // payload that no longer decodes is refused by `replaceAtlas`, but that is not a
+      // load failure; one unreadable texture does not invalidate the model.
       for (const [index, dataUrl] of atlasEdits(model.modelId)) {
         try {
           await current.replaceAtlas(index, dataUrl)
@@ -341,10 +340,10 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
         }
       }
 
-      // Appearance arrives with the load: a profile is what this renderer should look like, and no profile named at
-      // all is the default look rather than a refusal. A named profile this model does not have is a refusal — the
-      // binding's three ids disagree, which is §5.6 row 7 and the host's verdict to render (P3-D34). Silently drawing
-      // the default look instead would make a broken binding look like a valid one.
+      // A profile selected with the load defines the appearance; none means the default,
+      // not a refusal. A named profile missing for this model is a refusal: the binding's
+      // ids disagree (§5.6 row 7, host verdict P3-D34). Drawing the default would hide
+      // that broken binding.
       if (model.profileId) {
         if (await applyProfile(model.profileId) === 'missing') {
           releaseProfile()

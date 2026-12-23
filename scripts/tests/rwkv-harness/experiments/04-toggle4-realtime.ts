@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 /**
  * Phase 4b.2 (final pass): L9–L11 SNR-gated Toggle-4 spike trigger + boundary/salience
  * sweep on ground truth.
@@ -27,17 +28,16 @@
  *
  * Run: pnpm test:topics-realtime
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
-import { RwkvWebGpuBridge } from '../engine/rwkv-session.js'
+import { RwkvWebGpuBridge } from '../engine/rwkv-session'
 import {
   cachedModelPath,
   DEFAULT_BASE_MODEL_URL,
   fetchTensorBinary,
   sanitizeChatContent,
-} from '../engine/state-merger.js'
+} from '../engine/state-merger'
 
 const LATE_LAYERS = [9, 10, 11] // SNR winners from the per-layer breakdown
 const SEG = 4 // turns per topic segment
@@ -60,7 +60,7 @@ function pullText(content: CorpusFile['chatTranscript'][number]['content']): str
 }
 
 async function main() {
-  console.log('=== Phase 4b.2: L9–L11 SNR-gated spike trigger sweep ===\n')
+  console.info('=== Phase 4b.2: L9–L11 SNR-gated spike trigger sweep ===\n')
 
   await fetchTensorBinary(DEFAULT_BASE_MODEL_URL)
   const modelPath = cachedModelPath(DEFAULT_BASE_MODEL_URL)
@@ -75,7 +75,9 @@ async function main() {
   const corpusTurns = (c: CorpusFile, char: string) =>
     c.chatTranscript
       .filter(m => m.role === 'user' || m.role === 'assistant')
-      .map(m => `${m.role === 'user' ? 'User' : char}: ${pullText(m.content)}`)
+      .map(m => `${m.role === 'user'
+        ? 'User'
+        : char}: ${pullText(m.content)}`)
 
   const segments: string[][] = [
     topicMatrix.testB_rust_only.slice(0, SEG), // generic AI/tech topic
@@ -99,7 +101,9 @@ async function main() {
 
   // Evaluate deltas only at turns 1..N-1; turn 0 has no previous state by definition.
   const trueBoundaryIdx = [...boundaryTurns] // turns 4, 8, 12, 16
-  const labelOf = (turn: number) => (trueBoundaryIdx.includes(turn) ? 1 : 0)
+  const labelOf = (turn: number) => (trueBoundaryIdx.includes(turn)
+    ? 1
+    : 0)
 
   // Dual ground truth: alongside strict topic-shift boundaries, annotate *salience*
   // — emotionally/physical/novel event beats — the actual target for Toggle-4 memory
@@ -115,46 +119,47 @@ async function main() {
     17, // nan0: tail-detail tease
     19, // nan0: spins in circles chasing tail
   ])
-  const salienceOf = (turn: number) => (salienceTurns.has(turn) ? 1 : 0)
+  const salienceOf = (turn: number) => (salienceTurns.has(turn)
+    ? 1
+    : 0)
 
   const bridge = new RwkvWebGpuBridge({ modelFilePath: modelPath })
   try {
-    await bridge.boot(m => console.log(`[engine] ${m}`))
-    console.log(`✓ Engine ready: state_len=${bridge.info.stateLen}\n`)
+    await bridge.boot(m => console.info(`[engine] ${m}`))
+    console.info(`✓ Engine ready: state_len=${bridge.info.stateLen}\n`)
 
     // --- Run A: CONTROL (in-topic only) to get the per-layer noise floor ---
-    console.log('--- CONTROL: single, sustained topic (in-topic noise floor) ---')
+    console.info('--- CONTROL: single, sustained topic (in-topic noise floor) ---')
     await bridge.resetStateChain()
     const controlDeltas = await bridge.measureStateDelta(segments[2].slice(0, 8)) // 8 turns pure Chloe-topic
-    console.log('  per-late-layer in-topic mean Δcos (CONTROL):')
+    console.info('  per-late-layer in-topic mean Δcos (CONTROL):')
     const controlLayerMean = LATE_LAYERS.map((L) => {
       const series = controlDeltas.slice(1).map(d => d.perLayerCosine[L] ?? 0)
       const mean = series.reduce((a, b) => a + b, 0) / Math.max(1, series.length)
       const max = Math.max(...series)
-      console.log(`    L${L}: mean=${mean.toFixed(4)}  max=${max.toFixed(4)}`)
+      console.info(`    L${L}: mean=${mean.toFixed(4)}  max=${max.toFixed(4)}`)
       return { L, mean }
     })
 
     // --- Run B: BOUNDARY sweep with ground truth ---
-    console.log(`\n--- BOUNDARY SWEEP: ${SEG}-turn segments; true boundaries at turns ${trueBoundaryIdx.join(',')} ---`)
+    console.info(`\n--- BOUNDARY SWEEP: ${SEG}-turn segments; true boundaries at turns ${trueBoundaryIdx.join(',')} ---`)
     await bridge.resetStateChain()
     const sweepDeltas = await bridge.measureStateDelta(evalTurns)
 
     // Show the per-turn late-layer combined delta with ground-truth label.
-    console.log('\n  per-turn L9–L11 mean Δcos (label: 1=true boundary):')
+    console.info('\n  per-turn L9–L11 mean Δcos (label: 1=true boundary):')
     sweepDeltas.slice(1).forEach((d) => {
       const lateMean = LATE_LAYERS.reduce((a, L) => a + (d.perLayerCosine[L] ?? 0), 0) / LATE_LAYERS.length
-      const flag = labelOf(d.turn) === 1 ? '🎯 boundary' : ''
-      console.log(`    turn ${String(d.turn).padStart(2)} [${labelOf(d.turn)}]: L9-11mean=${lateMean.toFixed(4)} ${flag}`)
+      const flag = labelOf(d.turn) === 1
+        ? '🎯 boundary'
+        : ''
+      console.info(`    turn ${String(d.turn).padStart(2)} [${labelOf(d.turn)}]: L9-11mean=${lateMean.toFixed(4)} ${flag}`)
     })
 
     // --- Trigger-rule sweep ---
-    // Per-layer thresholds: threshold[L] = mult × CONTROL mean Δcos for that layer.
-    // Four rules compared over the same boundary run:
-    //   mean-agg   : legacy rule — mean(L9,L10,L11) Δcos > mult × CONTROL late-mean (Phase 4b baseline)
-    //   vote-2of3  : NEW — ≥2 of the 3 late layers exceed their own per-layer threshold
-    //   vote-all3  : ablation — all 3 layers must exceed (max precision, likely recall hit)
-    //   L10-solo   : ablation — only the top-SNR layer exceeds its own threshold
+    // Per-layer threshold[L] = mult × CONTROL mean Δcos for layer L.
+    // Rules: mean-agg = legacy mean(L9,L10,L11); vote-2of3 = at least 2 of 3 late
+    // layers pass; vote-all3 = all 3 must pass; L10-solo = only the top-SNR layer.
     const MULTIPLIERS = [1.2, 1.3, 1.4, 1.5]
     const threshOf = (mult: number, L: number) => mult * (controlLayerMean.find(c => c.L === L)?.mean ?? 0)
 
@@ -173,7 +178,9 @@ async function main() {
     }
 
     function votesFor(d: (typeof sweepDeltas)[number], mult: number): number {
-      return LATE_LAYERS.reduce((acc, L) => acc + ((d.perLayerCosine[L] ?? 0) > threshOf(mult, L) ? 1 : 0), 0)
+      return LATE_LAYERS.reduce((acc, L) => acc + ((d.perLayerCosine[L] ?? 0) > threshOf(mult, L)
+        ? 1
+        : 0), 0)
     }
 
     function evalRule(
@@ -182,7 +189,9 @@ async function main() {
       mult: number,
       fired: (d: (typeof sweepDeltas)[number]) => boolean,
     ): RuleEval {
-      const label = metric === 'salience' ? salienceOf : labelOf
+      const label = metric === 'salience'
+        ? salienceOf
+        : labelOf
       const firedAt: number[] = []
       let tp = 0
       let fp = 0
@@ -191,7 +200,10 @@ async function main() {
       for (const d of sweepDeltas.slice(1)) {
         const f = fired(d)
         if (label(d.turn) === 1) {
-          if (f) { tp++; firedAt.push(d.turn) }
+          if (f) {
+            tp++
+            firedAt.push(d.turn)
+          }
           else {
             fn++
           }
@@ -204,9 +216,23 @@ async function main() {
       }
       const recall = tp / Math.max(1, tp + fn)
       const precision = tp / Math.max(1, tp + fp)
-      const f1 = (precision + recall) > 0 ? (2 * precision * recall) / (precision + recall) : 0
+      const f1 = (precision + recall) > 0
+        ? (2 * precision * recall) / (precision + recall)
+        : 0
       const fpr = fp / Math.max(1, neg)
-      return { rule, metric, mult, tp, fp, fn, recall, precision, f1, fpr, firedAt }
+      return {
+        rule,
+        metric,
+        mult,
+        tp,
+        fp,
+        fn,
+        recall,
+        precision,
+        f1,
+        fpr,
+        firedAt,
+      }
     }
 
     const controlLateMean = controlLayerMean.reduce((a, x) => a + x.mean, 0) / controlLayerMean.length
@@ -222,33 +248,43 @@ async function main() {
 
     for (const metric of ['topicShift', 'salience'] as const) {
       const mrows = rows.filter(r => r.metric === metric)
-      const positives = metric === 'salience' ? salienceTurns.size : trueBoundaryIdx.length
-      console.log(`\n================ TRIGGER-RULE SWEEP — metric: ${metric.toUpperCase()} (${positives} positives) ================`)
-      console.log('  rule       mult | thresholds L9/L10/L11     | TP FP FN | recall prec   F1   FPR | fired turns')
+      const positives = metric === 'salience'
+        ? salienceTurns.size
+        : trueBoundaryIdx.length
+      console.info(`\n================ TRIGGER-RULE SWEEP — metric: ${metric.toUpperCase()} (${positives} positives) ================`)
+      console.info('  rule       mult | thresholds L9/L10/L11     | TP FP FN | recall prec   F1   FPR | fired turns')
       for (const r of mrows) {
         const th = LATE_LAYERS.map(L => threshOf(r.mult, L).toFixed(3)).join('/')
-        console.log(`  ${r.rule.padEnd(10)} ${r.mult.toFixed(1)}x | ${th.padEnd(24)} |  ${r.tp}  ${r.fp}   ${r.fn} |  ${r.recall.toFixed(2)}   ${r.precision.toFixed(2)}  ${r.f1.toFixed(2)}  ${r.fpr.toFixed(2)} | ${r.firedAt.join(',') || '—'}`)
+        console.info(`  ${r.rule.padEnd(10)} ${r.mult.toFixed(1)}x | ${th.padEnd(24)} |  ${r.tp}  ${r.fp}   ${r.fn} |  ${r.recall.toFixed(2)}   ${r.precision.toFixed(2)}  ${r.f1.toFixed(2)}  ${r.fpr.toFixed(2)} | ${r.firedAt.join(',') || '—'}`)
       }
     }
 
     // Per-turn vote composition: helps eyeball whether in-topic spikes are single-layer.
-    console.log('\n  per-turn L9/L10/L11 Δcos (B=topic boundary, S=salience beat):')
+    console.info('\n  per-turn L9/L10/L11 Δcos (B=topic boundary, S=salience beat):')
     for (const d of sweepDeltas.slice(1)) {
       const lv = LATE_LAYERS.map(L => (d.perLayerCosine[L] ?? 0).toFixed(3)).join('/')
       const tags = [
-        labelOf(d.turn) === 1 ? 'B' : ' ',
-        salienceOf(d.turn) === 1 ? 'S' : ' ',
+        labelOf(d.turn) === 1
+          ? 'B'
+          : ' ',
+        salienceOf(d.turn) === 1
+          ? 'S'
+          : ' ',
       ].join('')
-      console.log(`    turn ${String(d.turn).padStart(2)} [${tags}]: ${lv}`)
+      console.info(`    turn ${String(d.turn).padStart(2)} [${tags}]: ${lv}`)
     }
 
     const byMetric = (m: 'topicShift' | 'salience') => rows.filter(r => r.metric === m)
-    const bestTopic = [...byMetric('topicShift')].sort((a, b) => (b.f1 - a.f1) || (a.fpr - b.fpr))[0]
-    const bestSalience = [...byMetric('salience')].sort((a, b) => (b.f1 - a.f1) || (a.fpr - b.fpr))[0]
+    const bestTopic = [
+      ...byMetric('topicShift'),
+    ].sort((a, b) => (b.f1 - a.f1) || (a.fpr - b.fpr))[0]
+    const bestSalience = [
+      ...byMetric('salience'),
+    ].sort((a, b) => (b.f1 - a.f1) || (a.fpr - b.fpr))[0]
     const bestVoteSalience = byMetric('salience').filter(r => r.rule === 'vote-2of3').sort((a, b) => (b.f1 - a.f1) || (a.fpr - b.fpr))[0]
-    console.log(`\n  Best topicShift rule: ${bestTopic.rule} @ ${bestTopic.mult}x  (F1=${bestTopic.f1.toFixed(2)}, recall=${bestTopic.recall.toFixed(2)}, prec=${bestTopic.precision.toFixed(2)}, FPR=${bestTopic.fpr.toFixed(2)})`)
-    console.log(`  Best salience rule:  ${bestSalience.rule} @ ${bestSalience.mult}x  (F1=${bestSalience.f1.toFixed(2)}, recall=${bestSalience.recall.toFixed(2)}, prec=${bestSalience.precision.toFixed(2)}, FPR=${bestSalience.fpr.toFixed(2)})`)
-    console.log(`  Best salience 2-of-3 vote: ${bestVoteSalience.mult}x  (F1=${bestVoteSalience.f1.toFixed(2)}, recall=${bestVoteSalience.recall.toFixed(2)}, prec=${bestVoteSalience.precision.toFixed(2)}, FPR=${bestVoteSalience.fpr.toFixed(2)})`)
+    console.info(`\n  Best topicShift rule: ${bestTopic.rule} @ ${bestTopic.mult}x  (F1=${bestTopic.f1.toFixed(2)}, recall=${bestTopic.recall.toFixed(2)}, prec=${bestTopic.precision.toFixed(2)}, FPR=${bestTopic.fpr.toFixed(2)})`)
+    console.info(`  Best salience rule:  ${bestSalience.rule} @ ${bestSalience.mult}x  (F1=${bestSalience.f1.toFixed(2)}, recall=${bestSalience.recall.toFixed(2)}, prec=${bestSalience.precision.toFixed(2)}, FPR=${bestSalience.fpr.toFixed(2)})`)
+    console.info(`  Best salience 2-of-3 vote: ${bestVoteSalience.mult}x  (F1=${bestVoteSalience.f1.toFixed(2)}, recall=${bestVoteSalience.recall.toFixed(2)}, prec=${bestVoteSalience.precision.toFixed(2)}, FPR=${bestVoteSalience.fpr.toFixed(2)})`)
 
     // Persist report
     const outDir = path.resolve(process.cwd(), 'reports')
@@ -261,7 +297,12 @@ async function main() {
         topicBoundaryTurns: trueBoundaryIdx,
         salienceTurns: [...salienceTurns],
         multipliers: MULTIPLIERS,
-        rules: ['mean-agg', 'vote-2of3', 'vote-all3', 'L10-solo'],
+        rules: [
+          'mean-agg',
+          'vote-2of3',
+          'vote-all3',
+          'L10-solo',
+        ],
         metrics: ['topicShift', 'salience'],
         state_len: bridge.info.stateLen,
         generatedAt: new Date().toISOString(),
@@ -285,9 +326,25 @@ async function main() {
           rule: '2-of-3 majority vote: trigger a salience event when >=2 of {L9,L10,L11} DeltaCosine exceed per-layer control-mean thresholds (best multiplier 1.5x)',
           evidence: 'per-layer cosine deltas on a 20-turn mixed-topic transcript; salience ground-truth over 11 annotated turns (4 topic boundaries + 7 emotional/physical beat turns)',
           measured: {
-            topicShift: { recall: bestTopic.recall, precision: bestTopic.precision, f1: bestTopic.f1, fpr: bestTopic.fpr },
-            salience: { recall: bestSalience.recall, precision: bestSalience.precision, f1: bestSalience.f1, fpr: bestSalience.fpr },
-            salienceVote2of3: { recall: bestVoteSalience.recall, precision: bestVoteSalience.precision, f1: bestVoteSalience.f1, fpr: bestVoteSalience.fpr, mult: bestVoteSalience.mult },
+            topicShift: {
+              recall: bestTopic.recall,
+              precision: bestTopic.precision,
+              f1: bestTopic.f1,
+              fpr: bestTopic.fpr,
+            },
+            salience: {
+              recall: bestSalience.recall,
+              precision: bestSalience.precision,
+              f1: bestSalience.f1,
+              fpr: bestSalience.fpr,
+            },
+            salienceVote2of3: {
+              recall: bestVoteSalience.recall,
+              precision: bestVoteSalience.precision,
+              f1: bestVoteSalience.f1,
+              fpr: bestVoteSalience.fpr,
+              mult: bestVoteSalience.mult,
+            },
           },
         },
         downstream: {
@@ -296,7 +353,7 @@ async function main() {
         },
       },
     }, null, 2))
-    console.log(`\n✓ Vote-sweep report written to ${outPath}`)
+    console.info(`\n✓ Vote-sweep report written to ${outPath}`)
   }
   finally {
     await bridge.dispose()

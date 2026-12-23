@@ -98,7 +98,7 @@ async function handleDownloadReranker() {
     await checkRerankerCache()
     providersStore.forceProviderConfigured(selectedRerankerProvider.value)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CognitionSubTabMemory] Failed to download reranker weights:', err)
     rerankerDownloadError.value = err?.message || 'Download failed'
   }

@@ -168,7 +168,9 @@ function normalizeBreathOptions(options: Live2DBreathControlOptions): Live2DBrea
  */
 export function sampleLive2DBreath(options: Live2DBreathControlOptions, elapsedSeconds: number): Live2DBreathSample {
   const normalized = normalizeBreathOptions(options)
-  const safeElapsedSeconds = Number.isFinite(elapsedSeconds) ? Math.max(0, elapsedSeconds) : 0
+  const safeElapsedSeconds = Number.isFinite(elapsedSeconds)
+    ? Math.max(0, elapsedSeconds)
+    : 0
   const repeatSeconds = normalized.cycleSeconds + normalized.exhaleDwellSeconds
   const elapsedInRepeat = safeElapsedSeconds % repeatSeconds
   const phase = elapsedInRepeat / repeatSeconds

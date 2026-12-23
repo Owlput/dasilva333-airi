@@ -1,3 +1,4 @@
+import { errorMessageFrom } from '@moeru/std'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
@@ -64,7 +65,7 @@ export const useStartupResourcesStore = defineStore('startup-resources', () => {
     const item = resources.value.find(r => r.id === id)
     if (item) {
       item.status = 'failed'
-      item.error = error instanceof Error ? error.message : String(error)
+      item.error = errorMessageFrom(error) ?? (String(error))
     }
   }
 
@@ -84,5 +85,17 @@ export const useStartupResourcesStore = defineStore('startup-resources', () => {
     resources.value = []
   }
 
-  return { resources, progress, failed, ready, register, start, complete, skip, fail, run, reset }
+  return {
+    resources,
+    progress,
+    failed,
+    ready,
+    register,
+    start,
+    complete,
+    skip,
+    fail,
+    run,
+    reset,
+  }
 })

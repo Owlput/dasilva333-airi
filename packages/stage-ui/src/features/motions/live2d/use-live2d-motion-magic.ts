@@ -51,13 +51,17 @@ export function evaluateDataset(dataset: Live2DMotionMagicDataset, atMs: number)
   const time = Math.min(dataset.durationMs, Math.max(0, atMs))
   const rightIndex = dataset.samples.findIndex(sample => sample.atMs >= time)
   if (rightIndex <= 0) {
-    const { atMs: _atMs, ...pose } = dataset.samples[rightIndex < 0 ? dataset.samples.length - 1 : 0]
+    const { atMs: _atMs, ...pose } = dataset.samples[rightIndex < 0
+      ? dataset.samples.length - 1
+      : 0]
     return pose
   }
 
   const left = dataset.samples[rightIndex - 1]
   const right = dataset.samples[rightIndex]
-  const progress = left.atMs === right.atMs ? 1 : (time - left.atMs) / (right.atMs - left.atMs)
+  const progress = left.atMs === right.atMs
+    ? 1
+    : (time - left.atMs) / (right.atMs - left.atMs)
   const pose = { ...neutralPose }
   for (const axis of poseAxes)
     pose[axis] = left[axis] + (right[axis] - left[axis]) * progress
@@ -109,7 +113,9 @@ export function useLive2DMotionMagic(options: UseLive2DMotionMagicOptions) {
         : pose),
       release: options.releasePose,
     },
-    generateOptions: () => ({ noiseScale: getNoiseScale() }),
+    generateOptions: () => ({
+      noiseScale: getNoiseScale(),
+    }),
     onGenerate: (state) => {
       generatedFrameCount.value++
       currentState.value = state
@@ -129,7 +135,9 @@ export function useLive2DMotionMagic(options: UseLive2DMotionMagicOptions) {
   })
 
   function getNoiseScale(): number {
-    return method.value === 'var' ? varSettings.noiseScale : arHmmSettings.noiseScale
+    return method.value === 'var'
+      ? varSettings.noiseScale
+      : arHmmSettings.noiseScale
   }
 
   function stop() {
@@ -246,7 +254,11 @@ export function useLive2DMotionMagic(options: UseLive2DMotionMagicOptions) {
   })
   watch(method, invalidate)
   watch(
-    [() => varSettings.order, () => arHmmSettings.stateCount, () => arHmmSettings.order],
+    [
+      () => varSettings.order,
+      () => arHmmSettings.stateCount,
+      () => arHmmSettings.order,
+    ],
     invalidate,
   )
   onScopeDispose(() => {

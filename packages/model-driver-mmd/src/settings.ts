@@ -78,15 +78,21 @@ export const MMD_FRAME_CAPS = [0, 24, 30, 60] as const
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 function booleanOrUndefined(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined
+  return typeof value === 'boolean'
+    ? value
+    : undefined
 }
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return value && typeof value === 'object'
+    ? value as Record<string, unknown>
+    : {}
 }
 
 /** Read a stored view record into the shape this driver draws with (NaN/hand-edited values fall back). */
@@ -98,16 +104,26 @@ export function normalizeViewSettings(value: unknown): MMDViewSettings {
   const renderScale = numberOrUndefined(raw.renderScale)
   const cameraFov = numberOrUndefined(raw.cameraFov)
   return {
-    maxFps: maxFps === undefined ? DEFAULT_VIEW_SETTINGS.maxFps : Math.round(clamp(maxFps, 0, 240)),
+    maxFps: maxFps === undefined
+      ? DEFAULT_VIEW_SETTINGS.maxFps
+      : Math.round(clamp(maxFps, 0, 240)),
     autoBlink: booleanOrUndefined(raw.autoBlink) ?? DEFAULT_VIEW_SETTINGS.autoBlink,
     mouseTracking: booleanOrUndefined(raw.mouseTracking) ?? DEFAULT_VIEW_SETTINGS.mouseTracking,
     physicsEnabled: booleanOrUndefined(raw.physicsEnabled) ?? DEFAULT_VIEW_SETTINGS.physicsEnabled,
     ikEnabled: booleanOrUndefined(raw.ikEnabled) ?? DEFAULT_VIEW_SETTINGS.ikEnabled,
     grantEnabled: booleanOrUndefined(raw.grantEnabled) ?? DEFAULT_VIEW_SETTINGS.grantEnabled,
-    physicsGravity: physicsGravity === undefined ? DEFAULT_VIEW_SETTINGS.physicsGravity : clamp(physicsGravity, 0, 980),
-    albedoGlow: albedoGlow === undefined ? DEFAULT_VIEW_SETTINGS.albedoGlow : clamp(albedoGlow, 0, 1),
-    renderScale: renderScale === undefined ? DEFAULT_VIEW_SETTINGS.renderScale : clamp(renderScale, 0.25, 2),
-    cameraFov: cameraFov === undefined ? DEFAULT_VIEW_SETTINGS.cameraFov : clamp(cameraFov, 10, 120),
+    physicsGravity: physicsGravity === undefined
+      ? DEFAULT_VIEW_SETTINGS.physicsGravity
+      : clamp(physicsGravity, 0, 980),
+    albedoGlow: albedoGlow === undefined
+      ? DEFAULT_VIEW_SETTINGS.albedoGlow
+      : clamp(albedoGlow, 0, 1),
+    renderScale: renderScale === undefined
+      ? DEFAULT_VIEW_SETTINGS.renderScale
+      : clamp(renderScale, 0.25, 2),
+    cameraFov: cameraFov === undefined
+      ? DEFAULT_VIEW_SETTINGS.cameraFov
+      : clamp(cameraFov, 10, 120),
   }
 }
 
@@ -116,7 +132,9 @@ export const VIEW_SETTINGS_KEY = 'settings.view'
 /** What every window currently holds for the view knobs, or `undefined` when no window has published one. */
 function liveViewSettings(store: MMDStore): MMDViewSettings | undefined {
   const value = store.sharedValue.get<unknown>(VIEW_SETTINGS_KEY)
-  return value === undefined ? undefined : normalizeViewSettings(value)
+  return value === undefined
+    ? undefined
+    : normalizeViewSettings(value)
 }
 
 /**
@@ -136,7 +154,10 @@ export function previewViewSettings(
   current: MMDViewSettings,
   patch: Partial<MMDViewSettings>,
 ): MMDViewSettings {
-  const next = normalizeViewSettings({ ...current, ...patch })
+  const next = normalizeViewSettings({
+    ...current,
+    ...patch,
+  })
   store.sharedValue.set(VIEW_SETTINGS_KEY, next)
   return next
 }

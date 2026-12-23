@@ -38,7 +38,9 @@ vi.mock('./providers', () => ({
   useProvidersStore: () => ({
     getProviderInstance: vi.fn(async () => ({})),
     getProviderConfig: vi.fn(() => ({})),
-    getModelsForProvider: vi.fn(() => [{ id: 'test-model', capabilities: [] }]),
+    getModelsForProvider: vi.fn(() => [
+      { id: 'test-model', capabilities: [] },
+    ]),
   }),
 }))
 

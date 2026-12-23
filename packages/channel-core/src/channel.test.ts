@@ -53,7 +53,10 @@ describe('channel core', () => {
 
     await host.connect()
     await presenter.connect()
-    await Promise.all([host.waitForAuthentication(), presenter.waitForAuthentication()])
+    await Promise.all([
+      host.waitForAuthentication(),
+      presenter.waitForAuthentication(),
+    ])
 
     const peers = server.getPeers()
     expect(peers).toHaveLength(2)
@@ -73,9 +76,15 @@ describe('channel core', () => {
     transport.onClose(close.markClosed)
 
     await transport.connect()
-    await transport.send({ type: ChannelControlEvent.Authenticate, data: { token: 'nope' } })
+    await transport.send({
+      type: ChannelControlEvent.Authenticate,
+      data: { token: 'nope' },
+    })
 
-    expect(envelopes).toContainEqual({ type: ChannelControlEvent.Error, data: { message: 'invalid token' } })
+    expect(envelopes).toContainEqual({
+      type: ChannelControlEvent.Error,
+      data: { message: 'invalid token' },
+    })
     expect(close.isClosed()).toBe(true)
     expect(server.getPeers()).toHaveLength(0)
   })
@@ -90,11 +99,20 @@ describe('channel core', () => {
     await host.connect()
     await host.waitForAuthentication()
 
-    await host.send({ type: 'input:text', data: { text: 'secret' } })
+    await host.send({
+      type: 'input:text',
+      data: { text: 'secret' },
+    })
     expect(rawEnvelopes).toEqual([])
 
-    await raw.send({ type: 'input:text', data: { text: 'uninvited' } })
-    expect(rawEnvelopes).toContainEqual({ type: ChannelControlEvent.Error, data: { message: 'not authenticated' } })
+    await raw.send({
+      type: 'input:text',
+      data: { text: 'uninvited' },
+    })
+    expect(rawEnvelopes).toContainEqual({
+      type: ChannelControlEvent.Error,
+      data: { message: 'not authenticated' },
+    })
   })
 
   it('fans out to authenticated peers without echoing to the sender', async () => {
@@ -104,14 +122,20 @@ describe('channel core', () => {
 
     await host.connect()
     await presenter.connect()
-    await Promise.all([host.waitForAuthentication(), presenter.waitForAuthentication()])
+    await Promise.all([
+      host.waitForAuthentication(),
+      presenter.waitForAuthentication(),
+    ])
 
     const hostReceived: ChannelEnvelope[] = []
     const presenterReceived: ChannelEnvelope[] = []
     host.onEvent('input:text', envelope => hostReceived.push(envelope))
     presenter.onEvent('input:text', envelope => presenterReceived.push(envelope))
 
-    await host.send({ type: 'input:text', data: { text: 'hello' } })
+    await host.send({
+      type: 'input:text',
+      data: { text: 'hello' },
+    })
 
     expect(hostReceived).toEqual([])
     expect(presenterReceived).toHaveLength(1)
@@ -131,7 +155,10 @@ describe('channel core', () => {
     const received: ChannelEnvelope[] = []
     presenter.onEvent('stage:speaking', envelope => received.push(envelope))
 
-    server.broadcast({ type: 'stage:speaking', data: { mouthOpenSize: 1 } })
+    server.broadcast({
+      type: 'stage:speaking',
+      data: { mouthOpenSize: 1 },
+    })
 
     expect(received).toHaveLength(1)
     expect(rawEnvelopes).toEqual([])
@@ -140,7 +167,9 @@ describe('channel core', () => {
   it('lets a dispatcher target one peer or drop the envelope', async () => {
     const targeted = setup({
       dispatch: (_envelope, from, peers) => ({
-        targetIds: [...peers.values()]
+        targetIds: [
+          ...peers.values(),
+        ]
           .filter(peer => peer.id !== from.id && peer.name === 'airi-web-presenter')
           .map(peer => peer.id),
         type: 'targets',
@@ -160,25 +189,36 @@ describe('channel core', () => {
     presenter.onEvent('stage:profile', envelope => presenterReceived.push(envelope))
     observer.onEvent('stage:profile', envelope => observerReceived.push(envelope))
 
-    await host.send({ type: 'stage:profile', data: { modelId: 'live2d-1' } })
+    await host.send({
+      type: 'stage:profile',
+      data: { modelId: 'live2d-1' },
+    })
 
     expect(presenterReceived).toHaveLength(1)
     expect(observerReceived).toEqual([])
   })
 
   it('drops everything when the dispatcher says so', async () => {
-    const { memory } = setup({ dispatch: () => ({ type: 'drop' }) })
+    const { memory } = setup({
+      dispatch: () => ({ type: 'drop' }),
+    })
     const host = createClient(memory, { name: 'airi-host', token: 'host-token' })
     const presenter = createClient(memory, { name: 'airi-web-presenter', token: 'presenter-token' })
 
     await host.connect()
     await presenter.connect()
-    await Promise.all([host.waitForAuthentication(), presenter.waitForAuthentication()])
+    await Promise.all([
+      host.waitForAuthentication(),
+      presenter.waitForAuthentication(),
+    ])
 
     const received: ChannelEnvelope[] = []
     presenter.onEvent('input:text', envelope => received.push(envelope))
 
-    await host.send({ type: 'input:text', data: { text: 'dropped' } })
+    await host.send({
+      type: 'input:text',
+      data: { text: 'dropped' },
+    })
 
     expect(received).toEqual([])
   })
@@ -204,8 +244,14 @@ describe('channel core', () => {
 
     // Deliberately pipeline the two sends without awaiting the first: the core
     // must finish authenticating before it evaluates the second envelope.
-    const authenticating = raw.send({ type: ChannelControlEvent.Authenticate, data: { token: 'slow-token' } })
-    const pipelined = raw.send({ type: 'input:text', data: { text: 'early' } })
+    const authenticating = raw.send({
+      type: ChannelControlEvent.Authenticate,
+      data: { token: 'slow-token' },
+    })
+    const pipelined = raw.send({
+      type: 'input:text',
+      data: { text: 'early' },
+    })
     await Promise.all([authenticating, pipelined])
 
     expect(received).toHaveLength(1)

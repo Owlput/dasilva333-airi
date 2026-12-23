@@ -14,7 +14,7 @@ type SizePreset = 's' | 'm' | 'l' | { cols?: number, rows?: number }
 interface WidgetItem {
   id: string
   componentName: string
-  componentProps: Record<string, any>
+  componentProps: Record<string, unknown>
   size: SizePreset
   ttlMs: number
 }
@@ -24,8 +24,8 @@ function isTerminalWidgetStatus(status: unknown) {
 }
 
 function shouldIgnoreStaleGeneratingRollback(
-  currentProps: Record<string, any>,
-  nextProps: Record<string, any>,
+  currentProps: Record<string, unknown>,
+  nextProps: Record<string, unknown>,
 ) {
   if (!isTerminalWidgetStatus(currentProps.status))
     return false
@@ -83,7 +83,7 @@ async function requestRemoval(id: string) {
 }
 
 function applySnapshot(snapshot: WidgetSnapshot) {
-  console.log('[Widgets] Applying snapshot:', snapshot)
+  console.info('[Widgets] Applying snapshot:', snapshot)
   clearTtl()
   widget.value = {
     id: snapshot.id,
@@ -144,7 +144,7 @@ onMounted(() => {
       if (!body || body.id !== widgetId.value)
         return
 
-      console.log(`[Widgets] 📥 Update Received for ${body.id}:`, body.componentProps)
+      console.info(`[Widgets] 📥 Update Received for ${body.id}:`, body.componentProps)
 
       if (!widget.value) {
         requestSnapshot(body.id)
@@ -160,7 +160,7 @@ onMounted(() => {
         ...widget.value.componentProps,
         ...body.componentProps,
       }
-      console.log(`[Widgets] 🌓 Props Merged. New State:`, merged)
+      console.info(`[Widgets] 🌓 Props Merged. New State:`, merged)
 
       widget.value = {
         ...widget.value,
@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
   clearTtl()
 })
 
-const Registry: Record<string, any> = {
+const Registry: Record<string, unknown> = {
   weather: defineAsyncComponent({
     loader: () => import('../widgets/weather').then(m => m.Weather),
     loadingComponent: WeatherSkeleton,

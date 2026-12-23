@@ -14,7 +14,12 @@ const frequency = ref(440) // A4 note
 const waveform = ref<OscillatorType>('sine')
 
 // Available waveforms for demonstration
-const waveforms: OscillatorType[] = ['sine', 'square', 'sawtooth', 'triangle']
+const waveforms: OscillatorType[] = [
+  'sine',
+  'square',
+  'sawtooth',
+  'triangle',
+]
 
 function createMockAudioStream() {
   try {

@@ -73,267 +73,6 @@ export interface ParticleEmitParams {
   time: number
 }
 
-export class ParticleSystem {
-  public name: string
-  public capacity: number
-  public cursor = 0
-  public geometry: InstancedBufferGeometry
-  public material: ShaderMaterial
-  public mesh: Mesh
-  public data: Record<string, Float32Array> = {}
-  public attributes: Record<string, InstancedBufferAttribute> = {}
-
-  private _ranges: [number, number][] = []
-  private _dirty = false
-
-  constructor({
-    name,
-    capacity = 2000,
-    shape = ParticleShape.SOFT,
-    additive = true,
-    curl = false,
-    stretch = false,
-    swirl = false,
-    lit = false,
-    softFade = 0.6,
-  }: ParticleSystemOptions) {
-    this.name = name
-    this.capacity = capacity
-
-    const geometry = new InstancedBufferGeometry()
-    geometry.setAttribute(
-      'position',
-      new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3),
-    )
-    geometry.setAttribute(
-      'uv',
-      new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2),
-    )
-    geometry.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1))
-
-    for (const [key, itemSize] of Object.entries(FLOATS)) {
-      const array = new Float32Array(capacity * itemSize)
-      const attribute = new InstancedBufferAttribute(array, itemSize).setUsage(DynamicDrawUsage)
-      this.data[key] = array
-      this.attributes[key] = attribute
-      geometry.setAttribute(`a${key[0].toUpperCase()}${key.slice(1)}`, attribute)
-    }
-
-    this.data.life.fill(0)
-    geometry.instanceCount = capacity
-    geometry.boundingSphere = new Sphere(new Vector3(), 1e4)
-    this.geometry = geometry
-
-    const defines: Record<string, any> = { SHAPE: shape }
-    if (curl)
-      defines.USE_CURL = ''
-    if (stretch)
-      defines.USE_STRETCH = ''
-    if (swirl)
-      defines.USE_SWIRL = ''
-    if (lit)
-      defines.USE_LIT = ''
-
-    this.material = new ShaderMaterial({
-      defines,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      blending: additive ? AdditiveBlending : NormalBlending,
-      side: DoubleSide,
-      toneMapped: false,
-      uniforms: sharedUniforms({
-        uGravity: { value: new Vector3(0, -4.5, 0) },
-        uDrag: { value: 0.9 },
-        uTurbulence: { value: 0.6 },
-        uTurbFrequency: { value: 0.45 },
-        uTurbSpeed: { value: 0.35 },
-        uSwirl: { value: 0 },
-        uSwirlExpand: { value: 0.4 },
-        uSpeedScale: { value: 1 },
-        uSizeScale: { value: 1 },
-        uLifeScale: { value: 1 },
-        uEndSize: { value: 0.4 },
-        uSizeIn: { value: 0.08 },
-        uFadeIn: { value: 0.08 },
-        uFadeOut: { value: 0.55 },
-        uOpacity: { value: 1 },
-        uGlow: { value: 1 },
-        uStretch: { value: 0.15 },
-        uSoftFade: { value: softFade },
-        uColor0: { value: new Color(1, 1, 1) },
-        uColor1: { value: new Color(1, 0.7, 0.3) },
-        uColor2: { value: new Color(0.6, 0.15, 0.05) },
-        uColor3: { value: new Color(0.08, 0.06, 0.06) },
-        uLightDir: { value: new Vector3(0.4, 0.8, 0.35).normalize() },
-        uSoftness: { value: 1 },
-      }),
-      vertexShader: PARTICLE_VERTEX,
-      fragmentShader: PARTICLE_FRAGMENT,
-    })
-
-    this.mesh = new Mesh(geometry, this.material)
-    this.mesh.frustumCulled = false
-    this.mesh.matrixAutoUpdate = false
-    this.mesh.renderOrder = additive ? 12 : 10
-    this.mesh.name = `Particles:${name}`
-  }
-
-  get uniforms() {
-    return this.material.uniforms
-  }
-
-  emit(count: number, p: ParticleEmitParams) {
-    if (count <= 0)
-      return
-    count = Math.min(count, this.capacity)
-
-    const {
-      position,
-      radius = 0,
-      direction = null,
-      speed = 1,
-      speedVariance = 0.35,
-      spread = 0.5,
-      inherit = null,
-      anchor = null,
-      size = 0.2,
-      sizeVariance = 0.4,
-      life = 1,
-      lifeVariance = 0.3,
-      spin = 0,
-      tint = null,
-      time = 0,
-    } = p
-
-    const d = this.data
-
-    for (let n = 0; n < count; n++) {
-      const i = this.cursor
-      this.cursor = (this.cursor + 1) % this.capacity
-      this._markDirty(i)
-
-      const i3 = i * 3
-
-      let ox = 0
-      let oy = 0
-      let oz = 0
-      if (radius > 0) {
-        const u = Math.random()
-        const r = radius * Math.cbrt(u)
-        const theta = Math.random() * Math.PI * 2
-        const phi = Math.acos(2 * Math.random() - 1)
-        const s = Math.sin(phi)
-        ox = r * s * Math.cos(theta)
-        oy = r * Math.cos(phi)
-        oz = r * s * Math.sin(theta)
-      }
-      d.start[i3 + 0] = position.x + ox
-      d.start[i3 + 1] = position.y + oy
-      d.start[i3 + 2] = position.z + oz
-
-      const a = anchor ?? position
-      d.origin[i3 + 0] = a.x
-      d.origin[i3 + 1] = a.y
-      d.origin[i3 + 2] = a.z
-
-      if (direction)
-        _tmpVec.copy(direction)
-      else
-        _tmpVec.set(0, 1, 0)
-
-      if (spread > 0) {
-        _tmpVec.x += (Math.random() - 0.5) * 2 * spread
-        _tmpVec.y += (Math.random() - 0.5) * 2 * spread
-        _tmpVec.z += (Math.random() - 0.5) * 2 * spread
-      }
-      _tmpVec.normalize().multiplyScalar(speed * (1 + (Math.random() - 0.5) * 2 * speedVariance))
-      if (inherit)
-        _tmpVec.add(inherit)
-
-      d.velocity[i3 + 0] = _tmpVec.x
-      d.velocity[i3 + 1] = _tmpVec.y
-      d.velocity[i3 + 2] = _tmpVec.z
-
-      d.spawn[i] = time
-      d.life[i] = Math.max(0.05, life * (1 + (Math.random() - 0.5) * 2 * lifeVariance))
-      d.size[i] = Math.max(0.001, size * (1 + (Math.random() - 0.5) * 2 * sizeVariance))
-      d.seed[i] = Math.random()
-      d.spin[i] = (Math.random() - 0.5) * 2 * spin
-
-      if (tint) {
-        d.color[i3 + 0] = tint.r
-        d.color[i3 + 1] = tint.g
-        d.color[i3 + 2] = tint.b
-      }
-      else {
-        d.color[i3 + 0] = 1
-        d.color[i3 + 1] = 1
-        d.color[i3 + 2] = 1
-      }
-    }
-  }
-
-  countLive(time: number): number {
-    const { spawn, life } = this.data
-    const lifeScale = this.uniforms.uLifeScale.value
-    let live = 0
-    for (let i = 0; i < this.capacity; i++) {
-      const age = time - spawn[i]
-      if (age >= 0 && age <= life[i] * lifeScale)
-        live++
-    }
-    return live
-  }
-
-  private _markDirty(index: number) {
-    this._dirty = true
-    const ranges = this._ranges
-    const last = ranges[ranges.length - 1]
-    if (last && index === last[0] + last[1])
-      last[1]++
-    else
-      ranges.push([index, 1])
-  }
-
-  flush() {
-    if (!this._dirty)
-      return
-    for (const [key, itemSize] of Object.entries(FLOATS)) {
-      const attribute = this.attributes[key]
-      attribute.needsUpdate = true
-      attribute.clearUpdateRanges?.()
-      for (const [start, count] of this._ranges)
-        attribute.addUpdateRange?.(start * itemSize, count * itemSize)
-    }
-    this._ranges.length = 0
-    this._dirty = false
-  }
-
-  setGradient(c0: Color, c1: Color, c2: Color, c3?: Color) {
-    const u = this.uniforms
-    u.uColor0.value.copy(c0)
-    u.uColor1.value.copy(c1)
-    u.uColor2.value.copy(c2)
-    u.uColor3.value.copy(c3 ?? c2)
-  }
-
-  reset() {
-    this.data.life.fill(0)
-    this.data.spawn.fill(-1e4)
-    for (const key of Object.keys(FLOATS))
-      this.attributes[key].needsUpdate = true
-    this._ranges.length = 0
-    this._dirty = false
-    this.cursor = 0
-  }
-
-  dispose() {
-    this.geometry.dispose()
-    this.material.dispose()
-  }
-}
-
 const PARTICLE_VERTEX = /* glsl */ `
   uniform float uTime;
   uniform vec3  uGravity;
@@ -513,3 +252,288 @@ const PARTICLE_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(color, alpha);
   }
 `
+export class ParticleSystem {
+  public name: string
+  public capacity: number
+  public cursor = 0
+  public geometry: InstancedBufferGeometry
+  public material: ShaderMaterial
+  public mesh: Mesh
+  public data: Record<string, Float32Array> = {}
+  public attributes: Record<string, InstancedBufferAttribute> = {}
+
+  private _ranges: [number, number][] = []
+  private _dirty = false
+
+  constructor({
+    name,
+    capacity = 2000,
+    shape = ParticleShape.SOFT,
+    additive = true,
+    curl = false,
+    stretch = false,
+    swirl = false,
+    lit = false,
+    softFade = 0.6,
+  }: ParticleSystemOptions) {
+    this.name = name
+    this.capacity = capacity
+
+    const geometry = new InstancedBufferGeometry()
+    geometry.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array([
+        -0.5,
+        -0.5,
+        0,
+        0.5,
+        -0.5,
+        0,
+        0.5,
+        0.5,
+        0,
+        -0.5,
+        0.5,
+        0,
+      ]), 3),
+    )
+    geometry.setAttribute(
+      'uv',
+      new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2),
+    )
+    geometry.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1))
+
+    for (const [key, itemSize] of Object.entries(FLOATS)) {
+      const array = new Float32Array(capacity * itemSize)
+      const attribute = new InstancedBufferAttribute(array, itemSize).setUsage(DynamicDrawUsage)
+      this.data[key] = array
+      this.attributes[key] = attribute
+      geometry.setAttribute(`a${key[0].toUpperCase()}${key.slice(1)}`, attribute)
+    }
+
+    this.data.life.fill(0)
+    geometry.instanceCount = capacity
+    geometry.boundingSphere = new Sphere(new Vector3(), 1e4)
+    this.geometry = geometry
+
+    const defines: Record<string, unknown> = { SHAPE: shape }
+    if (curl)
+      defines.USE_CURL = ''
+    if (stretch)
+      defines.USE_STRETCH = ''
+    if (swirl)
+      defines.USE_SWIRL = ''
+    if (lit)
+      defines.USE_LIT = ''
+
+    this.material = new ShaderMaterial({
+      defines,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: additive ? AdditiveBlending : NormalBlending,
+      side: DoubleSide,
+      toneMapped: false,
+      uniforms: sharedUniforms({
+        uGravity: {
+          value: new Vector3(0, -4.5, 0),
+        },
+        uDrag: { value: 0.9 },
+        uTurbulence: { value: 0.6 },
+        uTurbFrequency: { value: 0.45 },
+        uTurbSpeed: { value: 0.35 },
+        uSwirl: { value: 0 },
+        uSwirlExpand: { value: 0.4 },
+        uSpeedScale: { value: 1 },
+        uSizeScale: { value: 1 },
+        uLifeScale: { value: 1 },
+        uEndSize: { value: 0.4 },
+        uSizeIn: { value: 0.08 },
+        uFadeIn: { value: 0.08 },
+        uFadeOut: { value: 0.55 },
+        uOpacity: { value: 1 },
+        uGlow: { value: 1 },
+        uStretch: { value: 0.15 },
+        uSoftFade: { value: softFade },
+        uColor0: {
+          value: new Color(1, 1, 1),
+        },
+        uColor1: {
+          value: new Color(1, 0.7, 0.3),
+        },
+        uColor2: {
+          value: new Color(0.6, 0.15, 0.05),
+        },
+        uColor3: {
+          value: new Color(0.08, 0.06, 0.06),
+        },
+        uLightDir: {
+          value: new Vector3(0.4, 0.8, 0.35).normalize(),
+        },
+        uSoftness: { value: 1 },
+      }),
+      vertexShader: PARTICLE_VERTEX,
+      fragmentShader: PARTICLE_FRAGMENT,
+    })
+
+    this.mesh = new Mesh(geometry, this.material)
+    this.mesh.frustumCulled = false
+    this.mesh.matrixAutoUpdate = false
+    this.mesh.renderOrder = additive ? 12 : 10
+    this.mesh.name = `Particles:${name}`
+  }
+
+  get uniforms() {
+    return this.material.uniforms
+  }
+
+  emit(count: number, p: ParticleEmitParams) {
+    if (count <= 0)
+      return
+    count = Math.min(count, this.capacity)
+
+    const {
+      position,
+      radius = 0,
+      direction = null,
+      speed = 1,
+      speedVariance = 0.35,
+      spread = 0.5,
+      inherit = null,
+      anchor = null,
+      size = 0.2,
+      sizeVariance = 0.4,
+      life = 1,
+      lifeVariance = 0.3,
+      spin = 0,
+      tint = null,
+      time = 0,
+    } = p
+
+    const d = this.data
+
+    for (let n = 0; n < count; n++) {
+      const i = this.cursor
+      this.cursor = (this.cursor + 1) % this.capacity
+      this._markDirty(i)
+
+      const i3 = i * 3
+
+      let ox = 0
+      let oy = 0
+      let oz = 0
+      if (radius > 0) {
+        const u = Math.random()
+        const r = radius * Math.cbrt(u)
+        const theta = Math.random() * Math.PI * 2
+        const phi = Math.acos(2 * Math.random() - 1)
+        const s = Math.sin(phi)
+        ox = r * s * Math.cos(theta)
+        oy = r * Math.cos(phi)
+        oz = r * s * Math.sin(theta)
+      }
+      d.start[i3 + 0] = position.x + ox
+      d.start[i3 + 1] = position.y + oy
+      d.start[i3 + 2] = position.z + oz
+
+      const a = anchor ?? position
+      d.origin[i3 + 0] = a.x
+      d.origin[i3 + 1] = a.y
+      d.origin[i3 + 2] = a.z
+
+      if (direction)
+        _tmpVec.copy(direction)
+      else
+        _tmpVec.set(0, 1, 0)
+
+      if (spread > 0) {
+        _tmpVec.x += (Math.random() - 0.5) * 2 * spread
+        _tmpVec.y += (Math.random() - 0.5) * 2 * spread
+        _tmpVec.z += (Math.random() - 0.5) * 2 * spread
+      }
+      _tmpVec.normalize().multiplyScalar(speed * (1 + (Math.random() - 0.5) * 2 * speedVariance))
+      if (inherit)
+        _tmpVec.add(inherit)
+
+      d.velocity[i3 + 0] = _tmpVec.x
+      d.velocity[i3 + 1] = _tmpVec.y
+      d.velocity[i3 + 2] = _tmpVec.z
+
+      d.spawn[i] = time
+      d.life[i] = Math.max(0.05, life * (1 + (Math.random() - 0.5) * 2 * lifeVariance))
+      d.size[i] = Math.max(0.001, size * (1 + (Math.random() - 0.5) * 2 * sizeVariance))
+      d.seed[i] = Math.random()
+      d.spin[i] = (Math.random() - 0.5) * 2 * spin
+
+      if (tint) {
+        d.color[i3 + 0] = tint.r
+        d.color[i3 + 1] = tint.g
+        d.color[i3 + 2] = tint.b
+      }
+      else {
+        d.color[i3 + 0] = 1
+        d.color[i3 + 1] = 1
+        d.color[i3 + 2] = 1
+      }
+    }
+  }
+
+  countLive(time: number): number {
+    const { spawn, life } = this.data
+    const lifeScale = this.uniforms.uLifeScale.value
+    let live = 0
+    for (let i = 0; i < this.capacity; i++) {
+      const age = time - spawn[i]
+      if (age >= 0 && age <= life[i] * lifeScale)
+        live++
+    }
+    return live
+  }
+
+  private _markDirty(index: number) {
+    this._dirty = true
+    const ranges = this._ranges
+    const last = ranges[ranges.length - 1]
+    if (last && index === last[0] + last[1])
+      last[1]++
+    else
+      ranges.push([index, 1])
+  }
+
+  flush() {
+    if (!this._dirty)
+      return
+    for (const [key, itemSize] of Object.entries(FLOATS)) {
+      const attribute = this.attributes[key]
+      attribute.needsUpdate = true
+      attribute.clearUpdateRanges?.()
+      for (const [start, count] of this._ranges)
+        attribute.addUpdateRange?.(start * itemSize, count * itemSize)
+    }
+    this._ranges.length = 0
+    this._dirty = false
+  }
+
+  setGradient(c0: Color, c1: Color, c2: Color, c3?: Color) {
+    const u = this.uniforms
+    u.uColor0.value.copy(c0)
+    u.uColor1.value.copy(c1)
+    u.uColor2.value.copy(c2)
+    u.uColor3.value.copy(c3 ?? c2)
+  }
+
+  reset() {
+    this.data.life.fill(0)
+    this.data.spawn.fill(-1e4)
+    for (const key of Object.keys(FLOATS))
+      this.attributes[key].needsUpdate = true
+    this._ranges.length = 0
+    this._dirty = false
+    this.cursor = 0
+  }
+
+  dispose() {
+    this.geometry.dispose()
+    this.material.dispose()
+  }
+}

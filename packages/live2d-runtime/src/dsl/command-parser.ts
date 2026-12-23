@@ -67,30 +67,63 @@ function parseOne(statement: string): DslCommand {
       const target = rest.join(' ')
       let modelFile = target
       let index: number | undefined
-      const bare = target.startsWith('#') ? target.slice(1) : target // strip a leading lane '#'
+      const bare = target.startsWith('#')
+        ? target.slice(1)
+        : target // strip a leading lane '#'
       if (/^\d+$/.test(bare)) {
         index = Number.parseInt(bare, 10)
         modelFile = ''
       }
-      return { kind: 'change_cos', modelFile, index, raw }
+      return {
+        kind: 'change_cos',
+        modelFile,
+        index,
+        raw,
+      }
     }
     case 'motions': {
       const enabled = onOff(rest[0])
       const target = parseMotionRef(rest.slice(1).join(' '))
-      return { kind: 'motions', enabled, target, raw }
+      return {
+        kind: 'motions',
+        enabled,
+        target,
+        raw,
+      }
     }
     case 'mouse_tracking':
-      return { kind: 'mouse_tracking', enabled: onOff(rest[0]), raw }
+      return {
+        kind: 'mouse_tracking',
+        enabled: onOff(rest[0]),
+        raw,
+      }
     case 'eye_blink':
-      return { kind: 'eye_blink', enabled: onOff(rest[0]), raw }
+      return {
+        kind: 'eye_blink',
+        enabled: onOff(rest[0]),
+        raw,
+      }
     case 'stop_sound': {
       const channel = Number.parseInt(rest[0] ?? '0', 10)
-      return { kind: 'stop_sound', channel: Number.isNaN(channel) ? 0 : channel, raw }
+      return {
+        kind: 'stop_sound',
+        channel: Number.isNaN(channel)
+          ? 0
+          : channel,
+        raw,
+      }
     }
     case 'replace_tex': {
       const textureIndex = Number.parseInt(rest[0] ?? '0', 10)
       const file = rest.slice(1).join(' ')
-      return { kind: 'replace_tex', textureIndex: Number.isNaN(textureIndex) ? 0 : textureIndex, file, raw }
+      return {
+        kind: 'replace_tex',
+        textureIndex: Number.isNaN(textureIndex)
+          ? 0
+          : textureIndex,
+        file,
+        raw,
+      }
     }
     default:
       // Unrecognized verbs are preserved as noops rather than dropped, so the

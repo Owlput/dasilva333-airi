@@ -138,13 +138,13 @@ export interface InferenceProvider<M extends Modality = Modality, In = unknown, 
  * A provider with its payload and its value erased.
  *
  * What the directory loads and holds: a registration is written once, before any
- * provider is chosen, so it cannot name a concrete input. `any` rather than
- * `unknown` because the payload sits in a contravariant position — an
+ * provider is chosen, so it cannot name a concrete input. The input is `never`
+ * because the payload sits in a contravariant position — an
  * `InferenceProvider<'audio', KokoroConvertInput>` is assignable to
- * `InferenceProvider<Modality, unknown>` only if the parameter accepts everything,
- * and the registry never reads a payload through this type.
+ * `InferenceProvider<Modality, never>` only if the parameter accepts everything —
+ * and the registry never calls a provider with a payload through this type.
  */
-export type ProviderRuntime = InferenceProvider<Modality, any, any>
+export type ProviderRuntime = InferenceProvider<Modality, never, unknown>
 
 /** The shape an adapter has: one call in, one stream out. */
 export type Invoker<M extends Modality, In, V> = (input: In, options: ProviderInvokeOptions) => ProviderStream<M, V>
@@ -160,7 +160,10 @@ export function unary<M extends Modality, In, V>(
   run: (input: In, options?: ProviderInvokeOptions) => Promise<ContractResult<V>>,
 ): Invoker<M, In, V> {
   return async function* (input, options) {
-    yield { value: unwrapContractResult(await run(input, options)), done: true }
+    yield {
+      value: unwrapContractResult(await run(input, options)),
+      done: true,
+    }
   }
 }
 
@@ -203,7 +206,7 @@ export function fromText<In>(
  */
 export function fromGenerate<M extends Modality, In, T, V = T>(
   run: (input: In, options?: ProviderInvokeOptions) => AsyncIterable<GenerateEvent<T>>,
-  adapt: (result: T) => V = result => result as unknown as V,
+  adapt?: (result: T) => V,
 ): Invoker<M, In, V> {
   return async function* (input, options) {
     for await (const event of run(input, options)) {
@@ -211,7 +214,13 @@ export function fromGenerate<M extends Modality, In, T, V = T>(
         options?.onProgress?.(event.progress)
       }
       else if (event.type === 'result') {
-        yield { value: adapt(event.value), done: true }
+        const value: T | V = adapt
+          ? adapt(event.value)
+          : event.value
+        yield {
+          value: value as V,
+          done: true,
+        }
       }
       else if (event.type === 'error') {
         throw new InferenceContractError(event.error)

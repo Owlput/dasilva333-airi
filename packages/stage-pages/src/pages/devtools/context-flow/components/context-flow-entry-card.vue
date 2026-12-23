@@ -30,10 +30,30 @@ const directionBadgeClassMap: Record<FlowDirection, string[]> = {
 }
 
 const channelBadgeClassMap: Record<FlowChannel, string[]> = {
-  server: ['bg-orange-500/15', 'text-orange-600', 'dark:text-orange-300', 'border-orange-500/30'],
-  broadcast: ['bg-violet-500/15', 'text-violet-600', 'dark:text-violet-300', 'border-violet-500/30'],
-  chat: ['bg-lime-500/15', 'text-lime-600', 'dark:text-lime-300', 'border-lime-500/30'],
-  devtools: ['bg-neutral-400/15', 'text-neutral-600', 'dark:text-neutral-300', 'border-neutral-500/30'],
+  server: [
+    'bg-orange-500/15',
+    'text-orange-600',
+    'dark:text-orange-300',
+    'border-orange-500/30',
+  ],
+  broadcast: [
+    'bg-violet-500/15',
+    'text-violet-600',
+    'dark:text-violet-300',
+    'border-violet-500/30',
+  ],
+  chat: [
+    'bg-lime-500/15',
+    'text-lime-600',
+    'dark:text-lime-300',
+    'border-lime-500/30',
+  ],
+  devtools: [
+    'bg-neutral-400/15',
+    'text-neutral-600',
+    'dark:text-neutral-300',
+    'border-neutral-500/30',
+  ],
 }
 
 const directionIconClassMap: Record<FlowDirection, string> = {
@@ -41,7 +61,12 @@ const directionIconClassMap: Record<FlowDirection, string> = {
   outgoing: 'i-solar:arrow-up-linear',
 }
 
-const sourceBadgeClasses = ['bg-neutral-400/15', 'text-neutral-600', 'dark:text-neutral-300', 'border-neutral-500/30']
+const sourceBadgeClasses = [
+  'bg-neutral-400/15',
+  'text-neutral-600',
+  'dark:text-neutral-300',
+  'border-neutral-500/30',
+]
 
 function directionBadgeClasses(direction: FlowDirection) {
   return directionBadgeClassMap[direction]

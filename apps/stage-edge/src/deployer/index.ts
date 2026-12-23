@@ -5,11 +5,23 @@
 
 import Cloudflare from 'cloudflare'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { fetchDiscordPublicKey, registerSlashCommands, updateInteractionsEndpointUrl } from '../discord/client'
 
 export interface CloudflareDeployerConfig {
   apiToken: string
   accountId: string
+}
+
+interface CloudflareApiResponse<T> {
+  success?: boolean
+  result?: T
+  errors?: Array<{ message?: string }>
+}
+
+interface CloudflareSubdomainResult {
+  subdomain?: string
 }
 
 export interface WorkerDeployOptions {
@@ -57,7 +69,7 @@ export class CloudflareStageDeployer {
     if (!res.ok) {
       return null
     }
-    const json: any = await res.json()
+    const json = await res.json() as CloudflareApiResponse<CloudflareSubdomainResult>
     const subdomain = json.result?.subdomain || null
     return subdomain && subdomain !== 'workers'
       ? subdomain
@@ -83,7 +95,7 @@ export class CloudflareStageDeployer {
       body: JSON.stringify({ subdomain: cleanSubdomain }),
     })
 
-    const json: any = await res.json()
+    const json = await res.json() as CloudflareApiResponse<CloudflareSubdomainResult>
     if (!res.ok || !json.success) {
       const errText = json.errors?.[0]?.message || (await res.text())
       throw new Error(`Cloudflare subdomain registration failed: ${errText}`)
@@ -150,7 +162,7 @@ export class CloudflareStageDeployer {
   /**
    * Reads a key-value pair directly from Cloudflare KV storage via REST API.
    */
-  public async getKvValue(namespaceId: string, key: string): Promise<any> {
+  public async getKvValue(namespaceId: string, key: string): Promise<unknown> {
     const accountId = await this.ensureAccountId()
     console.info(`[Stage-Deployer] Reading KV key "${key}" from namespace ${namespaceId}...`)
     const rawValue = await this.client.kv.namespaces.values.get(key, {
@@ -180,8 +192,8 @@ export class CloudflareStageDeployer {
         resolvedPublicKey = await fetchDiscordPublicKey(options.discordBotToken)
         console.info(`✓ Discord Public Key resolved: ${resolvedPublicKey.slice(0, 16)}...`)
       }
-      catch (err: any) {
-        console.warn(`[Stage-Deployer] Public Key auto-resolution warning: ${err.message}`)
+      catch (err: unknown) {
+        console.warn(`[Stage-Deployer] Public Key auto-resolution warning: ${errorMessageFrom(err) ?? String(err)}`)
         resolvedPublicKey = 'demo_public_key_fallback'
       }
     }
@@ -204,8 +216,8 @@ export class CloudflareStageDeployer {
       const { packageWorkerScript } = await import('./packager')
       workerScriptCode = await packageWorkerScript()
     }
-    catch (err: any) {
-      console.warn(`[Stage-Deployer] Packager fallback: ${err.message}`)
+    catch (err: unknown) {
+      console.warn(`[Stage-Deployer] Packager fallback: ${errorMessageFrom(err) ?? String(err)}`)
       workerScriptCode = `
 export default {
   async fetch(request, env) {
@@ -284,16 +296,16 @@ export default {
         await updateInteractionsEndpointUrl(options.discordBotToken, discordEndpointUrl)
         console.info(`✓ Discord Interactions Endpoint registered successfully!`)
       }
-      catch (err: any) {
-        console.warn(`[Stage-Deployer] Discord Interactions URL auto-registration warning: ${err.message}`)
+      catch (err: unknown) {
+        console.warn(`[Stage-Deployer] Discord Interactions URL auto-registration warning: ${errorMessageFrom(err) ?? String(err)}`)
       }
 
       // 6. Register global slash commands so Discord routes them to the Worker
       try {
         await registerSlashCommands(options.discordBotToken)
       }
-      catch (err: any) {
-        console.warn(`[Stage-Deployer] Slash command registration warning: ${err.message}`)
+      catch (err: unknown) {
+        console.warn(`[Stage-Deployer] Slash command registration warning: ${errorMessageFrom(err) ?? String(err)}`)
       }
     }
 

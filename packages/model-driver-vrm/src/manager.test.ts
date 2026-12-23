@@ -23,6 +23,7 @@ import type { VRMManagerCall, VRMProviderReply } from './protocol'
 import { CueKind, CueSource, CueWithdrawalKind, ModelDriverEntryKind, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
 
+import { createManager } from './manager'
 import {
   VRM_DRIVER_ID,
   VRM_IMPORT_SPECIFIER,
@@ -31,10 +32,14 @@ import {
   VRM_PICKER_SPECIFIER,
   VRM_PROVIDER_SPECIFIER,
 } from './manifest'
-import { createManager } from './manager'
 import { isVRMManagerCall } from './protocol'
 
-const logger: HostLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const logger: HostLogger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
 
 const ROW: ModelSummary = {
   modelDriverId: VRM_DRIVER_ID,
@@ -55,7 +60,11 @@ interface FakeWindow {
 function defaultAnswer(call: VRMManagerCall): unknown {
   switch (call.method) {
     case 'list-models':
-      return { type: 'result', id: call.id, value: [ROW] }
+      return {
+        type: 'result',
+        id: call.id,
+        value: [ROW],
+      }
     case 'deliver':
       return {
         type: 'result',
@@ -63,12 +72,19 @@ function defaultAnswer(call: VRMManagerCall): unknown {
         value: {
           nonce: call.envelope.nonce,
           modelDriverId: VRM_DRIVER_ID,
-          results: call.envelope.cues.map(() => ({ status: 'resolved', value: { kind: CueKind.CAPTION } })),
+          results: call.envelope.cues.map(() => ({
+            status: 'resolved',
+            value: { kind: CueKind.CAPTION },
+          })),
           handled: true,
         } satisfies CueAck,
       }
     case 'withdraw':
-      return { type: 'result', id: call.id, value: { kind: call.request.kind, results: [], count: 0 } }
+      return {
+        type: 'result',
+        id: call.id,
+        value: { kind: call.request.kind, results: [], count: 0 },
+      }
     case 'query-mount':
       return { type: 'result', id: call.id, value: [] }
     case 'command-mount':
@@ -183,8 +199,12 @@ describe('vrm manager', () => {
     const first = await manager.listModels()
     const second = await manager.listModels()
 
-    expect(first.ok ? first.value : []).toEqual([ROW])
-    expect(second.ok ? second.value : []).toEqual([ROW])
+    expect(first.ok
+      ? first.value
+      : []).toEqual([ROW])
+    expect(second.ok
+      ? second.value
+      : []).toEqual([ROW])
     expect(window.requests).toBe(1)
     expect(window.calls.filter(call => call.method === 'list-models')).toHaveLength(2)
   })
@@ -205,7 +225,9 @@ describe('vrm manager', () => {
     expect(window.requests).toBe(1)
     window.respond = defaultAnswer
     const recovered = await manager.listModels()
-    expect(recovered.ok ? recovered.value : []).toEqual([ROW])
+    expect(recovered.ok
+      ? recovered.value
+      : []).toEqual([ROW])
     expect(window.requests).toBe(1)
   })
 
@@ -216,7 +238,9 @@ describe('vrm manager', () => {
     await manager.listModels()
 
     window.respond = () => undefined
-    const pending = Promise.resolve(manager.deliver(envelope([{ kind: CueKind.LOAD, modelId: 'model_1' }])))
+    const pending = Promise.resolve(manager.deliver(envelope([
+      { kind: CueKind.LOAD, modelId: 'model_1' },
+    ])))
     await waitFor(() => window.calls.some(call => call.method === 'deliver'))
 
     let settled = false
@@ -241,7 +265,9 @@ describe('vrm manager', () => {
     const window = fakeWindow()
     const manager = createManager(fakeHandle(window).handle)
 
-    const answer = await manager.deliver(envelope([{ kind: CueKind.CAPTION, text: 'hi', utteranceId: 'u1' }]))
+    const answer = await manager.deliver(envelope([
+      { kind: CueKind.CAPTION, text: 'hi', utteranceId: 'u1' },
+    ]))
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
@@ -255,10 +281,18 @@ describe('vrm manager', () => {
     window.respond = (call) => {
       if (call.method !== 'deliver')
         return defaultAnswer(call)
-      return { type: 'result', id: call.id, value: { failure: { code: 'asset-missing', message: 'no bytes' } } }
+      return {
+        type: 'result',
+        id: call.id,
+        value: {
+          failure: { code: 'asset-missing', message: 'no bytes' },
+        },
+      }
     }
 
-    const answer = await manager.deliver(envelope([{ kind: CueKind.LOAD, modelId: 'model_missing' }]))
+    const answer = await manager.deliver(envelope([
+      { kind: CueKind.LOAD, modelId: 'model_missing' },
+    ]))
     expect(answer.ok).toBe(false)
     if (!answer.ok)
       expect(answer.error.code).toBe('asset-missing')
@@ -273,7 +307,9 @@ describe('vrm manager', () => {
     await manager.listModels()
 
     window.respond = () => undefined
-    const pending = manager.deliver(envelope([{ kind: CueKind.CAPTION, text: 'hi', utteranceId: 'u1' }]))
+    const pending = manager.deliver(envelope([
+      { kind: CueKind.CAPTION, text: 'hi', utteranceId: 'u1' },
+    ]))
     // `deliver` awaits the channel before it registers the correlation, so the close must come after the call
     // is on the wire; closing earlier would find nothing in flight and the assertion would measure the wrong moment.
     await waitFor(() => window.calls.some(call => call.method === 'deliver'))

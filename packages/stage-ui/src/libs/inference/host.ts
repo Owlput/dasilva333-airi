@@ -11,6 +11,8 @@ import type {
   ProviderPluginService,
 } from '@proj-airi/inference-sdk/provider-plugin'
 
+import type { SearchCandidate } from '../search/hybrid-scorer'
+
 import {
   getProviderPluginService,
   requireProviderPluginService,
@@ -41,32 +43,45 @@ export interface StreamingTranscriptionSession {
   recognition?: unknown
 }
 
+export interface EmbeddingSearchDocument {
+  id: string
+  characterId?: string
+  content: string
+  kind: string
+  timestamp: string
+  source: string
+}
+
+export interface EmbeddingSearchSnapshot {
+  documents: EmbeddingSearchDocument[]
+}
+
 /**
  * The embedding worker as the memory index uses it: persist, index, search, and read
- * back documents plus raw hits. Payloads are `any`; the shapes are the engine's.
+ * back documents plus raw hits.
  */
 export interface EmbeddingSearchWorker {
-  init: (snapshot?: any) => Promise<unknown>
-  persist: () => Promise<unknown>
-  index: (documents: any[]) => Promise<unknown>
+  init: (snapshot?: unknown) => Promise<unknown>
+  persist: () => Promise<EmbeddingSearchSnapshot>
+  index: (documents: unknown[]) => Promise<unknown>
   remove: (id: string) => Promise<void>
   search: (
     query: string,
     limit: number,
     characterId?: string,
-    temporalHooks?: any[],
+    temporalHooks?: unknown[],
     signal?: AbortSignal,
-    queryVector?: any,
+    queryVector?: unknown,
   ) => Promise<{
-    documents: any[]
-    queryVector?: any
-    vectorHits: any[]
-    keywordHits: any[]
+    documents: EmbeddingSearchDocument[]
+    queryVector?: unknown
+    vectorHits: SearchCandidate[]
+    keywordHits: SearchCandidate[]
   }>
 }
 
 /** What an embedding engine reports while it loads or indexes. Opaque: forwarded as-is. */
-export type EmbeddingStatusUpdate = Record<string, any>
+export type EmbeddingStatusUpdate = Record<string, unknown>
 
 export interface InferenceHostCapabilities {
   /**

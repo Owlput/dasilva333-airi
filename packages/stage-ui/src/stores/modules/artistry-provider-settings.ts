@@ -24,14 +24,23 @@ export const useArtistryProviderSettingsStore = defineStore('artistry-provider-s
       if (field.default !== undefined)
         declared[field.key] = field.default
     }
-    return { ...declared, ...(all.value[driverId] ?? {}) }
+    return {
+      ...declared,
+      ...(all.value[driverId] ?? {}),
+    }
   }
 
   /** Store the values a form collected. Blank values are kept: they are a real answer. */
   function patch(driverId: string, values: ArtistryJobSettings): void {
     if (!driverId)
       return
-    all.value = { ...all.value, [driverId]: { ...(all.value[driverId] ?? {}), ...values } }
+    all.value = {
+      ...all.value,
+      [driverId]: {
+        ...(all.value[driverId] ?? {}),
+        ...values,
+      },
+    }
   }
 
   /** Forget one driver's values, falling back to what the driver declares. */

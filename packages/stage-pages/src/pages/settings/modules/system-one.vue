@@ -22,7 +22,7 @@ const pingResult = ref<string | null>(null)
 
 // Tab 1: Triage State
 const triageQuery = ref('When was the last time we walked in Central Park together?')
-const triageResult = ref<any>(null)
+const triageResult = ref<unknown>(null)
 const isRunningTriage = ref(false)
 
 // Tab 2: Rerank State
@@ -32,13 +32,13 @@ const rerankCandidates = ref([
   { id: '2', text: 'Last Wednesday we went to the Italian restaurant downtown and ordered pizza.' },
   { id: '3', text: 'You mentioned that you bought fresh mozzarella and chicken cutlets at the grocery store.' },
 ])
-const rerankResult = ref<any>(null)
+const rerankResult = ref<unknown>(null)
 const isRunningRerank = ref(false)
 
 // Tab 3: Affect State
 const affectHistory = ref('Companion: Did you finish that report you said you were working on?\nUser: Well, to be completely honest...')
 const affectTarget = ref('I actually lied earlier, I was just playing video games all afternoon.')
-const affectResult = ref<any>(null)
+const affectResult = ref<unknown>(null)
 const isRunningAffect = ref(false)
 
 // A provider change moves the model to the checkpoint that provider declares; it never
@@ -67,7 +67,7 @@ async function runPing() {
     const dt = Math.round(performance.now() - t0)
     pingResult.value = `Connected successfully (${dt}ms round-trip)`
   }
-  catch (err: any) {
+  catch (err: unknown) {
     pingResult.value = `Error: ${err?.message || String(err)}`
   }
   finally {
@@ -83,7 +83,7 @@ async function handleRunTriage() {
   try {
     triageResult.value = await systemOneStore.runTriage(triageQuery.value)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     triageResult.value = { error: err?.message || String(err) }
   }
   finally {
@@ -99,7 +99,7 @@ async function handleRunRerank() {
   try {
     rerankResult.value = await systemOneStore.runRerank(rerankQuery.value, rerankCandidates.value)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     rerankResult.value = { error: err?.message || String(err) }
   }
   finally {
@@ -119,13 +119,19 @@ async function handleRunAffect() {
       .map((l) => {
         const parts = l.split(':')
         if (parts.length > 1) {
-          return { role: parts[0].trim(), text: parts.slice(1).join(':').trim() }
+          return {
+            role: parts[0].trim(),
+            text: parts.slice(1).join(':').trim(),
+          }
         }
-        return { role: 'user', text: l.trim() }
+        return {
+          role: 'user',
+          text: l.trim(),
+        }
       })
     affectResult.value = await systemOneStore.runAffect(historyTurns, affectTarget.value)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     affectResult.value = { error: err?.message || String(err) }
   }
   finally {

@@ -34,12 +34,12 @@ export function resolveRegex<T>(str: T): T | RegExp {
   return str
 }
 
-export function debounce<T extends (...args: any[]) => any>(
+export function debounce<T extends (...args: unknown[]) => unknown>(
   fn: T,
   wait: number,
 ): T {
   let timeout: ReturnType<typeof setTimeout> | undefined
-  return function (this: any, ...args: any[]) {
+  return function (this: unknown, ...args: unknown[]) {
     if (timeout)
       clearTimeout(timeout)
     timeout = setTimeout(() => {

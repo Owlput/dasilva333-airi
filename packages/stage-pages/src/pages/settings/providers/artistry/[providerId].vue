@@ -10,10 +10,10 @@ const providerId = route.params.providerId as string
 const settingsHost = useProviderSettingsHost()
 const artistryHost = useArtistryDriverSettingsHost()
 
-// One route serves two catalogues: an id that names an artistry driver renders that
-// driver's declared settings, anything else is an inference provider. The check asks the
-// catalogue, so no vendor name is written here. It stays a computed because the drivers
-// arrive asynchronously: opening this page deep-linked pulls them while it renders.
+// One route serves two catalogues: artistry-driver ids render the driver's
+// declared settings; anything else is an inference provider. The computed is
+// needed because drivers arrive asynchronously and a deep-linked page pulls
+// them while rendering.
 const isArtistryDriver = computed(() => Boolean(getArtistryDriver(providerId)))
 </script>
 

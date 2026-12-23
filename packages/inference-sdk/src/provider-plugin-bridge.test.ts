@@ -5,6 +5,7 @@
  */
 
 import type { Peer, RemoteProvider } from './bridge-testkit'
+import type { BridgeProviderEntry } from './provider-plugin-bridge'
 
 import { describe, expect, it, vi } from 'vitest'
 
@@ -14,7 +15,9 @@ import { installBridgeProviders, PROVIDERS_BRIDGE_API } from './provider-plugin-
 
 describe('bridge provider installation (§6.3 catalogue plane)', () => {
   it('turns descriptors into owned remote entries through the real registry', async () => {
-    const { registry, providers } = await installWith(contributing([descriptorOf()]))
+    const { registry, providers } = await installWith(contributing([
+      descriptorOf(),
+    ]))
     expect(providers).toHaveLength(1)
     const listed = registry.providers()
     expect(listed.map(entry => entry.id)).toEqual(['companion-chat'])
@@ -23,26 +26,41 @@ describe('bridge provider installation (§6.3 catalogue plane)', () => {
     expect(entry.remote).toBe(true)
     expect(entry.tasks).toEqual(['chat-completion'])
     expect(entry.requiresCredentials).toBe(true)
-    expect(entry.nameLocalize({ t: (k: string) => k })).toBe('Companion Chat')
+    expect(entry.nameLocalize({
+      t: (k: string) => k,
+    })).toBe('Companion Chat')
     // Withdraw-by-address is the destination's normal unit (§6.1) — no bridge-specific path.
     expect(registry.removeByOwner('ai.moeru.companion')).toBe(1)
     expect(registry.providers()).toEqual([])
   })
 
   it('refuses a contribution carrying functions: the engine plane never crosses', async () => {
-    const bad = descriptorOf({ models: [{ id: 'x', name: () => 'nope' }] })
+    const bad = descriptorOf({
+      models: [
+        {
+          id: 'x',
+          name: () => 'nope',
+        },
+      ],
+    })
     await expect(installWith(contributing([bad]))).rejects.toThrow(/functions never cross/)
   })
 
   it('refuses an apiVersion the destination does not speak', async () => {
-    await expect(installWith(contributing([descriptorOf()], { apiVersion: 99 }) as Peer))
+    await expect(installWith(contributing([
+      descriptorOf(),
+    ], { apiVersion: 99 }) as Peer))
       .rejects
       .toThrow(/apiVersion/)
   })
 
   it('refuses a descriptor without RPC-served tasks or fields', async () => {
-    await expect(installWith(contributing([descriptorOf({ tasks: [] })]))).rejects.toThrow(/no RPC-served tasks/)
-    await expect(installWith(contributing([descriptorOf({ fields: undefined })]))).rejects.toThrow(/no form fields/)
+    await expect(installWith(contributing([
+      descriptorOf({ tasks: [] }),
+    ]))).rejects.toThrow(/no RPC-served tasks/)
+    await expect(installWith(contributing([
+      descriptorOf({ fields: undefined }),
+    ]))).rejects.toThrow(/no form fields/)
   })
 })
 
@@ -51,16 +69,31 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
     const seen: Array<Record<string, unknown>> = []
     const peer: Peer = (msg, respond) => {
       if (msg.op === 'list') {
-        respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers: [descriptorOf()] } })
+        respond({
+          kind: 'result',
+          data: {
+            apiVersion: PROVIDERS_BRIDGE_API,
+            providers: [
+              descriptorOf(),
+            ],
+          },
+        })
       }
       if (msg.op === 'invoke') {
         seen.push(msg)
-        respond({ kind: 'result', data: { content: `echo:${JSON.stringify(msg.input)}` } })
+        respond({
+          kind: 'result',
+          data: { content: `echo:${JSON.stringify(msg.input)}` },
+        })
       }
     }
     const { providers } = await installWith(peer)
     const client = providers[0].createProvider({ apiKey: 'sk-user-typed', baseUrl: 'http://peer' })
-    const answer = await client.invoke('chat-completion', { messages: [{ role: 'user', content: 'hi' }] })
+    const answer = await client.invoke('chat-completion', {
+      messages: [
+        { role: 'user', content: 'hi' },
+      ],
+    })
     expect(answer).toEqual({ content: 'echo:{"messages":[{"role":"user","content":"hi"}]}' })
     expect(seen).toHaveLength(1)
     // D3: exactly this call carries the credential; nothing global was consulted.
@@ -72,7 +105,15 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
   it('streams chunks in order and resolves from the done frame', async () => {
     const peer: Peer = (msg, respond) => {
       if (msg.op === 'list') {
-        respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers: [descriptorOf({ models: 'listable' })] } })
+        respond({
+          kind: 'result',
+          data: {
+            apiVersion: PROVIDERS_BRIDGE_API,
+            providers: [
+              descriptorOf({ models: 'listable' }),
+            ],
+          },
+        })
       }
       if (msg.op === 'invoke') {
         const callId = msg.callId as number
@@ -82,7 +123,12 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
         expect(callId).toBeTypeOf('number')
       }
       if (msg.op === 'listModels') {
-        respond({ kind: 'result', data: [{ id: 'fresh-from-peer' }] })
+        respond({
+          kind: 'result',
+          data: [
+            { id: 'fresh-from-peer' },
+          ],
+        })
       }
     }
     const chunks: unknown[] = []
@@ -92,13 +138,24 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
     expect(chunks).toEqual(['a', 'b'])
     expect(final).toBe('ab')
     // 'listable' forms answer through the RPC at runtime.
-    await expect(registry.providers()[0].extraMethods.listModels()).resolves.toEqual([{ id: 'fresh-from-peer' }])
+    const entry = registry.providers()[0] as BridgeProviderEntry
+    await expect(entry.extraMethods.listModels()).resolves.toEqual([
+      { id: 'fresh-from-peer' },
+    ])
   })
 
   it('error frames reject with the peer message', async () => {
     const peer: Peer = (msg, respond) => {
       if (msg.op === 'list') {
-        respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers: [descriptorOf()] } })
+        respond({
+          kind: 'result',
+          data: {
+            apiVersion: PROVIDERS_BRIDGE_API,
+            providers: [
+              descriptorOf(),
+            ],
+          },
+        })
       }
       if (msg.op === 'invoke') {
         respond({ kind: 'error', message: 'upstream rate limit' })
@@ -113,11 +170,25 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
     let allow = true
     const peer: Peer = (msg, respond) => {
       if (msg.op === 'list') {
-        respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers: [descriptorOf()] } })
+        respond({
+          kind: 'result',
+          data: {
+            apiVersion: PROVIDERS_BRIDGE_API,
+            providers: [
+              descriptorOf(),
+            ],
+          },
+        })
       }
     }
-    const { session } = createScriptedSession(peer, { deliver: () => allow })
-    const registry = createProviderPluginRegistry<RemoteProvider>({ session: { sessionId: () => undefined } })
+    const { session } = createScriptedSession(peer, {
+      deliver: () => allow,
+    })
+    const registry = createProviderPluginRegistry<RemoteProvider>({
+      session: {
+        sessionId: () => undefined,
+      },
+    })
     const { providers } = await installBridgeProviders({ session, address: 'a.b', host: registry.host })
     allow = false // disable lands after install, while the record is live
     await expect(providers[0].createProvider({}).invoke('chat-completion', {})).rejects.toThrow(/delivery blocked/)
@@ -130,13 +201,30 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
       const peer: Peer = (msg, respond) => {
         sent.push(msg)
         if (msg.op === 'list') {
-          respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers: [descriptorOf()] } })
+          respond({
+            kind: 'result',
+            data: {
+              apiVersion: PROVIDERS_BRIDGE_API,
+              providers: [
+                descriptorOf(),
+              ],
+            },
+          })
         }
         // `invoke` never answers — a wedged peer.
       }
       const { session } = createScriptedSession(peer)
-      const registry = createProviderPluginRegistry<RemoteProvider>({ session: { sessionId: () => undefined } })
-      const { providers, rpc } = await installBridgeProviders({ session, address: 'a.b', host: registry.host, rpcOptions: { requestTimeoutMs: 100 } })
+      const registry = createProviderPluginRegistry<RemoteProvider>({
+        session: {
+          sessionId: () => undefined,
+        },
+      })
+      const { providers, rpc } = await installBridgeProviders({
+        session,
+        address: 'a.b',
+        host: registry.host,
+        rpcOptions: { requestTimeoutMs: 100 },
+      })
       const hanging = providers[0].createProvider({}).invoke('chat-completion', {})
       const assertion = expect(hanging).rejects.toThrow(/timed out after 100ms/)
       await vi.advanceTimersByTimeAsync(100)
@@ -152,8 +240,14 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
   })
 
   it('a failed install leaves no listener behind', async () => {
-    const { session, listenerCount } = createScriptedSession(contributing([descriptorOf()], { apiVersion: 77 }))
-    const registry = createProviderPluginRegistry<RemoteProvider>({ session: { sessionId: () => undefined } })
+    const { session, listenerCount } = createScriptedSession(contributing([
+      descriptorOf(),
+    ], { apiVersion: 77 }))
+    const registry = createProviderPluginRegistry<RemoteProvider>({
+      session: {
+        sessionId: () => undefined,
+      },
+    })
     await expect(installBridgeProviders({ session, address: 'a.b', host: registry.host })).rejects.toThrow(/apiVersion/)
     expect(listenerCount()).toBe(0)
   })
@@ -163,18 +257,38 @@ describe('bridge provider rpc (providers.v1.* round-trips)', () => {
     const peer: Peer = (msg, respond, push) => {
       pushFrame = push
       if (msg.op === 'list') {
-        respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers: [descriptorOf()] } })
+        respond({
+          kind: 'result',
+          data: {
+            apiVersion: PROVIDERS_BRIDGE_API,
+            providers: [
+              descriptorOf(),
+            ],
+          },
+        })
       }
       if (msg.op === 'cancel') {
-        respond({ kind: 'result', data: { echoCallId: msg.callId } })
+        respond({
+          kind: 'result',
+          data: { echoCallId: msg.callId },
+        })
       }
     }
     const { session } = createScriptedSession(peer)
-    const registry = createProviderPluginRegistry<RemoteProvider>({ session: { sessionId: () => undefined } })
+    const registry = createProviderPluginRegistry<RemoteProvider>({
+      session: {
+        sessionId: () => undefined,
+      },
+    })
     const { rpc } = await installBridgeProviders({ session, address: 'a.b', host: registry.host })
     // Strangers on the channel: no callId, a ghost callId, an unrelated shape. None may throw or settle anything.
     pushFrame({ hello: 'world' })
-    pushFrame({ v: PROVIDERS_BRIDGE_API, callId: 9_999, kind: 'result', data: 'ghost' })
+    pushFrame({
+      v: PROVIDERS_BRIDGE_API,
+      callId: 9_999,
+      kind: 'result',
+      data: 'ghost',
+    })
     expect(rpc.inflight).toBe(0)
     // Correlation survives the noise; and a payload cannot forge the envelope:
     // `callId: 42` in the payload is overridden by the reserved envelope id.

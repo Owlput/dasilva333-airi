@@ -25,7 +25,9 @@ describe('generation thinking presets', () => {
     })
 
     it('returns true when matching preset keys and values exist', () => {
-      const json = JSON.stringify({ thinking: { type: 'disabled' } })
+      const json = JSON.stringify({
+        thinking: { type: 'disabled' },
+      })
       expect(isThinkingPresetActive(json, THINKING_PRESETS[0].value)).toBe(true)
       expect(isThinkingPresetActive(json, THINKING_PRESETS[2].value)).toBe(false)
     })
@@ -42,7 +44,9 @@ describe('generation thinking presets', () => {
   describe('toggleThinkingPreset', () => {
     it('applies preset to empty or default {} JSON', () => {
       const result = toggleThinkingPreset('{}', THINKING_PRESETS[0].value)
-      expect(JSON.parse(result)).toEqual({ thinking: { type: 'disabled' } })
+      expect(JSON.parse(result)).toEqual({
+        thinking: { type: 'disabled' },
+      })
 
       const resultFromEmpty = toggleThinkingPreset('', THINKING_PRESETS[2].value)
       expect(JSON.parse(resultFromEmpty)).toEqual({ reasoningEffort: 'low' })

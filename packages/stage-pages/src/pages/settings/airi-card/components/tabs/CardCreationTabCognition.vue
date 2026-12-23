@@ -31,11 +31,36 @@ type CognitionSubTabId = 'playground' | 'routing' | 'affect' | 'triggers' | 'mem
 const activeSubTab = ref<CognitionSubTabId>('playground')
 
 const subTabs = [
-  { id: 'playground' as const, label: 'Playground', icon: 'i-solar:test-tube-bold-duotone', desc: 'Interactive mind lab & memory simulation' },
-  { id: 'routing' as const, label: 'Routing', icon: 'i-solar:route-bold-duotone', desc: 'Two-hop pipeline & models' },
-  { id: 'affect' as const, label: 'Affect', icon: 'i-solar:heart-pulse-bold-duotone', desc: 'Baselines, decay & emotional continuity' },
-  { id: 'triggers' as const, label: 'Triggers', icon: 'i-solar:target-bold-duotone', desc: '12 pragmatic cue invariants & policy' },
-  { id: 'memory' as const, label: 'Memory', icon: 'i-solar:database-bold-duotone', desc: 'Universe RAG++ retrieval & reasoning' },
+  {
+    id: 'playground' as const,
+    label: 'Playground',
+    icon: 'i-solar:test-tube-bold-duotone',
+    desc: 'Interactive mind lab & memory simulation',
+  },
+  {
+    id: 'routing' as const,
+    label: 'Routing',
+    icon: 'i-solar:route-bold-duotone',
+    desc: 'Two-hop pipeline & models',
+  },
+  {
+    id: 'affect' as const,
+    label: 'Affect',
+    icon: 'i-solar:heart-pulse-bold-duotone',
+    desc: 'Baselines, decay & emotional continuity',
+  },
+  {
+    id: 'triggers' as const,
+    label: 'Triggers',
+    icon: 'i-solar:target-bold-duotone',
+    desc: '12 pragmatic cue invariants & policy',
+  },
+  {
+    id: 'memory' as const,
+    label: 'Memory',
+    icon: 'i-solar:database-bold-duotone',
+    desc: 'Universe RAG++ retrieval & reasoning',
+  },
 ]
 
 // --- Affect State ---
@@ -56,7 +81,9 @@ const silenceThreshold = defineModel<number>('silenceThreshold', { default: 0.75
 // --- Triggers State (The True 12 Pragmatic Invariants) ---
 const tier1LocalReflexEnabled = defineModel<boolean>('tier1LocalReflexEnabled', { default: true })
 const tier2JevChallengerEnabled = defineModel<boolean>('tier2JevChallengerEnabled', { default: true })
-const triggerOverrides = defineModel<Record<string, { enabled: boolean }>>('triggerOverrides', { default: () => ({}) })
+const triggerOverrides = defineModel<Record<string, { enabled: boolean }>>('triggerOverrides', {
+  default: () => ({}),
+})
 const triggerGroups = ref<TriggerGroup[]>([
   // Conflict & Trust
   {

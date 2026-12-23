@@ -54,7 +54,9 @@ describe('cue broker', () => {
 
     // A settled, successful transaction with `handled: false` — an answer, not an error.
     expect(settled.handled).toBe(false)
-    expect(settled.results).toEqual([{ status: 'rejected', reason: CueRejection.NO_TARGET }])
+    expect(settled.results).toEqual([
+      { status: 'rejected', reason: CueRejection.NO_TARGET },
+    ])
     expect(settled.nonce).toBe(receipt.nonce)
     expect(settled.modelDriverId).toBe(STUB_DRIVER_ID)
     expect(host.driver.delivered).toHaveLength(0)
@@ -75,7 +77,9 @@ describe('cue broker', () => {
 
     // A transient load is not expressible.
     const transient = await window.cueChannel.send(raw({
-      cues: [{ kind: 'load', modelId: 'model_x' }],
+      cues: [
+        { kind: 'load', modelId: 'model_x' },
+      ],
       persistent: false,
       target: { modelDriverId: STUB_DRIVER_ID },
     }))
@@ -90,7 +94,10 @@ describe('cue broker', () => {
 
     // Capture shares an envelope now; the host only requires one settled outcome per slot.
     const receipt = unwrap(await window.cueChannel.send(raw({
-      cues: [{ kind: 'capture' }, { kind: 'act', actToken: 'happy' }],
+      cues: [
+        { kind: 'capture' },
+        { kind: 'act', actToken: 'happy' },
+      ],
       target: { modelDriverId: STUB_DRIVER_ID, purpose: 'acting' },
     })))
     const ack = unwrap(await receipt.settled)
@@ -99,9 +106,17 @@ describe('cue broker', () => {
     expect(ack.results.map(outcome => outcome.status)).toEqual(['resolved', 'resolved'])
     expect(ack.results[0]).toMatchObject({
       status: 'resolved',
-      value: { kind: CueKind.CAPTURE, mime: 'image/png', width: 2, height: 2 },
+      value: {
+        kind: CueKind.CAPTURE,
+        mime: 'image/png',
+        width: 2,
+        height: 2,
+      },
     })
-    expect(ack.results[1]).toEqual({ status: 'resolved', value: { kind: CueKind.ACT } })
+    expect(ack.results[1]).toEqual({
+      status: 'resolved',
+      value: { kind: CueKind.ACT },
+    })
     expect(ack.handled).toBe(true)
     expect(host.driver.delivered).toHaveLength(1)
   })
@@ -112,7 +127,9 @@ describe('cue broker', () => {
 
     // A base64 string serializes cleanly, so the host is the only side that can catch it.
     const receipt = unwrap(await window.cueChannel.send(raw({
-      cues: [{ kind: 'capture' }],
+      cues: [
+        { kind: 'capture' },
+      ],
       target: { modelDriverId: STUB_DRIVER_ID, purpose: 'acting' },
     })))
     const settled = await receipt.settled
@@ -127,7 +144,9 @@ describe('cue broker', () => {
   it('refuses an envelope addressed to a driver the host does not know', async () => {
     const { window } = await setup()
     const result = await window.cueChannel.send(raw({
-      cues: [{ kind: 'act', actToken: 'happy' }],
+      cues: [
+        { kind: 'act', actToken: 'happy' },
+      ],
       target: { modelDriverId: 'ai.moeru.airi.not-installed' },
     }))
 
@@ -144,13 +163,19 @@ describe('cue broker', () => {
     const second = unwrap(await window.cueChannel.send(envelope('acting')))
     expect(second.nonce).toBeGreaterThan(first.nonce)
 
-    const pinned = unwrap(await window.cueChannel.send({ ...envelope('acting'), nonce: 9001 }))
+    const pinned = unwrap(await window.cueChannel.send({
+      ...envelope('acting'),
+      nonce: 9001,
+    }))
     expect(pinned.nonce).toBe(9001)
     const ack = unwrap(await pinned.settled)
     expect(ack.nonce).toBe(9001)
 
     // A duplicate pinned nonce would give two transactions one correlation, so it is refused.
-    const duplicate = await window.cueChannel.send({ ...envelope('acting'), nonce: 9001 })
+    const duplicate = await window.cueChannel.send({
+      ...envelope('acting'),
+      nonce: 9001,
+    })
     expect(duplicate.ok).toBe(false)
     if (!duplicate.ok)
       expect(duplicate.error.code).toBe(ContractFailureCode.INVALID_ENVELOPE)
@@ -177,7 +202,9 @@ describe('cue broker', () => {
     const ack = unwrap(await receipt.settled)
 
     expect(ack.handled).toBe(false)
-    expect(ack.results).toEqual([{ status: 'rejected', reason: CueRejection.RENDERER_NOT_READY }])
+    expect(ack.results).toEqual([
+      { status: 'rejected', reason: CueRejection.RENDERER_NOT_READY },
+    ])
     expect(mounting.mount.received).toHaveLength(0)
     expect(host.core.broker.stateOf(receipt.nonce)).toBe(CueTransactionState.CANCELLED)
   })
@@ -542,7 +569,9 @@ describe('cue broker', () => {
       }))
 
       // Nothing matched: one placeholder, and the work that exists is untouched.
-      expect(report.results).toEqual([{ outcome: CueWithdrawalOutcome.EMPTY }])
+      expect(report.results).toEqual([
+        { outcome: CueWithdrawalOutcome.EMPTY },
+      ])
       expect(report.count).toBe(1)
       expect(host.core.broker.stateOf(queued.nonce)).toBe(CueTransactionState.QUEUED)
       expect(host.core.broker.pendingCount()).toBe(1)
@@ -559,7 +588,9 @@ describe('cue broker', () => {
         address: { purpose: RendererMountPurpose.ACTING },
       }))
 
-      expect(report.results).toEqual([{ outcome: CueWithdrawalOutcome.EMPTY }])
+      expect(report.results).toEqual([
+        { outcome: CueWithdrawalOutcome.EMPTY },
+      ])
       expect(host.core.broker.stateOf(receipt.nonce)).toBe(CueTransactionState.QUEUED)
 
       // Still queued, so it renders once the mount is ready: `abort-current` touched nothing.
@@ -633,7 +664,9 @@ describe('cue broker', () => {
       }))
 
       // `pop` is a question about the queue, and a running transaction is not in it.
-      expect(report.results).toEqual([{ outcome: CueWithdrawalOutcome.EMPTY }])
+      expect(report.results).toEqual([
+        { outcome: CueWithdrawalOutcome.EMPTY },
+      ])
       expect(host.core.broker.stateOf(receipt.nonce)).toBe(CueTransactionState.RUNNING)
 
       open()

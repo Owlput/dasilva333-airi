@@ -118,7 +118,7 @@ function updateCustomValue(value: string) {
         v-model="searchQuery"
         type="search"
         class="w-full rounded-xl p-2.5 pl-10 text-sm outline-none"
-        border="focus:primary-100 dark:focus:primary-400/50 2 solid neutral-200 dark:neutral-800"
+        border="2 neutral-200 solid dark:neutral-800 focus:primary-100 dark:focus:primary-400/50"
         transition="all duration-200 ease-in-out"
         bg="white dark:neutral-900"
         :placeholder="searchPlaceholder"

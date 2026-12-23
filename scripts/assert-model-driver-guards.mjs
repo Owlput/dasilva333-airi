@@ -37,8 +37,24 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..')
 const CONFIG = resolve(HERE, 'architecture-guards', 'legacy-patterns.json')
-const SCAN_EXTENSIONS = ['.ts', '.tsx', '.vue', '.js', '.mjs', '.cjs']
-const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-lite', 'out', '.git', 'coverage', '.turbo', 'mate-engine'])
+const SCAN_EXTENSIONS = [
+  '.ts',
+  '.tsx',
+  '.vue',
+  '.js',
+  '.mjs',
+  '.cjs',
+]
+const SKIP_DIRECTORIES = new Set([
+  'node_modules',
+  'dist',
+  'dist-lite',
+  'out',
+  '.git',
+  'coverage',
+  '.turbo',
+  'mate-engine',
+])
 /** Build outputs and generated catalogs are not source. */
 const SKIP_FILES = new Set(['legacy-patterns.json'])
 
@@ -87,7 +103,10 @@ function isExempt(repoPath) {
     || repoPath === 'scripts/assert-model-driver-guards.mjs'
 }
 
-const files = [...walk(resolve(ROOT, 'packages')), ...walk(resolve(ROOT, 'apps'))]
+const files = [
+  ...walk(resolve(ROOT, 'packages')),
+  ...walk(resolve(ROOT, 'apps')),
+]
 
 function matches(file, pattern) {
   const source = readFileSync(file, 'utf8')
@@ -133,8 +152,12 @@ for (const guard of guards) {
     if (isExempt(repoPath) || allowed.has(repoPath))
       continue
     const hits = matches(file, guard.pattern)
-    if (hits.length > 0)
-      violations.push({ path: repoPath, hits: hits.slice(0, 5) })
+    if (hits.length > 0) {
+      violations.push({
+        path: repoPath,
+        hits: hits.slice(0, 5),
+      })
+    }
   }
 
   // The shrinking rule: an allowlisted file that no longer matches must be removed from the list.

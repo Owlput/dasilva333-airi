@@ -9,6 +9,7 @@ import type {
 import type { AuthenticatedPeer, HubPeerConn, Peer } from './types'
 
 import { availableLogLevelStrings, Format, LogLevelString, logLevelStringToLogLevelMap, useLogg } from '@guiiai/logg'
+import { errorMessageFrom } from '@moeru/std'
 import { MessageHeartbeat, MessageHeartbeatKind, WebSocketEventSource } from '@proj-airi/server-shared/types'
 import { defineWebSocketHandler, H3 } from 'h3'
 import { nanoid } from 'nanoid'
@@ -473,9 +474,7 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
         event = potentialEvent as WebSocketEvent
       }
       catch (err) {
-        const errorMessage = err instanceof Error
-          ? err.message
-          : String(err)
+        const errorMessage = errorMessageFrom(err) ?? (String(err))
         send(peer, RESPONSES.error(`invalid JSON, error: ${errorMessage}`, instanceId))
 
         return

@@ -45,14 +45,6 @@ const colorSpectrumRows = [
     { name: 'Rose', color: '#E11D74' },
   ],
 ]
-
-function selectColor(color?: string) {
-  settingsTheme.applyPrimaryColorFrom(color)
-}
-
-function resetToDefault() {
-  settingsTheme.setThemeColorsHue()
-}
 </script>
 
 <template>
@@ -107,7 +99,7 @@ function resetToDefault() {
             <button
               type="button"
               class="flex items-center gap-1 text-[11px] text-neutral-400 font-medium transition-colors hover:text-primary-500"
-              @click="resetToDefault"
+              @click="settingsTheme.setThemeColorsHue()"
             >
               <div class="i-solar:restart-linear text-[10px]" />
               <span>Reset</span>
@@ -137,7 +129,7 @@ function resetToDefault() {
                 :style="{
                   backgroundColor: swatch.color || 'oklch(65% 0.18 220.44)',
                 }"
-                @click="selectColor(swatch.color)"
+                @click="settingsTheme.applyPrimaryColorFrom(swatch.color)"
               >
                 <!-- Active dot indicator -->
                 <div

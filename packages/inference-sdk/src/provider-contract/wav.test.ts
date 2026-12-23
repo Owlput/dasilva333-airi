@@ -4,7 +4,11 @@ import { encodeWav } from './wav'
 
 describe('encodeWav', () => {
   it('writes a RIFF/WAVE header for the clip it was handed', () => {
-    const buffer = encodeWav({ samples: new Float32Array([0, 0.5, -0.5]), sampleRate: 24_000, channels: 1 })
+    const buffer = encodeWav({
+      samples: new Float32Array([0, 0.5, -0.5]),
+      sampleRate: 24_000,
+      channels: 1,
+    })
     const view = new DataView(buffer)
     const ascii = (offset: number, length: number) =>
       Array.from({ length }, (_, i) => String.fromCharCode(view.getUint8(offset + i))).join('')
@@ -23,14 +27,22 @@ describe('encodeWav', () => {
   })
 
   it('clamps to the signed 16-bit range instead of wrapping', () => {
-    const buffer = encodeWav({ samples: new Float32Array([2, -2]), sampleRate: 16_000, channels: 1 })
+    const buffer = encodeWav({
+      samples: new Float32Array([2, -2]),
+      sampleRate: 16_000,
+      channels: 1,
+    })
     const pcm = new Int16Array(buffer, 44)
 
     expect(Array.from(pcm)).toEqual([0x7FFF, -0x8000])
   })
 
   it('counts channels in the block alignment, so a stereo clip describes itself', () => {
-    const buffer = encodeWav({ samples: new Float32Array([0, 0, 0, 0]), sampleRate: 48_000, channels: 2 })
+    const buffer = encodeWav({
+      samples: new Float32Array([0, 0, 0, 0]),
+      sampleRate: 48_000,
+      channels: 2,
+    })
     const view = new DataView(buffer)
 
     expect(view.getUint16(22, true)).toBe(2)

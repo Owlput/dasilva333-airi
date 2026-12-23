@@ -7,6 +7,7 @@
 
 import type { Worker } from 'tesseract.js'
 
+import { errorMessageFrom } from '@moeru/std'
 import { createWorker } from 'tesseract.js'
 
 /** Distinct system error patterns (failures, exceptions, tracebacks). */
@@ -150,8 +151,12 @@ function stretchContrast(image: ImageData): ImageData {
  * WASM heap and per-tick Blink buffers stay a fraction of full-res cost.
  */
 async function prepareOcrInput(imageData: ImageData, degraded = false): Promise<{ targetInput: ImageData | Blob, dispose: () => void }> {
-  if (typeof OffscreenCanvas === 'undefined')
-    return { targetInput: imageData, dispose: () => {} }
+  if (typeof OffscreenCanvas === 'undefined') {
+    return {
+      targetInput: imageData,
+      dispose: () => {},
+    }
+  }
 
   if (!scratchOcrSrcCanvas) {
     scratchOcrSrcCanvas = new OffscreenCanvas(imageData.width, imageData.height)
@@ -162,15 +167,21 @@ async function prepareOcrInput(imageData: ImageData, degraded = false): Promise<
     scratchOcrSrcCanvas.height = imageData.height
   }
 
-  if (!scratchOcrSrcCtx)
-    return { targetInput: imageData, dispose: () => {} }
+  if (!scratchOcrSrcCtx) {
+    return {
+      targetInput: imageData,
+      dispose: () => {},
+    }
+  }
   scratchOcrSrcCtx.putImageData(imageData, 0, 0)
 
   const maxEdge = Math.max(imageData.width, imageData.height)
   let scale: number
   if (degraded) {
     // Downscale-only: shrink oversized crops, leave small crops at 1x.
-    scale = maxEdge > OCR_DEGRADED_MAX_EDGE ? OCR_DEGRADED_MAX_EDGE / maxEdge : 1
+    scale = maxEdge > OCR_DEGRADED_MAX_EDGE
+      ? OCR_DEGRADED_MAX_EDGE / maxEdge
+      : 1
   }
   else if (maxEdge > OCR_MAX_INPUT_EDGE) {
     // Full-frame / oversized crop: shrink to the tesseract sweet spot.
@@ -201,12 +212,15 @@ async function prepareOcrInput(imageData: ImageData, degraded = false): Promise<
       scratchOcrSrcCanvas.width = 0
       scratchOcrSrcCanvas.height = 0
     }
-    return { targetInput: imageData, dispose: () => {} }
+    return {
+      targetInput: imageData,
+      dispose: () => {},
+    }
   }
 
   scratchOcrOutCtx.imageSmoothingEnabled = true
   try {
-    ;(scratchOcrOutCtx as any).imageSmoothingQuality = 'high'
+    scratchOcrOutCtx.imageSmoothingQuality = 'high'
   }
   catch {}
   scratchOcrOutCtx.drawImage(scratchOcrSrcCanvas, 0, 0, outWidth, outHeight)
@@ -245,7 +259,7 @@ export async function ocrImageData(imageData: ImageData, options?: { degraded?: 
   try {
     ocrRecognizeCount++
     if (ocrRecognizeCount >= OCR_RECYCLE_INTERVAL) {
-      console.log(`[Attention Guard OCR] ♻️ Periodic recycle (${ocrRecognizeCount} recognitions): releasing Tesseract WASM heap`)
+      console.info(`[Attention Guard OCR] ♻️ Periodic recycle (${ocrRecognizeCount} recognitions): releasing Tesseract WASM heap`)
       await disposeOcrProvider()
       ocrRecognizeCount = 0
     }
@@ -255,7 +269,7 @@ export async function ocrImageData(imageData: ImageData, options?: { degraded?: 
     cleanup = dispose
 
     // Add 5s timeout race to prevent indefinite hang on complex frames
-    const recognizePromise = worker.recognize(targetInput as any)
+    const recognizePromise = worker.recognize(targetInput as Parameters<Worker['recognize']>[0])
     const timeoutPromise = new Promise<never>((_, reject) => {
       setTimeout(() => reject(new Error(`Tesseract recognition timed out after ${OCR_TIMEOUT_MS}ms`)), OCR_TIMEOUT_MS)
     })
@@ -263,9 +277,10 @@ export async function ocrImageData(imageData: ImageData, options?: { degraded?: 
     const { data: { text } } = await Promise.race([recognizePromise, timeoutPromise])
     return { text: text || '', ocrMs: performance.now() - started }
   }
-  catch (err: any) {
-    console.warn('[Attention Guard OCR] OCR failed on delta crop:', err?.message || err)
-    if (err?.message?.includes('timed out')) {
+  catch (err: unknown) {
+    const message = errorMessageFrom(err)
+    console.warn('[Attention Guard OCR] OCR failed on delta crop:', message || err)
+    if (message?.includes('timed out')) {
       await disposeOcrProvider().catch(() => {})
       ocrRecognizeCount = 0
     }
@@ -320,7 +335,9 @@ function boundedLevenshtein(a: string, b: string, maxDist: number): number {
     curr[0] = i
     let rowMin = curr[0]
     for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      const cost = a[i - 1] === b[j - 1]
+        ? 0
+        : 1
       curr[j] = Math.min(
         prev[j] + 1,
         curr[j - 1] + 1,
@@ -331,7 +348,8 @@ function boundedLevenshtein(a: string, b: string, maxDist: number): number {
     }
     if (rowMin > maxDist) {
       return maxDist + 1
-    }[prev, curr] = [curr, prev]
+    }
+    ;[prev, curr] = [curr, prev]
   }
 
   return prev[b.length]
@@ -444,7 +462,9 @@ export function extractRelevantSnippet(text: string, matchedPatterns: string[] =
     return lines[0]?.slice(0, 120) || ''
 
   const preferred = matchedLines.filter(l => !/command not found/i.test(l))
-  const chosen = preferred.length > 0 ? preferred[0] : matchedLines[0]
+  const chosen = preferred.length > 0
+    ? preferred[0]
+    : matchedLines[0]
   return chosen.replace(/\s+/g, ' ').replace(/[—–−]/g, '--').trim()
 }
 

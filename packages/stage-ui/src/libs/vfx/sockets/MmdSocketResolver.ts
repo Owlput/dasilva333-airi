@@ -6,32 +6,137 @@ import { Box3, Quaternion, Vector3 } from 'three'
 
 const MMD_BONE_DICTIONARY: Record<AvatarSocketName, string[]> = {
   head: ['頭', 'Head', 'head'],
-  chest: ['胸', '上半身2', '上半身', 'Chest', 'chest', 'UpperBody'],
-  hips: ['下半身', '腰', 'Hips', 'hips', 'LowerBody'],
-  leftWrist: ['左手首', '左手', 'LeftWrist', 'leftWrist', 'LeftHand'],
-  rightWrist: ['右手首', '右手', 'RightWrist', 'rightWrist', 'RightHand'],
-  leftLowerArm: ['左ひじ', 'LeftElbow', 'leftElbow', 'LeftLowerArm'],
-  rightLowerArm: ['右ひじ', 'RightElbow', 'rightElbow', 'RightLowerArm'],
-  leftAnkle: ['左足首', 'LeftAnkle', 'leftAnkle', 'LeftFoot'],
-  rightAnkle: ['右足首', 'RightAnkle', 'rightAnkle', 'RightFoot'],
+  chest: [
+    '胸',
+    '上半身2',
+    '上半身',
+    'Chest',
+    'chest',
+    'UpperBody',
+  ],
+  hips: [
+    '下半身',
+    '腰',
+    'Hips',
+    'hips',
+    'LowerBody',
+  ],
+  leftWrist: [
+    '左手首',
+    '左手',
+    'LeftWrist',
+    'leftWrist',
+    'LeftHand',
+  ],
+  rightWrist: [
+    '右手首',
+    '右手',
+    'RightWrist',
+    'rightWrist',
+    'RightHand',
+  ],
+  leftLowerArm: [
+    '左ひじ',
+    'LeftElbow',
+    'leftElbow',
+    'LeftLowerArm',
+  ],
+  rightLowerArm: [
+    '右ひじ',
+    'RightElbow',
+    'rightElbow',
+    'RightLowerArm',
+  ],
+  leftAnkle: [
+    '左足首',
+    'LeftAnkle',
+    'leftAnkle',
+    'LeftFoot',
+  ],
+  rightAnkle: [
+    '右足首',
+    'RightAnkle',
+    'rightAnkle',
+    'RightFoot',
+  ],
   root: ['全ての親', 'センター', 'Root', 'root'],
 }
 
 const MMD_LIMB_PAIRS: { parentNames: string[], childNames: string[], radiusFraction: number, weight: number }[] = [
-  { parentNames: ['下半身', 'Hips'], childNames: ['上半身', 'Spine'], radiusFraction: 0.09, weight: 2 },
-  { parentNames: ['上半身', 'Spine'], childNames: ['胸', '上半身2', 'Chest'], radiusFraction: 0.09, weight: 2 },
-  { parentNames: ['胸', '上半身2', 'Chest'], childNames: ['首', 'Neck'], radiusFraction: 0.08, weight: 2 },
-  { parentNames: ['首', 'Neck'], childNames: ['頭', 'Head'], radiusFraction: 0.06, weight: 1 },
+  {
+    parentNames: ['下半身', 'Hips'],
+    childNames: ['上半身', 'Spine'],
+    radiusFraction: 0.09,
+    weight: 2,
+  },
+  {
+    parentNames: ['上半身', 'Spine'],
+    childNames: ['胸', '上半身2', 'Chest'],
+    radiusFraction: 0.09,
+    weight: 2,
+  },
+  {
+    parentNames: ['胸', '上半身2', 'Chest'],
+    childNames: ['首', 'Neck'],
+    radiusFraction: 0.08,
+    weight: 2,
+  },
+  {
+    parentNames: ['首', 'Neck'],
+    childNames: ['頭', 'Head'],
+    radiusFraction: 0.06,
+    weight: 1,
+  },
 
-  { parentNames: ['左腕', 'LeftArm'], childNames: ['左ひじ', 'LeftElbow'], radiusFraction: 0.045, weight: 2 },
-  { parentNames: ['左ひじ', 'LeftElbow'], childNames: ['左手首', 'LeftWrist'], radiusFraction: 0.038, weight: 2 },
-  { parentNames: ['右腕', 'RightArm'], childNames: ['右ひじ', 'RightElbow'], radiusFraction: 0.045, weight: 2 },
-  { parentNames: ['右ひじ', 'RightElbow'], childNames: ['右手首', 'RightWrist'], radiusFraction: 0.038, weight: 2 },
+  {
+    parentNames: ['左腕', 'LeftArm'],
+    childNames: ['左ひじ', 'LeftElbow'],
+    radiusFraction: 0.045,
+    weight: 2,
+  },
+  {
+    parentNames: ['左ひじ', 'LeftElbow'],
+    childNames: ['左手首', 'LeftWrist'],
+    radiusFraction: 0.038,
+    weight: 2,
+  },
+  {
+    parentNames: ['右腕', 'RightArm'],
+    childNames: ['右ひじ', 'RightElbow'],
+    radiusFraction: 0.045,
+    weight: 2,
+  },
+  {
+    parentNames: ['右ひじ', 'RightElbow'],
+    childNames: ['右手首', 'RightWrist'],
+    radiusFraction: 0.038,
+    weight: 2,
+  },
 
-  { parentNames: ['左足', 'LeftLeg'], childNames: ['左ひざ', 'LeftKnee'], radiusFraction: 0.06, weight: 2 },
-  { parentNames: ['左ひざ', 'LeftKnee'], childNames: ['左足首', 'LeftAnkle'], radiusFraction: 0.048, weight: 2 },
-  { parentNames: ['右足', 'RightLeg'], childNames: ['右ひざ', 'RightKnee'], radiusFraction: 0.06, weight: 2 },
-  { parentNames: ['右ひざ', 'RightKnee'], childNames: ['右足首', 'RightAnkle'], radiusFraction: 0.048, weight: 2 },
+  {
+    parentNames: ['左足', 'LeftLeg'],
+    childNames: ['左ひざ', 'LeftKnee'],
+    radiusFraction: 0.06,
+    weight: 2,
+  },
+  {
+    parentNames: ['左ひざ', 'LeftKnee'],
+    childNames: ['左足首', 'LeftAnkle'],
+    radiusFraction: 0.048,
+    weight: 2,
+  },
+  {
+    parentNames: ['右足', 'RightLeg'],
+    childNames: ['右ひざ', 'RightKnee'],
+    radiusFraction: 0.06,
+    weight: 2,
+  },
+  {
+    parentNames: ['右ひざ', 'RightKnee'],
+    childNames: ['右足首', 'RightAnkle'],
+    radiusFraction: 0.048,
+    weight: 2,
+  },
 ]
 
 const _scratchPos = new Vector3()
@@ -66,7 +171,7 @@ export class MmdSocketResolver implements AvatarSocketResolver {
           }
         }
       }
-      else if ((child as any).isBone) {
+      else if ((child as unknown).isBone) {
         this._bones.set(child.name, child as Bone)
       }
     })
@@ -75,7 +180,9 @@ export class MmdSocketResolver implements AvatarSocketResolver {
   private _measureHeight() {
     _scratchBox.setFromObject(this.root)
     const size = _scratchBox.getSize(_scratchPos)
-    this.height = size.y > 0.2 ? size.y : 1.65
+    this.height = size.y > 0.2
+      ? size.y
+      : 1.65
   }
 
   private _findBone(candidates: string[]): Bone | null {

@@ -67,7 +67,7 @@ export async function generateLlmReply(options: LlmGenerateOptions): Promise<str
     throw new Error(`LLM API call failed -> HTTP ${response.status} | URL: ${url} | model: ${model} | ${errText}`)
   }
 
-  const json: any = await response.json()
+  const json = await response.json() as { choices?: Array<{ message?: { content?: string } }> }
   const rawContent: string = json.choices?.[0]?.message?.content || ''
   const cleanedContent = rawContent.replace(/<\|ACT:.*?\|>/g, '').trim()
   return cleanedContent || '(No response generated)'

@@ -47,7 +47,7 @@ export interface StreamOp<Request = void, Response = void> extends OpShape<Reque
   readonly stream: true
 }
 
-export type AnyOp = UnaryOp<any, any> | StreamOp<any, any>
+export type AnyOp = UnaryOp<unknown, unknown> | StreamOp<unknown, unknown>
 export type OpTable = Record<string, AnyOp>
 
 /**
@@ -161,13 +161,13 @@ export interface PrimeResult {
 export type OpNames<C extends WorkerContract> = keyof C['ops'] & string
 
 export type RequestOf<C extends WorkerContract, N extends OpNames<C>>
-  = C['ops'][N] extends OpShape<infer Request, any> ? Request : never
+  = C['ops'][N] extends OpShape<infer Request, unknown> ? Request : never
 
 export type ResponseOf<C extends WorkerContract, N extends OpNames<C>>
-  = C['ops'][N] extends OpShape<any, infer Response> ? Response : never
+  = C['ops'][N] extends OpShape<unknown, infer Response> ? Response : never
 
 export type IsStreamOp<C extends WorkerContract, N extends OpNames<C>>
-  = C['ops'][N] extends StreamOp<any, any> ? true : false
+  = C['ops'][N] extends StreamOp<unknown, unknown> ? true : false
 
 /** What the worker shell hands each handler. */
 export interface OpContext {

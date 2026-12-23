@@ -22,8 +22,12 @@ describe('vrm profile body', () => {
     expect(normalizeProfileBody({ expression: '' })).toEqual({})
     expect(normalizeProfileBody({ expression: 3 })).toEqual({})
     expect(normalizeProfileBody({ meshVisibility: {} })).toEqual({})
-    expect(normalizeProfileBody({ meshVisibility: { Cape: 'no' } })).toEqual({})
-    expect(normalizeProfileBody({ meshVisibility: ['Cape'] })).toEqual({})
+    expect(normalizeProfileBody({
+      meshVisibility: { Cape: 'no' },
+    })).toEqual({})
+    expect(normalizeProfileBody({
+      meshVisibility: ['Cape'],
+    })).toEqual({})
   })
 
   it('clamps every number into the range the view can draw', () => {
@@ -43,15 +47,24 @@ describe('vrm profile body', () => {
   })
 
   it('separates bodies that differ only by a mesh toggle', () => {
-    const left = normalizeProfileBody({ meshVisibility: { Cape: false, Face: true } })
+    const left = normalizeProfileBody({
+      meshVisibility: { Cape: false, Face: true },
+    })
     expect(isProfileBodyEqual(left, {})).toBe(false)
-    expect(isProfileBodyEqual(left, normalizeProfileBody({ meshVisibility: { Cape: false, Face: true } }))).toBe(true)
-    expect(isProfileBodyEqual(left, normalizeProfileBody({ meshVisibility: { Cape: false } }))).toBe(false)
+    expect(isProfileBodyEqual(left, normalizeProfileBody({
+      meshVisibility: { Cape: false, Face: true },
+    }))).toBe(true)
+    expect(isProfileBodyEqual(left, normalizeProfileBody({
+      meshVisibility: { Cape: false },
+    }))).toBe(false)
   })
 })
 
 describe('vrm framing', () => {
-  const metrics = { height: 1.7, pivot: { x: 0, y: 1.4, z: 0 } }
+  const metrics = {
+    height: 1.7,
+    pivot: { x: 0, y: 1.4, z: 0 },
+  }
 
   it('frames a third of the height into the 40° cone, like the legacy loader', () => {
     const framing = computeFraming(metrics)
@@ -63,26 +76,41 @@ describe('vrm framing', () => {
   })
 
   it('scales the camera distance, so scale 2 sits twice as far back', () => {
-    const doubled = computeFraming({ ...metrics, body: { scale: 2 } })
+    const doubled = computeFraming({
+      ...metrics,
+      body: { scale: 2 },
+    })
     const base = computeFraming(metrics)
     expect(doubled.distance).toBeCloseTo(base.distance * 2, 5)
-    const close = computeFraming({ ...metrics, body: { scale: 0.5 } })
+    const close = computeFraming({
+      ...metrics,
+      body: { scale: 0.5 },
+    })
     expect(close.distance).toBeCloseTo(base.distance * 0.5, 5)
   })
 
   it('shifts the look-at by height-relative offsets', () => {
-    const framing = computeFraming({ ...metrics, body: { offsetX: 0.1, offsetY: -0.2 } })
+    const framing = computeFraming({
+      ...metrics,
+      body: { offsetX: 0.1, offsetY: -0.2 },
+    })
     expect(framing.lookAt.x).toBeCloseTo(0.17, 5)
     expect(framing.lookAt.y).toBeCloseTo(1.4 - 0.34, 5)
   })
 
   it('converts the turn to radians, so the view does no unit maths', () => {
-    const framing = computeFraming({ ...metrics, body: { rotationY: 90 } })
+    const framing = computeFraming({
+      ...metrics,
+      body: { rotationY: 90 },
+    })
     expect(framing.rotationY).toBeCloseTo(Math.PI / 2, 5)
   })
 
   it('survives a degenerate model (zero height) without dividing by nothing', () => {
-    const framing = computeFraming({ height: 0, pivot: { x: 0, y: 0, z: 0 } })
+    const framing = computeFraming({
+      height: 0,
+      pivot: { x: 0, y: 0, z: 0 },
+    })
     expect(Number.isFinite(framing.distance)).toBe(true)
     expect(framing.distance).toBeGreaterThan(0)
   })

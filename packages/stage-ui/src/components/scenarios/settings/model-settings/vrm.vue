@@ -34,7 +34,10 @@ const {
 } = storeToRefs(modelStore)
 
 const fpsOptions = computed(() => [
-  { value: 0, label: t('settings.vrm.fps.options.unlimited') },
+  {
+    value: 0,
+    label: t('settings.vrm.fps.options.unlimited'),
+  },
   { value: 60, label: '60' },
   { value: 30, label: '30' },
 ])
@@ -51,7 +54,9 @@ const sceneMutationLocked = computed(() => false)
 
 // switch between hemisphere light and sky box
 const settingsLockClass = computed(() => {
-  return sceneMutationLocked.value ? ['pointer-events-none', 'opacity-60'] : []
+  return sceneMutationLocked.value
+    ? ['pointer-events-none', 'opacity-60']
+    : []
 })
 
 const isReadyToHydrate = ref(false)
@@ -110,7 +115,7 @@ onMounted(() => {
       <div flex="~ col gap-4" p-2 :class="settingsLockClass">
         <!-- Mouse Tracking & Follow Speed -->
         <div flex="~ col gap-4" class="mb-2 border-b border-neutral-100 pb-4 dark:border-neutral-800">
-          <div flex="~ items-center justify-between">
+          <div flex="~ justify-between items-center">
             <div flex="~ col gap-0.5">
               <span class="text-sm text-neutral-600 dark:text-neutral-400">{{ t('settings.vrm.scale-and-position.mouse-tracking') }}</span>
               <span class="text-[10px] text-neutral-400">{{ t('settings.vrm.scale-and-position.mouse-tracking-desc') }}</span>
@@ -128,7 +133,7 @@ onMounted(() => {
               :label="t('settings.vrm.scale-and-position.follow-speed')"
             >
               <template #label>
-                <div flex="~ items-center justify-between" class="w-full">
+                <div flex="~ justify-between items-center" class="w-full">
                   <div class="text-sm text-neutral-600 dark:text-neutral-400">
                     {{ t('settings.vrm.scale-and-position.follow-speed') }}
                   </div>

@@ -10,12 +10,12 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { createAuthSdk } from '../sdks/sdk-auth.mjs'
-import { createChatSdk } from '../sdks/sdk-chat.mjs'
-import { createTelemetrySdk } from '../sdks/sdk-telemetry.mjs'
-import { createPlatform } from '../src/platform.mjs'
-import { createBundledSource, createFilePolicyStore, createFsSource } from '../src/runtime-sources.mjs'
-import { startWebSocketHub } from '../src/runtime-ws.mjs'
+import { createAuthSdk } from '../sdks/sdk-auth'
+import { createChatSdk } from '../sdks/sdk-chat'
+import { createTelemetrySdk } from '../sdks/sdk-telemetry'
+import { createPlatform } from '../src/platform'
+import { createBundledSource, createFilePolicyStore, createFsSource } from '../src/runtime-sources'
+import { startWebSocketHub } from '../src/runtime-ws'
 
 const trialRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -34,14 +34,26 @@ export async function createScenario(name, { policy = null, withHub = false, aut
 
   const chat = createChatSdk()
   const telemetry = createTelemetrySdk()
-  const auth = createAuthSdk({ tokens: new Set(authTokens) })
+  const auth = createAuthSdk({
+    tokens: new Set(authTokens),
+  })
   const platform = createPlatform({
     store: createFilePolicyStore(join(dir, 'policy.json')),
     authSdk: auth,
     initTimeoutMs,
   })
-  platform.addSource(createFsSource({ id: 'fs', dir: userDir, category: 'user', runtime: 'node' }))
-  platform.addSource(createBundledSource({ id: 'bundled', dir: bundledDir, category: 'bundled', runtime: 'node' }))
+  platform.addSource(createFsSource({
+    id: 'fs',
+    dir: userDir,
+    category: 'user',
+    runtime: 'node',
+  }))
+  platform.addSource(createBundledSource({
+    id: 'bundled',
+    dir: bundledDir,
+    category: 'bundled',
+    runtime: 'node',
+  }))
   await platform.registerSdkHook('chat', chat.hook)
   await platform.registerSdkHook('telemetry', telemetry.hook)
 
@@ -80,7 +92,9 @@ export async function createScenario(name, { policy = null, withHub = false, aut
   }
 
   function peerLogLines(child) {
-    return existsSync(child.logFile) ? readFileSync(child.logFile, 'utf-8').trim().split('\n').filter(Boolean) : []
+    return existsSync(child.logFile)
+      ? readFileSync(child.logFile, 'utf-8').trim().split('\n').filter(Boolean)
+      : []
   }
 
   function activity(folderName) {
@@ -107,7 +121,14 @@ export async function createScenario(name, { policy = null, withHub = false, aut
 
   function policyRaw() {
     const file = join(dir, 'policy.json')
-    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : { enabled: [], disabled: [], boot: [], known: {} }
+    return existsSync(file)
+      ? JSON.parse(readFileSync(file, 'utf-8'))
+      : {
+          enabled: [],
+          disabled: [],
+          boot: [],
+          known: {},
+        }
   }
 
   async function cleanup() {

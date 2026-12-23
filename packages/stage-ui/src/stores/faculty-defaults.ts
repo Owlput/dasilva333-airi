@@ -48,13 +48,24 @@ export interface FacultyBinding {
   isFallback: boolean
 }
 
-const FACULTIES = ['consciousness', 'speech', 'hearing', 'artistry', 'vision'] as const satisfies ReadonlyArray<FacultyName>
+const FACULTIES = [
+  'consciousness',
+  'speech',
+  'hearing',
+  'artistry',
+  'vision',
+] as const satisfies ReadonlyArray<FacultyName>
 
 /** Per-faculty failover policy. Nothing here names a provider. */
 const FACULTY_POLICY: Record<FacultyName, Pick<FacultyConfig, 'autoFailover' | 'failoverTriggers' | 'notificationStyle' | 'recoveryIntervalMinutes'>> = {
   consciousness: {
     autoFailover: true,
-    failoverTriggers: ['auth', 'quota', 'server_error', 'timeout'],
+    failoverTriggers: [
+      'auth',
+      'quota',
+      'server_error',
+      'timeout',
+    ],
     notificationStyle: 'toast',
     recoveryIntervalMinutes: 15,
   },
@@ -114,7 +125,9 @@ function unquote(raw: string | null): string {
 /** The id a legacy key names, or `''` when blank or no longer shipped by this build. */
 function migratedProvider(raw: string | null): string {
   const id = unquote(raw)
-  return id && getProviderDefinition(id) ? id : ''
+  return id && getProviderDefinition(id)
+    ? id
+    : ''
 }
 
 function getInitialStateWithMigration(): GlobalFacultyDefaultsState {
@@ -128,11 +141,26 @@ function getInitialStateWithMigration(): GlobalFacultyDefaultsState {
     if (existing) {
       const parsed = JSON.parse(existing)
       return {
-        consciousness: { ...base.consciousness, ...parsed.consciousness },
-        speech: { ...base.speech, ...parsed.speech },
-        hearing: { ...base.hearing, ...parsed.hearing },
-        artistry: { ...base.artistry, ...parsed.artistry },
-        vision: { ...base.vision, ...parsed.vision },
+        consciousness: {
+          ...base.consciousness,
+          ...parsed.consciousness,
+        },
+        speech: {
+          ...base.speech,
+          ...parsed.speech,
+        },
+        hearing: {
+          ...base.hearing,
+          ...parsed.hearing,
+        },
+        artistry: {
+          ...base.artistry,
+          ...parsed.artistry,
+        },
+        vision: {
+          ...base.vision,
+          ...parsed.vision,
+        },
       }
     }
 
@@ -238,7 +266,9 @@ export const useFacultyDefaultsStore = defineStore('faculty-defaults', () => {
         ...defaults.value[faculty],
         primaryProvider: provider,
         primaryModel: model,
-        ...(voiceId !== undefined ? { primaryVoiceId: voiceId } : {}),
+        ...(voiceId !== undefined
+          ? { primaryVoiceId: voiceId }
+          : {}),
       },
     }
     syncLegacyKeys(faculty, provider, model, voiceId)
@@ -254,7 +284,9 @@ export const useFacultyDefaultsStore = defineStore('faculty-defaults', () => {
         ...defaults.value[faculty],
         fallbackProvider: provider,
         fallbackModel: model,
-        ...(voiceId !== undefined ? { fallbackVoiceId: voiceId } : {}),
+        ...(voiceId !== undefined
+          ? { fallbackVoiceId: voiceId }
+          : {}),
       },
     }
   }
@@ -272,7 +304,9 @@ export const useFacultyDefaultsStore = defineStore('faculty-defaults', () => {
       [faculty]: {
         ...defaults.value[faculty],
         autoFailover,
-        ...(triggers ? { failoverTriggers: triggers } : {}),
+        ...(triggers
+          ? { failoverTriggers: triggers }
+          : {}),
       },
     }
   }

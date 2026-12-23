@@ -70,7 +70,7 @@ export interface DiscordCommandDefinition {
 export interface DiscordInteractionPayload {
   interactionId: string
   commandName: string
-  options: Record<string, any>
+  options: Record<string, unknown>
   channelId: string
   userId: string
   username: string
@@ -86,7 +86,7 @@ export interface DiscordInteractionReplyPayload {
   /** If true, only visible to the user who triggered it */
   ephemeral?: boolean
   /** Optional Discord message components (buttons, select menus, action rows) */
-  components?: any[]
+  components?: unknown[]
 }
 
 // ── Invoke Contracts (Renderer → Main) ─────────────────────────────────────────
@@ -204,7 +204,7 @@ export interface CloudRelayFetchMemoriesPayload {
 export interface CloudRelayFetchMemoriesResult {
   success: boolean
   key: string
-  value?: any
+  value?: unknown
   error?: string
 }
 
@@ -227,7 +227,7 @@ export const discordServiceSendImage = defineInvokeEventa<void, DiscordOutboundI
 export interface CloudflareSaveEdgeVaultPayload {
   apiToken: string
   accountId: string
-  vaultData: Record<string, any>
+  vaultData: Record<string, unknown>
 }
 
 export interface CloudflareSaveEdgeVaultResult {
@@ -243,7 +243,7 @@ export interface CloudflareFetchEdgeVaultPayload {
 
 export interface CloudflareFetchEdgeVaultResult {
   success: boolean
-  vaultData?: Record<string, any>
+  vaultData?: Record<string, unknown>
   error?: string
 }
 

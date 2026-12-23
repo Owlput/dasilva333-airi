@@ -119,17 +119,28 @@ function importEdgesOf(sourceFile) {
             && clause.namedBindings.elements.every(element => element.isTypeOnly)
         }
       }
-      if (!typeOnly)
-        edges.push({ specifier: node.moduleSpecifier.text, line: lineOf(sourceFile, node) })
+      if (!typeOnly) {
+        edges.push({
+          specifier: node.moduleSpecifier.text,
+          line: lineOf(sourceFile, node),
+        })
+      }
     }
     else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-      edges.push({ specifier: node.moduleSpecifier.text, line: lineOf(sourceFile, node) })
+      edges.push({
+        specifier: node.moduleSpecifier.text,
+        line: lineOf(sourceFile, node),
+      })
     }
     else if (ts.isCallExpression(node)
       && node.expression.kind === ts.SyntaxKind.ImportKeyword
       && node.arguments.length === 1
       && ts.isStringLiteral(node.arguments[0])) {
-      edges.push({ specifier: node.arguments[0].text, line: lineOf(sourceFile, node), dynamic: true })
+      edges.push({
+        specifier: node.arguments[0].text,
+        line: lineOf(sourceFile, node),
+        dynamic: true,
+      })
     }
 
     ts.forEachChild(node, visit)
@@ -274,7 +285,10 @@ const options = loadCompilerOptions(mainTsconfig)
 const graph = walkMainGraph(options)
 const managerCheck = checkManagerModules()
 
-const allViolations = [...graph.violations, ...managerCheck.violations]
+const allViolations = [
+  ...graph.violations,
+  ...managerCheck.violations,
+]
 
 if (graph.unresolved.length > 0) {
   console.info(`[main-dom-free] note: ${graph.unresolved.length} main-side alias/builtin import(s) were not followed:`)
@@ -284,8 +298,11 @@ if (graph.unresolved.length > 0) {
 
 if (allViolations.length > 0) {
   console.error(`[main-dom-free] ${allViolations.length} forbidden renderer dependency reachable from main:`)
-  for (const violation of allViolations)
-    console.error(`  ${relative(repositoryRoot, violation.file)}${violation.line ? `:${violation.line}` : ''} ${violation.reason}`)
+  for (const violation of allViolations) {
+    console.error(`  ${relative(repositoryRoot, violation.file)}${violation.line
+      ? `:${violation.line}`
+      : ''} ${violation.reason}`)
+  }
   process.exit(1)
 }
 

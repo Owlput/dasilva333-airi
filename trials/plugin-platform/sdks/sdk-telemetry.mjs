@@ -22,7 +22,10 @@ export function createTelemetrySdk() {
       if (typeof namespace.exportTelemetry !== 'function') {
         throw new TypeError('telemetry SDK vocabulary: entrypoint must export exportTelemetry(api)')
       }
-      handoffs.set(info.name, [...(handoffs.get(info.name) ?? []), namespace])
+      handoffs.set(info.name, [
+        ...(handoffs.get(info.name) ?? []),
+        namespace,
+      ])
       const api = await namespace.exportTelemetry({
         emit: (topic, payload) => sparks.push({ name: info.name, topic, seq: payload?.seq ?? null }),
       })
@@ -32,7 +35,10 @@ export function createTelemetrySdk() {
     },
 
     onHandoffBridge(session, info) {
-      handoffs.set(info.name, [...(handoffs.get(info.name) ?? []), session])
+      handoffs.set(info.name, [
+        ...(handoffs.get(info.name) ?? []),
+        session,
+      ])
       phase.set(info.name, 'hello')
       // The SDK's own negotiation over the established session.
       session.send({ t: 'hello', sdk: 'telemetry', protocol: 2 })
@@ -76,5 +82,14 @@ export function createTelemetrySdk() {
       }))
   }
 
-  return { hook, sparks, sparksFor, capabilities, phase, refreshMode, handoffs, listing }
+  return {
+    hook,
+    sparks,
+    sparksFor,
+    capabilities,
+    phase,
+    refreshMode,
+    handoffs,
+    listing,
+  }
 }

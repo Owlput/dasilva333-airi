@@ -44,7 +44,10 @@ describe('providerOpenAICompatibleAudioTranscription', () => {
         { id: 'STT-Nova' },
         { id: 'audio-transcription-fast' },
       ],
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }))
     vi.stubGlobal('fetch', fetchMock)
 
     const models = await providerOpenAICompatibleAudioTranscription.extraMethods!.listModels!(

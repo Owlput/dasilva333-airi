@@ -291,11 +291,9 @@ section('Scenario 3: fixture 3626567931 (Kasane) — VarFloats heap (ChatTimer r
 }
 
 // ===========================================================================
-// Scenario 7 — Phase A: change_cos mechanical support (structured target + heap/intimacy
-// preserved). Drives path (`change_cos model1.json`), numeric (`change_cos 2`), lane-index
-// (`change_cos #3`), and case-insensitive alias (`ChangeCos 1`) forms through the VM and
-// asserts the host receives the structured target (path + optional index) AND that the
-// VarFloats heap + intimacy + applied expressions survive every swap untouched.
+// Scenario 7 — Phase A: structured change_cos target (path, index, or
+// case-insensitive alias) leaves the VarFloats heap, intimacy, and applied
+// expressions untouched.
 // ===========================================================================
 
 section('Scenario 7: Phase A — change_cos structured target (path/index/ChangeCos alias) with heap+intimacy preservation')
@@ -384,11 +382,9 @@ section('Scenario 7: Phase A — change_cos structured target (path/index/Change
 }
 
 // ===========================================================================
-// Scenario 5 — Phase 2: motion pool gating (motions enable/disable -> canvas gate).
-// Drives the real fixture `motions enable/disable Leave60_70_80` commands and asserts:
-//   * the VM and a render-side gate flip in lockstep;
-//   * the canvas stop signal fires when a group is disabled;
-//   * disabling blocks the (re)start surface (startMotion not re-triggered for that pool).
+// Scenario 5 — Phase 2: motion pool gating. motions enable/disable flips the
+// VM and render-side gate in lockstep; disabling stops the canvas and blocks
+// automatic restart while leaving intentional dispatch available.
 // ===========================================================================
 
 section('Scenario 5: Phase 2 — motion enable/disable pool gating (fixture 2262182171 Next:Leaveoff/Leaveon)')
@@ -418,14 +414,10 @@ section('Scenario 5: Phase 2 — motion enable/disable pool gating (fixture 2262
   assertEqual(vm.isMotionGroupEnabled('Leave60_70_80'), true, 'VM marks Leave60_70_80 re-enabled after `motions enable`')
   assertEqual(gate.get('Leave60_70_80'), true, 'render-side gate flipped back to enabled')
 
-  // The DSL group still executes its own command chain when explicitly dispatched —
-  // the enable/disable gate suppresses *unsolicited idle restarts*, not intentional taps.
-  // Re-disable it and confirm an explicit dispatch still runs its command chain (the VM
-  // does not hard-block start_mtn), while the render-side gate remains "off" for auto-idle.
-  // The DSL group still executes its own command chain when explicitly dispatched —
-  // the enable/disable gate suppresses *unsolicited idle restarts*, not intentional taps.
-  // The fixture lane strings (e.g. "Sound#1:011501_017") are start_mtn lane refs (they
-  // emit startMotion, not playSound), so we assert on the emitted motion lanes.
+  // Exported commands still run when dispatched explicitly: the enable/disable
+  // gate suppresses only unsolicited idle restarts. Re-disable the group and
+  // assert that dispatch still runs while the render-side gate stays off.
+  // The fixture lane strings are start_mtn refs, so assert on emitted motion lanes.
   vm.dispatch('Next:Leaveoff')
   host.motions = []
   vm.dispatch('Leave60_70_80')
@@ -434,10 +426,8 @@ section('Scenario 5: Phase 2 — motion enable/disable pool gating (fixture 2262
 }
 
 // ===========================================================================
-// Scenario 6 — Phase 2: Intimacy store wiring (Bonus -> persistent raw store, Task 1).
-// Uses the production host shape (Model.vue: dslAdapter.getIntimacy/addIntimacy -> a
-// dedicated per-model raw store). Asserts a positive and a negative Bonus both persist
-// to the raw store, clamped at 0, and are not written to the VarFloats heap.
+// Scenario 6 — Phase 2: intimacy Bonus persists to a per-model raw store
+// (production host shape), clamped at 0 and kept out of the VarFloats heap.
 // ===========================================================================
 
 section('Scenario 6: Phase 2 — intimacy Bonus persists to the host store (production wiring shape)')

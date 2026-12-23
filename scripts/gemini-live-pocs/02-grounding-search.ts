@@ -1,8 +1,13 @@
+import process from 'node:process'
+
 import WebSocket from 'ws'
 
-import * as dotenv from 'dotenv'
-
-dotenv.config()
+try {
+  process.loadEnvFile()
+}
+catch {
+  // .env is optional.
+}
 
 // USE PROVIDED API KEY (Second one)
 const PRIMARY_API_KEY = process.env.GEMINI_API_KEY || ''
@@ -10,15 +15,15 @@ const MODEL = 'models/gemini-3.1-flash-live-preview'
 const API_VERSION = 'v1alpha'
 
 async function main() {
-  console.log('--- Grounding POC: Isolated Clean Room ---')
+  console.info('--- Grounding POC: Isolated Clean Room ---')
 
   const endpoint = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${API_VERSION}.GenerativeService.BidiGenerateContent?key=${PRIMARY_API_KEY}`
-  console.debug('Connecting to endpoint...')
+  console.info('Connecting to endpoint...')
 
   const ws = new WebSocket(endpoint)
 
   ws.on('open', () => {
-    console.debug('WebSocket connected!')
+    console.info('WebSocket connected!')
 
     const setupMessage = {
       setup: {
@@ -30,12 +35,14 @@ async function main() {
           { google_search: {} },
         ],
         systemInstruction: {
-          parts: [{ text: 'You are a helpful assistant. Use Google Search for current events.' }],
+          parts: [
+            { text: 'You are a helpful assistant. Use Google Search for current events.' },
+          ],
         },
       },
     }
 
-    console.debug('Sending setup message (AUDIO + google_search)...')
+    console.info('Sending setup message (AUDIO + google_search)...')
     ws.send(JSON.stringify(setupMessage))
   })
 
@@ -45,17 +52,17 @@ async function main() {
 
       // LOG EVERYTHING for deep inspection
       if (!response.serverContent) {
-        console.log('\n[RAW RESPONSE]:', JSON.stringify(response, null, 2))
+        console.info('\n[RAW RESPONSE]:', JSON.stringify(response, null, 2))
       }
 
       if (response.setupComplete) {
-        console.debug('--- Setup complete! ---')
+        console.info('--- Setup complete! ---')
         const clientMessage = {
           realtimeInput: {
             text: 'Who won the game between the Dodgers and the Orioles last night?',
           },
         }
-        console.log('Sending query: "Who won the Dodgers/Orioles game last night?"')
+        console.info('Sending query: "Who won the Dodgers/Orioles game last night?"')
         ws.send(JSON.stringify(clientMessage))
       }
 
@@ -63,22 +70,22 @@ async function main() {
         const content = response.serverContent
 
         if (content.modelTurn?.parts) {
-          content.modelTurn.parts.forEach((p: any) => {
+          content.modelTurn.parts.forEach((p: unknown) => {
             if (p.text) {
-              console.log('\n[ASSISTANT]:', p.text)
+              console.info('\n[ASSISTANT]:', p.text)
             }
             if (p.call) {
-              console.log('\n[TOOL CALL]:', JSON.stringify(p.call, null, 2))
+              console.info('\n[TOOL CALL]:', JSON.stringify(p.call, null, 2))
             }
           })
         }
 
         if (content.groundingMetadata) {
-          console.log('\n[GROUNDING METADATA]:', JSON.stringify(content.groundingMetadata, null, 2))
+          console.info('\n[GROUNDING METADATA]:', JSON.stringify(content.groundingMetadata, null, 2))
         }
 
         if (content.turnComplete) {
-          console.log('\n--- Turn Complete ---')
+          console.info('\n--- Turn Complete ---')
           ws.close()
         }
       }
@@ -98,7 +105,7 @@ async function main() {
   })
 
   ws.on('close', (code, reason) => {
-    console.debug(`WebSocket closed [${code}]:`, reason.toString())
+    console.info(`WebSocket closed [${code}]:`, reason.toString())
   })
 }
 

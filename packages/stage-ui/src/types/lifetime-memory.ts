@@ -11,17 +11,17 @@ export interface LifetimeMemoryArtifact {
   characterId: string
   version: number
   /** The foundation: summarized chunks used for synthesis */
-  chunkSummaries: any[]
+  chunkSummaries: unknown[]
   /** Structured archive object before markdown render */
-  baseArchive?: Record<string, any>
+  baseArchive?: Record<string, unknown>
   /** The "heavy" summarized base (~7k tokens) */
   baseContent: string
   /** Structured distill pass 1 pack before final render */
-  distillPass1Pack?: Record<string, any>
+  distillPass1Pack?: Record<string, unknown>
   /** The compressed, distilled relational essence (~1k tokens) */
   distilledContent: string
   /** Structured final distilled pack (source of incremental merges). Missing on artifacts produced before incremental maintenance. */
-  finalPack?: Record<string, any>
+  finalPack?: Record<string, unknown>
   sourceManifest: {
     rawTurnCount: number
     stmmBlockCount: number

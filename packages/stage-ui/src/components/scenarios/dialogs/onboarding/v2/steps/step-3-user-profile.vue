@@ -81,7 +81,11 @@ function applyArchetype(archetype: UserArchetype) {
 
 // Watch inputs and keep draft updated
 watch(
-  [() => userProfileStore.name, () => userProfileStore.description, () => userProfileStore.prompt],
+  [
+    () => userProfileStore.name,
+    () => userProfileStore.description,
+    () => userProfileStore.prompt,
+  ],
   ([name, description, prompt]) => {
     draft.setUserProfile({ name, description, prompt })
   },

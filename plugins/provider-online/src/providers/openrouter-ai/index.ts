@@ -44,20 +44,23 @@ export const providerOpenRouterAI = defineProvider<OpenRouterConfig>({
   createProvider(config) {
     const provider = createOpenRouter(config.apiKey ?? '', config.baseUrl)
     return Object.assign(provider, {
-      systemOne: async (state: string | object, questions: Record<string, any>, model = 'typesafe/jev-1.13'): Promise<System1Response> => {
+      systemOne: async (state: string | object, questions: Record<string, unknown>, model = 'typesafe/jev-1.13'): Promise<System1Response> => {
         let statePayload: string
         if (typeof state === 'string') {
           statePayload = state
         }
-        else if (state && typeof state === 'object' && 'target_turn' in state && (state as any).target_turn?.text) {
-          statePayload = (state as any).target_turn.text
+        else if (state && typeof state === 'object' && 'target_turn' in state) {
+          const targetTurn = state.target_turn as { text?: string } | undefined
+          statePayload = targetTurn?.text ?? JSON.stringify(state)
         }
         else {
           statePayload = JSON.stringify(state)
         }
 
         // Strict boundary: Under no circumstances allow non-Jev models in Decisions API
-        const targetModel = model?.startsWith('typesafe/jev') ? model : 'typesafe/jev-1.13'
+        const targetModel = model?.startsWith('typesafe/jev')
+          ? model
+          : 'typesafe/jev-1.13'
 
         const decisionsUrl = 'https://openrouter.ai/api/alpha/decisions'
         const res = await fetch(decisionsUrl, {

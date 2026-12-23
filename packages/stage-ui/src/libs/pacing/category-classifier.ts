@@ -148,13 +148,27 @@ export class BoundedCategoryClassifier {
       ? options.maxReasoningChars
       : 1024
 
-    const customLex = options && 'customLexicon' in options ? options.customLexicon : undefined
+    const customLex = options && 'customLexicon' in options
+      ? options.customLexicon
+      : undefined
 
     this.lexicon = {
-      analytical: new Set([...DEFAULT_CATEGORY_LEXICON.analytical, ...(customLex?.analytical || [])]),
-      memory: new Set([...DEFAULT_CATEGORY_LEXICON.memory, ...(customLex?.memory || [])]),
-      emotional: new Set([...DEFAULT_CATEGORY_LEXICON.emotional, ...(customLex?.emotional || [])]),
-      uncertain: new Set([...DEFAULT_CATEGORY_LEXICON.uncertain, ...(customLex?.uncertain || [])]),
+      analytical: new Set([
+        ...DEFAULT_CATEGORY_LEXICON.analytical,
+        ...(customLex?.analytical || []),
+      ]),
+      memory: new Set([
+        ...DEFAULT_CATEGORY_LEXICON.memory,
+        ...(customLex?.memory || []),
+      ]),
+      emotional: new Set([
+        ...DEFAULT_CATEGORY_LEXICON.emotional,
+        ...(customLex?.emotional || []),
+      ]),
+      uncertain: new Set([
+        ...DEFAULT_CATEGORY_LEXICON.uncertain,
+        ...(customLex?.uncertain || []),
+      ]),
     }
   }
 
@@ -272,7 +286,12 @@ export class BoundedCategoryClassifier {
     let highestNet = 0
     let totalEvidence = 0
 
-    const categories: SpecificThinkingCategory[] = ['analytical', 'memory', 'emotional', 'uncertain']
+    const categories: SpecificThinkingCategory[] = [
+      'analytical',
+      'memory',
+      'emotional',
+      'uncertain',
+    ]
 
     for (const cat of categories) {
       const net = scores[cat].positive - scores[cat].negated
@@ -308,7 +327,12 @@ export class BoundedCategoryClassifier {
    */
   public getTopCategoryExcluding(excludedCategories: Set<ThinkingCategory>): SpecificThinkingCategory | null {
     const result = this.flush()
-    const categories: SpecificThinkingCategory[] = ['analytical', 'memory', 'emotional', 'uncertain']
+    const categories: SpecificThinkingCategory[] = [
+      'analytical',
+      'memory',
+      'emotional',
+      'uncertain',
+    ]
 
     let strongestScoreBeforeExclusions = 0
     for (const cat of categories) {

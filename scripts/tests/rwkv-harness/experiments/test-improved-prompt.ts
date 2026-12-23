@@ -1,16 +1,16 @@
-/**
- * Test Improved Comprehensive Prompt for Simple Flower
- */
-
 import fs from 'node:fs'
+/**
+ * Test Improved complete Prompt for Simple Flower
+ */
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { CANVAS_SIZE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { startStaticServer } from '../engine/server.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
+import { CANVAS_SIZE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { startStaticServer } from '../engine/server'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
 
 const DETAILED_PROMPT = `You are a master generative artist specializing in p5.js and the p5.brush library.
 Your task is to paint a clean, minimal, expressive watercolor artwork:
@@ -55,7 +55,7 @@ function setup() {
   background(250, 246, 238);
 `
 
-async function query(p: any, modelId: string, temp = 0.7) {
+async function query(p: unknown, modelId: string, temp = 0.7) {
   const url = `${p.baseUrl.replace(/\/+$/, '')}/chat/completions`
   const res = await fetch(url, {
     method: 'POST',
@@ -82,7 +82,9 @@ function extractJs(raw: string): string {
     const nl = after.indexOf('\n')
     const body = after.slice(nl + 1)
     const endFence = body.lastIndexOf('```')
-    code = (endFence >= 0 ? body.slice(0, endFence) : body).trim()
+    code = (endFence >= 0
+      ? body.slice(0, endFence)
+      : body).trim()
   }
   else {
     code = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
@@ -120,32 +122,63 @@ async function main() {
   await renderer.open(server.baseUrl)
 
   const models = [
-    { name: 'Gemini Flash-Lite', p: creds.google, model: 'models/gemini-flash-lite-latest', file: 'google-gemini-flash-lite.png' },
-    { name: 'MiniMax M3', p: creds.opencode, model: 'minimax-m3', file: 'opencode-minimax-m3.png' },
-    { name: 'Kimi K3', p: creds.opencode, model: 'kimi-k3', file: 'opencode-kimi-k3.png', temp: 1.0 },
-    { name: 'DeepSeek V4 Pro', p: creds.iamhc, model: 'DeepSeek-V4-Pro', file: 'iamhc-deepseek-v4-pro.png' },
-    { name: 'Kat Coder Pro v2.5', p: creds.iamhc, model: 'kat-coder-pro-v2.5', file: 'iamhc-kat-coder-pro-v2-5.png' },
+    {
+      name: 'Gemini Flash-Lite',
+      p: creds.google,
+      model: 'models/gemini-flash-lite-latest',
+      file: 'google-gemini-flash-lite.png',
+    },
+    {
+      name: 'MiniMax M3',
+      p: creds.opencode,
+      model: 'minimax-m3',
+      file: 'opencode-minimax-m3.png',
+    },
+    {
+      name: 'Kimi K3',
+      p: creds.opencode,
+      model: 'kimi-k3',
+      file: 'opencode-kimi-k3.png',
+      temp: 1.0,
+    },
+    {
+      name: 'DeepSeek V4 Pro',
+      p: creds.iamhc,
+      model: 'DeepSeek-V4-Pro',
+      file: 'iamhc-deepseek-v4-pro.png',
+    },
+    {
+      name: 'Kat Coder Pro v2.5',
+      p: creds.iamhc,
+      model: 'kat-coder-pro-v2.5',
+      file: 'iamhc-kat-coder-pro-v2-5.png',
+    },
   ]
 
   try {
     for (const m of models) {
-      console.log(`Testing with Detailed Prompt: ${m.name}...`)
+      console.info(`Testing with Detailed Prompt: ${m.name}...`)
       try {
         const text = await query(m.p, m.model, m.temp ?? 0.7)
-        console.log(`  ✓ Received ${text.length} chars`)
+        console.info(`  ✓ Received ${text.length} chars`)
         const js = extractJs(text)
-        const outcome = await renderer.render({ code: js, size: CANVAS_SIZE, settleMs: 2500, timeoutMs: 30000 })
+        const outcome = await renderer.render({
+          code: js,
+          size: CANVAS_SIZE,
+          settleMs: 2500,
+          timeoutMs: 30000,
+        })
         if (outcome.dataUrl && !outcome.blank) {
           const p = path.join(outDir, m.file)
           renderer.savePng(p, outcome.dataUrl)
-          console.log(`  ✓ SUCCESS -> Saved ${m.file} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
+          console.info(`  ✓ SUCCESS -> Saved ${m.file} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
         }
         else {
-          console.log(`  ✗ Blank/Error: ${outcome.error || outcome.sketchError}`)
+          console.info(`  ✗ Blank/Error: ${outcome.error || outcome.sketchError}`)
         }
       }
-      catch (e: any) {
-        console.log(`  ✗ Error: ${e.message}`)
+      catch (e: unknown) {
+        console.info(`  ✗ Error: ${e.message}`)
       }
     }
   }

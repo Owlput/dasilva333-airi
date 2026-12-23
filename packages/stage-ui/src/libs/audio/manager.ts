@@ -34,7 +34,9 @@ function calculateVolume(manager: AudioManagerType): number {
 
   // Apply sigmoid normalization (from pixiv implementation)
   volume = 1 / (1 + Math.exp(-45 * volume + 5))
-  return volume < 0.1 ? 0 : volume
+  return volume < 0.1
+    ? 0
+    : volume
 }
 
 function updateFrame(manager: AudioManagerType) {

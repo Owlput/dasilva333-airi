@@ -4,7 +4,7 @@ export interface ProviderCatalogProvider {
   id: string
   definitionId: string
   name: string
-  config: Record<string, any>
+  config: Record<string, unknown>
   validated: boolean
   validationBypassed: boolean
 }

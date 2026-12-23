@@ -64,13 +64,14 @@ export function bootstrapModelDriverAdapter(options?: { windowKind?: HostWindowK
       // What this build can run, which is app policy rather than contract policy: the stub exists in a
       // development build only (§4.8).
       loaders: driverLoaders,
-      ...(options?.windowKind ? { windowKind: options.windowKind } : {}),
+      ...(options?.windowKind
+        ? { windowKind: options.windowKind }
+        : {}),
     })
 
-    // The prompt service is what a card and prompt assembly talk to: it reconciles a card snapshot with the store
-    // at activation, and an arbitration is handed back to the driver through this window's adapter (§5.4, D26).
-    // Built here rather than in a store so it shares this window's store instance — the same one the adapter
-    // publishes into.
+    // The prompt service reconciles a card snapshot with the store at activation
+    // and returns arbitration through this window's adapter (§5.4, D26). Build it
+    // here so it shares the store instance the adapter publishes to.
     const windowAdapter = adapter
     prompts = createHostPromptService({
       store: hostStorage.prompts,

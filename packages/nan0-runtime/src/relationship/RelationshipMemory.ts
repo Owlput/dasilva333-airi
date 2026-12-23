@@ -84,11 +84,15 @@ interface LegacyRelationshipRecord {
 }
 
 function clamp(value: number, min = 0, max = 1): number {
-  return Math.min(max, Math.max(min, Number.isFinite(value) ? value : min))
+  return Math.min(max, Math.max(min, Number.isFinite(value)
+    ? value
+    : min))
 }
 
 function finiteNumber(value: unknown, fallback = 0): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback
 }
 
 function stringArray(value: unknown): string[] {
@@ -105,7 +109,9 @@ function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
   const result = new Map<string, T>()
   for (const item of items)
     result.set(key(item), item)
-  return [...result.values()]
+  return [
+    ...result.values(),
+  ]
 }
 
 function provenance(input: Nan0RelationshipEvidenceInput, provenanceId: string): Nan0RelationshipProvenance {
@@ -130,15 +136,19 @@ function escapeRegExp(string: string): string {
  * personal pronouns, and core prepositions. Used ONLY as a zero-cost lexical fallback floor
  * when System 1 Jev semantic classification is offline or unavailable.
  */
-export const FALLBACK_CLOSED_CLASS_REGEX = /^(?:a|an|the|and|or|but|if|then|so|as|at|by|for|in|of|on|to|with|about|above|after|again|against|all|almost|along|also|although|always|among|another|any|around|be|because|been|before|being|between|both|can|could|did|do|does|doing|done|every|first|found|from|get|gets|getting|go|goes|going|gone|got|great|had|has|have|having|he|her|here|him|his|how|however|i|if|in|indeed|inside|into|is|it|its|itself|just|made|make|makes|making|me|might|more|most|much|must|my|never|no|nor|not|nothing|now|of|off|often|on|only|or|other|others|our|out|over|really|said|say|saying|says|shall|she|should|since|so|some|still|such|take|taken|taking|than|that|the|their|them|then|there|these|they|thing|things|think|thinks|this|those|though|through|to|too|took|under|until|up|us|very|was|we|went|were|weve|what|when|where|which|while|who|why|will|with|would|you|your|youre|youve)$/i
+export const FALLBACK_CLOSED_CLASS_REGEX = /^(?:a|an|the|and|or|but|if|then|so|as|at|by|for|in|of|on|to|with|about|above|after|again|against|all|almost|along|also|although|always|among|another|any|around|be|because|been|before|being|between|both|can|could|did|do|does|doing|done|every|first|found|from|get|gets|getting|go|goes|going|gone|got|great|had|has|have|having|he|her|here|him|his|how|however|i|indeed|inside|into|is|it|its|itself|just|made|make|makes|making|me|might|more|most|much|must|my|never|no|nor|not|nothing|now|off|often|only|other|others|our|out|over|really|said|say|saying|says|shall|she|should|since|some|still|such|take|taken|taking|than|that|their|them|there|these|they|thing|things|think|thinks|this|those|though|through|too|took|under|until|up|us|very|was|we|went|were|weve|what|when|where|which|while|who|why|will|would|you|your|youre|youve)$/i
 
 export function isOwnerRecord(
   recordOrActorId: string | Nan0RelationshipRecord,
   identity?: Nan0IdentityState,
   ownerId?: string,
 ): boolean {
-  const actorId = typeof recordOrActorId === 'string' ? recordOrActorId : recordOrActorId.actorId
-  const relId = typeof recordOrActorId === 'string' ? '' : recordOrActorId.relationshipId
+  const actorId = typeof recordOrActorId === 'string'
+    ? recordOrActorId
+    : recordOrActorId.actorId
+  const relId = typeof recordOrActorId === 'string'
+    ? ''
+    : recordOrActorId.relationshipId
   if (identity && isOwnerActor(actorId, identity))
     return true
   if (ownerId && (actorId.toLowerCase() === ownerId.toLowerCase() || relId === `relationship:${stableIdPart(ownerId)}`))
@@ -237,10 +247,18 @@ function createRelationshipRecord(input: {
     turnIds: [],
     moments: [],
     activeGrievances: [],
-    positiveAnchors: isOwner ? [identityAnchor(input.at, actualOwnerId, actualOwnerDisplayName)] : [],
+    positiveAnchors: isOwner
+      ? [
+          identityAnchor(input.at, actualOwnerId, actualOwnerDisplayName),
+        ]
+      : [],
     expectations: [],
     metadata: {
-      actorKind: isOwner ? (actualOwnerId === 'kyo' ? 'kyo' : 'owner') : input.actorKind,
+      actorKind: isOwner
+        ? (actualOwnerId === 'kyo'
+            ? 'kyo'
+            : 'owner')
+        : input.actorKind,
       protected: isOwner,
       relationship: isOwner ? 'creator_anchor' : undefined,
       totalPositiveMoments: 0,
@@ -263,7 +281,9 @@ export function createEmptyRelationshipState(
 
   const owner = createRelationshipRecord({
     actorId: ownerId,
-    actorKind: ownerId === 'kyo' ? 'kyo' : 'owner',
+    actorKind: ownerId === 'kyo'
+      ? 'kyo'
+      : 'owner',
     source: 'system',
     at: createdAt,
     identity,
@@ -402,26 +422,29 @@ function applyGrievance(
     ? input.triggerPhrases
     : extractTriggerPhrases(input.description)
 
-  return [...record.activeGrievances, {
-    ...provenance(input, `provenance:${grievanceId}`),
-    grievanceId,
-    description: input.description,
-    severity: clamp(input.intensity),
-    status: 'active',
-    lastReinforcedAt: input.timestamp,
-    reinforcementCount: 0,
-    decayRatePerDay: DEFAULT_GRIEVANCE_DECAY_PER_DAY,
-    resolvedAt: null,
-    triggerPhrases,
-    metadata: {},
-    claimId: claim?.claimId ?? `claim:${createId()}`,
-    subject: claim?.subject ?? input.actorId,
-    predicate: claim?.predicate ?? 'grievance',
-    object: claim?.object ?? input.description,
-    action: 'new',
-    supersededBy: null,
-    supersededAt: null,
-  }]
+  return [
+    ...record.activeGrievances,
+    {
+      ...provenance(input, `provenance:${grievanceId}`),
+      grievanceId,
+      description: input.description,
+      severity: clamp(input.intensity),
+      status: 'active',
+      lastReinforcedAt: input.timestamp,
+      reinforcementCount: 0,
+      decayRatePerDay: DEFAULT_GRIEVANCE_DECAY_PER_DAY,
+      resolvedAt: null,
+      triggerPhrases,
+      metadata: {},
+      claimId: claim?.claimId ?? `claim:${createId()}`,
+      subject: claim?.subject ?? input.actorId,
+      predicate: claim?.predicate ?? 'grievance',
+      object: claim?.object ?? input.description,
+      action: 'new',
+      supersededBy: null,
+      supersededAt: null,
+    },
+  ]
 }
 
 async function applyGrievanceAsync(
@@ -464,7 +487,10 @@ async function applyGrievanceAsync(
           type: 'choice',
           instructions: 'If this turn reinforces an active grievance, select which specific grievance is being referenced. If none match or if it is a new issue, select none.',
           criteria: {
-            ...Object.fromEntries(activeGrievanceList.map(g => [g.grievanceId, g.description.slice(0, 150)])),
+            ...Object.fromEntries(activeGrievanceList.map(g => [
+              g.grievanceId,
+              g.description.slice(0, 150),
+            ])),
             none: 'Does not match any listed active grievance.',
           },
         }
@@ -551,26 +577,29 @@ async function applyGrievanceAsync(
       }
 
       const grievanceId = `grievance:${createId()}`
-      return [...record.activeGrievances, {
-        ...provenance(input, `provenance:${grievanceId}`),
-        grievanceId,
-        description: input.description,
-        severity: clamp(input.intensity),
-        status: 'active',
-        lastReinforcedAt: input.timestamp,
-        reinforcementCount: 0,
-        decayRatePerDay: DEFAULT_GRIEVANCE_DECAY_PER_DAY,
-        resolvedAt: null,
-        triggerPhrases,
-        metadata: {},
-        claimId: claim?.claimId ?? `claim:${createId()}`,
-        subject: claim?.subject ?? input.actorId,
-        predicate: claim?.predicate ?? 'grievance',
-        object: claim?.object ?? input.description,
-        action: 'new',
-        supersededBy: null,
-        supersededAt: null,
-      }]
+      return [
+        ...record.activeGrievances,
+        {
+          ...provenance(input, `provenance:${grievanceId}`),
+          grievanceId,
+          description: input.description,
+          severity: clamp(input.intensity),
+          status: 'active',
+          lastReinforcedAt: input.timestamp,
+          reinforcementCount: 0,
+          decayRatePerDay: DEFAULT_GRIEVANCE_DECAY_PER_DAY,
+          resolvedAt: null,
+          triggerPhrases,
+          metadata: {},
+          claimId: claim?.claimId ?? `claim:${createId()}`,
+          subject: claim?.subject ?? input.actorId,
+          predicate: claim?.predicate ?? 'grievance',
+          object: claim?.object ?? input.description,
+          action: 'new',
+          supersededBy: null,
+          supersededAt: null,
+        },
+      ]
     }
     catch {
       // Safe abstention on Jev failure: do not fabricate grievance deltas
@@ -597,9 +626,20 @@ export function applyRelationshipEvidence(
 
   const relationshipId = relationshipIdFor(input, options?.identity, options?.ownerId)
   const existing = state.records[relationshipId]
-    ?? createRelationshipRecord({ ...input, at: input.timestamp, identity: options?.identity, ownerId: options?.ownerId, ownerDisplayName: options?.ownerDisplayName })
-  if (existing.turnIds.includes(input.turnId))
-    return { relationships: state, record: structuredClone(existing), applied: false }
+    ?? createRelationshipRecord({
+      ...input,
+      at: input.timestamp,
+      identity: options?.identity,
+      ownerId: options?.ownerId,
+      ownerDisplayName: options?.ownerDisplayName,
+    })
+  if (existing.turnIds.includes(input.turnId)) {
+    return {
+      relationships: state,
+      record: structuredClone(existing),
+      applied: false,
+    }
+  }
 
   const intensity = clamp(input.intensity)
   const momentId = `moment:${createId()}`
@@ -630,16 +670,40 @@ export function applyRelationshipEvidence(
     lastInteractionAt: input.timestamp,
     interactionCount: existing.interactionCount + 1,
     emotionalBalance: clamp(
-      existing.emotionalBalance + (isPositive ? intensity * 0.1 : isNegative ? -intensity * 0.1 : 0),
+      existing.emotionalBalance + (isPositive
+        ? intensity * 0.1
+        : isNegative
+          ? -intensity * 0.1
+          : 0),
       -1,
       1,
     ),
     familiarity: clamp(existing.familiarity + 0.03),
-    trust: clamp(existing.trust + (isPositive ? intensity * 0.05 : isNegative ? -intensity * 0.06 : 0)),
-    attachment: clamp(existing.attachment + (isPositive ? intensity * 0.03 : isNegative ? -intensity * 0.02 : 0)),
-    irritation: clamp(existing.irritation + (isNegative ? intensity * 0.08 : isPositive ? -0.02 : 0)),
-    suspicion: clamp(existing.suspicion + (isNegative ? intensity * 0.02 : isPositive ? -0.01 : 0)),
-    respect: clamp(existing.respect + (isPositive ? intensity * 0.025 : isNegative ? -intensity * 0.015 : 0)),
+    trust: clamp(existing.trust + (isPositive
+      ? intensity * 0.05
+      : isNegative
+        ? -intensity * 0.06
+        : 0)),
+    attachment: clamp(existing.attachment + (isPositive
+      ? intensity * 0.03
+      : isNegative
+        ? -intensity * 0.02
+        : 0)),
+    irritation: clamp(existing.irritation + (isNegative
+      ? intensity * 0.08
+      : isPositive
+        ? -0.02
+        : 0)),
+    suspicion: clamp(existing.suspicion + (isNegative
+      ? intensity * 0.02
+      : isPositive
+        ? -0.01
+        : 0)),
+    respect: clamp(existing.respect + (isPositive
+      ? intensity * 0.025
+      : isNegative
+        ? -intensity * 0.015
+        : 0)),
     importance: isOwnerRecord(input.actorId, options?.identity, options?.ownerId)
       ? 1
       : clamp(existing.importance + (significant ? 0.01 : 0)),
@@ -651,8 +715,12 @@ export function applyRelationshipEvidence(
     activeGrievances: applyGrievance(existing, { ...input, intensity }, createId),
     metadata,
   }
-  if (significant)
-    record = { ...record, status: evaluateStatus(record) }
+  if (significant) {
+    record = {
+      ...record,
+      status: evaluateStatus(record),
+    }
+  }
 
   const protectedRecord = protectOwnerRecord(record, options?.identity, options?.ownerId, options?.ownerDisplayName)
 
@@ -680,9 +748,20 @@ export async function applyRelationshipEvidenceAsync(
 
   const relationshipId = relationshipIdFor(input, options?.identity, options?.ownerId)
   const existing = state.records[relationshipId]
-    ?? createRelationshipRecord({ ...input, at: input.timestamp, identity: options?.identity, ownerId: options?.ownerId, ownerDisplayName: options?.ownerDisplayName })
-  if (existing.turnIds.includes(input.turnId))
-    return { relationships: state, record: structuredClone(existing), applied: false }
+    ?? createRelationshipRecord({
+      ...input,
+      at: input.timestamp,
+      identity: options?.identity,
+      ownerId: options?.ownerId,
+      ownerDisplayName: options?.ownerDisplayName,
+    })
+  if (existing.turnIds.includes(input.turnId)) {
+    return {
+      relationships: state,
+      record: structuredClone(existing),
+      applied: false,
+    }
+  }
 
   const intensity = clamp(input.intensity)
   const momentId = `moment:${createId()}`
@@ -715,16 +794,40 @@ export async function applyRelationshipEvidenceAsync(
     lastInteractionAt: input.timestamp,
     interactionCount: existing.interactionCount + 1,
     emotionalBalance: clamp(
-      existing.emotionalBalance + (isPositive ? intensity * 0.1 : isNegative ? -intensity * 0.1 : 0),
+      existing.emotionalBalance + (isPositive
+        ? intensity * 0.1
+        : isNegative
+          ? -intensity * 0.1
+          : 0),
       -1,
       1,
     ),
     familiarity: clamp(existing.familiarity + 0.03),
-    trust: clamp(existing.trust + (isPositive ? intensity * 0.05 : isNegative ? -intensity * 0.06 : 0)),
-    attachment: clamp(existing.attachment + (isPositive ? intensity * 0.03 : isNegative ? -intensity * 0.02 : 0)),
-    irritation: clamp(existing.irritation + (isNegative ? intensity * 0.08 : isPositive ? -0.02 : 0)),
-    suspicion: clamp(existing.suspicion + (isNegative ? intensity * 0.02 : isPositive ? -0.01 : 0)),
-    respect: clamp(existing.respect + (isPositive ? intensity * 0.025 : isNegative ? -intensity * 0.015 : 0)),
+    trust: clamp(existing.trust + (isPositive
+      ? intensity * 0.05
+      : isNegative
+        ? -intensity * 0.06
+        : 0)),
+    attachment: clamp(existing.attachment + (isPositive
+      ? intensity * 0.03
+      : isNegative
+        ? -intensity * 0.02
+        : 0)),
+    irritation: clamp(existing.irritation + (isNegative
+      ? intensity * 0.08
+      : isPositive
+        ? -0.02
+        : 0)),
+    suspicion: clamp(existing.suspicion + (isNegative
+      ? intensity * 0.02
+      : isPositive
+        ? -0.01
+        : 0)),
+    respect: clamp(existing.respect + (isPositive
+      ? intensity * 0.025
+      : isNegative
+        ? -intensity * 0.015
+        : 0)),
     importance: isOwnerRecord(input.actorId, options?.identity, options?.ownerId)
       ? 1
       : clamp(existing.importance + (significant ? 0.01 : 0)),
@@ -736,8 +839,12 @@ export async function applyRelationshipEvidenceAsync(
     activeGrievances,
     metadata,
   }
-  if (significant)
-    record = { ...record, status: evaluateStatus(record) }
+  if (significant) {
+    record = {
+      ...record,
+      status: evaluateStatus(record),
+    }
+  }
 
   const protectedRecord = protectOwnerRecord(record, options?.identity, options?.ownerId, options?.ownerDisplayName)
 
@@ -803,7 +910,9 @@ export function currentGrievanceSeverity(grievance: Nan0RelationshipGrievance, a
   if (grievance.status === 'resolved')
     return 0
   const daysSinceReinforcement = Math.max(0, at - grievance.lastReinforcedAt) / DAY_MS
-  const nurtureMultiplier = grievance.status === 'nurtured' ? 0.3 : 1
+  const nurtureMultiplier = grievance.status === 'nurtured'
+    ? 0.3
+    : 1
   return Math.max(0, grievance.severity - daysSinceReinforcement * grievance.decayRatePerDay * nurtureMultiplier)
 }
 
@@ -827,7 +936,15 @@ export function relationshipContextForActor(
       status: null,
       interactionCount: 0,
       emotionalBalance: 0,
-      dimensions: { familiarity: 0, trust: 0.5, attachment: 0, irritation: 0, suspicion: 0, respect: 0.5, importance: 0 },
+      dimensions: {
+        familiarity: 0,
+        trust: 0.5,
+        attachment: 0,
+        irritation: 0,
+        suspicion: 0,
+        respect: 0.5,
+        importance: 0,
+      },
       activeGrievances: [],
       recentMoments: [],
       positiveAnchors: [],
@@ -897,7 +1014,9 @@ export function protectOwnerRecord(
   if (!isOwnerRecord(record, identity, ownerId))
     return record
 
-  const actualOwnerId = identity?.ownerId || ownerId || (record.actorId === 'kyo' ? 'kyo' : record.actorId)
+  const actualOwnerId = identity?.ownerId || ownerId || (record.actorId === 'kyo'
+    ? 'kyo'
+    : record.actorId)
   const actualDisplayName = identity?.actors[actualOwnerId]?.displayName || ownerDisplayName || 'Kyo'
   const createdAt = record.createdAt
 
@@ -906,10 +1025,15 @@ export function protectOwnerRecord(
     actorId: actualOwnerId,
     relationshipId: `relationship:${stableIdPart(actualOwnerId)}`,
     importance: 1,
-    positiveAnchors: uniqueBy([...record.positiveAnchors, identityAnchor(createdAt, actualOwnerId, actualDisplayName)], anchor => anchor.anchorId),
+    positiveAnchors: uniqueBy([
+      ...record.positiveAnchors,
+      identityAnchor(createdAt, actualOwnerId, actualDisplayName),
+    ], anchor => anchor.anchorId),
     metadata: {
       ...record.metadata,
-      actorKind: actualOwnerId === 'kyo' ? 'kyo' : 'owner',
+      actorKind: actualOwnerId === 'kyo'
+        ? 'kyo'
+        : 'owner',
       protected: true,
       relationship: 'creator_anchor',
     },
@@ -919,13 +1043,25 @@ export function protectOwnerRecord(
 export const protectKyoRecord = protectOwnerRecord
 
 function normalizeStatus(value: unknown): Nan0RelationshipStatus {
-  return ['strangers', 'developing', 'established', 'complicated', 'hostile', 'bonded'].includes(String(value))
+  return [
+    'strangers',
+    'developing',
+    'established',
+    'complicated',
+    'hostile',
+    'bonded',
+  ].includes(String(value))
     ? value as Nan0RelationshipStatus
     : 'strangers'
 }
 
 function normalizeGrievanceStatus(value: unknown): Nan0GrievanceStatus {
-  return ['active', 'fading', 'resolved', 'nurtured'].includes(String(value))
+  return [
+    'active',
+    'fading',
+    'resolved',
+    'nurtured',
+  ].includes(String(value))
     ? value as Nan0GrievanceStatus
     : 'active'
 }
@@ -935,7 +1071,13 @@ function legacyMoment(value: unknown, actorId: string, index: number): Nan0Relat
     return null
   const raw = value as Record<string, unknown>
   const timestamp = finiteNumber(raw.timestamp)
-  const eventType = ['positive', 'negative', 'neutral', 'grudge_formed', 'grudge_resolved'].includes(String(raw.event_type ?? raw.eventType))
+  const eventType = [
+    'positive',
+    'negative',
+    'neutral',
+    'grudge_formed',
+    'grudge_resolved',
+  ].includes(String(raw.event_type ?? raw.eventType))
     ? String(raw.event_type ?? raw.eventType) as Nan0RelationshipMomentType
     : 'neutral'
   return {
@@ -949,7 +1091,9 @@ function legacyMoment(value: unknown, actorId: string, index: number): Nan0Relat
     eventType,
     description: String(raw.description ?? ''),
     intensity: clamp(finiteNumber(raw.intensity, 0.5)),
-    context: typeof raw.context === 'string' ? raw.context : undefined,
+    context: typeof raw.context === 'string'
+      ? raw.context
+      : undefined,
   }
 }
 
@@ -978,7 +1122,9 @@ function legacyGrievance(value: unknown, actorId: string, index: number): Nan0Re
       ? null
       : finiteNumber(raw.resolved_at ?? raw.resolvedAt),
     triggerPhrases: stringArray(raw.trigger_phrases ?? raw.triggerPhrases),
-    metadata: typeof raw.metadata === 'object' && raw.metadata ? raw.metadata as Record<string, unknown> : {},
+    metadata: typeof raw.metadata === 'object' && raw.metadata
+      ? raw.metadata as Record<string, unknown>
+      : {},
   }
 }
 
@@ -1010,14 +1156,20 @@ export function normalizeRelationshipState(
     if (actorId === 'nan0')
       continue
     const source = String(raw.source ?? 'system') as Nan0ObservationSource
-    const actorKind: Nan0ActorKind = actorId === 'kyo' ? 'kyo' : actorId === 'unknown' ? 'unknown' : 'external'
+    const actorKind: Nan0ActorKind = actorId === 'kyo'
+      ? 'kyo'
+      : actorId === 'unknown'
+        ? 'unknown'
+        : 'external'
     const base = createRelationshipRecord({ actorId, actorKind, source, at: now })
     const moments = Array.isArray(raw.moments)
       ? raw.moments.map((moment, index) => legacyMoment(moment, actorId, index)).filter(Boolean) as Nan0RelationshipMoment[]
       : []
     const grievanceValues = Array.isArray(raw.activeGrievances)
       ? raw.activeGrievances
-      : Array.isArray(raw.grudges) ? raw.grudges : []
+      : Array.isArray(raw.grudges)
+        ? raw.grudges
+        : []
     const grievances = grievanceValues
       .map((grievance, index) => legacyGrievance(grievance, actorId, index))
       .filter(Boolean) as Nan0RelationshipGrievance[]
@@ -1047,16 +1199,24 @@ export function normalizeRelationshipState(
       irritation: clamp(finiteNumber(current.irritation, base.irritation)),
       suspicion: clamp(finiteNumber(current.suspicion, base.suspicion)),
       respect: clamp(finiteNumber(current.respect, base.respect)),
-      importance: actorId === 'kyo' ? 1 : clamp(finiteNumber(current.importance, base.importance)),
+      importance: actorId === 'kyo'
+        ? 1
+        : clamp(finiteNumber(current.importance, base.importance)),
       significantEventIds: stringArray(current.significantEventIds),
       turnIds,
-      moments: moments.length ? moments.slice(-RELATIONSHIP_MAX_MOMENTS) : (current.moments ?? []),
-      activeGrievances: grievances.length ? grievances : (current.activeGrievances ?? []),
+      moments: moments.length
+        ? moments.slice(-RELATIONSHIP_MAX_MOMENTS)
+        : (current.moments ?? []),
+      activeGrievances: grievances.length
+        ? grievances
+        : (current.activeGrievances ?? []),
       positiveAnchors: current.positiveAnchors ?? base.positiveAnchors,
       expectations: current.expectations ?? [],
       metadata: {
         ...base.metadata,
-        ...(raw.metadata && typeof raw.metadata === 'object' ? raw.metadata as Record<string, unknown> : {}),
+        ...(raw.metadata && typeof raw.metadata === 'object'
+          ? raw.metadata as Record<string, unknown>
+          : {}),
         totalPositiveMoments: finiteNumber(raw.total_positive_moments, moments.filter(moment => moment.eventType === 'positive').length),
         totalNegativeMoments: finiteNumber(raw.total_negative_moments, moments.filter(moment => moment.eventType === 'negative').length),
         migratedFromLegacy: rawState.schemaVersion !== 1,
@@ -1071,13 +1231,26 @@ export function normalizeRelationshipState(
 }
 
 function mergeRelationshipRecords(first: Nan0RelationshipRecord, second: Nan0RelationshipRecord): Nan0RelationshipRecord {
-  const newer = second.updatedAt >= first.updatedAt ? second : first
-  const older = newer === second ? first : second
-  const moments = uniqueBy([...older.moments, ...newer.moments], moment => moment.provenanceId)
+  const newer = second.updatedAt >= first.updatedAt
+    ? second
+    : first
+  const older = newer === second
+    ? first
+    : second
+  const moments = uniqueBy([
+    ...older.moments,
+    ...newer.moments,
+  ], moment => moment.provenanceId)
     .sort((a, b) => a.timestamp - b.timestamp || a.provenanceId.localeCompare(b.provenanceId))
     .slice(-RELATIONSHIP_MAX_MOMENTS)
-  const grievances = uniqueBy([...older.activeGrievances, ...newer.activeGrievances], grievance => grievance.grievanceId)
-  const turnIds = Array.from(new Set([...older.turnIds, ...newer.turnIds]))
+  const grievances = uniqueBy([
+    ...older.activeGrievances,
+    ...newer.activeGrievances,
+  ], grievance => grievance.grievanceId)
+  const turnIds = Array.from(new Set([
+    ...older.turnIds,
+    ...newer.turnIds,
+  ]))
   return protectKyoRecord({
     ...newer,
     createdAt: Math.min(first.createdAt, second.createdAt),
@@ -1087,13 +1260,25 @@ function mergeRelationshipRecords(first: Nan0RelationshipRecord, second: Nan0Rel
       .sort((a, b) => a - b)[0] ?? null,
     lastInteractionAt: Math.max(first.lastInteractionAt ?? 0, second.lastInteractionAt ?? 0) || null,
     interactionCount: Math.max(first.interactionCount, second.interactionCount, turnIds.length),
-    significantEventIds: Array.from(new Set([...older.significantEventIds, ...newer.significantEventIds])),
+    significantEventIds: Array.from(new Set([
+      ...older.significantEventIds,
+      ...newer.significantEventIds,
+    ])),
     turnIds,
     moments,
     activeGrievances: grievances,
-    positiveAnchors: uniqueBy([...older.positiveAnchors, ...newer.positiveAnchors], anchor => anchor.anchorId),
-    expectations: uniqueBy([...older.expectations, ...newer.expectations], expectation => expectation.expectationId),
-    metadata: { ...older.metadata, ...newer.metadata },
+    positiveAnchors: uniqueBy([
+      ...older.positiveAnchors,
+      ...newer.positiveAnchors,
+    ], anchor => anchor.anchorId),
+    expectations: uniqueBy([
+      ...older.expectations,
+      ...newer.expectations,
+    ], expectation => expectation.expectationId),
+    metadata: {
+      ...older.metadata,
+      ...newer.metadata,
+    },
   })
 }
 
@@ -1130,25 +1315,34 @@ export function updateGrievanceStatus(input: {
         ...item,
         status: input.status,
         lastReinforcedAt: input.provenance.timestamp,
-        reinforcementCount: input.status === 'nurtured' ? item.reinforcementCount + 1 : item.reinforcementCount,
-        resolvedAt: input.status === 'resolved' ? input.provenance.timestamp : null,
+        reinforcementCount: input.status === 'nurtured'
+          ? item.reinforcementCount + 1
+          : item.reinforcementCount,
+        resolvedAt: input.status === 'resolved'
+          ? input.provenance.timestamp
+          : null,
         description: input.status === 'resolved'
           ? `${item.description} [Resolved: ${input.resolution ?? 'forgiven'}]`
           : item.description,
       }
     : item)
   const moments = input.status === 'resolved'
-    ? [...record.moments, {
-        ...input.provenance,
-        eventType: 'grudge_resolved' as const,
-        description: `Grudge resolved: ${input.resolution ?? 'forgiven'}`,
-        intensity: 0.5,
-      }].slice(-RELATIONSHIP_MAX_MOMENTS)
+    ? [
+        ...record.moments,
+        {
+          ...input.provenance,
+          eventType: 'grudge_resolved' as const,
+          description: `Grudge resolved: ${input.resolution ?? 'forgiven'}`,
+          intensity: 0.5,
+        },
+      ].slice(-RELATIONSHIP_MAX_MOMENTS)
     : record.moments
   const updated = protectKyoRecord({
     ...record,
     updatedAt: input.provenance.timestamp,
-    emotionalBalance: input.status === 'resolved' ? clamp(record.emotionalBalance + 0.05, -1, 1) : record.emotionalBalance,
+    emotionalBalance: input.status === 'resolved'
+      ? clamp(record.emotionalBalance + 0.05, -1, 1)
+      : record.emotionalBalance,
     activeGrievances,
     moments,
     metadata: input.status === 'resolved'
@@ -1188,7 +1382,9 @@ export function recordCommitment(
   const existing = state.records[relationshipId]
     ?? createRelationshipRecord({
       actorId: input.actorId,
-      actorKind: isOwnerRecord(input.actorId, options?.identity, options?.ownerId) ? 'owner' : 'external',
+      actorKind: isOwnerRecord(input.actorId, options?.identity, options?.ownerId)
+        ? 'owner'
+        : 'external',
       source: input.source ?? 'chat',
       at: input.timestamp,
       identity: options?.identity,
@@ -1277,7 +1473,9 @@ export function recordBreach(
   const existing = state.records[relationshipId]
     ?? createRelationshipRecord({
       actorId: input.actorId,
-      actorKind: isOwnerRecord(input.actorId, options?.identity, options?.ownerId) ? 'owner' : 'external',
+      actorKind: isOwnerRecord(input.actorId, options?.identity, options?.ownerId)
+        ? 'owner'
+        : 'external',
       source: input.source ?? 'chat',
       at: input.timestamp,
       identity: options?.identity,
@@ -1359,7 +1557,10 @@ export function recordBreach(
       totalNegativeMoments: negativeCount(existing) + 1,
     },
   }
-  record = { ...record, status: evaluateStatus(record) }
+  record = {
+    ...record,
+    status: evaluateStatus(record),
+  }
 
   if (options?.entityLedger?.applyPCLClaim) {
     options.entityLedger.applyPCLClaim({
@@ -1440,8 +1641,13 @@ export function recordRepair(
     return grievance
   })
 
-  if (!targetGrievance)
-    return { relationships: state, record: structuredClone(existing), applied: false }
+  if (!targetGrievance) {
+    return {
+      relationships: state,
+      record: structuredClone(existing),
+      applied: false,
+    }
+  }
 
   // Also mark any matching expectation as met
   const expectations = existing.expectations.map((exp) => {
@@ -1491,7 +1697,10 @@ export function recordRepair(
       totalPositiveMoments: positiveCount(existing) + 1,
     },
   }
-  record = { ...record, status: evaluateStatus(record) }
+  record = {
+    ...record,
+    status: evaluateStatus(record),
+  }
 
   if (options?.entityLedger?.applyPCLClaim) {
     options.entityLedger.applyPCLClaim({
@@ -1550,7 +1759,9 @@ export function syncRelationshipWithEntityLedger(
         subject: exp.subject ?? record.actorId,
         predicate: exp.predicate ?? 'committed_to',
         object: exp.object ?? exp.description,
-        action: exp.status === 'violated' ? 'invalidate' : 'new',
+        action: exp.status === 'violated'
+          ? 'invalidate'
+          : 'new',
         evidenceTurnId: exp.turnId,
       })
     }
@@ -1560,7 +1771,9 @@ export function syncRelationshipWithEntityLedger(
         subject: grievance.subject ?? record.actorId,
         predicate: grievance.predicate ?? 'broke_commitment',
         object: grievance.object ?? grievance.description,
-        action: grievance.status === 'resolved' ? 'invalidate' : 'new',
+        action: grievance.status === 'resolved'
+          ? 'invalidate'
+          : 'new',
         evidenceTurnId: grievance.turnId,
       })
     }

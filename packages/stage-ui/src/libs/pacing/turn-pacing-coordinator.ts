@@ -50,8 +50,8 @@ export class TurnPacingCoordinator {
 
   private t0: number = 0
   private deadlineMs: number = 1800
-  private timerHandle: any = null
-  private intervalTimerHandle: any = null
+  private timerHandle: unknown = null
+  private intervalTimerHandle: unknown = null
   private fillerCandidate: ThinkingCategory = 'generic'
   private answerAudioScheduled: boolean = false
   private fillerAttempted: boolean = false
@@ -148,7 +148,9 @@ export class TurnPacingCoordinator {
 
   public logStateEvent(event: string, details?: string): void {
     const now = this.clock.now()
-    const relTimeMs = this.t0 > 0 ? now - this.t0 : 0
+    const relTimeMs = this.t0 > 0
+      ? now - this.t0
+      : 0
     const entry: PacingStateLogEntry = {
       timestampMs: now,
       relTimeMs,
@@ -170,7 +172,9 @@ export class TurnPacingCoordinator {
       this.metrics.nextOpportunityCountdownSec = undefined
     }
 
-    const nextIn = (this.nextEligibleAtMs && this.nextEligibleAtMs > now) ? (this.nextEligibleAtMs - now) : undefined
+    const nextIn = (this.nextEligibleAtMs && this.nextEligibleAtMs > now)
+      ? (this.nextEligibleAtMs - now)
+      : undefined
     this.onStateChange?.(this.state, this.stateLog, nextIn)
   }
 
@@ -225,7 +229,7 @@ export class TurnPacingCoordinator {
     }
 
     this.pendingCandidate = candidate
-    console.log(`[TurnPacing:Coordinator] Staged pending aside [${candidate.source}]: "${candidate.text}"`)
+    console.info(`[TurnPacing:Coordinator] Staged pending aside [${candidate.source}]: "${candidate.text}"`)
     return true
   }
 
@@ -324,7 +328,7 @@ export class TurnPacingCoordinator {
 
     // Task 2: Check if dynamic aside candidate is present (Needle 2 semantic extractor)
     const candidate = this.getPendingAsideCandidate()
-    console.log(`[TurnPacing:Coordinator] onDeadlineElapsed - semanticExtractorEnabled: ${this.policy.semanticExtractorEnabled}, candidate: ${candidate ? candidate.text : 'none'}`)
+    console.info(`[TurnPacing:Coordinator] onDeadlineElapsed - semanticExtractorEnabled: ${this.policy.semanticExtractorEnabled}, candidate: ${candidate ? candidate.text : 'none'}`)
     if (candidate && this.policy.semanticExtractorEnabled) {
       this.attemptsMade++
       this.pendingCandidate = null // Consumed atomically
@@ -404,7 +408,7 @@ export class TurnPacingCoordinator {
 
     // Priority 1: Dynamic Explicit Aside (<think_aloud>)
     const candidate = this.getPendingAsideCandidate()
-    console.log(`[TurnPacing:Coordinator] onIntervalFlushElapsed - candidate: ${candidate ? candidate.text : 'none'}, source: ${candidate?.source}, timeSinceT0: ${timeSinceT0}ms`)
+    console.info(`[TurnPacing:Coordinator] onIntervalFlushElapsed - candidate: ${candidate ? candidate.text : 'none'}, source: ${candidate?.source}, timeSinceT0: ${timeSinceT0}ms`)
     if (
       this.policy.dynamicAsidesEnabled
       && timeSinceT0 >= dynamicAfterMs
@@ -652,17 +656,25 @@ export class TurnPacingCoordinator {
         }, intervalMs)
 
         const reasonTag = details?.reason
-          ? `[${details.reason}${details.elapsedMs != null ? ` · ${details.elapsedMs}ms` : ''}]`
+          ? `[${details.reason}${details.elapsedMs != null
+            ? ` · ${details.elapsedMs}ms`
+            : ''}]`
           : 'Cache miss / timeout'
-        const errorDetail = details?.error ? `${details.error} ➔ ` : ''
+        const errorDetail = details?.error
+          ? `${details.error} ➔ `
+          : ''
         this.logStateEvent(`${reasonTag} ➔ Rescheduled next opportunity`, `${errorDetail}+${Math.round(intervalMs / 1000)}s`)
       }
       else {
         this.state = 'ANSWER_READY'
         const reasonTag = details?.reason
-          ? `[${details.reason}${details.elapsedMs != null ? ` · ${details.elapsedMs}ms` : ''}] `
+          ? `[${details.reason}${details.elapsedMs != null
+            ? ` · ${details.elapsedMs}ms`
+            : ''}] `
           : ''
-        const errorDetail = details?.error ? ` (${details.error})` : ''
+        const errorDetail = details?.error
+          ? ` (${details.error})`
+          : ''
         this.logStateEvent(`Cache miss (attempts exhausted)`, `${reasonTag}${errorDetail}`.trim() || undefined)
       }
     }

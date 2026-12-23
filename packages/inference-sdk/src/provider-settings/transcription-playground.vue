@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { Button, FieldRange, FieldSelect, LevelMeter, ThresholdMeter } from '@proj-airi/ui'
 import { until } from '@vueuse/core'
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -6,9 +7,21 @@ import { useI18n } from 'vue-i18n'
 
 import { useAudioAnalyzer, useAudioDevice, useAudioRecorder } from '../audio'
 
+interface TranscriptionResult {
+  mode?: string
+  text?: string | Promise<string>
+}
+
+interface ErrorDetails {
+  stack?: string
+  name?: string
+  code?: string | number
+  details?: unknown
+}
+
 const props = defineProps<{
   // Provider-specific handlers (provided from parent)
-  generateTranscription: (input: File) => Promise<any>
+  generateTranscription: (input: File) => Promise<TranscriptionResult | undefined>
   // Current state
   apiKeyConfigured?: boolean
 }>()
@@ -70,9 +83,7 @@ async function setupAudioMonitoring() {
   }
   catch (error) {
     console.error('Error setting up audio monitoring:', error)
-    errorMessage.value = error instanceof Error
-      ? error.message
-      : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
   }
 }
 
@@ -120,9 +131,7 @@ onStopRecord(async (recording) => {
         throw new Error('Transcription result is undefined')
       }
 
-      const text = result.mode === 'stream'
-        ? await (result as any).text
-        : result.text
+      const text = await result.text
 
       if (typeof text !== 'string') {
         console.warn('[Transcription Playground] Result text is not a string:', text)
@@ -133,26 +142,25 @@ onStopRecord(async (recording) => {
       errorMessage.value = ''
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     // String(err) can throw if err is an object with a broken toString() or if it's null/undefined in some weird way
     try {
-      errorMessage.value = err instanceof Error
-        ? err.message
-        : String(err)
+      errorMessage.value = errorMessageFrom(err) ?? (String(err))
     }
     catch (sErr) {
       errorMessage.value = 'Unknown error (failed to stringify error)'
       console.error('Critical: Error stringification failed', sErr)
     }
 
+    const errorDetails = err && typeof err === 'object' ? err as ErrorDetails : undefined
     console.error('Error generating transcription:', {
       message: errorMessage.value,
       originalError: err,
-      stack: err?.stack,
-      name: err?.name,
+      stack: errorDetails?.stack,
+      name: errorDetails?.name,
       // Some errors (like DOMException) have extra properties
-      code: err?.code,
-      details: err?.details,
+      code: errorDetails?.code,
+      details: errorDetails?.details,
     })
   }
 })

@@ -45,6 +45,7 @@
     "@esotericsoftware/spine-webgl-4-0": "npm:@esotericsoftware/spine-webgl@~4.0.31",
     "@esotericsoftware/spine-webgl-4-1": "npm:@esotericsoftware/spine-webgl@~4.1.56",
     "@esotericsoftware/spine-webgl-4-2": "npm:@esotericsoftware/spine-webgl@~4.2.121",
+    "@moeru/std": "catalog:",
     "@proj-airi/stage-renderer-sdk": "workspace:^",
     "@proj-airi/ui": "workspace:^",
     "jszip": "catalog:",

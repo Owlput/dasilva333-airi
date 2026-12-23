@@ -29,7 +29,9 @@ export default defineConfig({
   },
   server: {
     fs: {
-      allow: [join('..', '..')],
+      allow: [
+        join('..', '..'),
+      ],
     },
   },
   optimizeDeps: {
@@ -78,7 +80,12 @@ export default defineConfig({
       : [
           WarpDrivePlugin({
             prefix: env.STAGE_UI_WARP_DRIVE_PREFIX || 'proj-airi/stage-ui/main/',
-            include: [/\.wasm$/i, /\.ttf$/i, /\.vrm$/i, /\.zip$/i], // in existing assets, wasm, ttf, vrm files are the largest ones
+            include: [
+              /\.wasm$/i,
+              /\.ttf$/i,
+              /\.vrm$/i,
+              /\.zip$/i,
+            ], // in existing assets, wasm, ttf, vrm files are the largest ones
             manifest: true,
             contentTypeBy: (filename: string) => {
               if (filename.endsWith('.wasm')) {

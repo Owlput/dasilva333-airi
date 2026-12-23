@@ -19,7 +19,7 @@ describe('providerPocketTtsLocal', () => {
       language: 'english',
       voiceId: '',
       cpuThreads: 4,
-    }) as unknown as {
+    }) as {
       speech: () => { baseURL?: string, model?: string, fetch?: unknown }
     }
     const speech = provider.speech()

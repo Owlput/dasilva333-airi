@@ -60,8 +60,8 @@ const providerId = String(route.params.providerId ?? route.path.split('/').filte
 const defaultModel = providerDefaultModel(providerId, 'text-to-speech')
 const fields = getProviderDefinition(providerId)?.fields
 const defaultBaseUrl = (fields
-  ? defaultsFromFields(fields as any)
-  : ({} as any))?.baseUrl || ''
+  ? defaultsFromFields(fields as unknown)
+  : ({} as unknown))?.baseUrl || ''
 
 const defaultVoiceSettings = {
   speed: 1.0,
@@ -69,8 +69,8 @@ const defaultVoiceSettings = {
 
 // Speed slider ref
 const speed = ref<number>(
-  (providers.value[providerId] as any)?.voiceSettings?.speed
-  || (providers.value[providerId] as any)?.speed
+  (providers.value[providerId] as unknown)?.voiceSettings?.speed
+  || (providers.value[providerId] as unknown)?.speed
   || defaultVoiceSettings.speed,
 )
 
@@ -206,7 +206,7 @@ async function checkServerStatus() {
         ? data.data
         : []
       if (list.length > 0) {
-        discoveredModels.value = list.map((m: any) => ({
+        discoveredModels.value = list.map((m: unknown) => ({
           id: m.id,
           name: m.name || m.display_name || m.id,
           description: m.description,
@@ -223,7 +223,7 @@ async function checkServerStatus() {
       const list = Array.isArray(data?.voices)
         ? data.voices
         : []
-      voicesList.value = list.map((v: any) => ({
+      voicesList.value = list.map((v: unknown) => ({
         id: v.voice_id || v.id || v.name,
         name: v.name || v.voice_id || v.id,
         description: v.description || (v.type === 'cloned'
@@ -420,7 +420,7 @@ function stopVoicePreview() {
   isPreviewLoading.value = false
 }
 
-function formatServerErrorMessage(err: any, endpointName: string): string {
+function formatServerErrorMessage(err: unknown, endpointName: string): string {
   const message = err?.message || ''
   if (message.includes('404') || err?.status === 404) {
     return `${endpointName} endpoint not found (HTTP 404). Please update your airi-audio-server to the latest commit.`
@@ -452,7 +452,7 @@ async function toggleVoicePreview(v: AudioServerVoice) {
       headers: getAuthHeaders(),
     })
     if (!res.ok) {
-      const error: any = new Error(`Server returned HTTP ${res.status}`)
+      const error: unknown = new Error(`Server returned HTTP ${res.status}`)
       error.status = res.status
       throw error
     }
@@ -475,7 +475,7 @@ async function toggleVoicePreview(v: AudioServerVoice) {
 
     await audio.play()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     stopVoicePreview()
     toast.error(`Audio preview error: ${formatServerErrorMessage(err, 'Voice audio preview')}`)
   }
@@ -551,7 +551,7 @@ async function submitVoiceUpload() {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}))
-      const error: any = new Error(errData?.error || `Upload failed with HTTP ${res.status}`)
+      const error: unknown = new Error(errData?.error || `Upload failed with HTTP ${res.status}`)
       error.status = res.status
       throw error
     }
@@ -564,7 +564,7 @@ async function submitVoiceUpload() {
       voice.value = data.voice_id
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     uploadError.value = formatServerErrorMessage(err, 'Voice upload')
     toast.error(uploadError.value)
   }
@@ -603,7 +603,7 @@ async function submitSaveTranscript() {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}))
-      const error: any = new Error(errData?.error || `Update failed with HTTP ${res.status}`)
+      const error: unknown = new Error(errData?.error || `Update failed with HTTP ${res.status}`)
       error.status = res.status
       throw error
     }
@@ -622,7 +622,7 @@ async function submitSaveTranscript() {
     toast.success(`Transcript updated for "${editingVoice.value?.name}"`)
     isEditTranscriptModalOpen.value = false
   }
-  catch (err: any) {
+  catch (err: unknown) {
     editTranscriptError.value = formatServerErrorMessage(err, 'Voice transcript update')
     toast.error(editTranscriptError.value)
   }
@@ -652,7 +652,7 @@ async function executeDeleteVoice() {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}))
-      const error: any = new Error(errData?.error || `Delete failed with HTTP ${res.status}`)
+      const error: unknown = new Error(errData?.error || `Delete failed with HTTP ${res.status}`)
       error.status = res.status
       throw error
     }
@@ -664,7 +664,7 @@ async function executeDeleteVoice() {
     }
     await checkServerStatus()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(formatServerErrorMessage(err, 'Voice deletion'))
   }
   finally {
@@ -681,8 +681,8 @@ function setActiveVoice(id: string) {
 watch(speed, async () => {
   if (!providers.value[providerId])
     providers.value[providerId] = {}
-  ;(providers.value[providerId] as any).speed = speed.value
-  ;(providers.value[providerId] as any).voiceSettings = {
+  ;(providers.value[providerId] as unknown).speed = speed.value
+  ;(providers.value[providerId] as unknown).voiceSettings = {
     ...defaultVoiceSettings,
     speed: speed.value,
   }

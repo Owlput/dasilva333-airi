@@ -17,11 +17,11 @@ import { useSettingsChat } from './settings/chat'
 export type StreamEvent
   = | { type: 'text-delta', text: string }
     | { type: 'reasoning-delta', text: string }
-    | ({ type: 'finish' } & any)
+    | { type: 'finish', finishReason?: string }
     | ({ type: 'tool-call' } & CompletionToolCall)
     | { type: 'tool-result', toolCallId: string, result?: string | CommonContentPart[] }
-    | { type: 'usage', usage: any }
-    | { type: 'error', error: any }
+    | { type: 'usage', usage: number | object | null | undefined }
+    | { type: 'error', error: unknown }
 
 export interface StreamOptions {
   headers?: Record<string, string>
@@ -58,14 +58,16 @@ function sanitizeRequestOverrides(overrides?: Record<string, unknown>) {
 }
 
 function getChatConfig(model: string, chatProvider: ChatProvider | null | undefined) {
-  if (!chatProvider || typeof (chatProvider as any).chat !== 'function')
+  if (!chatProvider || typeof (chatProvider as unknown).chat !== 'function')
     throw new Error(`AIRI Chat Provider 未初始化，无法发送聊天请求：${model || '未选择模型'}`)
   return chatProvider.chat(model)
 }
 
 function toTokenCount(value: unknown): number {
   const num = Number(value)
-  return (Number.isFinite(num) && num > 0) ? Math.floor(num) : 0
+  return (Number.isFinite(num) && num > 0)
+    ? Math.floor(num)
+    : 0
 }
 
 /**
@@ -88,24 +90,24 @@ function aggregateStepUsage(steps: Array<{ usage?: unknown }> | undefined | null
       continue
 
     const stepPrompt = toTokenCount(
-      (usage as any).prompt_tokens
-      ?? (usage as any).promptTokens
-      ?? (usage as any).promptTokenCount
-      ?? (usage as any).input_tokens
-      ?? (usage as any).inputTokens,
+      (usage as unknown).prompt_tokens
+      ?? (usage as unknown).promptTokens
+      ?? (usage as unknown).promptTokenCount
+      ?? (usage as unknown).input_tokens
+      ?? (usage as unknown).inputTokens,
     )
     const stepCompletion = toTokenCount(
-      (usage as any).completion_tokens
-      ?? (usage as any).completionTokens
-      ?? (usage as any).candidatesTokenCount
-      ?? (usage as any).outputTokenCount
-      ?? (usage as any).output_tokens
-      ?? (usage as any).outputTokens,
+      (usage as unknown).completion_tokens
+      ?? (usage as unknown).completionTokens
+      ?? (usage as unknown).candidatesTokenCount
+      ?? (usage as unknown).outputTokenCount
+      ?? (usage as unknown).output_tokens
+      ?? (usage as unknown).outputTokens,
     )
     const stepTotal = toTokenCount(
-      (usage as any).total_tokens
-      ?? (usage as any).totalTokens
-      ?? (usage as any).totalTokenCount,
+      (usage as unknown).total_tokens
+      ?? (usage as unknown).totalTokens
+      ?? (usage as unknown).totalTokenCount,
     ) || (stepPrompt + stepCompletion)
 
     if (stepTotal === 0 && stepPrompt === 0 && stepCompletion === 0)
@@ -131,12 +133,12 @@ function aggregateStepUsage(steps: Array<{ usage?: unknown }> | undefined | null
 export function sanitizeMessages(messages: unknown[], options?: { vision?: boolean }): Message[] {
   // JSON snapshotting strips Vue reactivity and keeps messages cloneable; the @xsai
   // libraries use structuredClone internally.
-  const rawMessages = JSON.parse(JSON.stringify(toRaw(messages))) as any[]
+  const rawMessages = JSON.parse(JSON.stringify(toRaw(messages))) as unknown[]
 
-  return rawMessages.map((m: any) => {
+  return rawMessages.map((m: unknown) => {
     // NOTICE: include only fields common LLM APIs accept (OpenAI, Anthropic, ...).
     // Extra fields like "id" or "_discordSource" cause 400/502 on strict providers.
-    const sanitized: any = {
+    const sanitized: unknown = {
       role: m.role,
       content: m.content ?? '',
     }
@@ -144,11 +146,11 @@ export function sanitizeMessages(messages: unknown[], options?: { vision?: boole
     if (m.name)
       sanitized.name = m.name
     if (m.tool_calls)
-      (sanitized as any).tool_calls = m.tool_calls
+      (sanitized as unknown).tool_calls = m.tool_calls
     if (m.tool_call_id)
-      (sanitized as any).tool_call_id = m.tool_call_id
+      (sanitized as unknown).tool_call_id = m.tool_call_id
 
-    if ((sanitized as any).role === 'error') {
+    if ((sanitized as unknown).role === 'error') {
       sanitized.role = 'user'
       sanitized.content = `User encountered error: ${String(m.content ?? '')}`
     }
@@ -159,7 +161,9 @@ export function sanitizeMessages(messages: unknown[], options?: { vision?: boole
       // If vision is explicitly disabled, strip all image_url parts
       if (options?.vision === false && contentParts.some(p => p?.type === 'image_url')) {
         sanitized.content = contentParts
-          .map(p => p?.type === 'image_url' ? '[Image]' : (p?.text ?? ''))
+          .map(p => p?.type === 'image_url'
+            ? '[Image]'
+            : (p?.text ?? ''))
           .filter(Boolean)
           .join(' ')
       }
@@ -173,7 +177,7 @@ export function sanitizeMessages(messages: unknown[], options?: { vision?: boole
   })
 }
 
-function combineSystemMessagesIfNeeded(messages: Message[], chatConfig: any, settingsChat: any): Message[] {
+function combineSystemMessagesIfNeeded(messages: Message[], chatConfig: unknown, settingsChat: unknown): Message[] {
   const shouldCombine = settingsChat.combineSystemMessages
     || chatConfig.baseURL?.includes('googleapis.com')
     || providerProvides(chatConfig.providerId, PROVIDER_SERVICES.singleSystemMessage)
@@ -191,7 +195,9 @@ function combineSystemMessagesIfNeeded(messages: Message[], chatConfig: any, set
   const contextMessages: Message[] = []
 
   for (const m of systemMessages) {
-    const content = typeof m.content === 'string' ? m.content : ''
+    const content = typeof m.content === 'string'
+      ? m.content
+      : ''
     const isContext = content.startsWith('These are the contextual information retrieved')
       || content.startsWith('[ENVIRONMENTAL AWARENESS]')
       || content.includes('[CONTEXT_AWARENESS]')
@@ -204,11 +210,19 @@ function combineSystemMessagesIfNeeded(messages: Message[], chatConfig: any, set
     }
   }
 
-  const uniquePersonaContents = [...new Set(personaMessages.map(m => typeof m.content === 'string' ? m.content : ''))]
+  const uniquePersonaContents = [
+    ...new Set(personaMessages.map(m => typeof m.content === 'string'
+      ? m.content
+      : '')),
+  ]
   const dedupedPersonaContent = uniquePersonaContents.join('\n\n')
 
   const lastContextMessage = contextMessages[contextMessages.length - 1]
-  const lastContextContent = lastContextMessage ? (typeof lastContextMessage.content === 'string' ? lastContextMessage.content : '') : ''
+  const lastContextContent = lastContextMessage
+    ? (typeof lastContextMessage.content === 'string'
+        ? lastContextMessage.content
+        : '')
+    : ''
 
   const combinedContent = [dedupedPersonaContent, lastContextContent].filter(Boolean).join('\n\n')
 
@@ -249,13 +263,13 @@ function filterToolsByAllowedTools(tools: Tool[] | undefined): Tool[] | undefine
   // Default to allowing text_journal and image_journal only if allowedTools is not specifically set.
   // Advanced tools (generate_motion, mcp, web_search, filesystem) are strictly opt-in.
   if (!allowedTools) {
-    return tools.filter((t: any) => {
+    return tools.filter((t: unknown) => {
       const name = t.function?.name || t.name || ''
       return !name.includes('generate_motion') && !name.includes('mcp')
     })
   }
 
-  return tools.filter((t: any) => {
+  return tools.filter((t: unknown) => {
     const name = t.function?.name || t.name || ''
     if (name.includes('text_journal')) {
       return allowedTools.includes('text_journal')
@@ -293,16 +307,18 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
     return tools ?? []
   }
 
-  const rawResolvedTools = options?.tools ? await resolveTools() : undefined
+  const rawResolvedTools = options?.tools
+    ? await resolveTools()
+    : undefined
   const sanitizedTools = sanitizeTools(rawResolvedTools)
 
   if (sanitizedTools && sanitizedTools.length > 0) {
-    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map((t: any) => t.function?.name || t.name))
+    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map((t: unknown) => t.function?.name || t.name))
   }
   const tools = filterToolsByAllowedTools(sanitizedTools)
 
   if (tools && tools.length > 0) {
-    debug('Calling LLM with tools', tools.map((t: any) => t.function?.name || t.name))
+    debug('Calling LLM with tools', tools.map((t: unknown) => t.function?.name || t.name))
   }
   else {
     debug('Calling LLM with NO tools available')
@@ -334,7 +350,7 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
             resolveOnce()
         }
         else if (event && (event as StreamEvent).type === 'error') {
-          const error = (event as any).error ?? new Error('Stream error')
+          const error = (event as unknown).error ?? new Error('Stream error')
           rejectOnce(error)
         }
       }
@@ -359,9 +375,13 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
         temperature: options?.temperature,
         top_p: options?.top_p,
         max_tokens: options?.max_tokens,
-        ...(options?.contextWidth ? { num_ctx: options.contextWidth } : {}),
+        ...(options?.contextWidth
+          ? { num_ctx: options.contextWidth }
+          : {}),
         // TODO: we need Automatic tools discovery
-        ...(tools && tools.length > 0 ? { tools } : {}),
+        ...(tools && tools.length > 0
+          ? { tools }
+          : {}),
         onEvent,
         model,
         abortSignal: options?.abortSignal,
@@ -389,8 +409,11 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
         let usage = aggregateStepUsage(steps)
         if (!usage) {
           const rawUsage = await result.usage.catch(() => undefined)
-          if (rawUsage)
-            usage = aggregateStepUsage([{ usage: rawUsage }])
+          if (rawUsage) {
+            usage = aggregateStepUsage([
+              { usage: rawUsage },
+            ])
+          }
         }
         if (usage) {
           debug('[LLM:Stream] Step usage resolved:', usage)
@@ -422,16 +445,18 @@ async function generateFrom(model: string, chatProvider: ChatProvider, messages:
     return tools ?? []
   }
 
-  const rawResolvedTools = options?.tools ? await resolveTools() : undefined
+  const rawResolvedTools = options?.tools
+    ? await resolveTools()
+    : undefined
   const sanitizedTools = sanitizeTools(rawResolvedTools)
 
   if (sanitizedTools && sanitizedTools.length > 0) {
-    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map((t: any) => t.function?.name || t.name))
+    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map((t: unknown) => t.function?.name || t.name))
   }
   const tools = filterToolsByAllowedTools(sanitizedTools)
 
   if (tools && tools.length > 0) {
-    debug('Calling LLM with tools', tools.map((t: any) => t.function?.name || t.name))
+    debug('Calling LLM with tools', tools.map((t: unknown) => t.function?.name || t.name))
   }
   else {
     debug('Calling LLM with NO tools available')
@@ -449,9 +474,13 @@ async function generateFrom(model: string, chatProvider: ChatProvider, messages:
     temperature: options?.temperature,
     top_p: options?.top_p,
     max_tokens: options?.max_tokens,
-    ...(options?.contextWidth ? { num_ctx: options.contextWidth } : {}),
+    ...(options?.contextWidth
+      ? { num_ctx: options.contextWidth }
+      : {}),
     model,
-    ...(tools && tools.length > 0 ? { tools } : {}),
+    ...(tools && tools.length > 0
+      ? { tools }
+      : {}),
   })
 }
 
@@ -459,7 +488,9 @@ export async function attemptForToolsCompatibilityDiscovery(model: string, chatP
   async function attempt(enable: boolean) {
     let toolsError = false
     try {
-      await streamFrom(model, chatProvider, [{ role: 'user', content: 'Hello, world!' }], {
+      await streamFrom(model, chatProvider, [
+        { role: 'user', content: 'Hello, world!' },
+      ], {
         ...options,
         supportsTools: enable,
         vision: false,
@@ -481,9 +512,9 @@ export async function attemptForToolsCompatibilityDiscovery(model: string, chatP
     }
   }
 
-  function promiseAllWithInterval<T>(promises: (() => Promise<T>)[], interval: number): Promise<{ result?: T, error?: any }[]> {
+  function promiseAllWithInterval<T>(promises: (() => Promise<T>)[], interval: number): Promise<{ result?: T, error?: unknown }[]> {
     return new Promise((resolve) => {
-      const results: { result?: T, error?: any }[] = []
+      const results: { result?: T, error?: unknown }[] = []
       let completed = 0
 
       promises.forEach((promiseFn, index) => {
@@ -551,7 +582,9 @@ export const useLLM = defineStore('llm', () => {
       model,
       apiKey: chatConfig.apiKey,
       baseURL: String(chatConfig.baseURL),
-      ...(chatConfig.fetch ? { fetch: chatConfig.fetch } : {}),
+      ...(chatConfig.fetch
+        ? { fetch: chatConfig.fetch }
+        : {}),
     })
   }
 
@@ -567,7 +600,9 @@ export const useLLM = defineStore('llm', () => {
 
     try {
       return await listModels({
-        baseURL: (apiUrl.endsWith('/') ? apiUrl : `${apiUrl}/`) as `${string}/`,
+        baseURL: (apiUrl.endsWith('/')
+          ? apiUrl
+          : `${apiUrl}/`) as `${string}/`,
         apiKey,
       })
     }

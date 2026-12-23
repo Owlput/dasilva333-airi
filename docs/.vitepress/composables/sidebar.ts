@@ -163,7 +163,7 @@ function normalize(path: string): string {
 // From https://github.com/vuejs/vitepress/blob/97f9469b6d4eb7ba9de9a1111986581d1f704ec3/src/client/theme-default/support/sidebar.ts
 function containsActiveLink(
   path: string,
-  items: any | any[],
+  items: unknown | unknown[],
 ): boolean {
   if (Array.isArray(items)) {
     return items.some(item => containsActiveLink(path, item))
@@ -184,7 +184,9 @@ export interface SidebarLink {
 }
 
 function ensureStartingSlash(path: string): string {
-  return path.startsWith('/') ? path : `/${path}`
+  return path.startsWith('/')
+    ? path
+    : `/${path}`
 }
 
 /**
@@ -213,7 +215,9 @@ export function getSidebar(
       return path.startsWith(ensureStartingSlash(dir))
     })
 
-  const sidebarDir = dir ? sidebar[dir]! : []
+  const sidebarDir = dir
+    ? sidebar[dir]!
+    : []
   return Array.isArray(sidebarDir)
     ? addBase(sidebarDir)
     : addBase(sidebarDir.items, sidebarDir.base)

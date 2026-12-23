@@ -31,7 +31,7 @@ export async function createI18nService(params: { context: ReturnType<typeof cre
   })
 
   defineInvokeHandler(params.context, i18nGetLocale, () => {
-    const locale = params.i18n.locale as () => string | LocaleDetector<any[]> | undefined
+    const locale = params.i18n.locale as () => string | LocaleDetector<unknown[]> | undefined
     return locale()
   })
 }

@@ -6,9 +6,9 @@ export const MANIFEST_KIND = 'manifest.plugin.airi.moeru.ai'
 export const API_VERSION = 'v1'
 export const RUNTIMES = ['default', 'electron', 'node', 'web']
 
-const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/
+const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // Semver 2.0 grammar, per §4.1 ("version is required (semver)").
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-z-][0-9a-z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-z-][0-9a-z-]*))*))?(?:\+([0-9a-z-]+(?:\.[0-9a-z-]+)*))?$/i
+const SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-z-][0-9a-z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-z-][0-9a-z-]*))*)?(?:\+[0-9a-z-]+(?:\.[0-9a-z-]+)*)?$/i
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -25,7 +25,11 @@ export function validateManifest(data) {
   const reasons = []
 
   if (!isRecord(data)) {
-    return { ok: false, status: 'invalid', reasons: ['manifest is not an object'] }
+    return {
+      ok: false,
+      status: 'invalid',
+      reasons: ['manifest is not an object'],
+    }
   }
 
   // §4.2: unknown apiVersion short-circuits to 'incompatible'; other problems
@@ -100,7 +104,11 @@ export function validateManifest(data) {
  */
 export function validateAnnounce(data) {
   if (!isRecord(data)) {
-    return { ok: false, status: 'invalid', reasons: ['announce is not an object'] }
+    return {
+      ok: false,
+      status: 'invalid',
+      reasons: ['announce is not an object'],
+    }
   }
   return validateManifest({ ...data, entrypoints: undefined })
 }

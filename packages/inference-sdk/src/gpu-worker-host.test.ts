@@ -9,6 +9,10 @@ import { createGpuWorkerHost } from './gpu-worker-host'
 class FakeWorker {
   static instances: FakeWorker[] = []
   listeners = new Map<string, Set<(event: any) => void>>()
+  onerror = null
+  onmessage = null
+  onmessageerror = null
+  dispatchEvent = vi.fn(() => true)
   addEventListener = vi.fn((type: string, listener: (event: any) => void) => {
     if (!this.listeners.has(type))
       this.listeners.set(type, new Set())
@@ -32,7 +36,12 @@ class FakeWorker {
 }
 
 const recordDeviceLoss = vi.fn()
-const requestAllocation = vi.fn((modelId: string) => ({ modelId, bytes: 0, allocatedAt: 0, lastUsedAt: 0 }))
+const requestAllocation = vi.fn((modelId: string) => ({
+  modelId,
+  bytes: 0,
+  allocatedAt: 0,
+  lastUsedAt: 0,
+}))
 const release = vi.fn()
 const touch = vi.fn()
 const registerEvictable = vi.fn(() => () => {})
@@ -41,9 +50,19 @@ const evictInactive = vi.fn(() => [] as string[])
 // Passthrough executor: runs work immediately with a no-op slot, like the real
 // concurrency-1 executor when uncontended. Slot/preemption itself is covered by
 // gpu-executor.test.ts; here we only assert the host's wiring around it.
-const run = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+const run = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+  yield: async () => {},
+}))
 vi.mock('./coordinator', () => ({
-  getGPUCoordinator: () => ({ requestAllocation, release, touch, recordDeviceLoss, registerEvictable, evictModel, evictInactive }),
+  getGPUCoordinator: () => ({
+    requestAllocation,
+    release,
+    touch,
+    recordDeviceLoss,
+    registerEvictable,
+    evictModel,
+    evictInactive,
+  }),
   getGpuExecutor: () => ({ run }),
 }))
 
@@ -51,9 +70,11 @@ function makeHost(options: { inactivityTtlMs?: number | null, unload?: () => unk
   const unload = options.unload ?? (() => {})
   return createGpuWorkerHost<{ id: number, unload: () => unknown }>({
     modelId: 'test-model',
-    createWorker: () => new FakeWorker() as unknown as Worker,
+    createWorker: () => new FakeWorker(),
     createRpc: () => ({ id: FakeWorker.instances.length, unload }),
-    ...(options.inactivityTtlMs !== undefined ? { inactivityTtlMs: options.inactivityTtlMs } : {}),
+    ...(options.inactivityTtlMs !== undefined
+      ? { inactivityTtlMs: options.inactivityTtlMs }
+      : {}),
   })
 }
 
@@ -66,7 +87,9 @@ describe('gpuWorkerHost', () => {
     touch.mockClear()
     registerEvictable.mockClear()
     run.mockClear()
-    run.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    run.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
   })
 
   afterEach(() => {
@@ -259,7 +282,9 @@ describe('gpuWorkerHost', () => {
       host.setPhase('ready')
       host.allocate('m', 100)
       host.setLoadManifest({ quantization: 'q8' })
-      expect(registerEvictable).toHaveBeenCalledWith('m', expect.objectContaining({ unload: expect.any(Function) }))
+      expect(registerEvictable).toHaveBeenCalledWith('m', expect.objectContaining({
+        unload: expect.any(Function),
+      }))
       // Mirror the real load flow: the load itself runs through the host ops,
       // which is what arms the countdown.
       await host.runExclusive(async () => {})
@@ -298,7 +323,9 @@ describe('gpuWorkerHost', () => {
       host.setPhase('ready')
 
       let releaseGate!: () => void
-      const gate = new Promise<void>((resolve) => { releaseGate = resolve })
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve
+      })
       const op = host.runExclusive(() => gate)
       expect(host.isLocked).toBe(true)
 

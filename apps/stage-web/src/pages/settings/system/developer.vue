@@ -48,8 +48,12 @@ const toolGroups = computed<ToolGroup[]>(() => {
 
     groupsMap.get(groupId)!.items.push({
       id: item.id,
-      title: item.titleKey ? t(item.titleKey, item.label) : item.label,
-      description: item.descriptionKey ? t(item.descriptionKey, item.description || '') : (item.description || ''),
+      title: item.titleKey
+        ? t(item.titleKey, item.label)
+        : item.label,
+      description: item.descriptionKey
+        ? t(item.descriptionKey, item.description || '')
+        : (item.description || ''),
       icon: item.icon || 'i-solar:code-bold-duotone',
       to: item.route || '/settings/system/developer',
     })

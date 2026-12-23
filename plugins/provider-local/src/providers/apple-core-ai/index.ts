@@ -50,8 +50,11 @@ interface OpenAIChatBody {
 function messageText(content: unknown): string {
   if (typeof content === 'string')
     return content
-  if (Array.isArray(content))
-    return content.map(part => (typeof part?.text === 'string' ? part.text : '')).join('')
+  if (Array.isArray(content)) {
+    return content.map(part => (typeof part?.text === 'string'
+      ? part.text
+      : '')).join('')
+  }
   return ''
 }
 
@@ -97,7 +100,9 @@ export function createAppleCoreAIChatProvider(config: AppleCoreAIConfig = {}): C
       model: model || defaultModelId,
       headers: {},
       fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const body = (init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : {}) as OpenAIChatBody
+        const body = (init?.body && typeof init.body === 'string'
+          ? JSON.parse(init.body)
+          : {}) as OpenAIChatBody
         const modelId = body.model?.trim() || defaultModelId
         const id = `chatcmpl-coreai-${Date.now()}`
         const created = Math.floor(Date.now() / 1000)
@@ -242,14 +247,16 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
 
   extraMethods: {
     async listModels(): Promise<ModelInfo[]> {
-      return [{
-        id: 'okayuji/Gemma-4-E2B-it-coreml-speculative',
-        name: 'Gemma 4 E2B IT (Speculative CoreML)',
-        provider: 'apple-core-ai',
-        description: 'High-speed speculative instruction dialogue on Apple Neural Engine (~45+ tok/s).',
-        contextLength: 4096,
-        deprecated: false,
-      }]
+      return [
+        {
+          id: 'okayuji/Gemma-4-E2B-it-coreml-speculative',
+          name: 'Gemma 4 E2B IT (Speculative CoreML)',
+          provider: 'apple-core-ai',
+          description: 'High-speed speculative instruction dialogue on Apple Neural Engine (~45+ tok/s).',
+          contextLength: 4096,
+          deprecated: false,
+        },
+      ]
     },
   },
 
@@ -262,7 +269,11 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
           const model = config.model || DEFAULT_APPLE_CORE_AI_MODEL
           if (!model) {
             return {
-              errors: [{ error: new Error('No model configured') }],
+              errors: [
+                {
+                  error: new Error('No model configured'),
+                },
+              ],
               reason: 'A Core AI model is required.',
               reasonKey: '',
               valid: false,
@@ -271,7 +282,11 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
           const bridge = getAppleCoreAIBridge()
           if (!bridge?.isNative()) {
             return {
-              errors: [{ error: new Error('Native Apple Silicon engine unavailable') }],
+              errors: [
+                {
+                  error: new Error('Native Apple Silicon engine unavailable'),
+                },
+              ],
               reason: 'Apple Core AI requires native Apple Silicon hardware (iOS/iPadOS native app).',
               reasonKey: '',
               valid: false,
@@ -280,13 +295,22 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
           const isCached = await bridge.isModelCached(model)
           if (!isCached) {
             return {
-              errors: [{ error: new Error('Model weights not downloaded') }],
+              errors: [
+                {
+                  error: new Error('Model weights not downloaded'),
+                },
+              ],
               reason: 'Gemma 4 model weights must be downloaded before activating Apple Core AI.',
               reasonKey: '',
               valid: false,
             }
           }
-          return { errors: [], reason: '', reasonKey: '', valid: true }
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
         },
       }),
     ],

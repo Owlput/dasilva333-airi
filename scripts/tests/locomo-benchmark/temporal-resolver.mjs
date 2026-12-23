@@ -37,7 +37,7 @@ export function formatWeekOfMonth(date) {
  * Handles formats like: "3:47 pm on 17 March, 2022" -> "March 17, 2022 15:47:00"
  *
  * @param {string} str
- * @returns {string|null}
+ * @returns {string|null} Parsed date, or null when the input is not a recognized date.
  */
 export function parseLoCoMoDateTime(str) {
   if (!str)
@@ -63,7 +63,7 @@ export function parseLoCoMoDateTime(str) {
  * @param {string} rawExpression - e.g. "last week", "three days ago", "yesterday"
  * @param {string|Date} anchorDateInput - e.g. "2022-04-12T09:52:00" or "3:47 pm on 17 March, 2022"
  * @param {string} [turnId]
- * @returns {object|null}
+ * @returns {object|null} Resolved temporal expression with its date details, or null when unresolved.
  */
 export function resolveTemporalExpression(rawExpression, anchorDateInput, turnId = null) {
   if (!rawExpression || !anchorDateInput)
@@ -102,7 +102,15 @@ export function resolveTemporalExpression(rawExpression, anchorDateInput, turnId
   // 2. "three days ago" / "N days ago"
   const daysAgoMatch = raw.match(/(\d+|one|two|three|four|five|six|seven)\s+days?\s+ago/)
   if (daysAgoMatch) {
-    const numMap = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 }
+    const numMap = {
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+      six: 6,
+      seven: 7,
+    }
     const days = numMap[daysAgoMatch[1]] || Number.parseInt(daysAgoMatch[1], 10) || 3
     const targetDate = subDays(anchor, days)
     const formatted = format(targetDate, 'MMMM d, yyyy')

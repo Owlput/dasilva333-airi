@@ -3,7 +3,7 @@ import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { ProgressInfo } from '@xsai-transformers/shared/types'
 
-import type { ModelInfo, ProviderInstance } from '../../types'
+import type { ModelInfo } from '../../types'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
@@ -106,7 +106,9 @@ export function createMoondreamChatProvider(config: MoondreamConfig = {}): Moond
       model: model || defaultModelId,
       headers: {},
       fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const body = (init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : {}) as OpenAIChatBody
+        const body = (init?.body && typeof init.body === 'string'
+          ? JSON.parse(init.body)
+          : {}) as OpenAIChatBody
         const modelId = body.model?.trim() || defaultModelId
 
         if (engine.state !== 'ready') {
@@ -216,14 +218,16 @@ export const providerMoondreamLocal = defineProvider<MoondreamConfig>({
 
   /** The one vision-language checkpoint the engine ships. */
   taskModels: {
-    vision: [{ id: 'Xenova/moondream2', name: 'Moondream2 (1.6B ~700MB)' }],
+    vision: [
+      { id: 'Xenova/moondream2', name: 'Moondream2 (1.6B ~700MB)' },
+    ],
   },
 
   /** The weights land in the shared transformers.js scope, keyed by repo id. */
   cache: { store: 'transformers' },
 
   createProvider(config) {
-    return createMoondreamChatProvider(config) as unknown as ProviderInstance
+    return createMoondreamChatProvider(config)
   },
 
   validationRequiredWhen() {
@@ -262,13 +266,22 @@ export const providerMoondreamLocal = defineProvider<MoondreamConfig>({
           const model = config.model || 'Xenova/moondream2'
           if (!model) {
             return {
-              errors: [{ error: new Error('No model configured') }],
+              errors: [
+                {
+                  error: new Error('No model configured'),
+                },
+              ],
               reason: 'A model is required.',
               reasonKey: '',
               valid: false,
             }
           }
-          return { errors: [], reason: '', reasonKey: '', valid: true }
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
         },
       }),
     ],

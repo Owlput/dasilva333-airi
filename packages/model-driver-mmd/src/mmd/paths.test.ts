@@ -23,17 +23,17 @@ import {
 
 describe('zip detection', () => {
   it('recognises the local-file header magic', () => {
-    expect(isZipBytes(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2]))).toBe(true)
+    expect(isZipBytes(new Uint8Array([0x50, 0x4B, 0x03, 0x04, 1, 2]))).toBe(true)
   })
 
   it('rejects short input, other formats, and spanned archives', () => {
-    expect(isZipBytes(new Uint8Array([0x50, 0x4b]))).toBe(false)
+    expect(isZipBytes(new Uint8Array([0x50, 0x4B]))).toBe(false)
     // PMX magic 0x50 0x4d 0x58 ... ("PMX").
-    expect(isZipBytes(new Uint8Array([0x50, 0x4d, 0x58, 0x20]))).toBe(false)
+    expect(isZipBytes(new Uint8Array([0x50, 0x4D, 0x58, 0x20]))).toBe(false)
     expect(isZipBytes(new Uint8Array())).toBe(false)
     // NOTICE: PK\x07\x08 is a spanned archive; JSZip refuses to read one, so classifying it as a zip would
     // commit the import to bytes that cannot load. It is not a zip we can serve.
-    expect(isZipBytes(new Uint8Array([0x50, 0x4b, 0x07, 0x08]))).toBe(false)
+    expect(isZipBytes(new Uint8Array([0x50, 0x4B, 0x07, 0x08]))).toBe(false)
   })
 })
 
@@ -116,7 +116,9 @@ describe('the loader URL contract', () => {
   })
 
   it('leaves unknown requests alone (the loader reports them; faking a URL would hide the miss)', () => {
-    const map = buildArchiveUrlMap([{ path: 'a.png', url: 'blob:a' }])
+    const map = buildArchiveUrlMap([
+      { path: 'a.png', url: 'blob:a' },
+    ])
     expect(resolveArchiveUrl('missing.png', 'blob:model', 'pmx', map)).toBe('missing.png')
   })
 })

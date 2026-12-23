@@ -150,8 +150,15 @@ function normalizeTab(tab?: string): string {
     return 'character'
   if (tab === 'modules')
     return 'engine'
-  if (['character', 'directives', 'engine', 'proactivity', 'gallery'].includes(tab))
+  if ([
+    'character',
+    'directives',
+    'engine',
+    'proactivity',
+    'gallery',
+  ].includes(tab)) {
     return tab
+  }
   return 'character'
 }
 
@@ -204,7 +211,7 @@ const tabs = computed<Tab[]>(() => [
 // Active tab state
 const activeTab = computed({
   get: () => {
-    if (!tabs.value.find(tab => tab.id === activeTabId.value))
+    if (!tabs.value.some(tab => tab.id === activeTabId.value))
       return tabs.value[0]?.id || 'character'
     return activeTabId.value
   },
@@ -232,11 +239,13 @@ const activeConcepts = computed<string[]>(() => airiExt.value?.active_concepts |
 
 const conceptsList = computed(() => {
   return Object.entries(visualAssets.value).map(([key, asset]) => {
-    const a = asset as any
+    const a = asset as unknown
     const isBase = a?.isBase ?? false
     const isActiveConcept = activeConcepts.value.includes(key)
     const modelId = a?.manifestation?.modelId
-    const matchedModel = modelId ? (displayModelsStore.displayModels || []).find((m: any) => m.id === modelId) : null
+    const matchedModel = modelId
+      ? (displayModelsStore.displayModels || []).find((m: unknown) => m.id === modelId)
+      : null
     return {
       key,
       name: a?.name || key,
@@ -458,7 +467,7 @@ const directives = computed<DirectiveItem[]>(() => {
   // 12. Custom Agent Prompts
   if (airiExt.value?.agents) {
     Object.entries(airiExt.value.agents).forEach(([agentKey, agentVal]) => {
-      const agentObj = agentVal as any
+      const agentObj = agentVal as unknown
       if (agentObj?.prompt) {
         list.push({
           id: `agent_${agentKey}`,
@@ -484,14 +493,16 @@ const resolvedDisplayModel = computed(() => {
   const modelId = moduleSettings.value.displayModelId
   if (!modelId)
     return null
-  return (displayModelsStore.displayModels || []).find((m: any) => m.id === modelId)
+  return (displayModelsStore.displayModels || []).find((m: unknown) => m.id === modelId)
 })
 
 const generationEnabled = computed(() => airiExt.value?.generation?.enabled ?? false)
 const generationMaxTokens = computed(() => airiExt.value?.generation?.known?.maxTokens ?? 'Default (Uncapped)')
 const generationContextWidth = computed(() => {
   const width = airiExt.value?.generation?.known?.contextWidth
-  return width ? `${width.toLocaleString()} tokens` : 'Default / Auto'
+  return width
+    ? `${width.toLocaleString()} tokens`
+    : 'Default / Auto'
 })
 const generationReasoningFallback = computed(() => airiExt.value?.generation?.known?.reasoningFallback ?? true)
 
@@ -517,23 +528,63 @@ const allowedToolsList = computed(() => {
   const hasWebSearch = tools !== undefined && (tools.includes('web_search') || tools.includes('mcp_web_search'))
   const hasFilesystem = tools !== undefined && (tools.includes('filesystem') || tools.includes('mcp_filesystem'))
   const hasMotion = tools !== undefined && tools.includes('generate_motion')
-  const knownKeys = ['text_journal', 'image_journal', 'web_search', 'mcp_web_search', 'filesystem', 'mcp_filesystem', 'generate_motion']
+  const knownKeys = [
+    'text_journal',
+    'image_journal',
+    'web_search',
+    'mcp_web_search',
+    'filesystem',
+    'mcp_filesystem',
+    'generate_motion',
+  ]
   const customTools = (tools || []).filter(t => !knownKeys.includes(t))
 
   return [
-    { id: 'text_journal', label: 'Sacred Text Journal', icon: 'i-solar:notebook-bold-duotone', enabled: hasTextJournal },
-    { id: 'image_journal', label: 'Image Journal (Selfie & Art)', icon: 'i-solar:gallery-wide-bold-duotone', enabled: hasImageJournal },
-    { id: 'web_search', label: 'Web Search Grounding', icon: 'i-solar:global-bold-duotone', enabled: hasWebSearch },
-    { id: 'filesystem', label: 'Local Filesystem & Workspace', icon: 'i-solar:folder-with-files-bold-duotone', enabled: hasFilesystem },
-    { id: 'generate_motion', label: 'Dynamic Motion Generator', icon: 'i-solar:running-bold-duotone', enabled: hasMotion },
-    ...customTools.map(ct => ({ id: ct, label: ct, icon: 'i-solar:plug-circle-bold-duotone', enabled: true })),
+    {
+      id: 'text_journal',
+      label: 'Sacred Text Journal',
+      icon: 'i-solar:notebook-bold-duotone',
+      enabled: hasTextJournal,
+    },
+    {
+      id: 'image_journal',
+      label: 'Image Journal (Selfie & Art)',
+      icon: 'i-solar:gallery-wide-bold-duotone',
+      enabled: hasImageJournal,
+    },
+    {
+      id: 'web_search',
+      label: 'Web Search Grounding',
+      icon: 'i-solar:global-bold-duotone',
+      enabled: hasWebSearch,
+    },
+    {
+      id: 'filesystem',
+      label: 'Local Filesystem & Workspace',
+      icon: 'i-solar:folder-with-files-bold-duotone',
+      enabled: hasFilesystem,
+    },
+    {
+      id: 'generate_motion',
+      label: 'Dynamic Motion Generator',
+      icon: 'i-solar:running-bold-duotone',
+      enabled: hasMotion,
+    },
+    ...customTools.map(ct => ({
+      id: ct,
+      label: ct,
+      icon: 'i-solar:plug-circle-bold-duotone',
+      enabled: true,
+    })),
   ]
 })
 
 // Autonomous Artistry (Director)
 const artistryAutonomousEnabled = computed(() => airiExt.value?.artistry?.autonomousEnabled ?? false)
 const artistryAutonomousThreshold = computed(() => airiExt.value?.artistry?.autonomousThreshold ?? 49)
-const artistryAutonomousModelMode = computed(() => airiExt.value?.artistry?.autonomousModelMode === 'custom' ? 'Custom Provider & Model' : 'Inherit Consciousness')
+const artistryAutonomousModelMode = computed(() => airiExt.value?.artistry?.autonomousModelMode === 'custom'
+  ? 'Custom Provider & Model'
+  : 'Inherit Consciousness')
 const artistrySpawnMode = computed(() => {
   const mode = airiExt.value?.artistry?.spawnMode ?? 'bg'
   if (mode === 'widget')
@@ -548,7 +599,9 @@ const artistryResolvedModel = computed(() => airiExt.value?.artistry?.model || '
 // -------------------------------------------------------------
 // TAB 4: Proactivity (STMM, Dream State, Screen Watching, Heartbeats, Operating Schedule)
 // -------------------------------------------------------------
-const shortTermMemoryEnabled = computed(() => airiExt.value?.shortTermMemory ? (airiExt.value.shortTermMemory.enabled ?? true) : true)
+const shortTermMemoryEnabled = computed(() => airiExt.value?.shortTermMemory
+  ? (airiExt.value.shortTermMemory.enabled ?? true)
+  : true)
 const shortTermMemoryWindowSize = computed(() => airiExt.value?.shortTermMemory?.windowSize ?? 3)
 const shortTermMemoryTokenBudget = computed(() => (airiExt.value?.shortTermMemory?.tokenBudgetPerDay ?? 1000).toLocaleString())
 

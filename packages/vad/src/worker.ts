@@ -1,11 +1,10 @@
+import type { PreTrainedModel } from '@huggingface/transformers'
 /**
  * Voice Activity Detection (VAD) Web Worker.
  *
  * Runs the Xenova/Silero-VAD model inference off the main thread.
  * Uses the unified inference protocol from protocol.ts.
  */
-
-import type { PreTrainedModel } from '@huggingface/transformers'
 import type {
   ErrorResponse,
   InferenceResultResponse,
@@ -17,7 +16,8 @@ import type {
 } from '@proj-airi/inference-sdk/protocol'
 import type { VADInput, VADOutput } from '@proj-airi/inference-sdk/providers/vad'
 
-import { AutoModel, env, Tensor } from '@huggingface/transformers'
+import { AutoModel, env, PretrainedConfig, Tensor } from '@huggingface/transformers'
+import { errorMessageFrom } from '@moeru/std'
 import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
 import { behaviorOf, classifyError } from '@proj-airi/inference-sdk/protocol'
 import { configureOrt } from '@proj-airi/onnx-runner'
@@ -58,7 +58,7 @@ function sendProgress(requestId: string, percent: number, message?: string): voi
 }
 
 function sendError(requestId: string, error: unknown, phase?: 'load' | 'inference'): void {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessageFrom(error) ?? (String(error))
   const code = classifyError(error, phase)
   const msg: ErrorResponse = {
     type: 'error',
@@ -133,10 +133,13 @@ async function loadModel(request: LoadModelRequest): Promise<void> {
 
     model = await AutoModel.from_pretrained(MODEL_ID, {
       device,
-      config: { model_type: 'custom' } as any,
+      config: new PretrainedConfig({ model_type: 'custom' }),
       dtype: 'fp32', // Use full precision for Silero VAD stability
-      progress_callback: (progress: any) => {
-        sendProgress(requestId, progress?.progress ?? -1, progress?.status)
+      progress_callback: (progress) => {
+        if (progress.status === 'progress' || progress.status === 'progress_total')
+          sendProgress(requestId, progress.progress ?? -1, progress.status)
+        else
+          sendProgress(requestId, -1, progress.status)
       },
     })
 

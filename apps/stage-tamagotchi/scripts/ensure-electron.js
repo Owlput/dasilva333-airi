@@ -1,9 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import process, { env } from 'node:process'
 
 import { execSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { env } from 'node:process'
 
 const require = createRequire(import.meta.url)
 
@@ -36,7 +36,7 @@ function sanitizePathTxt(electronDir) {
       if (rawContent !== trimmed || trimmed === 'Electron uninstall' || trimmed !== platformPath) {
         if (fs.existsSync(expectedBinaryPath)) {
           fs.writeFileSync(pathFile, platformPath)
-          console.log(`[AIRI] Auto-repaired path.txt to point to valid binary (${platformPath}).`)
+          console.info(`[AIRI] Auto-repaired path.txt to point to valid binary (${platformPath}).`)
           return true
         }
       }
@@ -48,7 +48,7 @@ function sanitizePathTxt(electronDir) {
   else if (fs.existsSync(expectedBinaryPath)) {
     try {
       fs.writeFileSync(pathFile, platformPath)
-      console.log(`[AIRI] Created missing path.txt pointing to (${platformPath}).`)
+      console.info(`[AIRI] Created missing path.txt pointing to (${platformPath}).`)
       return true
     }
     catch {
@@ -84,14 +84,11 @@ function isElectronBroken(electronDir, distDir) {
 }
 
 function ensureElectron() {
-  // NOTICE: Electron 42 stopped downloading its binary from `postinstall` and
-  // Electron 43 removed `ELECTRON_SKIP_BINARY_DOWNLOAD`, so upstream the flag no
-  // longer suppresses anything. `nix/package.nix` still sets it because the Nix
-  // build has no network at install time and supplies the runtime through
-  // electron-builder's `electronDist` instead. Honour the same contract here so
-  // the Nix build does not start trying to download in its sandbox.
+  // NOTICE: Electron 42 dropped postinstall binary downloads and 43 removed
+  // `ELECTRON_SKIP_BINARY_DOWNLOAD`. Nix still sets it because its sandbox has no
+  // network and supplies Electron via `electronDist`; honor it here too.
   if (env.ELECTRON_SKIP_BINARY_DOWNLOAD) {
-    console.log('[AIRI] ELECTRON_SKIP_BINARY_DOWNLOAD is set; skipping Electron binary repair.')
+    console.info('[AIRI] ELECTRON_SKIP_BINARY_DOWNLOAD is set; skipping Electron binary repair.')
     return
   }
 
@@ -114,7 +111,9 @@ function ensureElectron() {
     let detail
     try {
       const entries = fs.readdirSync(distDir)
-      detail = `${entries.length} entries: ${entries.slice(0, 12).join(', ')}${entries.length > 12 ? ', ...' : ''}`
+      detail = `${entries.length} entries: ${entries.slice(0, 12).join(', ')}${entries.length > 12
+        ? ', ...'
+        : ''}`
     }
     catch (err) {
       detail = `unreadable (${err.message})`
@@ -134,12 +133,9 @@ function ensureElectron() {
 
     const installScript = path.join(electronDir, 'install.js')
     if (fs.existsSync(installScript)) {
-      // NOTICE: install.js short-circuits when dist/version + path.txt look
-      // valid, which can disagree with the actual binary on disk (partially
-      // restored installs, interrupted downloads). Since we already decided
-      // the runtime is broken, wipe the stale state first so the reinstall
-      // cannot skip, and bypass the @electron/get zip cache so a corrupt
-      // cached archive cannot reproduce the same broken state.
+      // NOTICE: install.js trusts a stale dist/version + path.txt, which can
+      // disagree with the binary on disk. Wipe that state and bypass the
+      // @electron/get cache so a broken install cannot reproduce itself.
       try {
         fs.rmSync(distDir, { recursive: true, force: true })
         console.warn('[AIRI] Removed stale dist directory.')
@@ -171,7 +167,7 @@ function ensureElectron() {
       process.exit(1)
     }
     else {
-      console.log('[AIRI] Electron binary runtime repaired successfully.')
+      console.info('[AIRI] Electron binary runtime repaired successfully.')
     }
   }
 }

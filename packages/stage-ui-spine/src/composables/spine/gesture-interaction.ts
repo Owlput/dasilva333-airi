@@ -1,6 +1,7 @@
-import type { AnimationState, Skeleton } from '@esotericsoftware/spine-webgl'
+import type { AnimationState, Bone, Skeleton } from '@esotericsoftware/spine-webgl'
 import type { Ref } from 'vue'
 
+import { Vector2 } from '@esotericsoftware/spine-webgl'
 import { ref } from 'vue'
 
 export interface SpineHitArea {
@@ -28,6 +29,12 @@ export interface SpineHitArea {
   }
 }
 
+export interface SpineMotionConfig {
+  file?: string
+  sound?: string
+  audio?: string
+}
+
 export interface SpineGestureOptions {
   canvas: Ref<HTMLCanvasElement | undefined>
   skeleton: () => Skeleton | undefined
@@ -35,7 +42,7 @@ export interface SpineGestureOptions {
   hitDetectionMode: Ref<'bounds' | 'radial'>
   radialHitRadius: Ref<number>
   model0HitAreas: () => SpineHitArea[]
-  model0Motions: () => Record<string, any[]>
+  model0Motions: () => Record<string, SpineMotionConfig[]>
   loadedBlobUrls: () => Record<string, string> | undefined
   fastSpeedThreshold?: number
   tapMaxDurationMs?: number
@@ -111,7 +118,9 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
   }
 
   function playSoundUrl(url: string, stopPrevious = true) {
-    const hash = typeof window !== 'undefined' ? window.location.hash || '#/' : '#/'
+    const hash = typeof window !== 'undefined'
+      ? window.location.hash || '#/'
+      : '#/'
     const isStage = hash === '#/' || hash.startsWith('#/stage') || hash.startsWith('#/actor')
     if (!isStage)
       return
@@ -196,7 +205,7 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
     }
   }
 
-  function checkBoneHit(areaName: string, bone: any, targetX: number, targetY: number): boolean {
+  function checkBoneHit(areaName: string, bone: Bone, targetX: number, targetY: number): boolean {
     const canvasEl = options.canvas.value
     const skel = options.skeleton()
     if (!canvasEl || !skel)
@@ -215,9 +224,9 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
     // Bounds / BoundingBox Mode check
     const slot = skel.findSlot(areaName) || skel.findSlot(bone.data.name)
     if (slot && slot.attachment) {
-      const offset = { x: 0, y: 0 } as any
-      const size = { x: 0, y: 0 } as any
-      skel.getBounds?.(offset, size, [])
+      const offset = new Vector2()
+      const size = new Vector2()
+      skel.getBounds(offset, size, [])
     }
 
     const radius = options.radialHitRadius.value || 35
@@ -324,7 +333,7 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
     return area.type || 'tap'
   }
 
-  function isDescendantOf(child: any, parent: any): boolean {
+  function isDescendantOf(child: Bone, parent: Bone): boolean {
     let curr = child.parent
     while (curr) {
       if (curr === parent)
@@ -334,7 +343,7 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
     return false
   }
 
-  function setBoneWorldDisplacement(bone: any, worldDx: number, worldDy: number) {
+  function setBoneWorldDisplacement(bone: Bone, worldDx: number, worldDy: number) {
     const parent = bone.parent
     if (!parent) {
       bone.x = bone.data.x + worldDx
@@ -344,14 +353,11 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
 
     // Spine's built-in localToWorld computes exact world coordinate of setup pose
     const setupWorld = typeof parent.localToWorld === 'function'
-      ? parent.localToWorld({ x: bone.data.x, y: bone.data.y })
+      ? parent.localToWorld(new Vector2(bone.data.x, bone.data.y))
       : { x: parent.worldX + bone.data.x, y: parent.worldY + bone.data.y }
 
     // Target world position after mouse pull displacement
-    const targetWorld = {
-      x: setupWorld.x + worldDx,
-      y: setupWorld.y + worldDy,
-    }
+    const targetWorld = new Vector2(setupWorld.x + worldDx, setupWorld.y + worldDy)
 
     // Spine's built-in worldToLocal matrix inverse transforms target back to exact parent local bone space
     if (typeof parent.worldToLocal === 'function') {
@@ -360,11 +366,11 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
       bone.y = targetLocal.y
     }
     else {
-      const rad = -(parent.worldRotationX || 0) * (Math.PI / 180)
+      const rad = -parent.getWorldRotationX() * (Math.PI / 180)
       const cos = Math.cos(rad)
       const sin = Math.sin(rad)
-      const scaleX = Math.abs(parent.worldScaleX || 1)
-      const scaleY = Math.abs(parent.worldScaleY || 1)
+      const scaleX = Math.abs(parent.getWorldScaleX() || 1)
+      const scaleY = Math.abs(parent.getWorldScaleY() || 1)
 
       bone.x = bone.data.x + (worldDx * cos - worldDy * sin) / scaleX
       bone.y = bone.data.y + (worldDx * sin + worldDy * cos) / scaleY
@@ -394,7 +400,9 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
     const stiffness = currentPullArea.spring?.stiffness ?? 1680
     const damping = currentPullArea.spring?.damping ?? 20
 
-    const followerName = currentPullArea.follower?.bone || (boneName.endsWith('_Re') ? boneName : `${boneName}_Re`)
+    const followerName = currentPullArea.follower?.bone || (boneName.endsWith('_Re')
+      ? boneName
+      : `${boneName}_Re`)
     const followerBone = skel.findBone(followerName)
 
     if (!isDraggingPull) {
@@ -439,8 +447,12 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
       }
       else {
         const mode = currentPullArea.follower?.mode || 'same'
-        const fWorldX = mode === 'mirror' ? -pullOffset.value.x : pullOffset.value.x
-        const fWorldY = mode === 'mirror' ? -pullOffset.value.y : pullOffset.value.y
+        const fWorldX = mode === 'mirror'
+          ? -pullOffset.value.x
+          : pullOffset.value.x
+        const fWorldY = mode === 'mirror'
+          ? -pullOffset.value.y
+          : pullOffset.value.y
 
         setBoneWorldDisplacement(followerBone, fWorldX, fWorldY)
       }
@@ -542,8 +554,12 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
       const scaleX = Math.abs(skel?.scaleX || 1)
       const scaleY = Math.abs(skel?.scaleY || 1)
 
-      const dprX = canvasEl ? canvasEl.width / (canvasEl.clientWidth || 1) : 1
-      const dprY = canvasEl ? canvasEl.height / (canvasEl.clientHeight || 1) : 1
+      const dprX = canvasEl
+        ? canvasEl.width / (canvasEl.clientWidth || 1)
+        : 1
+      const dprY = canvasEl
+        ? canvasEl.height / (canvasEl.clientHeight || 1)
+        : 1
 
       const cssDx = event.clientX - pointerDownClientX
       const cssDy = event.clientY - pointerDownClientY
@@ -625,7 +641,7 @@ export function useSpineGestureInteraction(options: SpineGestureOptions) {
 
       let smashMotionSound: string | undefined
       if (tapMotions && Array.isArray(tapMotions)) {
-        const matched = tapMotions.find((m: any) => m.file?.includes('Smash') || m.sound?.includes('Smash') || m.audio?.includes('Smash'))
+        const matched = tapMotions.find(m => m.file?.includes('Smash') || m.sound?.includes('Smash') || m.audio?.includes('Smash'))
         smashMotionSound = matched?.sound || matched?.audio || tapMotions[0]?.sound || tapMotions[0]?.audio
       }
 

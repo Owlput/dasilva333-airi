@@ -61,13 +61,13 @@ export const providerCloudflareWorkersAI = defineProvider<CloudflareWorkersAICon
   },
 
   createProvider(config) {
-    const baseAI = createWorkersAI(config.apiKey ?? '', config.accountId ?? '') as any
+    const baseAI = createWorkersAI(config.apiKey ?? '', config.accountId ?? '')
     const rawChat = baseAI.chat.bind(baseAI)
 
     // Chat provider that renews the OAuth token on 401 and retries once.
     baseAI.chat = (model: string) => {
       const chatConfig = rawChat(model)
-      const originalFetch = chatConfig.fetch ?? globalThis.fetch
+      const originalFetch = (chatConfig.fetch ?? globalThis.fetch) as typeof globalThis.fetch
 
       chatConfig.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
         let res = await originalFetch(input, init)
@@ -174,17 +174,29 @@ export const providerCloudflareWorkersAI = defineProvider<CloudflareWorkersAICon
         name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
         validator: async (config) => {
           const errors: Array<{ error: unknown }> = []
-          const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-          const accountId = typeof config.accountId === 'string' ? config.accountId.trim() : ''
+          const apiKey = typeof config.apiKey === 'string'
+            ? config.apiKey.trim()
+            : ''
+          const accountId = typeof config.accountId === 'string'
+            ? config.accountId.trim()
+            : ''
 
-          if (!apiKey)
-            errors.push({ error: new Error('API token is required.') })
-          if (!accountId)
-            errors.push({ error: new Error('Account ID is required.') })
+          if (!apiKey) {
+            errors.push({
+              error: new Error('API token is required.'),
+            })
+          }
+          if (!accountId) {
+            errors.push({
+              error: new Error('Account ID is required.'),
+            })
+          }
 
           return {
             errors,
-            reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
             reasonKey: '',
             valid: errors.length === 0,
           }

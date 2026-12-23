@@ -57,9 +57,10 @@ export type ProviderFormFields<TConfig> = {
 }
 
 /** The defaults a field map declares, in config order. */
-export function defaultsFromFields(fields: ProviderFormFields<any>): Record<string, unknown> {
+export function defaultsFromFields<TConfig>(fields: ProviderFormFields<TConfig>): Record<string, unknown> {
   const defaults: Record<string, unknown> = {}
-  for (const [key, spec] of Object.entries(fields)) {
+  for (const key of Object.keys(fields) as Array<keyof TConfig & string>) {
+    const spec = fields[key]
     if (spec.default !== undefined)
       defaults[key] = spec.default
   }

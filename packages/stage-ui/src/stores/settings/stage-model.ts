@@ -25,7 +25,7 @@ let stageModelEpoch = 0
  */
 export function isControlStripWindow(): boolean {
   return typeof window !== 'undefined'
-    && Boolean((window as any).electron)
+    && Boolean((window as unknown).electron)
     && (window.location.hash === '#/' || window.location.hash === '')
 }
 
@@ -137,10 +137,10 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
       return
     }
 
-    // NOTICE: The Control Strip draws no stage. The Actor Stage window resolves and mounts the character itself
-    // through the model-driver host, so resolving it here only pulled the display-model catalog — and, for an
-    // imported model, the model binary — into a window whose only use of the result was a renderer label. The
-    // return sits above the catalog access so that window never even instantiates the display-model store.
+    // NOTICE: The Control Strip draws no stage. The Actor Stage window resolves and
+    // mounts the character via the model-driver host. Resolving here only pulled the
+    // display-model catalog and binaries into a window that needed a renderer label.
+    // Return before catalog access so that window never instantiates the store.
     if (isControlStripWindow())
       return
 
@@ -153,17 +153,19 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
       await displayModelsStore.ensureLoaded()
       const model = await displayModelsStore.getDisplayModel(selectedModelId)
 
-      console.log('[StageModel:performUpdateStageModel] Fetched model from displayModelsStore:', {
+      console.info('[StageModel:performUpdateStageModel] Fetched model from displayModelsStore:', {
         selectedModelId,
         modelFound: !!model,
         modelType: model?.type,
         modelFormat: model?.format,
-        file: (model as any)?.file,
-        fileType: typeof (model as any)?.file,
-        fileIsFile: (model as any)?.file instanceof File,
-        fileIsBlob: (model as any)?.file instanceof Blob,
-        fileHasArrayBuffer: typeof (model as any)?.file?.arrayBuffer === 'function',
-        fileKeys: (model as any)?.file && typeof (model as any)?.file === 'object' ? Object.keys((model as any)?.file) : [],
+        file: (model as unknown)?.file,
+        fileType: typeof (model as unknown)?.file,
+        fileIsFile: (model as unknown)?.file instanceof File,
+        fileIsBlob: (model as unknown)?.file instanceof Blob,
+        fileHasArrayBuffer: typeof (model as unknown)?.file?.arrayBuffer === 'function',
+        fileKeys: (model as unknown)?.file && typeof (model as unknown)?.file === 'object'
+          ? Object.keys((model as unknown)?.file)
+          : [],
       })
 
       if (!model) {
@@ -188,14 +190,23 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
           stageModelSelectedFile.value = model.file
           // Update renderer just in case
           switch (model.format) {
-            case DisplayModelFormat.Live2dZip: stageModelRenderer.value = 'live2d'; break
-            case DisplayModelFormat.VRM: stageModelRenderer.value = 'vrm'; break
-            case DisplayModelFormat.SpineZip: stageModelRenderer.value = 'spine'; break
+            case DisplayModelFormat.Live2dZip:
+              stageModelRenderer.value = 'live2d'
+              break
+            case DisplayModelFormat.VRM:
+              stageModelRenderer.value = 'vrm'
+              break
+            case DisplayModelFormat.SpineZip:
+              stageModelRenderer.value = 'spine'
+              break
             case DisplayModelFormat.PMXZip:
             case DisplayModelFormat.PMXDirectory:
             case DisplayModelFormat.PMD:
-              stageModelRenderer.value = 'mmd'; break
-            default: stageModelRenderer.value = 'disabled'; break
+              stageModelRenderer.value = 'mmd'
+              break
+            default:
+              stageModelRenderer.value = 'disabled'
+              break
           }
           return
         }
@@ -284,12 +295,10 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
     }
   }
 
-  // A resolution already in flight for the same id absorbs further requests. Boot carries
-  // the same id three times (both card watchers, then the stage page's mount) because each
-  // caller evaluates its gate before the first resolution has awaited; without this the
-  // queue re-read the model from IndexedDB and minted a second blob URL for the same file.
-  // Only *concurrent* duplicates collapse — an explicit refresh after it settles still runs,
-  // which the VRM/MMD reload paths depend on.
+  // A resolution in flight for the same id absorbs further requests. Boot sends it three
+  // times (two card watchers, then stage mount) before any await settles; otherwise the
+  // queue re-read the model from IndexedDB and minted another blob URL. Only concurrent
+  // duplicates collapse; an explicit refresh still runs after settle.
   let resolutionInFlight: { id: string, task: Promise<void> } | null = null
 
   async function updateStageModel(reason?: string): Promise<void> {
@@ -320,8 +329,8 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
   }
 
   let inFlightSyncModelId = ''
-  async function syncVrmToStageMate(model: any): Promise<void> {
-    if (typeof window === 'undefined' || !(window as any).electron || !model?.file)
+  async function syncVrmToStageMate(model: unknown): Promise<void> {
+    if (typeof window === 'undefined' || !(window as unknown).electron || !model?.file)
       return
 
     if (inFlightSyncModelId === model.id)
@@ -336,7 +345,11 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
       const positioningStore = usePositioningStore()
       const pos = positioningStore.getPosition(model.id)
       const rawPos = pos
-        ? { x: Number(pos.x ?? 0), y: Number(pos.y ?? 0), scale: Number(pos.scale ?? 1) }
+        ? {
+            x: Number(pos.x ?? 0),
+            y: Number(pos.y ?? 0),
+            scale: Number(pos.scale ?? 1),
+          }
         : { x: 0, y: 0, scale: 1 }
 
       const ensureModel = useElectronEventaInvoke(electronStageMateEnsureModel)
@@ -349,7 +362,7 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
       })
 
       if (checkRes?.status === 'need_binary') {
-        console.log(`[StageModel] Stage-Mate cache MISS for ${model.id}. Transferring binary to Main process...`)
+        console.info(`[StageModel] Stage-Mate cache MISS for ${model.id}. Transferring binary to Main process...`)
         const arrayBuffer = await model.file.arrayBuffer()
         await saveModel({
           modelId: String(model.id),
@@ -357,10 +370,10 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
           data: new Uint8Array(arrayBuffer),
           position: rawPos,
         })
-        console.log(`[StageModel] Stage-Mate cache saved for ${model.id}.`)
+        console.info(`[StageModel] Stage-Mate cache saved for ${model.id}.`)
       }
       else {
-        console.log(`[StageModel] Stage-Mate cache HIT for ${model.id}. Zero binary transferred across IPC.`)
+        console.info(`[StageModel] Stage-Mate cache HIT for ${model.id}. Zero binary transferred across IPC.`)
       }
     }
     catch (err) {
@@ -379,7 +392,7 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
   // Named (not inline) so the HMR dispose ledger below can remove exactly this
   // listener. An inline arrow would be unremovable, duplicating positioning
   // writes on every reload of this module.
-  const handleStageMatePositionChanged = async (_event: any, data: any) => {
+  const handleStageMatePositionChanged = async (_event: unknown, data: unknown) => {
     if (data?.modelId) {
       try {
         const { usePositioningStore } = await import('./positioning')
@@ -394,8 +407,8 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
     }
   }
 
-  if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-    ;(window as any).electron.ipcRenderer.on('stage-mate:model-position-changed', handleStageMatePositionChanged)
+  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+    ;(window as unknown).electron.ipcRenderer.on('stage-mate:model-position-changed', handleStageMatePositionChanged)
     // Stash on shared hot.data so the dispose ledger below removes exactly
     // this generation's listener (setup-scope closures are otherwise unreachable).
     const hotData = import.meta.hot?.data as { stageMatePositionHandler?: typeof handleStageMatePositionChanged } | undefined
@@ -451,22 +464,22 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
   }
 })
 
-// NOT a Phase-0B-pure store despite the briefing: this module owns an
-// ipcRenderer listener, Blob URLs, and ImageBitmaps, so a bare accept would
-// duplicate native listeners per reload. Accept + single dispose ledger
-// (Strategy E) + epoch guard (Strategy C) instead — the 0C-lite the source
-// requires. Blob/ImageBitmap refs transfer via Pinia state patching; the
-// unload listener is idempotent. No-op in production (import.meta.hot is undefined).
+// Not a pure Phase-0B store: it owns an ipcRenderer listener, Blob URLs, and
+// ImageBitmaps, so accept duplicates native listeners per reload. Use Accept, a single
+// dispose ledger (Strategy E), and an epoch guard (Strategy C). Blob/ImageBitmap refs
+// transfer via Pinia state; the unload listener is idempotent. Production is a no-op.
 if (import.meta.hot) {
   import.meta.hot.accept(acceptHMRUpdate(useSettingsStageModel, import.meta.hot))
 
   import.meta.hot.dispose(() => {
     stageModelEpoch++
     try {
-      const ipc = (typeof window !== 'undefined' ? (window as any).electron?.ipcRenderer : undefined) as
-        | { removeListener: (channel: string, listener: (...args: any[]) => void) => void }
+      const ipc = (typeof window !== 'undefined'
+        ? (window as unknown).electron?.ipcRenderer
+        : undefined) as
+        | { removeListener: (channel: string, listener: (...args: unknown[]) => void) => void }
         | undefined
-      const stashed = (import.meta.hot?.data as { stageMatePositionHandler?: (...args: any[]) => void } | undefined)?.stageMatePositionHandler
+      const stashed = (import.meta.hot?.data as { stageMatePositionHandler?: (...args: unknown[]) => void } | undefined)?.stageMatePositionHandler
       if (typeof ipc?.removeListener === 'function' && stashed)
         ipc.removeListener('stage-mate:model-position-changed', stashed)
     }

@@ -25,7 +25,11 @@ describe('live2d import entry', () => {
 
   it('reports an input it cannot read as a blocking finding, not as a failure', async () => {
     const entry = createImportEntry({ services })
-    const probed = await entry.probe({ files: [new File(['not a live2d archive'], 'model.txt')] })
+    const probed = await entry.probe({
+      files: [
+        new File(['not a live2d archive'], 'model.txt'),
+      ],
+    })
 
     expect(probed.ok).toBe(true)
     if (!probed.ok)
@@ -37,7 +41,11 @@ describe('live2d import entry', () => {
 
   it('still answers with a commit callback, which refuses the same input', async () => {
     const entry = createImportEntry({ services })
-    const probed = await entry.probe({ files: [new File(['not a live2d archive'], 'model.txt')] })
+    const probed = await entry.probe({
+      files: [
+        new File(['not a live2d archive'], 'model.txt'),
+      ],
+    })
     if (!probed.ok)
       throw new Error('the probe should answer a readable result')
 

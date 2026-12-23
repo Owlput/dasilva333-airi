@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CompanionAlignmentConfig, VaultInspectionReport } from '@proj-airi/stage-ui/utils/data-vault'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useDataMaintenance } from '@proj-airi/stage-ui/composables/use-data-maintenance'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { Button } from '@proj-airi/ui'
@@ -13,7 +14,7 @@ import {
 } from 'reka-ui'
 import { computed, reactive, ref } from 'vue'
 
-const props = defineProps<{
+defineProps<{
   modelValue: boolean
 }>()
 
@@ -78,7 +79,7 @@ async function processFiles(files: FileList | File[]) {
   }
   catch (e) {
     console.error('Failed to inspect import payload', e)
-    errorMessage.value = e instanceof Error ? e.message : 'Failed to parse import files'
+    errorMessage.value = errorMessageFrom(e) ?? ('Failed to parse import files')
     step.value = 'dropzone'
   }
 }
@@ -116,7 +117,7 @@ async function handleCommit() {
   }
   catch (e) {
     console.error('Import commit failed', e)
-    errorMessage.value = e instanceof Error ? e.message : 'Import failed'
+    errorMessage.value = errorMessageFrom(e) ?? ('Import failed')
     step.value = 'ready'
   }
 }

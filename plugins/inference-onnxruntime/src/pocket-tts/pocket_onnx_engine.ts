@@ -114,10 +114,14 @@ function parseNpyFloat32(buffer: ArrayBuffer): { data: Float32Array, shape: numb
       throw new Error('Invalid NPY magic header')
   }
   const major = view.getUint8(6)
-  const headerLen = major === 1 ? view.getUint16(8, true) : view.getUint32(8, true)
-  const headerOffset = major === 1 ? 10 : 12
+  const headerLen = major === 1
+    ? view.getUint16(8, true)
+    : view.getUint32(8, true)
+  const headerOffset = major === 1
+    ? 10
+    : 12
   const headerText = new TextDecoder().decode(new Uint8Array(buffer, headerOffset, headerLen))
-  const shapeMatch = headerText.match(/\(\s*([0-9,\s]+)\)/)
+  const shapeMatch = headerText.match(/\(([0-9,\s]+)\)/)
   if (!shapeMatch)
     throw new Error('Could not parse NPY shape')
   const shape = shapeMatch[1]
@@ -127,7 +131,10 @@ function parseNpyFloat32(buffer: ArrayBuffer): { data: Float32Array, shape: numb
     .map(part => Number.parseInt(part, 10))
   const dataOffset = headerOffset + headerLen
   // NOTICE: slice+copy — `new Float32Array(buffer, dataOffset)` would throw on misaligned offsets
-  return { data: new Float32Array(buffer.slice(dataOffset)), shape }
+  return {
+    data: new Float32Array(buffer.slice(dataOffset)),
+    shape,
+  }
 }
 
 export async function getOrLoadPocketSessions(langFolder: string): Promise<PocketEngineSessions> {
@@ -199,7 +206,11 @@ interface SentencePieceProcessorLike {
   decodeIds: (ids: number[]) => string
 }
 
-let sentencePieceModulePromise: Promise<any> | null = null
+interface SentencePieceModule {
+  SentencePieceProcessor: new () => SentencePieceProcessorLike
+}
+
+let sentencePieceModulePromise: Promise<SentencePieceModule> | null = null
 const tokenizerCache: Record<string, Promise<SentencePieceProcessorLike>> = {}
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -210,7 +221,7 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-async function getSentencePieceModule(): Promise<any> {
+async function getSentencePieceModule(): Promise<SentencePieceModule> {
   sentencePieceModulePromise ??= (async () => {
     // Ensure the module is in OPFS, then import it via a same-origin blob URL so
     // the browser accepts its MIME type (HF serves the raw file as text/plain).
@@ -302,13 +313,15 @@ function prepareTextPrompt(text: string, bundle: PocketBundleManifest): { text: 
     prompt = prompt.replace(/;/g, ',')
 
   const wordCount = prompt.split(/\s+/).filter(Boolean).length
-  let framesAfterEos = wordCount <= 4 ? 3 : 1
+  let framesAfterEos = wordCount <= 4
+    ? 3
+    : 1
   if (bundle.model_recommended_frames_after_eos != null)
     framesAfterEos = Number(bundle.model_recommended_frames_after_eos)
 
-  if (!/[A-ZÀ-Þ]/.test(prompt[0]))
+  if (!/[A-Z\u00C0-\u00DE]/.test(prompt[0]))
     prompt = prompt[0].toUpperCase() + prompt.slice(1)
-  if (/[0-9A-Za-zÀ-ÿ]/.test(prompt[prompt.length - 1]))
+  if (/[0-9A-Za-z\u00C0-\u00FF]/.test(prompt[prompt.length - 1]))
     prompt += '.'
   if (bundle.pad_with_spaces_for_short_inputs && wordCount < 5)
     prompt = `        ${prompt}`
@@ -386,7 +399,10 @@ export async function encodePocketVoiceEmbedding(
     dims = [1, dims[0], dims[1]]
 
   console.info(`[Pocket ONNX Engine] Voice embedding encoded: [${dims.join(' × ')}]`)
-  return { data: new Float32Array(embeddings.data as Float32Array), dims }
+  return {
+    data: new Float32Array(embeddings.data as Float32Array),
+    dims,
+  }
 }
 
 /**
@@ -472,7 +488,11 @@ function parseSafetensors(buffer: ArrayBuffer): Record<string, Record<string, Sa
     }
 
     out[moduleName] ??= {}
-    out[moduleName][tensorKey] = { dtype: meta.dtype.toLowerCase() as SafetensorDtype, data, shape: meta.shape }
+    out[moduleName][tensorKey] = {
+      dtype: meta.dtype.toLowerCase() as SafetensorDtype,
+      data,
+      shape: meta.shape,
+    }
   }
   return out
 }
@@ -489,12 +509,22 @@ function adaptSafetensorToStateEntry(record: SafetensorRecord, entry: StateManif
   // Coerce the record's data to the manifest dtype *before* any shape handling —
   // a dtype mismatch otherwise produces an ORT tensor whose payload type lies.
   const coerce = (src: SafetensorRecord['data']): SafetensorRecord['data'] => {
-    if (entry.dtype === 'float32')
-      return src instanceof Float32Array ? src : Float32Array.from(src as ArrayLike<number>, Number)
-    if (entry.dtype === 'int64')
-      return src instanceof BigInt64Array ? src : BigInt64Array.from(src as ArrayLike<number>, v => BigInt(Math.trunc(Number(v))))
+    if (entry.dtype === 'float32') {
+      return src instanceof Float32Array
+        ? src
+        : Float32Array.from(src as ArrayLike<number>, Number)
+    }
+    if (entry.dtype === 'int64') {
+      return src instanceof BigInt64Array
+        ? src
+        : BigInt64Array.from(src as ArrayLike<number>, v => BigInt(Math.trunc(Number(v))))
+    }
     // bool
-    return src instanceof Uint8Array ? src : Uint8Array.from(src as ArrayLike<number>, v => (Number(v) ? 1 : 0))
+    return src instanceof Uint8Array
+      ? src
+      : Uint8Array.from(src as ArrayLike<number>, v => (Number(v)
+          ? 1
+          : 0))
   }
 
   const data = coerce(record.data)
@@ -503,31 +533,51 @@ function adaptSafetensorToStateEntry(record: SafetensorRecord, entry: StateManif
     const filled
       = entry.dtype === 'int64'
         ? new BigInt64Array(targetSize)
-        : entry.dtype === 'bool' ? new Uint8Array(targetSize) : new Float32Array(targetSize)
-    if (entry.fill === 'ones')
-      (filled as any).fill(entry.dtype === 'int64' ? 1n : 1)
-    else if (entry.fill === 'nan' && entry.dtype !== 'int64' && entry.dtype !== 'bool')
-      (filled as Float32Array).fill(Number.NaN)
+        : entry.dtype === 'bool'
+          ? new Uint8Array(targetSize)
+          : new Float32Array(targetSize)
+    if (entry.fill === 'ones') {
+      if (filled instanceof BigInt64Array)
+        filled.fill(1n)
+      else
+        filled.fill(1)
+    }
+    else if (entry.fill === 'nan' && filled instanceof Float32Array) {
+      filled.fill(Number.NaN)
+    }
     return filled
+  }
+
+  const toOrtTensor = (values: SafetensorRecord['data'], shape: number[]): ort.Tensor => {
+    if (values instanceof BigInt64Array)
+      return new ort.Tensor('int64', values, shape)
+    if (values instanceof Uint8Array)
+      return new ort.Tensor('bool', values, shape)
+    return new ort.Tensor('float32', values, shape)
   }
 
   // Exact shape match (fast path)
   const exactShape = record.shape.length === targetShape.length && record.shape.every((d, i) => d === targetShape[i])
   if (exactShape && data.length === targetSize)
-    return new ort.Tensor(entry.dtype, data.slice() as any, targetShape)
+    return toOrtTensor(data.slice(), targetShape)
 
   // Same element count, different arrangement
   if (data.length === targetSize)
-    return new ort.Tensor(entry.dtype, data.slice() as any, targetShape)
+    return toOrtTensor(data.slice(), targetShape)
 
   // Partial overlap: copy what fits, pad the rest with the manifest fill
   const target = makeFilled()
   const minRank = Math.min(record.shape.length, targetShape.length)
   if (minRank === 0) {
     // Scalar-ish record: if the target is a single element, honor it directly
-    if (targetSize === 1 && data.length >= 1)
-      (target as any)[0] = data[0] as never
-    return new ort.Tensor(entry.dtype, target as any, targetShape)
+    if (targetSize === 1 && data.length >= 1) {
+      const value = data[0]
+      if (target instanceof BigInt64Array)
+        target[0] = BigInt(value)
+      else
+        target[0] = Number(value)
+    }
+    return toOrtTensor(target, targetShape)
   }
 
   // Row-major flat copy bounded by overlapping extents per dimension
@@ -547,7 +597,11 @@ function adaptSafetensorToStateEntry(record: SafetensorRecord, entry: StateManif
       srcOffset += indices[i] * srcStrides[i]
       dstOffset += indices[i] * dstStrides[i]
     }
-    ;(target as any)[dstOffset] = (data as any)[srcOffset]
+    const value = data[srcOffset]
+    if (target instanceof BigInt64Array)
+      target[dstOffset] = BigInt(value)
+    else
+      target[dstOffset] = Number(value)
 
     for (let d = minRank - 1; d >= 0; d--) {
       indices[d]++
@@ -557,7 +611,7 @@ function adaptSafetensorToStateEntry(record: SafetensorRecord, entry: StateManif
     }
   }
 
-  return new ort.Tensor(entry.dtype, target as any, targetShape)
+  return toOrtTensor(target, targetShape)
 }
 
 /** Reconstruct Flow-LM `step` counters when a record omits them. */
@@ -566,8 +620,15 @@ function deriveStepFromModuleState(moduleState: Record<string, SafetensorRecord>
     return moduleState.step
   if (moduleState.offset && !moduleState.end_offset)
     return moduleState.offset
-  if (moduleState.current_end)
-    return { dtype: 'int64', data: BigInt64Array.from([BigInt(moduleState.current_end.shape[0])]), shape: [1] }
+  if (moduleState.current_end) {
+    return {
+      dtype: 'int64',
+      data: BigInt64Array.from([
+        BigInt(moduleState.current_end.shape[0]),
+      ]),
+      shape: [1],
+    }
+  }
   return null
 }
 

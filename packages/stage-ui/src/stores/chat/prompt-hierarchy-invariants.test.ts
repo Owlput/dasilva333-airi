@@ -62,7 +62,9 @@ vi.mock('../providers', () => ({
   useProvidersStore: () => ({
     getProviderInstance: vi.fn(async () => ({})),
     getProviderConfig: vi.fn(() => ({})),
-    getModelsForProvider: vi.fn(() => [{ id: 'test-model', capabilities: [] }]),
+    getModelsForProvider: vi.fn(() => [
+      { id: 'test-model', capabilities: [] },
+    ]),
   }),
 }))
 
@@ -354,7 +356,10 @@ describe('chat prompt hierarchy and message ordering invariants', () => {
         }
       })
 
-      await chatStore.ingest('How is the weather?', { triggerOnly: false, tools: [dummyTool] }, sessionId)
+      await chatStore.ingest('How is the weather?', {
+        triggerOnly: false,
+        tools: [dummyTool],
+      }, sessionId)
 
       expect(hopCount).toBe(2)
 
@@ -395,7 +400,7 @@ describe('chat prompt hierarchy and message ordering invariants', () => {
       // 2. Expressions — the provider reads the host-written card record (redesign v24): the card's
       // `active_state.active_expressions` is the durable visual state AIRI knows about (see the provider).
       activeCardRef.value.extensions.airi.active_state = {
-        active_expressions: { blush: 1, 'outfit-glasses': 0.8 },
+        active_expressions: { 'blush': 1, 'outfit-glasses': 0.8 },
       }
 
       // 3. Scene background
@@ -408,7 +413,10 @@ describe('chat prompt hierarchy and message ordering invariants', () => {
       })
 
       // 4. Stickers
-      mockStickersStore.currentLibrary = [{ label: 'sparkle' }, { label: 'heart' }]
+      mockStickersStore.currentLibrary = [
+        { label: 'sparkle' },
+        { label: 'heart' },
+      ]
 
       // 5. Staged Dream state
       activeCardRef.value.extensions.airi.dreamState = {
@@ -459,7 +467,9 @@ describe('chat prompt hierarchy and message ordering invariants', () => {
 
       await chatStore.ingest('Look at my android illustration', {
         triggerOnly: false,
-        attachments: [{ type: 'image', mimeType: 'image/png', data: 'android-art-b64' }],
+        attachments: [
+          { type: 'image', mimeType: 'image/png', data: 'android-art-b64' },
+        ],
       }, sessionId)
 
       // Invariant 1: messages[0] is STRICTLY the character persona system prompt

@@ -5,7 +5,7 @@
 // default reversible, and the boot list). Platform-agnostic: persistence
 // arrives as an injected store (§5.5).
 
-import { RegistryStates } from './registry.mjs'
+import { RegistryStates } from './registry'
 
 export const Categories = {
   Bundled: 'bundled',
@@ -20,7 +20,7 @@ const DEFAULTS = {
   known: {},
 }
 
-export function createPolicy({ store = null, registry, log = noopLogger } = {}) {
+export function createPolicy({ store = null, registry } = {}) {
   let state = { ...DEFAULTS }
 
   // §7.1: the same defaults apply on native and web — only the sources differ.
@@ -41,9 +41,15 @@ export function createPolicy({ store = null, registry, log = noopLogger } = {}) 
 
   function normalize(raw) {
     return {
-      enabled: [...new Set(raw.enabled ?? [])],
-      disabled: [...new Set(raw.disabled ?? [])],
-      boot: [...new Set(raw.boot ?? [])],
+      enabled: [
+        ...new Set(raw.enabled ?? []),
+      ],
+      disabled: [
+        ...new Set(raw.disabled ?? []),
+      ],
+      boot: [
+        ...new Set(raw.boot ?? []),
+      ],
       known: { ...raw.known },
     }
   }
@@ -96,7 +102,9 @@ export function createPolicy({ store = null, registry, log = noopLogger } = {}) 
       next.delete(name)
     }
     state.boot = [...next]
-    return write ? persist() : Promise.resolve()
+    return write
+      ? persist()
+      : Promise.resolve()
   }
 
   /**
@@ -119,12 +127,10 @@ export function createPolicy({ store = null, registry, log = noopLogger } = {}) 
     if (meta.path || meta.category) {
       state.known[name] = { path: meta.path ?? state.known[name]?.path ?? null, category: meta.category ?? state.known[name]?.category ?? null, selected: state.known[name]?.selected ?? null }
     }
-    // NOTE (trial finding): §4.5 resolves a name conflict "disables the
-    // incumbent, then enables the other — the enablement list is the
-    // mechanism", but enablement is keyed by NAME, which both records share.
-    // `selected` in the known map is the minimum field that makes the two
-    // listed records addressable from one toggle; it persists, so re-enabling
-    // reconnects the same plugin identity (§7.2).
+    // NOTE (trial finding): §4.5 resolves name conflicts through enablement, but
+    // enablement is keyed by NAME, which conflicting records share. The persisted
+    // selected field makes each listed record addressable from one toggle and
+    // reconnects the same identity on re-enable (§7.2).
     if (enabled && meta.recordId && state.known[name]) {
       state.known[name].selected = meta.recordId
     }
@@ -199,11 +205,17 @@ export function createPolicy({ store = null, registry, log = noopLogger } = {}) 
     return state.known[name]?.selected ?? null
   }
 
-  return { hydrate, snapshot, isAllowed, wantsBootLoad, setBoot, setEnabled, noteKnown, forget, reconcileConflicts, categoryDefault, selectedRecordId }
+  return {
+    hydrate,
+    snapshot,
+    isAllowed,
+    wantsBootLoad,
+    setBoot,
+    setEnabled,
+    noteKnown,
+    forget,
+    reconcileConflicts,
+    categoryDefault,
+    selectedRecordId,
+  }
 }
-
-function noop(value) {
-  return value
-}
-
-const noopLogger = { debug: noop, info: noop, warn: noop, error: noop }

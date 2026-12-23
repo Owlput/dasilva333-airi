@@ -18,9 +18,14 @@ const { t } = useI18n()
 // Combined releases for display
 const displayReleases = computed(() => {
   if (props.type === 'releases') {
-    const allReleases = [...releases.stable, ...releases.prerelease]
+    const allReleases = [
+      ...releases.stable,
+      ...releases.prerelease,
+    ]
     allReleases.sort((a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime())
-    return (props.limit ? allReleases.slice(0, props.limit) : allReleases).map(release => ({
+    return (props.limit
+      ? allReleases.slice(0, props.limit)
+      : allReleases).map(release => ({
       key: release.tag_name,
       title: release.name || release.tag_name,
       url: release.html_url,
@@ -32,7 +37,9 @@ const displayReleases = computed(() => {
   else if (props.type === 'nightly-builds') {
     const nightlyBuilds = releases.nightly as NightlyBuild[]
     nightlyBuilds.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    return (props.limit ? nightlyBuilds.slice(0, props.limit) : nightlyBuilds).map(build => ({
+    return (props.limit
+      ? nightlyBuilds.slice(0, props.limit)
+      : nightlyBuilds).map(build => ({
       key: build.id,
       title: build.name,
       url: build.html_url,

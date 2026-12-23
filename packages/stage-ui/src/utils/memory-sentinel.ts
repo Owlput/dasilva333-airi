@@ -1,3 +1,4 @@
+import process from 'node:process'
 /**
  * In-App Diagnostic Memory Sentinel & Telemetry Probe
  *
@@ -8,7 +9,7 @@
 
 export interface SubsystemStats {
   action?: string
-  extra?: Record<string, any>
+  extra?: Record<string, unknown>
 }
 
 export type MemoryPressureLevel = 'normal' | 'elevated' | 'critical'
@@ -26,26 +27,45 @@ const HEAP_CRITICAL_RATIO = 0.9
 let lastHeapMB = 0
 let sentinelStarted = false
 
+interface PerformanceWithMemory extends Performance {
+  memory?: {
+    usedJSHeapSize?: number
+    totalJSHeapSize?: number
+    jsHeapSizeLimit?: number
+  }
+}
+
 function readMemoryMB(): { jsHeapUsed: number, jsHeapTotal: number, jsHeapLimit: number, rssMB: number } {
-  const perf = (typeof performance !== 'undefined' ? performance : null) as any
+  const perf: PerformanceWithMemory | null = (typeof performance !== 'undefined'
+    ? performance
+    : null)
   const mem = perf?.memory
   let rssMB = 0
   try {
-    const proc = (typeof process !== 'undefined' ? process : null) as any
-    rssMB = proc?.memoryUsage?.() ? proc.memoryUsage().rss / (1024 * 1024) : 0
+    if (typeof process !== 'undefined' && typeof process.memoryUsage === 'function') {
+      rssMB = process.memoryUsage().rss / (1024 * 1024)
+    }
   }
   catch {}
   return {
-    jsHeapUsed: mem?.usedJSHeapSize ? mem.usedJSHeapSize / (1024 * 1024) : 0,
-    jsHeapTotal: mem?.totalJSHeapSize ? mem.totalJSHeapSize / (1024 * 1024) : 0,
-    jsHeapLimit: mem?.jsHeapSizeLimit ? mem.jsHeapSizeLimit / (1024 * 1024) : 0,
+    jsHeapUsed: mem?.usedJSHeapSize
+      ? mem.usedJSHeapSize / (1024 * 1024)
+      : 0,
+    jsHeapTotal: mem?.totalJSHeapSize
+      ? mem.totalJSHeapSize / (1024 * 1024)
+      : 0,
+    jsHeapLimit: mem?.jsHeapSizeLimit
+      ? mem.jsHeapSizeLimit / (1024 * 1024)
+      : 0,
     rssMB,
   }
 }
 
 function levelOf(level: MemoryPressureLevel, candidate: MemoryPressureLevel): MemoryPressureLevel {
   const rank = { normal: 0, elevated: 1, critical: 2 } as const
-  return rank[candidate] > rank[level] ? candidate : level
+  return rank[candidate] > rank[level]
+    ? candidate
+    : level
 }
 
 /**
@@ -101,20 +121,32 @@ export function logMemoryProbe(tag: string = 'TICK', stats?: SubsystemStats): vo
   try {
     const { jsHeapUsed, jsHeapTotal, jsHeapLimit, rssMB } = readMemoryMB()
 
-    const delta = lastHeapMB > 0 ? (jsHeapUsed - lastHeapMB) : 0
+    const delta = lastHeapMB > 0
+      ? (jsHeapUsed - lastHeapMB)
+      : 0
     lastHeapMB = jsHeapUsed
 
-    const deltaStr = delta >= 0 ? `+${delta.toFixed(1)} MB` : `${delta.toFixed(1)} MB`
-    const winHash = typeof window !== 'undefined' ? (window.location.hash || '#/') : 'unknown'
+    const deltaStr = delta >= 0
+      ? `+${delta.toFixed(1)} MB`
+      : `${delta.toFixed(1)} MB`
+    const winHash = typeof window !== 'undefined'
+      ? (window.location.hash || '#/')
+      : 'unknown'
     // NOTICE: JS heap alone cannot see the watchdog-killer class (WebGPU Dawn,
     // ONNX WASM, IndexedDB snapshots, compressor segments). Include Node/Electron
     // RSS plus the pressure level so airi.log shows native pressure alongside V8.
-    const nativeStr = rssMB > 0 ? ` | RSS: ${rssMB.toFixed(0)} MB` : ''
+    const nativeStr = rssMB > 0
+      ? ` | RSS: ${rssMB.toFixed(0)} MB`
+      : ''
     const pressureStr = ` | Pressure: ${getMemoryPressureLevel()}`
-    const extraStr = stats?.extra ? ` | Details: ${JSON.stringify(stats.extra)}` : ''
-    const actionStr = stats?.action ? ` | Action: [${stats.action}]` : ''
+    const extraStr = stats?.extra
+      ? ` | Details: ${JSON.stringify(stats.extra)}`
+      : ''
+    const actionStr = stats?.action
+      ? ` | Action: [${stats.action}]`
+      : ''
 
-    console.log(
+    console.info(
       `[MEM-PROBE] [${tag}] Route: "${winHash}" | JS Heap: ${jsHeapUsed.toFixed(1)} MB / ${jsHeapTotal.toFixed(1)} MB (Limit: ${jsHeapLimit.toFixed(0)} MB, Δ: ${deltaStr})${nativeStr}${pressureStr}${actionStr}${extraStr}`,
     )
   }

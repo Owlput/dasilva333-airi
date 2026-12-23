@@ -137,25 +137,39 @@ function updateSparkNotifyState(eventId: string, updater: (state: SparkNotifyEnt
   setSparkNotifyState(updater(current))
 }
 
-function summarizeServerEvent(event: { type: string, data: Record<string, any> }) {
+function summarizeServerEvent(event: { type: string, data: Record<string, unknown> }) {
   switch (event.type) {
     case 'module:announce':
       return `name=${event.data.name} events=${event.data.possibleEvents?.length ?? 0}`
     case 'spark:notify':
       return [
-        event.data.headline ? `headline="${truncateText(String(event.data.headline), 120)}"` : '',
-        event.data.destinations ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"` : '',
+        event.data.headline
+          ? `headline="${truncateText(String(event.data.headline), 120)}"`
+          : '',
+        event.data.destinations
+          ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"`
+          : '',
       ].filter(Boolean).join(' ')
     case 'spark:emit':
       return [
-        event.data.state ? `state=${event.data.state}` : '',
-        event.data.destinations ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"` : '',
+        event.data.state
+          ? `state=${event.data.state}`
+          : '',
+        event.data.destinations
+          ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"`
+          : '',
       ].filter(Boolean).join(' ')
     case 'spark:command':
       return [
-        event.data.intent ? `intent=${event.data.intent}` : '',
-        event.data.priority ? `priority=${event.data.priority}` : '',
-        event.data.destinations ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"` : '',
+        event.data.intent
+          ? `intent=${event.data.intent}`
+          : '',
+        event.data.priority
+          ? `priority=${event.data.priority}`
+          : '',
+        event.data.destinations
+          ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"`
+          : '',
       ].filter(Boolean).join(' ')
     default:
       if (event.data.text)
@@ -231,7 +245,7 @@ async function sendTestSparkNotify() {
   if (!raw)
     return
 
-  let parsed: any
+  let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   }
@@ -240,7 +254,9 @@ async function sendTestSparkNotify() {
     return
   }
 
-  const destinations = Array.isArray(parsed?.destinations) ? parsed.destinations.filter((d: unknown) => typeof d === 'string') : []
+  const destinations = Array.isArray(parsed?.destinations)
+    ? parsed.destinations.filter((d: unknown) => typeof d === 'string')
+    : []
   if (!parsed?.headline || !destinations.length) {
     toast('Missing required fields (headline, destinations[]) for spark:notify')
     return
@@ -248,18 +264,38 @@ async function sendTestSparkNotify() {
 
   // TODO(@nekomeowww): improve server event, support to have zod or valibot schema validation for better cross runtime handling
   const notify = {
-    id: typeof parsed.id === 'string' && parsed.id ? parsed.id : nanoid(),
-    eventId: typeof parsed.eventId === 'string' && parsed.eventId ? parsed.eventId : nanoid(),
-    lane: typeof parsed.lane === 'string' ? parsed.lane : undefined,
-    kind: parsed.kind === 'alarm' || parsed.kind === 'ping' || parsed.kind === 'reminder' ? parsed.kind : 'ping',
-    urgency: parsed.urgency === 'immediate' || parsed.urgency === 'soon' || parsed.urgency === 'later' ? parsed.urgency : 'immediate',
+    id: typeof parsed.id === 'string' && parsed.id
+      ? parsed.id
+      : nanoid(),
+    eventId: typeof parsed.eventId === 'string' && parsed.eventId
+      ? parsed.eventId
+      : nanoid(),
+    lane: typeof parsed.lane === 'string'
+      ? parsed.lane
+      : undefined,
+    kind: parsed.kind === 'alarm' || parsed.kind === 'ping' || parsed.kind === 'reminder'
+      ? parsed.kind
+      : 'ping',
+    urgency: parsed.urgency === 'immediate' || parsed.urgency === 'soon' || parsed.urgency === 'later'
+      ? parsed.urgency
+      : 'immediate',
     headline: String(parsed.headline),
-    note: typeof parsed.note === 'string' ? parsed.note : undefined,
-    payload: parsed.payload && typeof parsed.payload === 'object' ? parsed.payload : undefined,
-    ttlMs: typeof parsed.ttlMs === 'number' ? parsed.ttlMs : undefined,
-    requiresAck: typeof parsed.requiresAck === 'boolean' ? parsed.requiresAck : undefined,
+    note: typeof parsed.note === 'string'
+      ? parsed.note
+      : undefined,
+    payload: parsed.payload && typeof parsed.payload === 'object'
+      ? parsed.payload
+      : undefined,
+    ttlMs: typeof parsed.ttlMs === 'number'
+      ? parsed.ttlMs
+      : undefined,
+    requiresAck: typeof parsed.requiresAck === 'boolean'
+      ? parsed.requiresAck
+      : undefined,
     destinations,
-    metadata: parsed.metadata && typeof parsed.metadata === 'object' ? parsed.metadata : undefined,
+    metadata: parsed.metadata && typeof parsed.metadata === 'object'
+      ? parsed.metadata
+      : undefined,
   }
 
   const simulatedEvent: WebSocketEventOf<'spark:notify'> = {
@@ -272,7 +308,7 @@ async function sendTestSparkNotify() {
     direction: 'incoming',
     channel: 'server',
     type: 'spark:notify',
-    summary: summarizeServerEvent(simulatedEvent as any),
+    summary: summarizeServerEvent(simulatedEvent as unknown),
     payload: simulatedEvent,
   })
 
@@ -377,7 +413,7 @@ onMounted(() => {
         direction: 'incoming',
         channel: 'server',
         type: event.type,
-        summary: summarizeServerEvent(event as any),
+        summary: summarizeServerEvent(event as unknown),
         payload: event,
       })
     }))
@@ -508,7 +544,9 @@ watch(incomingStreamEvent, (event) => {
         ? truncateText(event.special, 80)
         : event.type === 'assistant-message'
           ? truncateText(event.messageText ?? '', 120)
-          : `session=${'sessionId' in event ? (event as any).sessionId : ''}`,
+          : `session=${'sessionId' in event
+            ? (event as unknown).sessionId
+            : ''}`,
     payload: event,
   })
 })

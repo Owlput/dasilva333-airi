@@ -5,17 +5,17 @@ import WhisperComposerBar from './WhisperComposerBar.vue'
 
 const props = defineProps<{
   /** Tool definitions to pass through to chat.ingest */
-  tools?: any[]
+  tools?: unknown[]
   open?: boolean
   /** Cursor is within 5–7px above the bottom notch (State 3 of the 4-state lifecycle) */
   proximity?: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: 'spawn-standalone', id: string): void
+  (e: 'spawnStandalone', id: string): void
   (e: 'update:open', val: boolean): void
-  (e: 'get-suggestions', input: string): void
-  (e: 'clear-suggestions'): void
+  (e: 'getSuggestions', input: string): void
+  (e: 'clearSuggestions'): void
 }>()
 
 const isOpen = ref(props.open ?? false)
@@ -37,19 +37,15 @@ function toggleDock() {
 
 function dismiss() {
   isOpen.value = false
-  emit('clear-suggestions')
-}
-
-function onSendSuccess() {
-  dismiss()
+  emit('clearSuggestions')
 }
 
 function handleGetSuggestions(input: string) {
-  emit('get-suggestions', input)
+  emit('getSuggestions', input)
 }
 
 function handleClearSuggestions() {
-  emit('clear-suggestions')
+  emit('clearSuggestions')
 }
 
 defineExpose({
@@ -112,7 +108,7 @@ defineExpose({
         ref="composerRef"
         variant="dock"
         :tools="props.tools"
-        @send="onSendSuccess"
+        @send="dismiss"
         @get-suggestions="handleGetSuggestions"
         @clear-suggestions="handleClearSuggestions"
       />

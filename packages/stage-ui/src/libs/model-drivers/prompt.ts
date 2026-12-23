@@ -68,12 +68,18 @@ export async function resolveModelPromptForCard(input: {
   const snapshot = avatar?.prompt
   const publication = await input.service.injectable({
     binding,
-    ...(snapshot ? { snapshot } : {}),
+    ...(snapshot
+      ? { snapshot }
+      : {}),
   })
   if (!publication)
     return undefined
 
-  return { text: publication.text, tokens: [...publication.tokens], version: publication.version }
+  return {
+    text: publication.text,
+    tokens: [...publication.tokens],
+    version: publication.version,
+  }
 }
 
 export interface CardPromptReconciliation {
@@ -105,7 +111,9 @@ export async function reconcileModelPromptForCard(input: {
 
   const result = await input.service.reconcile({
     binding,
-    ...(snapshot ? { snapshot } : {}),
+    ...(snapshot
+      ? { snapshot }
+      : {}),
   })
 
   // Only two outcomes rewrite the card: a seed (the card was the only copy, and now both sides agree) and a store
@@ -120,9 +128,15 @@ export async function reconcileModelPromptForCard(input: {
   return {
     card,
     outcome: result.outcome,
-    ...(result.publication ? { publication: result.publication } : {}),
-    ...(result.conflict ? { conflict: result.conflict } : {}),
-    ...(result.raise !== undefined ? { raise: result.raise } : {}),
+    ...(result.publication
+      ? { publication: result.publication }
+      : {}),
+    ...(result.conflict
+      ? { conflict: result.conflict }
+      : {}),
+    ...(result.raise !== undefined
+      ? { raise: result.raise }
+      : {}),
   }
 }
 
@@ -149,7 +163,9 @@ export async function bindCardModel(input: {
     && previous.modelId === input.binding.modelId
     && previous.profileId === input.binding.profileId)
 
-  const base = samePair ? input.card : withCardBindingCleared(input.card)
+  const base = samePair
+    ? input.card
+    : withCardBindingCleared(input.card)
   const bound = withCardBinding(base, input.binding)
   if (!input.service)
     return bound
@@ -209,5 +225,8 @@ function toSnapshot(publication: ModelPromptPublication) {
 }
 
 function failure(message: string): { ok: false, error: { code: ContractFailureCode, message: string } } {
-  return { ok: false, error: { code: ContractFailureCode.INTERNAL, message } }
+  return {
+    ok: false,
+    error: { code: ContractFailureCode.INTERNAL, message },
+  }
 }

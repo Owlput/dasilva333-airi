@@ -137,11 +137,11 @@ describe('the VRMA door, called directly as the host\'s generation surfaces do',
   it('compiles finger rest pose even from a track-less spec', async () => {
     const { buildVRMA } = await import('@proj-airi/model-driver-vrm/vrma')
 
-    // NOTICE: a body-track-less spec does not throw: the builder folds rest-pose
-    // curls into all 24 finger bones unconditionally (vrma-builder.ts:122-133),
-    // so the zero-channel guard at :217 is unreachable while that injection runs.
-    // The channel list counts key frames, not motion deltas — constant tracks
-    // still compile. Pinning this so a later "fix" to either is a visible choice.
+    // NOTICE: a body-track-less spec does not throw: the builder folds rest-pose curls
+    // into 24 finger bones unconditionally (vrma-builder.ts:122-133), so the
+    // zero-channel guard at :217 is unreachable while that injection runs. Channels
+    // count key frames, not motion deltas; constant tracks still compile. Pinned so
+    // a later fix is a visible choice.
     const restOnly = new Uint8Array(buildVRMA({
       ...WAVE_SPEC,
       tracks: {},

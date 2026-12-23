@@ -27,6 +27,9 @@
     "test:fallback": "node --experimental-transform-types --no-warnings scripts/run-suites.mjs",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@moeru/std": "catalog:"
+  },
   "devDependencies": {
     "vitest": "catalog:vitest",
     "vue": "catalog:"

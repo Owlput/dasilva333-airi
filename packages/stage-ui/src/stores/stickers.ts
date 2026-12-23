@@ -157,16 +157,26 @@ export const useStickersStore = Pinia.defineStore('stickers', () => {
     }
 
     // "randomly creeked by like 3 to 8 degrees"
-    const direction = Math.random() > 0.5 ? 1 : -1
+    const direction = Math.random() > 0.5
+      ? 1
+      : -1
     const rotation = (3 + Math.random() * 5) * direction
 
     // Wild positioning: use window dimensions or default to safe center if size unknown.
     // We target 10% to 90% of the viewport to ensure they are at least partially visible.
-    const width = typeof window !== 'undefined' ? window.innerWidth : 1000
-    const height = typeof window !== 'undefined' ? window.innerHeight : 1000
+    const width = typeof window !== 'undefined'
+      ? window.innerWidth
+      : 1000
+    const height = typeof window !== 'undefined'
+      ? window.innerHeight
+      : 1000
 
-    const finalX = options.x !== undefined ? options.x : (width * (0.1 + Math.random() * 0.8))
-    const finalY = options.y !== undefined ? options.y : (height * (0.1 + Math.random() * 0.8))
+    const finalX = options.x !== undefined
+      ? options.x
+      : (width * (0.1 + Math.random() * 0.8))
+    const finalY = options.y !== undefined
+      ? options.y
+      : (height * (0.1 + Math.random() * 0.8))
 
     const createdAt = Date.now()
     const placement: StickerPlacement = {
@@ -177,7 +187,9 @@ export const useStickersStore = Pinia.defineStore('stickers', () => {
       rotation,
       scale: 1,
       createdAt,
-      expiresAt: options.duration ? createdAt + (options.duration * 1000) : undefined,
+      expiresAt: options.duration
+        ? createdAt + (options.duration * 1000)
+        : undefined,
     }
 
     activePlacements.value.push(placement)
@@ -227,7 +239,7 @@ export const useStickersStore = Pinia.defineStore('stickers', () => {
     activePlacements.value = activePlacements.value.filter(p => !p.expiresAt || p.expiresAt > now)
 
     if (import.meta.env.DEV && activePlacements.value.length !== initialCount) {
-      console.log(`[StickersStore] Purged ${initialCount - activePlacements.value.length} expired stickers.`)
+      console.info(`[StickersStore] Purged ${initialCount - activePlacements.value.length} expired stickers.`)
     }
   }, 2000)
 

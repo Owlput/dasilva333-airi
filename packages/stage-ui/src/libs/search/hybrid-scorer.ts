@@ -143,7 +143,7 @@ export function detectQueryProfile(query: string): QueryProfile {
 
   if (
     normalized.endsWith('?')
-    || /^(who|what|when|where|why|how)\b/.test(normalized)
+    || /^(?:who|what|when|where|why|how)\b/.test(normalized)
   ) {
     return 'question'
   }
@@ -231,7 +231,10 @@ function getJaccardSimilarity(textA: string, textB: string) {
   if (wordsA.size === 0 && wordsB.size === 0)
     return 1
   const intersection = new Set([...wordsA].filter(x => wordsB.has(x)))
-  const union = new Set([...wordsA, ...wordsB])
+  const union = new Set([
+    ...wordsA,
+    ...wordsB,
+  ])
   return intersection.size / union.size
 }
 
@@ -254,7 +257,9 @@ export function scoreHybridResults(
   const effectiveConfig = adjustConfigForProfile(config, profile)
   const vectorMap = new Map(vectorCandidates.map(candidate => [candidate.id, candidate.score]))
   const keywordMap = new Map(keywordCandidates.map(candidate => [candidate.id, candidate.score]))
-  const vectorScores = [...vectorMap.values()]
+  const vectorScores = [
+    ...vectorMap.values(),
+  ]
   const dropVectorSignal = filterVectorNoise(vectorScores, effectiveConfig)
 
   const results = documents
@@ -265,10 +270,16 @@ export function scoreHybridResults(
       const rrfK = effectiveConfig.rrfK ?? 60
       const scaleFactor = rrfK + 1
 
-      const rrfVectorScore = vectorRank > 0 ? (scaleFactor / (rrfK + vectorRank)) : 0
-      const rrfKeywordScore = keywordRank > 0 ? (scaleFactor / (rrfK + keywordRank)) : 0
+      const rrfVectorScore = vectorRank > 0
+        ? (scaleFactor / (rrfK + vectorRank))
+        : 0
+      const rrfKeywordScore = keywordRank > 0
+        ? (scaleFactor / (rrfK + keywordRank))
+        : 0
 
-      const vectorScore = dropVectorSignal ? 0 : (vectorMap.get(document.id) ?? 0)
+      const vectorScore = dropVectorSignal
+        ? 0
+        : (vectorMap.get(document.id) ?? 0)
       const keywordScore = keywordMap.get(document.id) ?? 0
 
       const signalScore = (effectiveConfig.weightVector * (dropVectorSignal ? 0 : rrfVectorScore))
@@ -361,5 +372,8 @@ export function scoreHybridResults(
     }
   }
 
-  return [...selected, ...remaining]
+  return [
+    ...selected,
+    ...remaining,
+  ]
 }

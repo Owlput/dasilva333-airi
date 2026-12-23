@@ -92,7 +92,7 @@ onMounted(() => {
     <div flex="~ col gap-4" p-2>
       <!-- Mouse Tracking & Follow Speed -->
       <div flex="~ col gap-4" class="mb-2 border-b border-neutral-100 pb-4 dark:border-neutral-800">
-        <div flex="~ items-center justify-between">
+        <div flex="~ justify-between items-center">
           <div flex="~ col gap-0.5">
             <span class="text-sm text-neutral-600 dark:text-neutral-400">{{ t('settings.vrm.scale-and-position.mouse-tracking') }}</span>
             <span class="text-[10px] text-neutral-400">{{ t('settings.vrm.scale-and-position.mouse-tracking-desc') }}</span>
@@ -109,7 +109,7 @@ onMounted(() => {
             :label="t('settings.vrm.scale-and-position.follow-speed')"
           >
             <template #label>
-              <div flex="~ items-center justify-between" class="w-full">
+              <div flex="~ justify-between items-center" class="w-full">
                 <div class="text-sm text-neutral-600 dark:text-neutral-400">
                   {{ t('settings.vrm.scale-and-position.follow-speed') }}
                 </div>
@@ -124,15 +124,15 @@ onMounted(() => {
 
       <!-- Physics Solver Toggles -->
       <div flex="~ col gap-4" class="mb-2 border-b border-neutral-100 pb-4 dark:border-neutral-800">
-        <div flex="~ items-center justify-between">
+        <div flex="~ justify-between items-center">
           <span class="text-sm text-neutral-600 dark:text-neutral-400">Enable Physics</span>
           <Checkbox v-model="physicsEnabled" />
         </div>
-        <div flex="~ items-center justify-between">
+        <div flex="~ justify-between items-center">
           <span class="text-sm text-neutral-600 dark:text-neutral-400">Enable IK Solvers</span>
           <Checkbox v-model="ikEnabled" />
         </div>
-        <div flex="~ items-center justify-between">
+        <div flex="~ justify-between items-center">
           <span class="text-sm text-neutral-600 dark:text-neutral-400">Enable Append-Bone (Grant)</span>
           <Checkbox v-model="grantEnabled" />
         </div>
@@ -145,7 +145,7 @@ onMounted(() => {
             label="Gravity Strength"
           >
             <template #label>
-              <div flex="~ items-center justify-between" class="w-full">
+              <div flex="~ justify-between items-center" class="w-full">
                 <div class="text-sm text-neutral-600 dark:text-neutral-400">
                   Gravity Strength
                 </div>

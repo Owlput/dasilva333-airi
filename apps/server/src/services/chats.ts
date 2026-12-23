@@ -48,7 +48,7 @@ function pickCharacterId(members: SyncChatMemberPayload[] | undefined) {
 export function createChatService(db: Database) {
   return {
     async syncChat(userId: string, payload: SyncChatPayload) {
-      return await db.transaction(async (tx: any) => {
+      return await db.transaction(async (tx) => {
         const now = new Date()
         const chatId = payload.chat.id
         const members = payload.members ?? []
@@ -76,13 +76,19 @@ export function createChatService(db: Database) {
             id: chatId,
             type: payload.chat.type ?? 'group',
             title: payload.chat.title,
-            createdAt: payload.chat.createdAt ? new Date(payload.chat.createdAt) : now,
-            updatedAt: payload.chat.updatedAt ? new Date(payload.chat.updatedAt) : now,
+            createdAt: payload.chat.createdAt
+              ? new Date(payload.chat.createdAt)
+              : now,
+            updatedAt: payload.chat.updatedAt
+              ? new Date(payload.chat.updatedAt)
+              : now,
           })
         }
         else {
           const updates: Partial<schema.NewChat> = {
-            updatedAt: payload.chat.updatedAt ? new Date(payload.chat.updatedAt) : now,
+            updatedAt: payload.chat.updatedAt
+              ? new Date(payload.chat.updatedAt)
+              : now,
           }
 
           if (payload.chat.type)
@@ -120,8 +126,12 @@ export function createChatService(db: Database) {
             await tx.insert(schema.chatMembers).values({
               chatId,
               memberType: member.type,
-              userId: member.type === 'user' ? member.userId : null,
-              characterId: member.type === 'character' ? member.characterId : null,
+              userId: member.type === 'user'
+                ? member.userId
+                : null,
+              characterId: member.type === 'character'
+                ? member.characterId
+                : null,
             })
           }
         }
@@ -133,7 +143,7 @@ export function createChatService(db: Database) {
             .from(schema.messages)
             .where(inArray(schema.messages.id, messageIds))
 
-          const conflicting = existingMessages.find((m: any) => m.chatId !== chatId)
+          const conflicting = existingMessages.find(m => m.chatId !== chatId)
           if (conflicting)
             throw createConflictError('Message already belongs to another chat')
 
@@ -146,7 +156,9 @@ export function createChatService(db: Database) {
               content: message.content,
               mediaIds: [] as string[],
               stickerIds: [] as string[],
-              createdAt: message.createdAt ? new Date(message.createdAt) : now,
+              createdAt: message.createdAt
+                ? new Date(message.createdAt)
+                : now,
               updatedAt: now,
             })))
             .onConflictDoUpdate({

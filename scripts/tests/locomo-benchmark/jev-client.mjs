@@ -1,11 +1,11 @@
+import fs from 'node:fs'
 /**
  * TypeSafeAI Jev System-1 Client Adapter.
  * Implements the exact same `systemOne(state, questions)` interface as Convai Laya,
  * routing requests to `https://api.typesafe.ai/v1/systemone`.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import { fileURLToPath } from 'node:url'
 
@@ -14,7 +14,9 @@ const ROOT = path.resolve(__dirname, '../../..')
 
 export class TypeSafeJevClient {
   constructor(apiKey, endpoint = 'https://api.typesafe.ai/v1/systemone', model = 'jev-latest') {
-    let key = (typeof apiKey === 'object' && apiKey !== null) ? apiKey.apiKey : apiKey
+    let key = (typeof apiKey === 'object' && apiKey !== null)
+      ? apiKey.apiKey
+      : apiKey
     key = key || process.env.TYPESAFE_API_KEY
     if (!key) {
       const envPath = path.join(ROOT, '.env')
@@ -35,7 +37,7 @@ export class TypeSafeJevClient {
    *
    * @param {object|string} state
    * @param {Record<string, object>} questions
-   * @returns {Promise<object>}
+   * @returns {Promise<object>} Jev response object for the batch of questions.
    */
   async systemOne(state, questions) {
     let statePayload = state

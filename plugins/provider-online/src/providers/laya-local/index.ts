@@ -54,7 +54,7 @@ export const providerLayaLocal = defineProvider<LayaLocalConfig>({
 
   createProvider(config) {
     return {
-      systemOne: async (state: string | object, questions: Record<string, any>, model?: string): Promise<System1Response> => {
+      systemOne: async (state: string | object, questions: Record<string, unknown>, model?: string): Promise<System1Response> => {
         const engine = await getLayaProvider()
         // The checkpoint is an activation choice, not an invoke option: ask for it,
         // and the engine reloads only when it differs from what is resident (it

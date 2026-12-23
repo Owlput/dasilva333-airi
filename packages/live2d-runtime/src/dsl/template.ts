@@ -29,8 +29,11 @@ export function interpolate(template: string, ctx: TemplateContext): string {
       return '\n'
     if (tag === 'intimacy')
       return String(ctx.intimacy)
-    if (tag === 'timenow')
-      return ctx.now !== undefined ? String(ctx.now) : ''
+    if (tag === 'timenow') {
+      return ctx.now !== undefined
+        ? String(ctx.now)
+        : ''
+    }
 
     if (tag.startsWith('vi_'))
       return String(ctx.vars.get(tag.slice(3)))

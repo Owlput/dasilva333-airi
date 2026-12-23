@@ -41,7 +41,7 @@ export const useCustomVrmAnimationsStore = defineStore('custom-vrm-animations', 
 
   watch(customVrmaSyncSignal, (val) => {
     if (val) {
-      console.log('[CustomVRMA] Received custom VRMA sync signal, reloading from IndexedDB...')
+      console.info('[CustomVRMA] Received custom VRMA sync signal, reloading from IndexedDB...')
       customAnimationsLoaded.value = false
       void loadCustomAnimations()
     }
@@ -123,7 +123,9 @@ export const useCustomVrmAnimationsStore = defineStore('custom-vrm-animations', 
 
     const name = fileNameToLabel(file.name)
     const existingEntry = Object.entries(customAnimations.value).find(([_, anim]) => anim.originalFileName === file.name || anim.name === name)
-    const id = existingEntry ? existingEntry[0].replace(CUSTOM_VRMA_KEY_PREFIX, '') : (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    const id = existingEntry
+      ? existingEntry[0].replace(CUSTOM_VRMA_KEY_PREFIX, '')
+      : (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
 
     const stored: StoredCustomVrmAnimation = {
       file,
@@ -170,7 +172,9 @@ export const useCustomVrmAnimationsStore = defineStore('custom-vrm-animations', 
     if (key in customAnimations.value)
       return customAnimations.value[key].url
 
-    const customKey = key.startsWith(CUSTOM_VRMA_KEY_PREFIX) ? key : `${CUSTOM_VRMA_KEY_PREFIX}${key}`
+    const customKey = key.startsWith(CUSTOM_VRMA_KEY_PREFIX)
+      ? key
+      : `${CUSTOM_VRMA_KEY_PREFIX}${key}`
     if (customKey in customAnimations.value)
       return customAnimations.value[customKey].url
 
@@ -186,7 +190,10 @@ export const useCustomVrmAnimationsStore = defineStore('custom-vrm-animations', 
       .sort((a, b) => b.importedAt - a.importedAt)
       .map(animation => ({ label: animation.name, value: animation.key }))
 
-    return [...builtinOptions, ...customOptions]
+    return [
+      ...builtinOptions,
+      ...customOptions,
+    ]
   })
 
   const animationKeys = computed(() => animationOptions.value.map(option => option.value))

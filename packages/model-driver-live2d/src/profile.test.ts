@@ -12,8 +12,20 @@ import { computeFit, isProfileBodyEmpty, isProfileBodyEqual, normalizeProfileBod
 
 describe('live2d profile body', () => {
   it('keeps what it understands and clamps it into a usable range', () => {
-    expect(normalizeProfileBody({ scale: 99, opacity: -3, anchorY: 4, offsetX: 12.5, expression: 'happy' }))
-      .toEqual({ scale: 4, opacity: 0, anchorY: 1, offsetX: 12.5, expression: 'happy' })
+    expect(normalizeProfileBody({
+      scale: 99,
+      opacity: -3,
+      anchorY: 4,
+      offsetX: 12.5,
+      expression: 'happy',
+    }))
+      .toEqual({
+        scale: 4,
+        opacity: 0,
+        anchorY: 1,
+        offsetX: 12.5,
+        expression: 'happy',
+      })
 
     expect(normalizeProfileBody({ scale: 0 })).toEqual({ scale: 0.1 })
     expect(normalizeProfileBody({ scale: 'big', opacity: Number.NaN })).toEqual({})
@@ -48,7 +60,10 @@ describe('live2d profile body', () => {
 
 describe('live2d fit', () => {
   it('fits a 2:1 model into a square box with breathing room, centred', () => {
-    const fit = computeFit({ box: { width: 400, height: 400 }, content: { width: 200, height: 100 } })
+    const fit = computeFit({
+      box: { width: 400, height: 400 },
+      content: { width: 200, height: 100 },
+    })
 
     // Width is the constrained axis: 400 / 200 * 0.95.
     expect(fit.scale).toBeCloseTo(1.9, 6)
@@ -58,7 +73,10 @@ describe('live2d fit', () => {
   })
 
   it('applies the profile scale as a multiplier on the fit, not as a replacement for it', () => {
-    const base = computeFit({ box: { width: 400, height: 400 }, content: { width: 200, height: 100 } })
+    const base = computeFit({
+      box: { width: 400, height: 400 },
+      content: { width: 200, height: 100 },
+    })
     const zoomed = computeFit({
       box: { width: 400, height: 400 },
       content: { width: 200, height: 100 },
@@ -80,7 +98,10 @@ describe('live2d fit', () => {
   })
 
   it('survives a box or a model that reports nothing', () => {
-    const fit = computeFit({ box: { width: 0, height: 0 }, content: { width: 0, height: 0 } })
+    const fit = computeFit({
+      box: { width: 0, height: 0 },
+      content: { width: 0, height: 0 },
+    })
 
     expect(Number.isFinite(fit.scale)).toBe(true)
     expect(fit.scale).toBeGreaterThan(0)

@@ -14,7 +14,9 @@ import { configureInferenceRuntime } from '@proj-airi/inference-sdk/runtime'
 /** Print load progress to the console; it is the slowest part of a cold run. */
 function reportStatus(modelId: string, patch: Partial<Omit<InferenceModelStatus, 'modelId'>>): void {
   const percent = patch.progress?.percent
-  const detail = typeof percent === 'number' ? ` ${Math.round(percent)}%` : ''
+  const detail = typeof percent === 'number'
+    ? ` ${Math.round(percent)}%`
+    : ''
   console.info(`[inference-e2e] status ${modelId}: ${patch.state ?? 'update'}${detail}`)
 }
 

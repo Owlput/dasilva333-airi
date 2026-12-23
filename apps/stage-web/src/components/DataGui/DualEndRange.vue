@@ -93,7 +93,9 @@ function getNewValue(event: MouseEvent, move = false) {
   currentValue = roundValueToStep(currentValue, props.step)
   currentValue = clamp(currentValue, props.min, props.max)
 
-  const activeIndex = move ? previousIndex.value : findClosest(sortedValues.value, currentValue)
+  const activeIndex = move
+    ? previousIndex.value
+    : findClosest(sortedValues.value, currentValue)
 
   const newValues = [...sortedValues.value]
   newValues[activeIndex] = currentValue

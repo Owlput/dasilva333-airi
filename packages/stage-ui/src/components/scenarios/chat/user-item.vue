@@ -64,17 +64,21 @@ const images = computed(() => {
 
   return raw
     .filter(part => 'type' in part && part.type === 'image_url')
-    .map(part => (part as any).image_url?.url as string)
+    .map(part => (part as unknown).image_url?.url as string)
     .filter(Boolean)
 })
 
 const containerClasses = computed(() => [
   'flex',
-  props.variant === 'mobile' ? 'ml-0 flex-row' : 'ml-12 flex-row-reverse',
+  props.variant === 'mobile'
+    ? 'ml-0 flex-row'
+    : 'ml-12 flex-row-reverse',
 ])
 
 const boxClasses = computed(() => [
-  props.variant === 'mobile' ? 'px-2 py-2 text-sm bg-neutral-100/90 dark:bg-neutral-800/90' : 'px-3 py-3 bg-neutral-100/80 dark:bg-neutral-800/80',
+  props.variant === 'mobile'
+    ? 'px-2 py-2 text-sm bg-neutral-100/90 dark:bg-neutral-800/90'
+    : 'px-3 py-3 bg-neutral-100/80 dark:bg-neutral-800/80',
 ])
 
 const copyText = computed(() => getChatHistoryItemCopyText(props.message as ChatHistoryItem))
@@ -173,7 +177,7 @@ async function handleJournalSubmit(data: { scope: 'all' | 'turns', turns?: numbe
   if (clickedIndex === -1)
     return
 
-  let contextMessages: any[] = []
+  let contextMessages: unknown[] = []
   if (data.scope === 'all') {
     contextMessages = allMessages.slice(0, clickedIndex + 1)
   }
@@ -297,7 +301,7 @@ async function handleCommitEdit() {
 
       // Construct updated content while preserving VLM image attachments
       const raw = props.message.content
-      let updatedContent: any
+      let updatedContent: unknown
       if (typeof raw === 'string') {
         updatedContent = newText
       }
@@ -362,7 +366,7 @@ async function handleCommitEdit() {
       <template #default="{ setMeasuredElement }">
         <div
           :ref="setMeasuredElement"
-          flex="~ col" shadow="sm neutral-200/50 dark:none"
+          flex="~ col" shadow="neutral-200/50 sm dark:none"
           h="unset <sm:fit"
           relative min-w-20 rounded-xl
           :class="boxClasses"

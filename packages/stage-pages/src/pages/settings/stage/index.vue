@@ -112,7 +112,9 @@ function handleRemoveControl(itemId: string) {
 
 // Shift button order on the strip
 function handleMoveButton(indexInActive: number, direction: 'left' | 'right') {
-  const targetActiveIndex = direction === 'left' ? indexInActive - 1 : indexInActive + 1
+  const targetActiveIndex = direction === 'left'
+    ? indexInActive - 1
+    : indexInActive + 1
   if (targetActiveIndex < 0 || targetActiveIndex >= activeButtons.value.length)
     return
 
@@ -129,11 +131,6 @@ function handleMoveButton(indexInActive: number, direction: 'left' | 'right') {
     updated.splice(toIndex, 0, moved)
     buttons.value = updated
   }
-}
-
-// Reset strip to default buttons
-function handleResetDefaults() {
-  controlStripStore.resetButtons()
 }
 </script>
 
@@ -165,7 +162,7 @@ function handleResetDefaults() {
         variant="secondary"
         size="sm"
         :class="['rounded-xl px-3.5 h-9 font-medium flex items-center gap-1.5 shrink-0']"
-        @click="handleResetDefaults"
+        @click="controlStripStore.resetButtons()"
       >
         <div :class="['i-solar:restart-square-linear text-base']" />
         <span>Reset Defaults</span>

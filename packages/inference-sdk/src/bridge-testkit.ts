@@ -12,7 +12,7 @@ export type Peer = (msg: Record<string, unknown>, respond: (reply: Record<string
 
 export interface RemoteProvider {
   id: string
-  [key: string]: any
+  [key: string]: unknown
 }
 
 /**
@@ -43,7 +43,10 @@ export function createScriptedSession(peer: Peer, { deliver = () => true }: { de
     onMessage: (handler: Handler) => listeners.add(handler),
     offMessage: (handler: Handler) => listeners.delete(handler),
   }
-  return { session, listenerCount: () => listeners.size }
+  return {
+    session,
+    listenerCount: () => listeners.size,
+  }
 }
 
 export function descriptorOf(over: Record<string, unknown> = {}) {
@@ -51,8 +54,14 @@ export function descriptorOf(over: Record<string, unknown> = {}) {
     id: 'companion-chat',
     name: 'Companion Chat',
     tasks: ['chat-completion'],
-    fields: { apiKey: { control: 'password', labelKey: 'x' }, baseUrl: { control: 'text', labelKey: 'y' } },
-    models: [{ id: 'mistral-small' }, { id: 'llama-3.3-70b' }],
+    fields: {
+      apiKey: { control: 'password', labelKey: 'x' },
+      baseUrl: { control: 'text', labelKey: 'y' },
+    },
+    models: [
+      { id: 'mistral-small' },
+      { id: 'llama-3.3-70b' },
+    ],
     ...over,
   }
 }
@@ -60,7 +69,10 @@ export function descriptorOf(over: Record<string, unknown> = {}) {
 export function contributing(providers: unknown[], extra: Record<string, unknown> = {}): Peer {
   return (msg, respond) => {
     if (msg.op === 'list') {
-      respond({ kind: 'result', data: { apiVersion: PROVIDERS_BRIDGE_API, providers, ...extra } })
+      respond({
+        kind: 'result',
+        data: { apiVersion: PROVIDERS_BRIDGE_API, providers, ...extra },
+      })
     }
   }
 }
@@ -76,7 +88,11 @@ export function listResponder(data: unknown): Peer {
 
 export async function installWith(peer: Peer, opts: { deliver?: () => boolean, requestTimeoutMs?: number, registry?: ReturnType<typeof createProviderPluginRegistry<RemoteProvider>> } = {}) {
   const { session } = createScriptedSession(peer, { deliver: opts.deliver })
-  const registry = opts.registry ?? createProviderPluginRegistry<RemoteProvider>({ session: { sessionId: () => undefined } })
+  const registry = opts.registry ?? createProviderPluginRegistry<RemoteProvider>({
+    session: {
+      sessionId: () => undefined,
+    },
+  })
   const installed = await installBridgeProviders({
     session,
     address: 'ai.moeru.companion',

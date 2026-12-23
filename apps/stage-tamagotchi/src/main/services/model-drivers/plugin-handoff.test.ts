@@ -44,7 +44,10 @@ function pluginNamespace(state = createStubDriverState(), counted?: { managers: 
     id: PLUGIN_DRIVER_ID,
     name: 'Plugin stub driver',
     driverVersion: '9.9.9',
-    capabilities: { ...STUB_CAPABILITIES, cues: [...STUB_CAPABILITIES.cues] },
+    capabilities: {
+      ...STUB_CAPABILITIES,
+      cues: [...STUB_CAPABILITIES.cues],
+    },
     entry: { manager: `${PLUGIN_DRIVER_ID}/manager` },
   }
   // The contribution's `createManager` IS the factory the registry invokes with its
@@ -53,7 +56,9 @@ function pluginNamespace(state = createStubDriverState(), counted?: { managers: 
   const factory = createStubManagerFactory({
     state,
     driverId: PLUGIN_DRIVER_ID,
-    entries: { [ModelDriverEntryKind.PROVIDER]: { specifier: STUB_PROVIDER_SPECIFIER } },
+    entries: {
+      [ModelDriverEntryKind.PROVIDER]: { specifier: STUB_PROVIDER_SPECIFIER },
+    },
   })
   return {
     manifest,
@@ -87,15 +92,29 @@ interface Lane {
 async function startLane(options: { enabled?: boolean, store?: ReturnType<typeof memoryStore> } = {}): Promise<Lane> {
   const counted = { managers: 0 }
   const namespace = pluginNamespace(createStubDriverState(), counted)
-  const hook = createDriversSdkHook({ info: () => {}, warn: () => {} })
+  const hook = createDriversSdkHook({
+    info: () => {},
+    warn: () => {},
+  })
   const platform = createPlatform({
     store: options.store ?? memoryStore(),
-    log: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+    log: {
+      info: () => {},
+      warn: () => {},
+      error: () => {},
+      debug: () => {},
+    },
   })
-  platform.addSource(createBundledSource('bundled', [{
-    manifest: bundledManifest({ id: PLUGIN_DRIVER_ID, name: 'plugin-stub', sdkKeys: ['model-drivers'] }),
-    load: async () => namespace,
-  }]))
+  platform.addSource(createBundledSource('bundled', [
+    {
+      manifest: bundledManifest({
+        id: PLUGIN_DRIVER_ID,
+        name: 'plugin-stub',
+        sdkKeys: ['model-drivers'],
+      }),
+      load: async () => namespace,
+    },
+  ]))
   platform.registerSdkHook('model-drivers', hook.hook)
   await platform.start()
   // §5.4: the bundled record is discovered `enabled` but bytes-on-ask. The one-shot
@@ -103,7 +122,9 @@ async function startLane(options: { enabled?: boolean, store?: ReturnType<typeof
   if (options.enabled !== false)
     await platform.ensureLoaded(PLUGIN_DRIVER_ID)
 
-  const host = await createInProcessHost({ table: hook.tableEntries() })
+  const host = await createInProcessHost({
+    table: hook.tableEntries(),
+  })
   hook.bind(host.service.registry)
   return { platform, hook, host, counted }
 }
@@ -151,7 +172,9 @@ describe('plugin-contributed driver runs the full chain (E2E-4, plan §10.5)', (
     await mountActing(window, PLUGIN_DRIVER_ID)
 
     const sent = await window.adapter.cues.send({
-      cues: [{ kind: CueKind.LOAD, modelId: STUB_DEMO_MODEL.modelId, profileId: STUB_DEMO_MODEL.profileId }],
+      cues: [
+        { kind: CueKind.LOAD, modelId: STUB_DEMO_MODEL.modelId, profileId: STUB_DEMO_MODEL.profileId },
+      ],
       source: CueSource.USER,
       override: true,
       target: {
@@ -259,7 +282,9 @@ describe('hand-off negatives: refused, by the same code (E2E-4)', () => {
     const stale = pluginNamespace()
     stale.manifest.contractVersion = { major: 99, minor: 0, patch: 0 }
     await lane.hook.hook.onHandoffInProcess(stale, { address: 'kit:stale', id: PLUGIN_DRIVER_ID })
-    host = await createInProcessHost({ table: lane.hook.tableEntries() })
+    host = await createInProcessHost({
+      table: lane.hook.tableEntries(),
+    })
     // `registry.load` swallowed the bad row exactly as it swallows a bad first-party row.
     expect(host.service.registry.isKnown(PLUGIN_DRIVER_ID)).toBe(false)
     // And it is not half-present: the contributed id never became known at all.

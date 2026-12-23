@@ -1,6 +1,7 @@
+import process, { cwd, env } from 'node:process'
+
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { cwd, env } from 'node:process'
 
 import VueI18n from '@intlify/unplugin-vue-i18n/vite'
 import ts6 from '@typescript/typescript6'
@@ -23,7 +24,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 // but TypeScript 7 no longer ships the JS compiler API that SFC imported-type resolution
 // needs (`ts.findConfigFile` crashes under vite 8 builds). Re-register the loader with the
 // full-API TypeScript 6 copy (the same one vue-tsc routes through internally).
-registerTS(() => ts6 as unknown as typeof import('typescript'))
+const ts6Compat: unknown = ts6
+registerTS(() => ts6Compat as typeof import('typescript'))
 
 /**
  * Helper to retry an async function multiple times with optional backoff.
@@ -45,16 +47,16 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 1000): Pr
  * Wraps a Vite plugin's configResolved hook to make it resilient to failures.
  * If the hook fails (e.g. download error), it will retry and ultimately let the build proceed.
  */
-function resilient(plugin: any) {
+function resilient(plugin: unknown) {
   const originalHook = plugin.configResolved
   if (!originalHook)
     return plugin
 
-  plugin.configResolved = async (config: any) => {
+  plugin.configResolved = async (config: unknown) => {
     try {
       await withRetry(() => originalHook.call(plugin, config), 3, 2000)
     }
-    catch (error: any) {
+    catch (error: unknown) {
       console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, error.message)
       console.warn(`[ResilientPlugin] Proceeding without ${plugin.name} assets.`)
     }
@@ -89,7 +91,7 @@ function InferencePrecacheBarrier(excludedFileNames: string[]) {
     name: 'inference-precache-barrier',
     apply: 'build' as const,
     enforce: 'post' as const,
-    generateBundle(_options: any, bundle: Record<string, any>) {
+    generateBundle(_options: unknown, bundle: Record<string, unknown>) {
       interface TextFile {
         name: string
         text: string
@@ -201,10 +203,10 @@ function InferencePrecacheBarrier(excludedFileNames: string[]) {
       excludedFileNames.push(...[...excluded].sort())
       if (env.INFERENCE_PRECACHE_DEBUG === '1') {
         for (const name of excludedFileNames)
-          console.log(`[inference-precache-barrier] excluded ${name}`)
+          console.info(`[inference-precache-barrier] excluded ${name}`)
       }
       const bytes = [...excluded].reduce((sum, name) => sum + (sizes.get(name) ?? 0), 0)
-      console.log(`[inference-precache-barrier] ${(bytes / 1024 / 1024).toFixed(1)} MB in ${excluded.size} files kept out of the precache`)
+      console.info(`[inference-precache-barrier] ${(bytes / 1024 / 1024).toFixed(1)} MB in ${excluded.size} files kept out of the precache`)
     },
   }
 }
@@ -220,7 +222,7 @@ function workboxPatternFor(fileNames: string[]) {
  * so that Cloudflare OAuth PKCE redirects succeed and message the web client.
  */
 function cloudflareOAuthBridgePlugin() {
-  let server: any = null
+  let server: unknown = null
   return {
     name: 'vite-plugin-cloudflare-oauth-bridge',
     configureServer() {
@@ -335,7 +337,7 @@ function cloudflareOAuthBridgePlugin() {
             res.end('Not Found')
           }
         })
-        server.on('error', (err: any) => {
+        server.on('error', (err: unknown) => {
           if (err.code !== 'EADDRINUSE') {
             console.warn('[CloudflareOAuthBridge] Server error:', err.message)
           }
@@ -683,17 +685,9 @@ export default defineConfig({
       short_description: 'AI driven VTuber & Companion, supports Live2D and VRM.',
     }),
 
-    // For the following example assets:
-    //
-    // dist/assets/ort-wasm-simd-threaded.jsep-B0T3yYHD.wasm                21,596.01 kB │ gzip: 5,121.95 kB
-    // dist/assets/XiaolaiSC-Regular-SNWuh554.ttf                           22,183.94 kB
-    // dist/assets/cjkFonts_allseto_v1.11-ByBdljxl.ttf                      31,337.14 kB
-    // dist/assets/duckdb-coi-CSr8FQO4.wasm                                 32,320.49 kB │ gzip: 7,194.65 kB
-    // dist/assets/duckdb-eh-BJOC5S4x.wasm                                  32,604.02 kB │ gzip: 7,133.37 kB
-    // dist/assets/duckdb-mvp-8HYqhb4i.wasm                                 37,345.64 kB │ gzip: 8,099.69 kB
-    //
-    // they are too large to be able to put into deployments like Cloudflare Workers or Pages,
-    // we need to upload them to external storage and use renderBuiltUrl to rewrite their URLs.
+    // Large assets (ORT wasm, CJK fonts, DuckDB wasm) cannot ship in Cloudflare
+    // Workers/Pages deployments. Upload them to external storage and use
+    // `renderBuiltUrl` to rewrite their URLs.
     ...((!env.S3_ENDPOINT || !env.S3_ACCESS_KEY_ID || !env.S3_SECRET_ACCESS_KEY)
       ? []
       : [

@@ -4,9 +4,14 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
 import type { CharacterCueAllowlist } from '../types/card.schema'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ref, toValue } from 'vue'
 
 import { useSystemOneStore } from '../stores/modules/system-one'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
 export const ACT_TOKEN_PATTERN = /<\|ACT:(?:emotion|motion|vfx|actor)=[^>|]+(?:\|>|>)/i
 
@@ -179,7 +184,10 @@ export function splitSentences(text: string): string[] {
   const buffer = createSentenceStrideBuffer()
   const sentences = buffer.feed(text)
   const remainder = buffer.flush()
-  return [...sentences, ...remainder]
+  return [
+    ...sentences,
+    ...remainder,
+  ]
 }
 
 /**
@@ -258,7 +266,10 @@ export function resolveAllowedEmotionOptions(
 ): { options: string[], isFallback: boolean } {
   if (allowlist?.emotions && Object.keys(allowlist.emotions).length > 0) {
     return {
-      options: ['none', ...Object.keys(allowlist.emotions)],
+      options: [
+        'none',
+        ...Object.keys(allowlist.emotions),
+      ],
       isFallback: false,
     }
   }
@@ -267,14 +278,25 @@ export function resolveAllowedEmotionOptions(
   if (usableCaps.length > 0) {
     const names = usableCaps.map(c => c.label || c.rawKey)
     return {
-      options: ['none', ...Array.from(new Set(names))],
+      options: [
+        'none',
+        ...Array.from(new Set(names)),
+      ],
       isFallback: false,
     }
   }
 
   // Fallback canonical cues when model has zero stored capabilities
   return {
-    options: ['none', 'happy', 'sad', 'angry', 'surprised', 'thinking', 'neutral'],
+    options: [
+      'none',
+      'happy',
+      'sad',
+      'angry',
+      'surprised',
+      'thinking',
+      'neutral',
+    ],
     isFallback: true,
   }
 }
@@ -315,15 +337,23 @@ export function extractTokensFromPrompt(promptText: string, candidateTokens: str
  * Builds persona context string from the active character card.
  */
 export function buildPersonaContext(card?: Card | null): { name: string, block: string } {
-  const name = (card as any)?.nickname || card?.name || 'Character'
-  const personality = (card as any)?.personality || ''
-  const description = (card as any)?.description || ''
-  const directives = (card as any)?.extensions?.airi?.acting?.modelExpressionPrompt || ''
+  const name = card?.nickname || card?.name || 'Character'
+  const personality = card?.personality || ''
+  const description = card?.description || ''
+  const airi = isRecord(card?.extensions?.airi) ? card.extensions.airi : undefined
+  const acting = isRecord(airi?.acting) ? airi.acting : undefined
+  const directives = typeof acting?.modelExpressionPrompt === 'string' ? acting.modelExpressionPrompt : ''
 
   const block = [
-    personality ? `Personality: ${personality}` : '',
-    description ? `Description: ${description}` : '',
-    directives ? `Acting directives: ${directives}` : '',
+    personality
+      ? `Personality: ${personality}`
+      : '',
+    description
+      ? `Description: ${description}`
+      : '',
+    directives
+      ? `Acting directives: ${directives}`
+      : '',
   ].filter(Boolean).join('\n')
 
   return { name, block }
@@ -388,8 +418,9 @@ export function useAutonomousCues(context: AutonomousCueContext = {}) {
     }
 
     const card = toValue(context.activeCard)
-    const actingConfig = (card as any)?.extensions?.airi?.acting
-    const autoCuesEnabled = actingConfig?.autoCuesEnabled ?? false
+    const airi = isRecord(card?.extensions?.airi) ? card.extensions.airi : undefined
+    const actingConfig = isRecord(airi?.acting) ? airi.acting : undefined
+    const autoCuesEnabled = actingConfig?.autoCuesEnabled === true
 
     // Gate on autoCuesEnabled (unless force option is passed)
     if (!autoCuesEnabled && !options.force) {
@@ -431,12 +462,17 @@ export function useAutonomousCues(context: AutonomousCueContext = {}) {
     const { name, block } = buildPersonaContext(card)
     const state = `Line for ${name}:\n${block}\nLine: "${cleanSentence}"`
 
-    const questions: Record<string, any> = {
+    const questions: Record<string, unknown> = {
       emotion: {
         type: 'choice',
         instructions: `Select the avatar emotion cue from ${name}'s allowed cues that best matches this line. Select none if no cue fits.`,
         criteria: Object.fromEntries(
-          emotionOptions.map(opt => [opt, opt === 'none' ? 'No cue fits this line.' : `Emotion cue: ${opt}.`]),
+          emotionOptions.map(opt => [
+            opt,
+            opt === 'none'
+              ? 'No cue fits this line.'
+              : `Emotion cue: ${opt}.`,
+          ]),
         ),
       },
       intensity: {
@@ -454,12 +490,14 @@ export function useAutonomousCues(context: AutonomousCueContext = {}) {
       const res = await systemOneStore.execute(state, questions)
       const latencyMs = Math.round(performance.now() - t0)
 
-      const answer = (res.answers as any)?.emotion || {}
+      const answer = res.answers.emotion || {}
       const token = answer.choice || 'none'
-      const confidence = typeof answer.confidence === 'number' ? answer.confidence : 0
+      const confidence = typeof answer.confidence === 'number'
+        ? answer.confidence
+        : 0
 
       // Extract emotional intensity score (0.3 to 1.0)
-      const rawIntensity = (res.answers as any)?.intensity?.score ?? (res.answers as any)?.intensity
+      const rawIntensity = res.answers.intensity?.score ?? res.answers.intensity
       let intensity: number | undefined
       if (typeof rawIntensity === 'number' && !Number.isNaN(rawIntensity)) {
         intensity = Math.round(Math.min(1.0, Math.max(0.3, rawIntensity)) * 100) / 100
@@ -544,7 +582,7 @@ export function useAutonomousCues(context: AutonomousCueContext = {}) {
       activeRuns.value.push(record)
       return record
     }
-    catch (err: any) {
+    catch (err: unknown) {
       const latencyMs = Math.round(performance.now() - t0)
       const record: AutonomousCueRunRecord = {
         sentence: cleanSentence,
@@ -554,7 +592,7 @@ export function useAutonomousCues(context: AutonomousCueContext = {}) {
         latencyMs,
         budgetMs,
         status: 'error',
-        error: err?.message || String(err),
+        error: errorMessageFrom(err) ?? String(err),
       }
       activeRuns.value.push(record)
       return record

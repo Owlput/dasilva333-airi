@@ -52,7 +52,11 @@ export interface BridgeSessionLike {
 
 /** Host slice needed for install; `createProviderPluginRegistry().host` conforms. */
 export interface BridgeProviderHost {
-  addProviders: (providers: any[], owner?: string) => void
+  /**
+   * The host's own provider type may be narrower than the bridge's synthesized
+   * entries. `never[]` keeps that erased hand-off assignable without `any`.
+   */
+  addProviders: (providers: never[], owner?: string) => void
 }
 
 interface RpcEnvelope {
@@ -107,7 +111,9 @@ export function createBridgeProviderRpc(session: BridgeSessionLike, opts: Bridge
       return
     }
     // `done` may carry a final aggregate; `result` carries the answer.
-    call.resolve(msg.kind === 'done' && msg.data !== undefined ? msg.data : msg.data)
+    call.resolve(msg.kind === 'done' && msg.data !== undefined
+      ? msg.data
+      : msg.data)
   }
 
   session.onMessage(onFrame)
@@ -124,9 +130,19 @@ export function createBridgeProviderRpc(session: BridgeSessionLike, opts: Bridge
         session.send({ v: PROVIDERS_BRIDGE_API, op: 'cancel', targetCallId: callId })
         reject(new Error(`providers bridge RPC "${op}" timed out after ${timeoutMs}ms`))
       }, timeoutMs)
-      pending.set(callId, { resolve: resolve as (value: unknown) => void, reject, onChunk, timer })
+      pending.set(callId, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+        onChunk,
+        timer,
+      })
       // Envelope fields are reserved: a payload may never override v/callId/op.
-      const delivered = session.send({ ...payload, v: PROVIDERS_BRIDGE_API, callId, op })
+      const delivered = session.send({
+        ...payload,
+        v: PROVIDERS_BRIDGE_API,
+        callId,
+        op,
+      })
       if (!delivered) {
         pending.delete(callId)
         clearTimeout(timer)
@@ -217,8 +233,8 @@ export interface BridgeProviderEntry {
   fields: Record<string, unknown>
   icon?: string
   requiresCredentials: boolean
-  nameLocalize: (ctx?: any) => string
-  descriptionLocalize: (ctx?: any) => string
+  nameLocalize: (ctx?: unknown) => string
+  descriptionLocalize: (ctx?: unknown) => string
   isAvailableBy: () => boolean
   createProvider: (config: Record<string, unknown>) => BridgeRemoteClient
   extraMethods: { listModels: () => Promise<RemoteModelEntry[]> }
@@ -231,9 +247,19 @@ function remoteProviderClient(rpc: BridgeProviderRpc, descriptor: RemoteProvider
   return (config: Record<string, unknown>) => ({
     /** D3: the config — including any user-typed key — travels inside this call's envelope, never before. */
     listModels: () => rpc.request<RemoteModelEntry[]>('listModels', { provider: descriptor.id, config }),
-    invoke: (task: string, input: unknown) => rpc.request<unknown>('invoke', { provider: descriptor.id, task, input, config }),
+    invoke: (task: string, input: unknown) => rpc.request<unknown>('invoke', {
+      provider: descriptor.id,
+      task,
+      input,
+      config,
+    }),
     invokeStream: (task: string, input: unknown, onChunk: (chunk: unknown) => void) =>
-      rpc.invokeStream({ provider: descriptor.id, task, input, config }, onChunk),
+      rpc.invokeStream({
+        provider: descriptor.id,
+        task,
+        input,
+        config,
+      }, onChunk),
     // `targetCallId` because the envelope's own `callId` correlates this cancel request.
     cancel: (targetCallId: number) => rpc.request('cancel', { targetCallId }),
   })
@@ -269,7 +295,9 @@ export async function installBridgeProviders({ session, address, host, rpcOption
     }
 
     const providers: BridgeProviderEntry[] = contribution.providers.map((descriptor) => {
-      const models = descriptor.models === 'listable' ? [] : descriptor.models
+      const models = descriptor.models === 'listable'
+        ? []
+        : descriptor.models
       return {
         id: descriptor.id,
         name: descriptor.name,
@@ -295,7 +323,7 @@ export async function installBridgeProviders({ session, address, host, rpcOption
       }
     })
 
-    host.addProviders(providers, address)
+    host.addProviders(providers as never[], address)
     return { rpc, providers }
   }
   catch (error) {

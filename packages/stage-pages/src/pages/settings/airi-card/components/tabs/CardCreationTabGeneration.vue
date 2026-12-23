@@ -17,7 +17,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'sparkle-click', fieldId: string): void
+  (e: 'sparkleClick', fieldId: string): void
 }>()
 
 const consciousnessProvider = defineModel<string>('consciousnessProvider', { required: true })
@@ -80,7 +80,7 @@ async function runTestProbe() {
 
   try {
     const providerInstance = await providersStore.getProviderInstance(effectiveProvider)
-    if (!providerInstance || typeof (providerInstance as any).chat !== 'function') {
+    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
       throw new Error(`Provider "${effectiveProvider}" does not expose chat completions.`)
     }
 
@@ -89,16 +89,23 @@ async function runTestProbe() {
       try {
         advancedOverrides = JSON.parse(generationAdvancedJson.value)
       }
-      catch (jsonErr: any) {
+      catch (jsonErr: unknown) {
         throw new Error(`Advanced JSON is malformed: ${jsonErr.message}`)
       }
     }
 
     const { generateText } = await import('@xsai/generate-text')
-    const chatConfig = (providerInstance as any).chat(effectiveModel)
+    const chatConfig = (providerInstance as unknown).chat(effectiveModel)
 
     const messages = [
-      ...(props.systemPrompt?.trim() ? [{ role: 'system' as const, content: props.systemPrompt.trim() }] : []),
+      ...(props.systemPrompt?.trim()
+        ? [
+            {
+              role: 'system' as const,
+              content: props.systemPrompt.trim(),
+            },
+          ]
+        : []),
       { role: 'user' as const, content: testPrompt.value.trim() || 'Hello!' },
     ]
 
@@ -115,9 +122,9 @@ async function runTestProbe() {
     probeDurationMs.value = elapsed
 
     const rawReasoning = result.reasoningText
-      || (result as any).reasoning
-      || (result as any).reasoning_content
-      || (result.messages?.length && ((result.messages[result.messages.length - 1] as any)?.reasoning_content || (result.messages[result.messages.length - 1] as any)?.reasoning))
+      || (result as unknown).reasoning
+      || (result as unknown).reasoning_content
+      || (result.messages?.length && ((result.messages[result.messages.length - 1] as unknown)?.reasoning_content || (result.messages[result.messages.length - 1] as unknown)?.reasoning))
       || ''
 
     let speechText = result.text?.trim() || ''
@@ -128,11 +135,13 @@ async function runTestProbe() {
     }
 
     probeResponseText.value = speechText
-    probeReasoningText.value = rawReasoning ? String(rawReasoning).trim() : ''
+    probeReasoningText.value = rawReasoning
+      ? String(rawReasoning).trim()
+      : ''
 
-    const promptTokens = (result.usage as any)?.prompt_tokens || (result.usage as any)?.input_tokens
-    const completionTokens = (result.usage as any)?.completion_tokens || (result.usage as any)?.output_tokens
-    const reasoningTokens = (result.usage as any)?.completion_tokens_details?.reasoning_tokens || (result.usage as any)?.reasoning_tokens
+    const promptTokens = (result.usage as unknown)?.prompt_tokens || (result.usage as unknown)?.input_tokens
+    const completionTokens = (result.usage as unknown)?.completion_tokens || (result.usage as unknown)?.output_tokens
+    const reasoningTokens = (result.usage as unknown)?.completion_tokens_details?.reasoning_tokens || (result.usage as unknown)?.reasoning_tokens
 
     if (promptTokens || completionTokens) {
       probeTokenUsage.value = {
@@ -144,7 +153,7 @@ async function runTestProbe() {
 
     probeStatus.value = 'success'
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[GenerationTab] Test Probe failed:', err)
     probeStatus.value = 'error'
     probeErrorMessage.value = err?.message || String(err)
@@ -160,7 +169,9 @@ function updateGlobalContextMap() {
 
   try {
     const rawMap = localStorage.getItem('airi:context-width-map')
-    const map = rawMap ? JSON.parse(rawMap) : {}
+    const map = rawMap
+      ? JSON.parse(rawMap)
+      : {}
 
     if (!map[generationProvider.value]) {
       map[generationProvider.value] = {}
@@ -314,7 +325,7 @@ watch([generationContextWidth, generationProvider, generationModel], () => {
               style="position: absolute; top: 8px; right: 8px; z-index: 50; display: flex; height: 32px; width: 32px; align-items: center; justify-content: center; border-radius: 8px; border: none; cursor: pointer; background: transparent;"
               class="text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-primary-500 dark:hover:bg-neutral-800 dark:hover:text-primary-400"
               title="Optimize with AI"
-              @click.prevent="emit('sparkle-click', 'postHistoryInstructions')"
+              @click.prevent="emit('sparkleClick', 'postHistoryInstructions')"
             >
               <span i-ph:sparkle class="i-ph:sparkle animate-pulse text-lg" style="display: inline-block; width: 1.2em; height: 1.2em;" />
             </button>

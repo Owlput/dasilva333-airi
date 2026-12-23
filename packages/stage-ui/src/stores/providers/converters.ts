@@ -23,7 +23,12 @@ function isModelProvider(provider: unknown): provider is { model: () => Paramete
 }
 
 function getCategoryFromTasks(tasks: string[]): ProviderMetadata['category'] {
-  if (tasks.some(task => ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'].includes(task.toLowerCase()))) {
+  if (tasks.some(task => [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ].includes(task.toLowerCase()))) {
     return 'transcription'
   }
   if (tasks.some(task => ['text-to-speech', 'speech', 'tts'].includes(task.toLowerCase()))) {
@@ -50,7 +55,9 @@ function resolveEffectiveConfig(
   const defaults = Object.keys(schemaDefaults).length > 0
     ? schemaDefaults
     : (fallbackDefaults?.() || {})
-  const raw = (config && typeof config === 'object') ? (config as Record<string, unknown>) : {}
+  const raw = (config && typeof config === 'object')
+    ? (config as Record<string, unknown>)
+    : {}
   const merged = merge(defaults, raw) as Record<string, unknown>
   if (typeof merged.baseUrl === 'string' && !merged.baseUrl.trim() && typeof defaults.baseUrl === 'string' && defaults.baseUrl.trim()) {
     merged.baseUrl = defaults.baseUrl
@@ -58,9 +65,9 @@ function resolveEffectiveConfig(
   return merged
 }
 
-function declaredDefaults(definition: ProviderDefinition<any>) {
+function declaredDefaults(definition: ProviderDefinition<unknown>) {
   // Start a new instance from the provider's declared field defaults.
-  return defaultsFromFields(definition.fields as ProviderFormFields<any>)
+  return defaultsFromFields(definition.fields as ProviderFormFields<unknown>)
 }
 
 function buildConfigValidationResult(plan: ProviderValidationPlan) {
@@ -81,9 +88,11 @@ function buildConfigValidationResult(plan: ProviderValidationPlan) {
   }
 }
 
-function mapModelsToMetadataModels(providerId: string, models: any[]) {
-  return models.map((model: any) => {
-    const capabilities: string[] = Array.isArray(model.capabilities) ? [...model.capabilities] : []
+function mapModelsToMetadataModels(providerId: string, models: unknown[]) {
+  return models.map((model: unknown) => {
+    const capabilities: string[] = Array.isArray(model.capabilities)
+      ? [...model.capabilities]
+      : []
 
     // Strict VLM detection based on explicit modalities (OpenRouter/Standard format)
     const inputModalities = model.input_modalities || model.architecture?.input_modalities || []
@@ -130,7 +139,7 @@ function appendUniqueReason(reasons: string[], next: string) {
 }
 
 export function convertProviderDefinitionToMetadata(
-  definition: ProviderDefinition<any>,
+  definition: ProviderDefinition<unknown>,
   t: ComposerTranslation,
   options: {
     fallbackDefaultOptions?: ProviderMetadata['defaultOptions']
@@ -163,7 +172,9 @@ export function convertProviderDefinitionToMetadata(
     isAvailableBy: definition.isAvailableBy,
     pricing,
     deployment,
-    requiresCredentials: definition.requiresCredentials ?? (deployment === 'local' ? false : undefined),
+    requiresCredentials: definition.requiresCredentials ?? (deployment === 'local'
+      ? false
+      : undefined),
     credentialParent: definition.credentialParent,
     requiresActivation: definition.requiresActivation,
     beginnerRecommended,
@@ -177,16 +188,16 @@ export function convertProviderDefinitionToMetadata(
     },
     createProvider: async (config) => {
       const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-      return await definition.createProvider(effectiveConfig as any) as any
+      return await definition.createProvider(effectiveConfig as unknown) as unknown
     },
     capabilities: {
       listModels: definition.extraMethods?.listModels
         ? async (config) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as any)
+          const provider = await definition.createProvider(effectiveConfig as unknown)
           try {
-            const models = await definition.extraMethods!.listModels!(effectiveConfig as any, provider)
-            return mapModelsToMetadataModels(definition.id, models as any[])
+            const models = await definition.extraMethods!.listModels!(effectiveConfig as unknown, provider)
+            return mapModelsToMetadataModels(definition.id, models as unknown[])
           }
           finally {
             await (provider as { dispose?: () => Promise<void> | void }).dispose?.()
@@ -194,23 +205,29 @@ export function convertProviderDefinitionToMetadata(
         }
         : async (config) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as any)
+          const provider = await definition.createProvider(effectiveConfig as unknown)
           try {
             if (isModelProvider(provider)) {
               const models = await listModels(provider.model())
-              return mapModelsToMetadataModels(definition.id, models as any[])
+              return mapModelsToMetadataModels(definition.id, models as unknown[])
             }
 
-            const baseUrl = typeof effectiveConfig.baseUrl === 'string' ? effectiveConfig.baseUrl.trim() : ''
-            const apiKey = typeof effectiveConfig.apiKey === 'string' ? effectiveConfig.apiKey.trim() : ''
+            const baseUrl = typeof effectiveConfig.baseUrl === 'string'
+              ? effectiveConfig.baseUrl.trim()
+              : ''
+            const apiKey = typeof effectiveConfig.apiKey === 'string'
+              ? effectiveConfig.apiKey.trim()
+              : ''
             if (!baseUrl)
               return []
 
             const models = await listModels({
               baseURL: baseUrl,
-              ...(apiKey ? { apiKey } : {}),
+              ...(apiKey
+                ? { apiKey }
+                : {}),
             })
-            return mapModelsToMetadataModels(definition.id, models as any[])
+            return mapModelsToMetadataModels(definition.id, models as unknown[])
           }
           catch {
             return []
@@ -222,9 +239,9 @@ export function convertProviderDefinitionToMetadata(
       listVoices: definition.extraMethods?.listVoices
         ? async (config) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as any)
+          const provider = await definition.createProvider(effectiveConfig as unknown)
           try {
-            return await definition.extraMethods!.listVoices!(effectiveConfig as any, provider)
+            return await definition.extraMethods!.listVoices!(effectiveConfig as unknown, provider)
           }
           finally {
             await (provider as { dispose?: () => Promise<void> | void }).dispose?.()
@@ -234,9 +251,9 @@ export function convertProviderDefinitionToMetadata(
       loadModel: definition.extraMethods?.loadModel
         ? async (config, hooks) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as any)
+          const provider = await definition.createProvider(effectiveConfig as unknown)
           try {
-            await definition.extraMethods!.loadModel!(effectiveConfig as any, provider, hooks)
+            await definition.extraMethods!.loadModel!(effectiveConfig as unknown, provider, hooks)
           }
           finally {
             await (provider as { dispose?: () => Promise<void> | void }).dispose?.()
@@ -273,7 +290,9 @@ export function convertProviderDefinitionToMetadata(
 
           const reasons = invalidSteps.map(step => step.reason).filter(Boolean)
           const hasMissingBaseUrlError = reasons.some(reason => reason.includes('Base URL is required'))
-          const defaultBaseUrl = typeof schemaDefaults.baseUrl === 'string' ? schemaDefaults.baseUrl.trim() : ''
+          const defaultBaseUrl = typeof schemaDefaults.baseUrl === 'string'
+            ? schemaDefaults.baseUrl.trim()
+            : ''
           if (hasMissingBaseUrlError && defaultBaseUrl) {
             appendUniqueReason(reasons, `Default to ${defaultBaseUrl}.`)
           }
@@ -335,7 +354,7 @@ export function convertProviderDefinitionToMetadata(
 }
 
 export function convertProviderDefinitionsToMetadata(
-  definitions: ProviderDefinition<any>[],
+  definitions: ProviderDefinition<unknown>[],
   t: ComposerTranslation,
   currentMetadata: Record<string, ProviderMetadata>,
 ) {

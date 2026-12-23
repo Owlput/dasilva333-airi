@@ -91,8 +91,11 @@ interface OpenAIChatBody {
 function messageText(content: unknown): string {
   if (typeof content === 'string')
     return content
-  if (Array.isArray(content))
-    return content.map(part => (typeof part?.text === 'string' ? part.text : '')).join('')
+  if (Array.isArray(content)) {
+    return content.map(part => (typeof part?.text === 'string'
+      ? part.text
+      : '')).join('')
+  }
   return ''
 }
 
@@ -113,7 +116,9 @@ export function createWebLlmChatProvider(config: WebLlmConfig = {}): ChatProvide
       model: model || defaultModelId,
       headers: {},
       fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const body = (init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : {}) as OpenAIChatBody
+        const body = (init?.body && typeof init.body === 'string'
+          ? JSON.parse(init.body)
+          : {}) as OpenAIChatBody
         // xsai passes the configured model through; an empty/absent value falls
         // back to the provider's default curated model.
         const modelId = body.model?.trim() || defaultModelId
@@ -134,10 +139,19 @@ export function createWebLlmChatProvider(config: WebLlmConfig = {}): ChatProvide
 
         const request: WebLlmGenerateRequest = {
           modelId,
-          messages: (body.messages ?? []).map(m => ({ role: m.role, content: messageText(m.content) })),
-          ...(body.temperature != null ? { temperature: body.temperature } : {}),
-          ...(body.top_p != null ? { topP: body.top_p } : {}),
-          ...(body.max_tokens != null ? { maxTokens: body.max_tokens } : {}),
+          messages: (body.messages ?? []).map(m => ({
+            role: m.role,
+            content: messageText(m.content),
+          })),
+          ...(body.temperature != null
+            ? { temperature: body.temperature }
+            : {}),
+          ...(body.top_p != null
+            ? { topP: body.top_p }
+            : {}),
+          ...(body.max_tokens != null
+            ? { maxTokens: body.max_tokens }
+            : {}),
         }
 
         const id = `chatcmpl-${Date.now()}`
@@ -233,7 +247,9 @@ export const providerWebLlm = defineProvider<WebLlmConfig>({
     async listModels(config): Promise<ModelInfo[]> {
       const caps = await detectWebGPU().catch(() => null)
       const fp16Supported = caps ? caps.fp16Supported : true
-      const candidateModels = fp16Supported ? WEB_LLM_MODELS : WEB_LLM_MODELS.filter(m => !m.fp16)
+      const candidateModels = fp16Supported
+        ? WEB_LLM_MODELS
+        : WEB_LLM_MODELS.filter(m => !m.fp16)
       const models = candidateModels.map(m => ({
         id: m.id,
         name: m.name,
@@ -271,7 +287,11 @@ export const providerWebLlm = defineProvider<WebLlmConfig>({
           const isCurated = WEB_LLM_MODELS.some(m => m.id === modelId)
           if (!modelId) {
             return {
-              errors: [{ error: new Error('No model selected') }],
+              errors: [
+                {
+                  error: new Error('No model selected'),
+                },
+              ],
               reason: 'A model is required.',
               reasonKey: '',
               valid: false,
@@ -279,13 +299,22 @@ export const providerWebLlm = defineProvider<WebLlmConfig>({
           }
           if (!isCurated && customUrl && !customLib) {
             return {
-              errors: [{ error: new Error('Custom model requires a model_lib WASM URL') }],
+              errors: [
+                {
+                  error: new Error('Custom model requires a model_lib WASM URL'),
+                },
+              ],
               reason: 'A custom Hugging Face model needs both a weights URL and a matching WASM library URL.',
               reasonKey: '',
               valid: false,
             }
           }
-          return { errors: [], reason: '', reasonKey: '', valid: true }
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
         },
       }),
     ],

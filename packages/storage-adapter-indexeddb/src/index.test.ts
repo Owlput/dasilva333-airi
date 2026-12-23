@@ -3,9 +3,9 @@ import type { BackendCommitRequest, BackendMutation, BackendState, StorageBacken
 import type { IndexedDbBackendOptions } from './index'
 
 import {
-  StorageBackendError,
   createEmptyBackendState,
   createRecordMap,
+  StorageBackendError,
 } from '@proj-airi/storage-sdk'
 import { indexedDB } from 'fake-indexeddb'
 import { afterEach, describe, expect, it } from 'vitest'

@@ -42,9 +42,11 @@ function setup() {
   const delivered: ModelPromptPublication[] = []
   const service = createHostPromptService({
     store,
-    resolution: { deliver: (_driverId, pair) => {
-      delivered.push(pair)
-    } },
+    resolution: {
+      deliver: (_driverId, pair) => {
+        delivered.push(pair)
+      },
+    },
   })
   return { store, service, delivered }
 }
@@ -60,7 +62,11 @@ describe('prompt reconciliation', () => {
 
   it('injects the store copy when the card carries none', async () => {
     const { service } = setup()
-    const stored = publication({ text: 'From the driver.', tokens: ['wave'], version: 4 })
+    const stored = publication({
+      text: 'From the driver.',
+      tokens: ['wave'],
+      version: 4,
+    })
     await service.publish(stored)
 
     const result = await service.reconcile({ binding: BINDING })
@@ -70,7 +76,11 @@ describe('prompt reconciliation', () => {
 
   it('seeds a card-only snapshot into the store, text and tokens together, and hands it back to the driver', async () => {
     const { service, store, delivered } = setup()
-    const card = snapshot({ text: 'Authored on the card.', tokens: ['happy', 'wave'], version: 7 })
+    const card = snapshot({
+      text: 'Authored on the card.',
+      tokens: ['happy', 'wave'],
+      version: 7,
+    })
 
     const result = await service.reconcile({ binding: BINDING, snapshot: card })
     expect(result.outcome).toBe(PromptReconciliation.SEEDED)
@@ -98,11 +108,19 @@ describe('prompt reconciliation', () => {
 
   it('refreshes a store-newer card from the store', async () => {
     const { service } = setup()
-    await service.publish(publication({ text: 'Newer on device.', tokens: ['wave'], version: 9 }))
+    await service.publish(publication({
+      text: 'Newer on device.',
+      tokens: ['wave'],
+      version: 9,
+    }))
 
     const result = await service.reconcile({
       binding: BINDING,
-      snapshot: snapshot({ text: 'Older on card.', tokens: ['happy'], version: 3 }),
+      snapshot: snapshot({
+        text: 'Older on card.',
+        tokens: ['happy'],
+        version: 3,
+      }),
     })
     expect(result.outcome).toBe(PromptReconciliation.STORE)
     expect(result.publication?.text).toBe('Newer on device.')
@@ -112,16 +130,27 @@ describe('prompt reconciliation', () => {
     const { service } = setup()
     await service.publish(publication({ version: 2 }))
 
-    const result = await service.reconcile({ binding: BINDING, snapshot: snapshot({ version: 2 }) })
+    const result = await service.reconcile({
+      binding: BINDING,
+      snapshot: snapshot({ version: 2 }),
+    })
     expect(result.outcome).toBe(PromptReconciliation.STORE)
     expect(result.raise).toBeUndefined()
   })
 
   it('raises a conflict for a card-newer pair, injects nothing, and raises it only once', async () => {
     const { service } = setup()
-    await service.publish(publication({ text: 'Device copy.', tokens: ['happy'], version: 2 }))
+    await service.publish(publication({
+      text: 'Device copy.',
+      tokens: ['happy'],
+      version: 2,
+    }))
 
-    const card = snapshot({ text: 'Card copy.', tokens: ['wave'], version: 5 })
+    const card = snapshot({
+      text: 'Card copy.',
+      tokens: ['wave'],
+      version: 5,
+    })
     const first = await service.reconcile({ binding: BINDING, snapshot: card })
     expect(first.outcome).toBe(PromptReconciliation.CONFLICT)
     expect(first.publication).toBeUndefined()
@@ -164,12 +193,20 @@ describe('prompt reconciliation', () => {
 describe('prompt arbitration', () => {
   it('writes the device winner with max + 1 and hands it back to the driver', async () => {
     const { service, store, delivered } = setup()
-    await service.publish(publication({ text: 'Device copy.', tokens: ['happy'], version: 4 }))
+    await service.publish(publication({
+      text: 'Device copy.',
+      tokens: ['happy'],
+      version: 4,
+    }))
 
     const result = await service.arbitrate({
       binding: BINDING,
       winner: 'device',
-      card: snapshot({ text: 'Card copy.', tokens: ['wave'], version: 6 }),
+      card: snapshot({
+        text: 'Card copy.',
+        tokens: ['wave'],
+        version: 6,
+      }),
     })
     expect(result.ok).toBe(true)
     if (!result.ok)
@@ -190,7 +227,11 @@ describe('prompt arbitration', () => {
     const result = await service.arbitrate({
       binding: BINDING,
       winner: 'card',
-      card: snapshot({ text: 'Card copy.', tokens: ['wave'], version: 3 }),
+      card: snapshot({
+        text: 'Card copy.',
+        tokens: ['wave'],
+        version: 3,
+      }),
     })
     expect(result.ok).toBe(true)
     if (!result.ok)

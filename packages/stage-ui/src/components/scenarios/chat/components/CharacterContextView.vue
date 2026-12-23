@@ -36,7 +36,7 @@ const datingSimState = computed(() => {
       }
     }
   }
-  catch (e) {
+  catch {
     // Pinia not ready or dating sim store not present
   }
   return { active: false, story: null, premise: '' }
@@ -74,8 +74,12 @@ const sections = computed(() => {
   // 2. Personality & Profile
   if (card.value.personality?.trim() || card.value.description?.trim()) {
     const content = [
-      card.value.description ? `**Description:**\n${card.value.description}` : '',
-      card.value.personality ? `**Personality Profile:**\n${card.value.personality}` : '',
+      card.value.description
+        ? `**Description:**\n${card.value.description}`
+        : '',
+      card.value.personality
+        ? `**Personality Profile:**\n${card.value.personality}`
+        : '',
     ].filter(Boolean).join('\n\n')
 
     list.push({

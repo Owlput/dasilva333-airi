@@ -26,8 +26,12 @@ configureInferenceHost({
           source: 'user',
         },
       ],
-      vectorHits: [{ id: 'doc-paris', score: 0.88 }],
-      keywordHits: [{ id: 'doc-paris', score: 0.92 }],
+      vectorHits: [
+        { id: 'doc-paris', score: 0.88 },
+      ],
+      keywordHits: [
+        { id: 'doc-paris', score: 0.92 },
+      ],
     })),
     index: vi.fn(async () => 1),
     persist: vi.fn(async () => ({})),
@@ -174,7 +178,15 @@ describe('semantic Search & Memory Refinements', () => {
         vCandidates,
         kCandidates,
         defaultScorerConfig,
-        [{ text: '2024-04-15', isoDateHint: '2024-04-15', year: 2024, monthIndex: 3, day: 15 }],
+        [
+          {
+            text: '2024-04-15',
+            isoDateHint: '2024-04-15',
+            year: 2024,
+            monthIndex: 3,
+            day: 15,
+          },
+        ],
       )
 
       expect(temporalResults[0].id).toBe('past1')
@@ -239,7 +251,9 @@ describe('semantic Search & Memory Refinements', () => {
         runRerank: vi.fn(async (q: string, pool: any[]) => ({
           rankedCandidates: pool.map((c, idx) => ({
             id: c.id,
-            finalScore: idx === 0 ? 0.99 : 0.80,
+            finalScore: idx === 0
+              ? 0.99
+              : 0.80,
             normJevScore: 1.0,
           })),
           latencyMs: 55,

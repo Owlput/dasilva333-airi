@@ -13,9 +13,24 @@ const defaultBaseUrl = 'https://api.openai.com/v1/'
 // tts-1 and tts-1-hd accept nine voices; the gpt-4o-mini-tts family accepts all
 // thirteen. OpenAI has no endpoint that lists voices, so the catalog is fixed here.
 // https://platform.openai.com/docs/api-reference/audio/createSpeech
-const tts1VoiceIds = ['alloy', 'ash', 'coral', 'echo', 'fable', 'onyx', 'nova', 'sage', 'shimmer']
+const tts1VoiceIds = [
+  'alloy',
+  'ash',
+  'coral',
+  'echo',
+  'fable',
+  'onyx',
+  'nova',
+  'sage',
+  'shimmer',
+]
 const gpt4oMiniVoiceIds = ['ballad', 'verse', 'marin', 'cedar']
-const tts1CompatibleModels = ['tts-1', 'tts-1-hd', 'gpt-4o-mini-tts', 'gpt-4o-mini-tts-2025-12-15']
+const tts1CompatibleModels = [
+  'tts-1',
+  'tts-1-hd',
+  'gpt-4o-mini-tts',
+  'gpt-4o-mini-tts-2025-12-15',
+]
 const gpt4oMiniCompatibleModels = ['gpt-4o-mini-tts', 'gpt-4o-mini-tts-2025-12-15']
 
 export interface OpenAIAudioSpeechConfig {
@@ -29,8 +44,12 @@ const openAIAudioSpeechFields = {
 } satisfies ProviderFormFields<OpenAIAudioSpeechConfig>
 
 function resolveBaseUrl(config: OpenAIAudioSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
-  return raw.endsWith('/') ? raw : `${raw}/`
+  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
+  return raw.endsWith('/')
+    ? raw
+    : `${raw}/`
 }
 
 function toVoice(id: string, compatibleModels: string[]): VoiceInfo {
@@ -61,7 +80,14 @@ export const providerOpenAIAudioSpeech = defineProvider<OpenAIAudioSpeechConfig>
 
   /** The voices the endpoint serves. */
   taskVoices: {
-    speech: ['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map(id => ({
+    speech: [
+      'alloy',
+      'echo',
+      'fable',
+      'onyx',
+      'nova',
+      'shimmer',
+    ].map(id => ({
       id,
       name: id.charAt(0).toUpperCase() + id.slice(1),
       group: 'OpenAI Voices',
@@ -69,7 +95,9 @@ export const providerOpenAIAudioSpeech = defineProvider<OpenAIAudioSpeechConfig>
   },
 
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     return createOpenAI(apiKey, resolveBaseUrl(config))
   },
 

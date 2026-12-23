@@ -53,7 +53,9 @@ function generateSineWavePath(
   const step = 1
 
   // Determine base Y position based on direction
-  const baseY = direction === 'up' ? amplitude : height - amplitude
+  const baseY = direction === 'up'
+    ? amplitude
+    : height - amplitude
 
   // Start the path at the base Y position
   points.push(`M 0 ${baseY}`)
@@ -62,12 +64,16 @@ function generateSineWavePath(
   const factor = Math.PI * 2 / waveLength
   for (let x = 0; x <= totalWavesWidth; x += step) {
     const deltaY = amplitude * Math.sin(factor * x)
-    const y = direction === 'up' ? baseY - deltaY : baseY + deltaY
+    const y = direction === 'up'
+      ? baseY - deltaY
+      : baseY + deltaY
     points.push(`L ${x} ${y}`)
   }
 
   // Close the path for filling
-  const closeY = direction === 'up' ? height : 0
+  const closeY = direction === 'up'
+    ? height
+    : 0
   points.push(`L ${totalWavesWidth} ${closeY}`)
   points.push(`L 0 ${closeY} Z`)
 
@@ -85,7 +91,14 @@ const maskImage = computed(() => {
 })
 
 watch(
-  () => [props.height, props.amplitude, props.waveLength, props.fillColor, props.direction, props.movementDirection],
+  () => [
+    props.height,
+    props.amplitude,
+    props.waveLength,
+    props.fillColor,
+    props.direction,
+    props.movementDirection,
+  ],
   () => {
     waveHeight.value = props.height!
     waveAmplitude.value = props.amplitude!

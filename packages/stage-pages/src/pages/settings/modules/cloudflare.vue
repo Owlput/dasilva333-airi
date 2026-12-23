@@ -52,7 +52,7 @@ async function handleSaveSubdomain() {
     await cloudflareStore.setCloudflareSubdomain(clean)
     toast.success(`Subdomain '${clean}.workers.dev' confirmed!`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to set subdomain')
   }
   finally {
@@ -68,7 +68,7 @@ async function handleDeployCors() {
     toast.success('CORS Reverse-Proxy worker deployed successfully!')
     await testCorsHealth()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to deploy CORS Proxy worker')
   }
   finally {
@@ -117,7 +117,7 @@ async function handleSaveToVault() {
     vaultStatus.value = `Credentials safely encrypted in KV (saved ${new Date().toLocaleTimeString()})`
     toast.success('Credentials stored to Edge Key Vault!')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to save to Edge Vault')
   }
   finally {
@@ -144,7 +144,7 @@ async function handleRestoreFromVault() {
       toast.info('No credential vault found in your Cloudflare KV.')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to fetch Edge Vault')
   }
   finally {
@@ -153,6 +153,7 @@ async function handleRestoreFromVault() {
 }
 
 function handleDisconnect() {
+  // eslint-disable-next-line no-alert -- Migrating destructive confirmations to AlertDialog is out of scope.
   if (confirm('Disconnect your Cloudflare account? Your local companion data will remain completely safe.')) {
     cloudflareStore.logout()
     toast.info('Disconnected from Cloudflare')

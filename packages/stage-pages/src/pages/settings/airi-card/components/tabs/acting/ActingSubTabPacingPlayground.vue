@@ -114,6 +114,10 @@ function selectScenario(preset: ScenarioPreset) {
 }
 
 // --- Quick Personality / Pacing Presets ---
+const initialFillerBypass = ref(false)
+const testCadenceSec = ref<number>(5)
+const maxAsideWords = ref<number>(8)
+
 function applyPreset(presetId: 'snappy' | 'balanced' | 'deep_cot') {
   emit('applyPreset', presetId)
   if (presetId === 'snappy') {
@@ -135,10 +139,7 @@ function applyPreset(presetId: 'snappy' | 'balanced' | 'deep_cot') {
 }
 
 // --- Knobs & Configuration ---
-const initialFillerBypass = ref(false)
 const dynamicAsidesEnabled = ref(true)
-const testCadenceSec = ref<number>(5)
-const maxAsideWords = ref<number>(8)
 const minConfidenceThreshold = ref<number>(75)
 const abortAfterFillers = ref<number>(2)
 const abortOnAnswerStart = ref<boolean>(true)
@@ -286,7 +287,7 @@ async function playAudioPhrase(text: string) {
       if (providerInstance) {
         const model = props.selectedSpeechModel || speechStore.activeSpeechModel || ''
         const voiceId = props.selectedSpeechVoiceId || speechStore.activeSpeechVoiceId || ''
-        const buf = await speechStore.speech(providerInstance as any, model, text, voiceId)
+        const buf = await speechStore.speech(providerInstance as unknown, model, text, voiceId)
         if (buf && buf.byteLength > 0) {
           const blob = new Blob([buf], { type: 'audio/wav' })
           const url = URL.createObjectURL(blob)
@@ -355,7 +356,7 @@ const MAX_FILLERS_PER_TURN = 3
 let lastFillerSpokenAtMs = 0
 const recentlySpokenPhrases = new Set<string>()
 
-async function evaluateCurrentStride(isFinal = false) {
+async function evaluateCurrentStride(_isFinal = false) {
   if (!dynamicAsidesEnabled.value || isEvaluatingStride || !pendingStrideBuffer.trim() || isEarlyExit.value)
     return
 
@@ -574,7 +575,7 @@ async function startLabTurn() {
 
   try {
     // Fetch provider instance & stream via LLM store
-    const providerInstance = await providersStore.getProviderInstance(activeBrainProvider.value) as any
+    const providerInstance = await providersStore.getProviderInstance(activeBrainProvider.value) as unknown
     if (!providerInstance) {
       throw new Error(`Provider "${activeBrainProvider.value}" is not configured or unavailable. Please check settings.`)
     }
@@ -676,7 +677,7 @@ async function startLabTurn() {
     liveStatus.value = 'COMPLETED'
     appendLog('DONE', `Turn completed. Total reasoning tokens: ${reasoningTokenCount.value}, Spoken fillers: ${fillersSpokenCount.value}`, 'info')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     if (isEarlyExit.value) {
       liveStatus.value = 'COMPLETED'
       appendLog('DONE', `Turn completed via early exit. Reasoning tokens: ${reasoningTokenCount.value}, Spoken fillers: ${fillersSpokenCount.value}`, 'info')

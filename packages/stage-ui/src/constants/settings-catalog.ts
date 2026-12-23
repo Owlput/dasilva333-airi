@@ -1065,16 +1065,17 @@ export const PROVIDER_ROUTE_CATEGORY: Record<string, string> = {
 /**
  * Converts a raw ProviderDefinition or ProviderMetadata into a CatalogNodeItem.
  */
+interface ProviderCatalogSource {
+  id: string
+  name: string
+  category?: string
+  description?: string
+  icon?: string
+  deployment?: 'local' | 'cloud'
+}
+
 export function convertProviderToCatalogNodeItem(
-  p: {
-    id: string
-    name: string
-    category?: string
-    description?: string
-    icon?: string
-    deployment?: 'local' | 'cloud'
-    [key: string]: unknown
-  },
+  p: ProviderCatalogSource,
   fallbackOrder = 50,
 ): CatalogNodeItem {
   const rawCategory = (p.category || 'chat').toLowerCase()
@@ -1105,13 +1106,13 @@ export function convertProviderToCatalogNodeItem(
  * registered providers not explicitly curated in SETTINGS_CATALOG_ITEMS.
  */
 export function getAllCatalogItems(
-  customProviders?: Array<any> | Record<string, any>,
+  customProviders?: ProviderCatalogSource[] | Record<string, ProviderCatalogSource>,
 ): CatalogNodeItem[] {
   const items = [...SETTINGS_CATALOG_ITEMS]
   const existingIds = new Set(items.map(item => item.id))
   const existingRoutes = new Set(items.map(item => item.route).filter(Boolean))
 
-  let providerList: Array<any> = []
+  let providerList: ProviderCatalogSource[] = []
   if (customProviders) {
     providerList = Array.isArray(customProviders)
       ? customProviders
@@ -1150,7 +1151,7 @@ export function getAllCatalogItems(
  * missing providers from the Provider Registry.
  */
 export function buildSettingsCatalogTopology(
-  customProviders?: Array<any> | Record<string, any>,
+  customProviders?: Array<unknown> | Record<string, unknown>,
 ): SettingsTopology {
   const allItems = getAllCatalogItems(customProviders)
   const nodesById: Record<string, SettingsTopologyNode> = {}

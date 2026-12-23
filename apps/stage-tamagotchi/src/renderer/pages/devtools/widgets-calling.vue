@@ -111,8 +111,12 @@ const resolvedSize = computed(() => {
 
   const parsedCols = Number.parseInt(form.customCols, 10)
   const parsedRows = Number.parseInt(form.customRows, 10)
-  const cols = Number.isFinite(parsedCols) && parsedCols > 0 ? parsedCols : 1
-  const rows = Number.isFinite(parsedRows) && parsedRows > 0 ? parsedRows : 1
+  const cols = Number.isFinite(parsedCols) && parsedCols > 0
+    ? parsedCols
+    : 1
+  const rows = Number.isFinite(parsedRows) && parsedRows > 0
+    ? parsedRows
+    : 1
 
   return { cols, rows }
 })
@@ -144,7 +148,9 @@ function parseTtl() {
 
 async function prepareAndOpenWindow(targetId?: string) {
   try {
-    const id = await prepareWindow(targetId ? { id: targetId } : {})
+    const id = await prepareWindow(targetId
+      ? { id: targetId }
+      : {})
     await openWidgets({ id })
     return id
   }
@@ -168,13 +174,21 @@ async function handleAdd() {
     const ttlMs = parseTtl()
     const desiredId = form.id || undefined
     const preparedId = await prepareAndOpenWindow(desiredId)
-    const createdId = await addWidget({ id: preparedId, componentName: form.componentName.trim(), componentProps, size: resolvedSize.value, ttlMs })
+    const createdId = await addWidget({
+      id: preparedId,
+      componentName: form.componentName.trim(),
+      componentProps,
+      size: resolvedSize.value,
+      ttlMs,
+    })
 
     const resolvedId = createdId || preparedId
     if (!form.id && resolvedId)
       form.id = resolvedId
 
-    lastAction.value = `Spawned widget${resolvedId ? ` (${resolvedId})` : ''}.`
+    lastAction.value = `Spawned widget${resolvedId
+      ? ` (${resolvedId})`
+      : ''}.`
   }
   catch (error) {
     lastError.value = (error as Error).message || 'Failed to spawn widget.'

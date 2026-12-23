@@ -48,13 +48,17 @@ function fakeStorage(): HostStorageInterface & { rows: Map<string, unknown> } {
     },
     async getBytes(key: string) {
       const value = rows.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, value: Uint8Array) {
       rows.set(key, value)
     },
     async keys() {
-      return [...rows.keys()]
+      return [
+        ...rows.keys(),
+      ]
     },
     watch<T>(_key: string, _handler: (value: T | undefined) => void) {
       return () => {}
@@ -80,7 +84,9 @@ function fakeShared(): HostSharedValueInterface & { live: Map<string, unknown> }
     },
     watch<T>(_key: string, handler: (value: T | undefined) => void) {
       // One key watched at a time is all these tests need; the settings suite covers delivery discipline.
-      return () => { void handler }
+      return () => {
+        void handler
+      }
     },
     sync() {},
   }
@@ -92,8 +98,21 @@ const RECORD = {
   importedAt: 1000,
   byteSize: 42,
   spineVersion: '4.2',
-  variants: [{ name: 'default', layout: { skeletonPath: 'sakura.skel', skeletonFormat: 'binary' as const, atlasPath: 'sakura.atlas', texturePaths: ['sakura.png'] }, premultipliedAlpha: true }],
-  profiles: [{ profileId: 'profile_1', name: 'Default' }],
+  variants: [
+    {
+      name: 'default',
+      layout: {
+        skeletonPath: 'sakura.skel',
+        skeletonFormat: 'binary' as const,
+        atlasPath: 'sakura.atlas',
+        texturePaths: ['sakura.png'],
+      },
+      premultipliedAlpha: true,
+    },
+  ],
+  profiles: [
+    { profileId: 'profile_1', name: 'Default' },
+  ],
   animations: [],
   skins: [],
   resolvedEmotions: [],
@@ -103,7 +122,11 @@ describe('spine storage', () => {
   it('round-trips a record through the namespaced key', async () => {
     const storage = fakeStorage()
     await writeModelRecord(storage, RECORD)
-    expect([...storage.rows.keys()]).toEqual([modelRecordKey('model_1')])
+    expect([
+      ...storage.rows.keys(),
+    ]).toEqual([
+      modelRecordKey('model_1'),
+    ])
     const read = await readModelRecord(storage, 'model_1')
     expect(read?.name).toBe('Sakura')
     expect(read?.variants[0].layout.skeletonPath).toBe('sakura.skel')
@@ -131,15 +154,21 @@ describe('spine storage', () => {
   it('round-trips bytes and falls back to a base64 string row (P3-D32)', async () => {
     const storage = fakeStorage()
     await writeModelBytes(storage, 'model_1', new Uint8Array([0x50, 0x4B, 0x03, 0x04]))
-    expect([...(await readModelBytes(storage, 'model_1')) ?? []]).toEqual([0x50, 0x4B, 0x03, 0x04])
+    expect([
+      ...(await readModelBytes(storage, 'model_1')) ?? [],
+    ]).toEqual([0x50, 0x4B, 0x03, 0x04])
     const restored = fakeStorage()
     await restored.set(modelBytesKey('model_1'), bytesToBase64(new Uint8Array([4, 5, 6])))
-    expect([...(await readModelBytes(restored, 'model_1')) ?? []]).toEqual([4, 5, 6])
+    expect([
+      ...(await readModelBytes(restored, 'model_1')) ?? [],
+    ]).toEqual([4, 5, 6])
   })
 
   it('base64 round-trips a chunked payload', () => {
     const bytes = new Uint8Array(70000).map((_, index) => index % 256)
-    expect([...base64ToBytes(bytesToBase64(bytes))]).toEqual([...bytes])
+    expect([
+      ...base64ToBytes(bytesToBase64(bytes)),
+    ]).toEqual([...bytes])
   })
 
   it('attaches a preview only to an existing record (P3-D21)', async () => {
@@ -155,10 +184,19 @@ describe('spine storage', () => {
   it('writes the catalogue only on change, and never for a missing record', async () => {
     const storage = fakeStorage()
     await writeModelRecord(storage, RECORD)
-    const discovered = { animations: [{ name: 'idle', durationMs: 1200 }], skins: ['default', 'Normal'], resolvedEmotions: ['happy'] }
+    const discovered = {
+      animations: [
+        { name: 'idle', durationMs: 1200 },
+      ],
+      skins: ['default', 'Normal'],
+      resolvedEmotions: ['happy'],
+    }
     expect(await writeModelCatalogue(storage, 'model_1', discovered)).toBe(true)
     expect(await writeModelCatalogue(storage, 'model_1', discovered)).toBe(false)
-    expect(await writeModelCatalogue(storage, 'model_1', { ...discovered, skins: ['default'] })).toBe(true)
+    expect(await writeModelCatalogue(storage, 'model_1', {
+      ...discovered,
+      skins: ['default'],
+    })).toBe(true)
     expect((await readModelRecord(storage, 'model_1'))?.skins).toEqual(['default'])
     expect(await writeModelCatalogue(storage, 'gone', discovered)).toBe(false)
   })
@@ -167,7 +205,11 @@ describe('spine storage', () => {
     const storage = fakeStorage()
     const sharedValue = fakeShared()
     const store = { storage, sharedValue }
-    await writeProfile(storage, 'model_1', { profileId: 'profile_1', name: 'Default', body: { scale: 1 } })
+    await writeProfile(storage, 'model_1', {
+      profileId: 'profile_1',
+      name: 'Default',
+      body: { scale: 1 },
+    })
 
     previewProfileBody(store, 'model_1', 'profile_1', { scale: 1.5, variant: 'school' })
     // Live moved, storage did not.
@@ -183,7 +225,10 @@ describe('spine storage', () => {
 
   it('commit with nothing live is a no-op, and a missing profile answers undefined', async () => {
     const storage = fakeStorage()
-    const store = { storage, sharedValue: fakeShared() }
+    const store = {
+      storage,
+      sharedValue: fakeShared(),
+    }
     expect(await commitProfileBody(store, 'model_1', 'profile_1')).toBeUndefined()
     store.sharedValue.set(profileBodyLiveKey('model_1', 'profile_1'), { scale: 2 })
     expect(await commitProfileBody(store, 'model_1', 'profile_1')).toBeUndefined()
@@ -198,7 +243,11 @@ describe('spine storage', () => {
   it('removes a profile row without touching the record profile list', async () => {
     const storage = fakeStorage()
     await writeModelRecord(storage, RECORD)
-    await writeProfile(storage, 'model_1', { profileId: 'profile_1', name: 'Default', body: { scale: 0.5 } })
+    await writeProfile(storage, 'model_1', {
+      profileId: 'profile_1',
+      name: 'Default',
+      body: { scale: 0.5 },
+    })
     await removeProfile(storage, 'model_1', 'profile_1')
     expect(await readProfile(storage, 'model_1', 'profile_1')).toBeUndefined()
     expect((await readModelRecord(storage, 'model_1'))?.profiles).toHaveLength(1)
@@ -206,14 +255,24 @@ describe('spine storage', () => {
 
   it('readProfileBody falls back to the stored body when nothing is live', async () => {
     const storage = fakeStorage()
-    const store = { storage, sharedValue: fakeShared() }
-    await writeProfile(storage, 'model_1', { profileId: 'profile_1', name: 'Default', body: { idle: 'stand' } })
+    const store = {
+      storage,
+      sharedValue: fakeShared(),
+    }
+    await writeProfile(storage, 'model_1', {
+      profileId: 'profile_1',
+      name: 'Default',
+      body: { idle: 'stand' },
+    })
     expect(await readProfileBody(store, 'model_1', 'profile_1')).toMatchObject({ idle: 'stand' })
     expect(await readProfileBody(store, 'model_1', 'gone')).toBeUndefined()
   })
 
   it('watchProfileBody hands back an unsubscribe', () => {
-    const store = { storage: fakeStorage(), sharedValue: fakeShared() }
+    const store = {
+      storage: fakeStorage(),
+      sharedValue: fakeShared(),
+    }
     const unsubscribe = watchProfileBody(store, 'model_1', 'profile_1', () => {})
     expect(typeof unsubscribe).toBe('function')
     expect(() => unsubscribe()).not.toThrow()
@@ -225,6 +284,8 @@ describe('spine storage', () => {
     await writeModelBytes(storage, 'model_1', new Uint8Array([1]))
     await storage.set('settings.view', {})
     await purgeAll(storage)
-    expect([...storage.rows.keys()]).toEqual([])
+    expect([
+      ...storage.rows.keys(),
+    ]).toEqual([])
   })
 })

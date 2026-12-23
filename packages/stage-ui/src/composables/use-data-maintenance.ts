@@ -1,5 +1,13 @@
+import type { BackgroundEntry } from '../stores/background'
 import type { DisplayModelFormat } from '../stores/display-models'
-import type { ChatSessionsExport } from '../types/chat-session'
+import type { AiriCard } from '../stores/modules/airi-card'
+import type { VoiceProfile } from '../stores/providers/types'
+import type { ChatHistoryItem } from '../types/chat'
+import type { ChatSessionMeta, ChatSessionRecord, ChatSessionsExport } from '../types/chat-session'
+import type { EchoChip } from '../types/echo-chip'
+import type { LifetimeMemoryArtifact } from '../types/lifetime-memory'
+import type { ShortTermMemoryBlock } from '../types/short-term-memory'
+import type { TextJournalEntry } from '../types/text-journal'
 import type {
   ArchivePayload,
   BackgroundArchiveItem,
@@ -50,6 +58,107 @@ export interface CardZipImportResult {
   warnings: string[]
 }
 
+interface CardZipManifestResource {
+  path: string
+  format: string
+  name?: string
+  role?: string
+}
+
+interface CardZipManifest {
+  format?: string
+  card?: {
+    path?: string
+    spec?: string
+  }
+  resources?: {
+    displayModel?: CardZipManifestResource
+    displayModels?: CardZipManifestResource[]
+    backgroundImage?: {
+      path?: string
+      title?: string
+    }
+    voiceProfiles?: {
+      path?: string
+    }[]
+    memories?: {
+      chatSessions?: {
+        path?: string
+      }
+      memory?: {
+        path?: string
+      }
+    }
+  }
+}
+
+interface ZipCardJson {
+  data?: ZipCardJson
+  spec?: string
+  id?: string
+  name?: string
+  nickname?: string
+  version?: string | number
+  character_version?: string | number
+  description?: string
+  creator_notes?: string
+  personality?: string
+  scenario?: string
+  system_prompt?: string
+  post_history_instructions?: string
+  first_mes?: string
+  alternate_greetings?: string[]
+  mes_example?: string
+  tags?: string[]
+  creator?: string
+  extensions?: {
+    airi?: Record<string, unknown>
+    [key: string]: unknown
+  }
+}
+
+interface SerializedBackgroundEntry {
+  id: string
+  metadata: Pick<BackgroundEntry, 'type' | 'title' | 'characterId'> & {
+    prompt?: string
+    remixId?: string
+  }
+  base64: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+const VOICE_BRACKET_ACTIONS = new Set(['mute', 'flatten', 'ignore', 'token'])
+const VOICE_EFFECT_NUMBERS = ['pitch', 'rate', 'volume', 'asmr', 'radio', 'robot', 'reverb', 'spatial'] as const
+const VOICE_BRACKET_FIELDS = ['asterisks', 'squareBrackets', 'parentheses', 'angleBrackets', 'customBracketAction'] as const
+
+function isVoiceProfile(value: unknown): value is VoiceProfile {
+  if (!isRecord(value)
+    || typeof value.id !== 'string'
+    || typeof value.name !== 'string'
+    || typeof value.baseProvider !== 'string'
+    || typeof value.baseModel !== 'string'
+    || typeof value.baseVoice !== 'string') {
+    return false
+  }
+  const { effects, ust } = value
+  if (!isRecord(effects) || !isRecord(ust))
+    return false
+  if (!VOICE_EFFECT_NUMBERS.every(key => typeof effects[key] === 'number'))
+    return false
+  return typeof ust.enabled === 'boolean'
+    && VOICE_BRACKET_FIELDS.every(key => typeof ust[key] === 'string' && VOICE_BRACKET_ACTIONS.has(ust[key]))
+    && typeof ust.customBracketEnabled === 'boolean'
+    && typeof ust.customBracketStart === 'string'
+    && typeof ust.customBracketEnd === 'string'
+    && typeof ust.stripEmojis === 'boolean'
+    && typeof ust.stripSymbols === 'boolean'
+    && typeof ust.tildeReplacement === 'string'
+    && Array.isArray(ust.customReplacements)
+}
+
 export function useDataMaintenance() {
   const chatStore = useChatSessionStore()
   const chatOrchestrator = useChatOrchestratorStore()
@@ -96,7 +205,9 @@ export function useDataMaintenance() {
 
   async function exportChatSessions() {
     const data = await chatStore.exportSessions()
-    return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    return new Blob([
+      JSON.stringify(data, null, 2),
+    ], { type: 'application/json' })
   }
 
   function isChatSessionsPayload(payload: unknown): payload is ChatSessionsExport {
@@ -118,14 +229,13 @@ export function useDataMaintenance() {
    * Returns full `{ meta, messages }` records for one character — never metas-only.
    */
   async function exportSessionsForCharacter(characterId: string): Promise<ChatSessionsExport> {
-    const chatStoreAny = chatStore as any
-    if (!chatStoreAny.ready) {
-      await chatStoreAny.initialize()
+    if (!chatStore.ready) {
+      await chatStore.initialize()
     }
 
     const empty = {
       format: 'chat-sessions-index:v1',
-      index: { userId: chatStoreAny.index?.userId ?? '', characters: {} },
+      index: { userId: chatStore.index?.userId ?? '', characters: {} },
       sessions: {},
     } as ChatSessionsExport
 
@@ -134,7 +244,7 @@ export function useDataMaintenance() {
       return empty
     }
 
-    const sessions: Record<string, any> = {}
+    const sessions: Record<string, ChatSessionRecord> = {}
     for (const sessionId of Object.keys(charIndex.sessions)) {
       // NOTICE: messages are lazy — ensure the session is loaded before reading.
       await chatStore.loadSession(sessionId)
@@ -143,7 +253,7 @@ export function useDataMaintenance() {
         sessions[sessionId] = stored
         continue
       }
-      const meta = chatStoreAny.sessionMetas[sessionId]
+      const meta = chatStore.sessionMetas[sessionId]
       const messages = chatStore.getSessionMessages(sessionId)
       if (meta && messages) {
         sessions[sessionId] = { meta, messages }
@@ -153,7 +263,7 @@ export function useDataMaintenance() {
     return {
       format: 'chat-sessions-index:v1',
       index: {
-        userId: chatStoreAny.index?.userId ?? '',
+        userId: chatStore.index?.userId ?? '',
         characters: { [characterId]: charIndex },
       },
       sessions,
@@ -167,22 +277,24 @@ export function useDataMaintenance() {
    * and echo chips.
    */
   async function exportMemoryForCharacter(characterId: string) {
-    await Promise.all([shortTermMemoryStore.load(), textJournalStore.load()])
+    await Promise.all([
+      shortTermMemoryStore.load(),
+      textJournalStore.load(),
+    ])
 
-    const shortTermBlocks = shortTermMemoryStore.blocks.filter((b: any) => b.characterId === characterId)
-    const journalEntries = textJournalStore.entries.filter((e: any) => e.characterId === characterId)
+    const shortTermBlocks = shortTermMemoryStore.blocks.filter((b: ShortTermMemoryBlock) => b.characterId === characterId)
+    const journalEntries = textJournalStore.entries.filter((e: TextJournalEntry) => e.characterId === characterId)
 
     // Lifetime artifacts are universe-keyed — collect universes from this character's
     // sessions, always including 'global'.
     const universeIds = new Set<string>(['global'])
     try {
-      const chatStoreAny = chatStore as any
-      if (!chatStoreAny.ready) {
-        await chatStoreAny.initialize()
+      if (!chatStore.ready) {
+        await chatStore.initialize()
       }
       const charIndex = chatStore.getCharacterIndex(characterId)
       if (charIndex?.sessions) {
-        for (const meta of Object.values(charIndex.sessions) as any[]) {
+        for (const meta of Object.values(charIndex.sessions)) {
           universeIds.add(meta?.universeId || 'global')
         }
       }
@@ -191,7 +303,7 @@ export function useDataMaintenance() {
       console.error(`Failed to enumerate universes for ${characterId}`, e)
     }
 
-    const lifetimeArtifacts: Record<string, any> = {}
+    const lifetimeArtifacts: Record<string, LifetimeMemoryArtifact> = {}
     for (const universeId of universeIds) {
       try {
         const art = await lifetimeMemoryRepo.getByCharacter(characterId, universeId)
@@ -204,10 +316,10 @@ export function useDataMaintenance() {
       }
     }
 
-    let echoChips: any[] = []
+    let echoChips: EchoChip[] = []
     try {
       const all = (await echoChipsRepo.getAll('local')) || []
-      echoChips = all.filter((c: any) => c.characterId === characterId)
+      echoChips = all.filter((c: EchoChip) => c.characterId === characterId)
     }
     catch (e) {
       console.error('Failed to export echo chips', e)
@@ -233,14 +345,16 @@ export function useDataMaintenance() {
       timestamp: Date.now(),
       cards,
     }
-    return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    return new Blob([
+      JSON.stringify(data, null, 2),
+    ], { type: 'application/json' })
   }
 
-  async function importAllCharacters(payload: any) {
-    if (payload.format !== 'airi-characters:v1' || !Array.isArray(payload.cards))
+  async function importAllCharacters(payload: unknown) {
+    if (!isRecord(payload) || payload.format !== 'airi-characters:v1' || !Array.isArray(payload.cards))
       throw new Error('Invalid characters export format')
 
-    for (const [id, card] of payload.cards) {
+    for (const [id, card] of payload.cards as [string, AiriCard][]) {
       // Simple merge: skip if already exists to prevent overwriting user-modified cards
       if (!airiCardStore.cards.has(id)) {
         airiCardStore.cards.set(id, card)
@@ -254,26 +368,36 @@ export function useDataMaintenance() {
   // --- Memory ---
 
   async function exportMemory() {
-    await Promise.all([shortTermMemoryStore.load(), textJournalStore.load()])
+    await Promise.all([
+      shortTermMemoryStore.load(),
+      textJournalStore.load(),
+    ])
     const data = {
       format: 'airi-memory:v1',
       timestamp: Date.now(),
       shortTermBlocks: shortTermMemoryStore.blocks,
       journalEntries: textJournalStore.entries,
     }
-    return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    return new Blob([
+      JSON.stringify(data, null, 2),
+    ], { type: 'application/json' })
   }
 
-  async function importMemory(payload: any) {
-    if (payload.format !== 'airi-memory:v1')
+  async function importMemory(payload: unknown) {
+    if (!isRecord(payload) || payload.format !== 'airi-memory:v1')
       throw new Error('Invalid memory export format')
 
     if (Array.isArray(payload.shortTermBlocks)) {
       await shortTermMemoryStore.load()
       const existingIds = new Set(shortTermMemoryStore.blocks.map(b => b.id))
-      const newBlocks = payload.shortTermBlocks.filter((b: any) => !existingIds.has(b.id))
+      // Imported blocks are archival data; identity is the only merge key.
+      const newBlocks = payload.shortTermBlocks
+        .filter((b): b is ShortTermMemoryBlock => isRecord(b) && typeof b.id === 'string' && !existingIds.has(b.id))
       if (newBlocks.length > 0) {
-        const merged = [...shortTermMemoryStore.blocks, ...newBlocks]
+        const merged = [
+          ...shortTermMemoryStore.blocks,
+          ...newBlocks,
+        ]
         await shortTermMemoryStore.persist(merged)
       }
     }
@@ -281,9 +405,13 @@ export function useDataMaintenance() {
     if (Array.isArray(payload.journalEntries)) {
       await textJournalStore.load()
       const existingIds = new Set(textJournalStore.entries.map(e => e.id))
-      const newEntries = payload.journalEntries.filter((e: any) => !existingIds.has(e.id))
+      const newEntries = payload.journalEntries
+        .filter((e): e is TextJournalEntry => isRecord(e) && typeof e.id === 'string' && !existingIds.has(e.id))
       if (newEntries.length > 0) {
-        const merged = [...textJournalStore.entries, ...newEntries]
+        const merged = [
+          ...textJournalStore.entries,
+          ...newEntries,
+        ]
         await textJournalStore.persist(merged)
       }
     }
@@ -295,7 +423,7 @@ export function useDataMaintenance() {
 
   function getUniqueCardName(baseName: string): string {
     const existingNames = new Set(
-      Array.from(airiCardStore.cards.values()).map(card => ((card as any).name || '').trim().toLowerCase()).filter(Boolean),
+      Array.from(airiCardStore.cards.values()).map(card => (card.name || '').trim().toLowerCase()).filter(Boolean),
     )
     const trimmedBase = (baseName || '').trim() || 'Imported Card'
     if (!existingNames.has(trimmedBase.toLowerCase()))
@@ -307,14 +435,14 @@ export function useDataMaintenance() {
     return `${trimmedBase} (${counter})`
   }
 
-  function removeNullValuesDeep(obj: any): any {
+  function removeNullValuesDeep(obj: unknown): unknown {
     // Mirrors removeNullValues in airi-card/index.vue — Valibot rejects explicit nulls.
     if (obj === null)
       return undefined
     if (Array.isArray(obj))
       return obj.map(removeNullValuesDeep)
-    if (obj !== null && typeof obj === 'object') {
-      const clean: any = {}
+    if (isRecord(obj)) {
+      const clean: Record<string, unknown> = {}
       for (const key of Object.keys(obj)) {
         const val = removeNullValuesDeep(obj[key])
         if (val !== undefined)
@@ -357,21 +485,30 @@ export function useDataMaintenance() {
    * v1 carries upstream-sanitized airi, v2 carries the full fork airi —
    * both are preserved as-is.
    */
-  function normalizeZipCard(cardJson: any): any {
-    const data = cardJson?.data || cardJson
+  function normalizeZipCard(cardJson: unknown): unknown {
+    if (!isRecord(cardJson))
+      throw new Error('Invalid card.json')
+    const rawCard = cardJson as ZipCardJson
+    const data = rawCard.data || rawCard
+    const version = data.character_version || data.version
     return removeNullValuesDeep({
       name: data.name || 'Imported Card',
       nickname: data.nickname || '',
-      version: (typeof (data.character_version || data.version) === 'string' && (data.character_version || data.version).trim())
-        ? (data.character_version || data.version).trim()
-        : (typeof (data.character_version || data.version) === 'number' ? String(data.character_version || data.version) : '1.0.0'),
+      version: (typeof version === 'string' && version.trim())
+        ? version.trim()
+        : (typeof version === 'number'
+            ? String(version)
+            : '1.0.0'),
       description: data.description ?? '',
       notes: data.creator_notes ?? '',
       personality: data.personality ?? '',
       scenario: data.scenario ?? '',
       systemPrompt: data.system_prompt ?? '',
       postHistoryInstructions: data.post_history_instructions ?? '',
-      greetings: [data.first_mes, ...(data.alternate_greetings ?? [])].filter(Boolean),
+      greetings: [
+        data.first_mes,
+        ...(data.alternate_greetings ?? []),
+      ].filter(Boolean),
       messageExample: parseZipMessageExamples(data.mes_example || ''),
       tags: data.tags ?? [],
       creator: data.creator ?? '',
@@ -382,12 +519,12 @@ export function useDataMaintenance() {
     })
   }
 
-  function importEmbeddedVoiceProfiles(card: any): number {
+  function importEmbeddedVoiceProfiles(card: AiriCard): number {
     let count = 0
     const embedded = card?.extensions?.airi?.voice_profiles
     if (Array.isArray(embedded)) {
       for (const profile of embedded) {
-        if (profile?.id && !speechStore.savedVoiceProfiles.some((p: any) => p.id === profile.id)) {
+        if (isVoiceProfile(profile) && !speechStore.savedVoiceProfiles.some(p => p.id === profile.id)) {
           speechStore.saveVoiceProfile(profile)
           count += 1
         }
@@ -400,15 +537,14 @@ export function useDataMaintenance() {
    * Merges imported chat sessions under a new card id — merge-only, never
    * replaces live state. Colliding session ids are re-keyed, never overwritten.
    */
-  async function mergeImportedSessions(payload: any, newCardId: string, warnings: string[]): Promise<number> {
-    const records = payload?.sessions
-    if (!records || typeof records !== 'object')
+  async function mergeImportedSessions(payload: unknown, newCardId: string, warnings: string[]): Promise<number> {
+    if (!isRecord(payload) || !isRecord(payload.sessions))
       return 0
+    const records = payload.sessions
 
-    const chatStoreAny = chatStore as any
-    if (!chatStoreAny.ready)
-      await chatStoreAny.initialize()
-    const index = chatStoreAny.index
+    if (!chatStore.ready)
+      await chatStore.initialize()
+    const index = chatStore.index
     if (!index) {
       warnings.push('Skipped chat sessions (session index unavailable)')
       return 0
@@ -418,32 +554,34 @@ export function useDataMaintenance() {
     const target = index.characters[newCardId]
 
     let count = 0
-    for (const [sessionId, record] of Object.entries(records) as [string, any][]) {
-      if (!record?.messages || !Array.isArray(record.messages))
+    for (const [sessionId, record] of Object.entries(records)) {
+      if (!isRecord(record) || !Array.isArray(record.messages))
         continue
+      const messages = record.messages as ChatHistoryItem[]
+      const importedMeta = isRecord(record.meta) ? record.meta : {}
       let targetId = sessionId
       const exists = await chatSessionsRepo.getSession(sessionId).catch(() => null)
-      if (exists || chatStoreAny.sessionMetas[sessionId]) {
+      if (exists || chatStore.sessionMetas[sessionId]) {
         targetId = nanoid()
         warnings.push(`Session ${sessionId.slice(0, 8)} re-keyed on import to avoid overwriting local history`)
       }
       const meta = {
-        ...record.meta,
+        ...importedMeta,
         sessionId: targetId,
         characterId: newCardId,
-        messageCount: record.messages.length,
+        messageCount: messages.length,
         updatedAt: Date.now(),
-      }
-      const next = { meta, messages: record.messages }
+      } as ChatSessionMeta
+      const next: ChatSessionRecord = { meta, messages }
       await chatSessionsRepo.saveSession(targetId, next)
-      chatStoreAny.sessionMetas[targetId] = meta
-      chatStoreAny.sessionMessages[targetId] = record.messages
+      chatStore.sessionMetas[targetId] = meta
+      chatStore.sessionMessages[targetId] = messages
       target.sessions[targetId] = meta
       if (!target.activeSessionId)
         target.activeSessionId = targetId
       count += 1
     }
-    await chatStoreAny.persistIndex()
+    await chatStore.persistIndex()
     return count
   }
 
@@ -452,36 +590,44 @@ export function useDataMaintenance() {
    * by id (append-only Sacred rule respected — nothing rewritten); lifetime
    * saves per universe.
    */
-  async function mergeImportedMemory(payload: any, newCardId: string, warnings: string[]) {
-    if (!payload || typeof payload !== 'object')
+  async function mergeImportedMemory(payload: unknown, newCardId: string, warnings: string[]) {
+    if (!isRecord(payload))
       return
 
     if (Array.isArray(payload.shortTermBlocks)) {
       await shortTermMemoryStore.load()
-      const existingIds = new Set(shortTermMemoryStore.blocks.map((b: any) => b.id))
+      const existingIds = new Set(shortTermMemoryStore.blocks.map(b => b.id))
       const fresh = payload.shortTermBlocks
-        .filter((b: any) => b && !existingIds.has(b.id))
-        .map((b: any) => ({ ...b, characterId: newCardId }))
-      if (fresh.length > 0)
-        await shortTermMemoryStore.persist([...shortTermMemoryStore.blocks, ...fresh])
+        .filter((b): b is ShortTermMemoryBlock => isRecord(b) && typeof b.id === 'string' && !existingIds.has(b.id))
+        .map(b => ({ ...b, characterId: newCardId }))
+      if (fresh.length > 0) {
+        await shortTermMemoryStore.persist([
+          ...shortTermMemoryStore.blocks,
+          ...fresh,
+        ])
+      }
     }
 
     if (Array.isArray(payload.journalEntries)) {
       await textJournalStore.load()
-      const existingIds = new Set(textJournalStore.entries.map((e: any) => e.id))
+      const existingIds = new Set(textJournalStore.entries.map(e => e.id))
       const fresh = payload.journalEntries
-        .filter((e: any) => e && !existingIds.has(e.id))
-        .map((e: any) => ({ ...e, characterId: newCardId }))
-      if (fresh.length > 0)
-        await textJournalStore.persist([...textJournalStore.entries, ...fresh])
+        .filter((e): e is TextJournalEntry => isRecord(e) && typeof e.id === 'string' && !existingIds.has(e.id))
+        .map(e => ({ ...e, characterId: newCardId }))
+      if (fresh.length > 0) {
+        await textJournalStore.persist([
+          ...textJournalStore.entries,
+          ...fresh,
+        ])
+      }
     }
 
-    if (payload.lifetimeArtifacts && typeof payload.lifetimeArtifacts === 'object') {
-      for (const [universeId, art] of Object.entries(payload.lifetimeArtifacts) as [string, any][]) {
-        if (!art)
+    if (isRecord(payload.lifetimeArtifacts)) {
+      for (const [universeId, art] of Object.entries(payload.lifetimeArtifacts)) {
+        if (!isRecord(art) || typeof art.id !== 'string')
           continue
         try {
-          await lifetimeMemoryRepo.save(newCardId, universeId || 'global', { ...art, characterId: newCardId })
+          await lifetimeMemoryRepo.save(newCardId, universeId || 'global', { ...art, characterId: newCardId } as LifetimeMemoryArtifact)
         }
         catch {
           warnings.push(`Skipped lifetime artifact for universe ${universeId}`)
@@ -492,12 +638,16 @@ export function useDataMaintenance() {
     if (Array.isArray(payload.echoChips)) {
       try {
         const existing = (await echoChipsRepo.getAll('local')) || []
-        const existingIds = new Set(existing.map((c: any) => c.id))
+        const existingIds = new Set(existing.map(c => c.id))
         const fresh = payload.echoChips
-          .filter((c: any) => c && c.id && !existingIds.has(c.id))
-          .map((c: any) => ({ ...c, characterId: newCardId }))
-        if (fresh.length > 0)
-          await echoChipsRepo.saveAll('local', [...existing, ...fresh])
+          .filter((c): c is EchoChip => isRecord(c) && typeof c.id === 'string' && !existingIds.has(c.id))
+          .map(c => ({ ...c, characterId: newCardId }))
+        if (fresh.length > 0) {
+          await echoChipsRepo.saveAll('local', [
+            ...existing,
+            ...fresh,
+          ])
+        }
       }
       catch {
         warnings.push('Skipped echo chips')
@@ -523,11 +673,11 @@ export function useDataMaintenance() {
     }
 
     // --- Manifest (tolerant: bare card.json falls back to v1) ---
-    let manifest: any = null
+    let manifest: CardZipManifest | null = null
     const manifestFile = zip.file('manifest.json')
     if (manifestFile) {
       try {
-        manifest = JSON.parse(await manifestFile.async('text'))
+        manifest = JSON.parse(await manifestFile.async('text')) as CardZipManifest
       }
       catch {
         throw new Error('Invalid manifest.json')
@@ -556,25 +706,26 @@ export function useDataMaintenance() {
     if (!cardFile)
       throw new Error(`Missing ${cardPath}`)
 
-    let cardJson: any
+    let cardJson: unknown
     try {
       cardJson = JSON.parse(await cardFile.async('text'))
     }
     catch {
       throw new Error(`Invalid ${cardPath}`)
     }
-    if (cardJson.spec && cardJson.spec !== 'chara_card_v3')
+    if (isRecord(cardJson) && typeof cardJson.spec === 'string' && cardJson.spec !== 'chara_card_v3')
       warnings.push(`Unexpected card spec ${cardJson.spec}, attempting import anyway`)
 
     // --- Card ---
-    const normalized = normalizeZipCard(cardJson)
-    const validation = safeParse(AiriCardSchema, normalized)
+    const normalizedCandidate = normalizeZipCard(cardJson)
+    const validation = safeParse(AiriCardSchema, normalizedCandidate)
     if (!validation.success) {
       const details = validation.issues
-        .map((i: any) => `${i.path?.map((p: any) => p.key).filter(Boolean).join('.') || 'root'}: ${i.message}`)
+        .map(i => `${i.path?.map(p => p.key).filter(Boolean).join('.') || 'root'}: ${i.message}`)
         .join(', ')
       throw new Error(`Card validation failed: ${details}`)
     }
+    const normalized = validation.output as AiriCard
     normalized.name = getUniqueCardName(normalized.name)
 
     // --- Display models ---
@@ -630,13 +781,15 @@ export function useDataMaintenance() {
 
     // --- Background (v2) ---
     let importedBackgroundId: string | undefined
-    const bgPath = flavor === 'v2' ? manifest?.resources?.backgroundImage?.path : undefined
+    const bgPath = flavor === 'v2'
+      ? manifest?.resources?.backgroundImage?.path
+      : undefined
     if (bgPath) {
       const bgFile = zip.file(bgPath)
       if (bgFile) {
         try {
           const bytes = await bgFile.async('arraybuffer')
-          const title = manifest.resources.backgroundImage.title || `${normalized.name} backdrop`
+          const title = manifest?.resources?.backgroundImage?.title || `${normalized.name} backdrop`
           importedBackgroundId = await backgroundStore.addBackground('journal', new Blob([bytes], { type: 'image/png' }), title, undefined, newCardId)
           await airiCardStore.updateCard(newCardId, {
             extensions: {
@@ -646,7 +799,7 @@ export function useDataMaintenance() {
                 modules: { ...normalized.extensions?.airi?.modules, activeBackgroundId: importedBackgroundId },
               },
             },
-          } as any)
+          })
         }
         catch {
           warnings.push('Skipped background image (failed to import)')
@@ -665,8 +818,8 @@ export function useDataMaintenance() {
           continue
         }
         try {
-          const profile = JSON.parse(await vf.async('text'))
-          if (profile?.id && !speechStore.savedVoiceProfiles.some((p: any) => p.id === profile.id)) {
+          const profile: unknown = JSON.parse(await vf.async('text'))
+          if (isVoiceProfile(profile) && !speechStore.savedVoiceProfiles.some(p => p.id === profile.id)) {
             speechStore.saveVoiceProfile(profile)
             importedVoiceCount += 1
           }
@@ -679,7 +832,9 @@ export function useDataMaintenance() {
 
     // --- Memories (v2, merge-only) ---
     let importedSessionCount = 0
-    const memPaths = flavor === 'v2' ? manifest?.resources?.memories : undefined
+    const memPaths = flavor === 'v2'
+      ? manifest?.resources?.memories
+      : undefined
     if (memPaths && typeof memPaths === 'object') {
       storageState.isImportingRemoteData = true
       try {
@@ -753,14 +908,21 @@ export function useDataMaintenance() {
       timestamp: Date.now(),
       entries: serializedEntries,
     }
-    return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    return new Blob([
+      JSON.stringify(data, null, 2),
+    ], { type: 'application/json' })
   }
 
-  async function importBackgrounds(payload: any) {
-    if (payload.format !== 'airi-backgrounds:v1' || !Array.isArray(payload.entries))
+  async function importBackgrounds(payload: unknown) {
+    if (!isRecord(payload) || payload.format !== 'airi-backgrounds:v1' || !Array.isArray(payload.entries))
       throw new Error('Invalid backgrounds export format')
 
-    for (const item of payload.entries) {
+    const entries = payload.entries.filter((item): item is SerializedBackgroundEntry =>
+      isRecord(item) && typeof item.id === 'string' && typeof item.base64 === 'string' && isRecord(item.metadata),
+    )
+    for (const item of entries) {
+      if (item.metadata.type === 'builtin')
+        continue
       if (!backgroundStore.entries.has(item.id)) {
         const blob = await base64ToBlob(item.base64)
         await backgroundStore.addBackground(
@@ -778,11 +940,11 @@ export function useDataMaintenance() {
   async function resetSettingsState() {
     await settingsStore.resetState()
     audioSettingsStore.resetState()
-    // NOTICE (redesign v24, key families corrected in the v27 docs pass): the legacy live2d store reset died with
-    // the detached renderer. Driver state is deliberately out of reach here — the per-driver `airi-driver.*` and
-    // host `local:model-drivers.*` namespaces, desktop's `{userData}/model-drivers/state.json`, and the platform
-    // record carrying enablement (`airi:plugins:v1` on web) all survive; the SDK has no wipe-all interface on the
-    // plugin host, and the host may not write or clear driver storage (§7 ownership). Full list: docs/data-catalog.md §3.2.
+    // NOTICE (redesign v24): the legacy live2d reset died with the detached renderer.
+    // Driver state is out of reach here: per-driver `airi-driver.*`, host
+    // `local:model-drivers.*`, desktop state.json, and web `airi:plugins:v1` survive.
+    // The SDK has no wipe-all interface, and the host cannot clear driver storage.
+    // Full list: docs/data-catalog.md §3.2.
     mcpStore.resetState()
     onboardingStore.resetSetupState()
     airiCardStore.resetState()
@@ -807,22 +969,21 @@ export function useDataMaintenance() {
   // --- Orphaned Sessions Maintenance ---
 
   async function getOrphanedGroups() {
-    const chatStoreAny = chatStore as any
-    if (!chatStoreAny.ready) {
-      await chatStoreAny.initialize()
+    if (!chatStore.ready) {
+      await chatStore.initialize()
     }
-    const index = chatStoreAny.index
+    const index = chatStore.index
     if (!index)
       return []
 
     const cards = airiCardStore.cards
     const orphans = []
 
-    for (const [characterId, charIndex] of Object.entries(index.characters) as [string, any][]) {
+    for (const [characterId, charIndex] of Object.entries(index.characters)) {
       if (!cards.has(characterId)) {
         let messageCount = 0
         let lastActive = 0
-        for (const [sid, s] of Object.entries(charIndex.sessions) as [string, any][]) {
+        for (const [sid, s] of Object.entries(charIndex.sessions)) {
           if (s) {
             let sessionMsgCount = s.messageCount ?? 0
             if (sessionMsgCount === 0) {
@@ -854,7 +1015,7 @@ export function useDataMaintenance() {
                 text = lastMsg.content
               }
               else if (Array.isArray(lastMsg.content)) {
-                text = lastMsg.content.map((part: any) => {
+                text = lastMsg.content.map((part) => {
                   if (typeof part === 'string')
                     return part
                   if (part && typeof part === 'object' && 'text' in part)
@@ -862,7 +1023,9 @@ export function useDataMaintenance() {
                   return ''
                 }).join('')
               }
-              preview = text.length > 300 ? `...${text.slice(-300)}` : text
+              preview = text.length > 300
+                ? `...${text.slice(-300)}`
+                : text
             }
           }
           catch (e) {
@@ -886,28 +1049,27 @@ export function useDataMaintenance() {
   }
 
   async function nukeOrphanedGroups(characterIds: string[]) {
-    const chatStoreAny = chatStore as any
-    if (!chatStoreAny.ready) {
-      await chatStoreAny.initialize()
+    if (!chatStore.ready) {
+      await chatStore.initialize()
     }
-    const index = chatStoreAny.index
+    const index = chatStore.index
     if (!index)
       return
 
     for (const characterId of characterIds) {
-      const charIndex = index.characters[characterId] as any
+      const charIndex = index.characters[characterId]
       if (charIndex) {
         const sessionIds = Object.keys(charIndex.sessions)
         for (const sessionId of sessionIds) {
           await chatSessionsRepo.deleteSession(sessionId)
-          delete chatStoreAny.sessionMessages[sessionId]
-          delete chatStoreAny.sessionMetas[sessionId]
-          delete chatStoreAny.sessionGenerations[sessionId]
+          delete chatStore.sessionMessages[sessionId]
+          delete chatStore.sessionMetas[sessionId]
+          delete chatStore.sessionGenerations[sessionId]
         }
         delete index.characters[characterId]
       }
     }
-    await chatStoreAny.persistIndex()
+    await chatStore.persistIndex()
 
     // Clean up memory across pillars for nuked characters
     try {
@@ -946,7 +1108,7 @@ export function useDataMaintenance() {
     try {
       const chips = await echoChipsRepo.getAll('local')
       if (Array.isArray(chips)) {
-        const nextChips = chips.filter((c: any) => !characterIds.includes(c.characterId))
+        const nextChips = chips.filter(c => !characterIds.includes(c.characterId))
         if (nextChips.length !== chips.length) {
           await echoChipsRepo.saveAll('local', nextChips)
         }
@@ -958,11 +1120,10 @@ export function useDataMaintenance() {
   }
 
   async function restoreOrphanedGroups(mappings: string[] | Record<string, string>) {
-    const chatStoreAny = chatStore as any
-    if (!chatStoreAny.ready) {
-      await chatStoreAny.initialize()
+    if (!chatStore.ready) {
+      await chatStore.initialize()
     }
-    const index = chatStoreAny.index
+    const index = chatStore.index
 
     const nextCards = new Map(airiCardStore.cards)
     const mappingObj: Record<string, string> = {}
@@ -977,14 +1138,16 @@ export function useDataMaintenance() {
     }
 
     for (const [orphanId, targetId] of Object.entries(mappingObj)) {
-      const effectiveTargetId = targetId === 'new' ? orphanId : targetId
-      const orphanCharIndex = index?.characters[orphanId] as any
+      const effectiveTargetId = targetId === 'new'
+        ? orphanId
+        : targetId
+      const orphanCharIndex = index?.characters[orphanId]
 
       // Find the session with the highest message count in the orphaned group
       let bestSessionId = orphanCharIndex?.activeSessionId || ''
       let maxMsgCount = -1
       if (orphanCharIndex?.sessions) {
-        for (const [sid, smeta] of Object.entries(orphanCharIndex.sessions) as [string, any][]) {
+        for (const [sid, smeta] of Object.entries(orphanCharIndex.sessions)) {
           const count = smeta.messageCount ?? 0
           if (count > maxMsgCount) {
             maxMsgCount = count
@@ -1019,23 +1182,23 @@ export function useDataMaintenance() {
               groundingEnabled: false,
             },
           },
-        } as any)
+        } as AiriCard)
 
         if (orphanCharIndex && bestSessionId) {
           orphanCharIndex.activeSessionId = bestSessionId
         }
       }
       else {
-        if (index && index.characters[orphanId]) {
+        if (index && orphanCharIndex) {
           if (!index.characters[targetId]) {
             index.characters[targetId] = {
               activeSessionId: '',
               sessions: {},
             }
           }
-          const targetCharIndex = index.characters[targetId] as any
+          const targetCharIndex = index.characters[targetId]
 
-          for (const [sessionId, meta] of Object.entries(orphanCharIndex.sessions) as [string, any][]) {
+          for (const [sessionId, meta] of Object.entries(orphanCharIndex.sessions)) {
             meta.characterId = targetId
             targetCharIndex.sessions[sessionId] = meta
 
@@ -1053,7 +1216,9 @@ export function useDataMaintenance() {
 
           // Point active session to the populated session if current is empty or missing
           const currentTargetActive = targetCharIndex.activeSessionId
-          const currentTargetCount = currentTargetActive ? (targetCharIndex.sessions[currentTargetActive]?.messageCount ?? 0) : 0
+          const currentTargetCount = currentTargetActive
+            ? (targetCharIndex.sessions[currentTargetActive]?.messageCount ?? 0)
+            : 0
           if (!currentTargetActive || (maxMsgCount > currentTargetCount && currentTargetCount <= 1)) {
             targetCharIndex.activeSessionId = bestSessionId || orphanCharIndex.activeSessionId
           }
@@ -1132,7 +1297,7 @@ export function useDataMaintenance() {
     }
 
     if (index) {
-      await chatStoreAny.persistIndex()
+      await chatStore.persistIndex()
     }
 
     airiCardStore.cards = nextCards
@@ -1147,17 +1312,16 @@ export function useDataMaintenance() {
     const charactersCount = airiCardStore.cards.size
     const charactersEstimatedBytes = JSON.stringify(Array.from(airiCardStore.cards.entries())).length
 
-    const chatStoreAny = chatStore as any
-    if (!chatStoreAny.ready) {
-      await chatStoreAny.initialize()
+    if (!chatStore.ready) {
+      await chatStore.initialize()
     }
-    const index = chatStoreAny.index
+    const index = chatStore.index
     let sessionsCount = 0
     let messagesCount = 0
     if (index?.characters) {
-      for (const char of Object.values(index.characters) as any[]) {
+      for (const char of Object.values(index.characters)) {
         if (char.sessions) {
-          for (const s of Object.values(char.sessions) as any[]) {
+          for (const s of Object.values(char.sessions)) {
             sessionsCount++
             messagesCount += (s.messageCount ?? 0)
           }
@@ -1209,9 +1373,12 @@ export function useDataMaintenance() {
     }
 
     if (selection.memory) {
-      await Promise.all([shortTermMemoryStore.load(), textJournalStore.load()])
+      await Promise.all([
+        shortTermMemoryStore.load(),
+        textJournalStore.load(),
+      ])
 
-      const lifetimeArtifacts: Record<string, any> = {}
+      const lifetimeArtifacts: Record<string, LifetimeMemoryArtifact> = {}
       for (const charId of airiCardStore.cards.keys()) {
         try {
           const art = await lifetimeMemoryRepo.getByCharacter(charId)
@@ -1224,7 +1391,7 @@ export function useDataMaintenance() {
         }
       }
 
-      let echoChips: any[] = []
+      let echoChips: EchoChip[] = []
       try {
         echoChips = (await echoChipsRepo.getAll('local')) || []
       }
@@ -1278,7 +1445,7 @@ export function useDataMaintenance() {
     return await createDataVaultArchive(payload)
   }
 
-  async function inspectVaultImport(files: (Blob | File | { name?: string, data?: any })[]) {
+  async function inspectVaultImport(files: (Blob | File | { name?: string, data?: unknown })[]) {
     return await inspectImportPayload(files, airiCardStore.cards)
   }
 
@@ -1302,7 +1469,7 @@ export function useDataMaintenance() {
       await importMemory(payload.memory)
 
       if (payload.memory.lifetimeArtifacts) {
-        for (const [charId, art] of Object.entries(payload.memory.lifetimeArtifacts) as [string, any][]) {
+        for (const [charId, art] of Object.entries(payload.memory.lifetimeArtifacts)) {
           try {
             await lifetimeMemoryRepo.save(charId, 'global', art)
           }
@@ -1315,10 +1482,13 @@ export function useDataMaintenance() {
       if (Array.isArray(payload.memory.echoChips) && payload.memory.echoChips.length > 0) {
         try {
           const existing = (await echoChipsRepo.getAll('local')) || []
-          const existingIds = new Set(existing.map((c: any) => c.id))
-          const newChips = payload.memory.echoChips.filter((c: any) => !existingIds.has(c.id))
+          const existingIds = new Set(existing.map(c => c.id))
+          const newChips = payload.memory.echoChips.filter(c => !existingIds.has(c.id))
           if (newChips.length > 0) {
-            await echoChipsRepo.saveAll('local', [...existing, ...newChips])
+            await echoChipsRepo.saveAll('local', [
+              ...existing,
+              ...newChips,
+            ])
           }
         }
         catch (e) {

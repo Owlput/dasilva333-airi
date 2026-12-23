@@ -1,5 +1,6 @@
 import type { BundledPluginEntry, Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 
+import { errorMessageFrom } from '@moeru/std'
 import { bundledManifest, createBundledSource, createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
 
 import { createMultimodalRuntimeSdkHook, MULTIMODAL_SDK_KEY } from './plugin'
@@ -59,9 +60,7 @@ export async function startMultimodalRuntimeHost(options: StartMultimodalRuntime
         failed.push(`${address} (${status ?? 'no hand-off status'})`)
     }
     catch (error) {
-      failed.push(`${address} (${error instanceof Error
-        ? error.message
-        : String(error)})`)
+      failed.push(`${address} (${errorMessageFrom(error) ?? (String(error))})`)
     }
   }
 

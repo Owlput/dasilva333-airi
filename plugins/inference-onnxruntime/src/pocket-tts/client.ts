@@ -89,11 +89,11 @@ export function createPocketTtsProvider(): PocketTtsProvider {
   let loadedLanguage: string | null = null
   const mutex = new Mutex()
 
-  // The residency host, GPU half unused: Pocket TTS is WASM with its own thread
+  // Residency host, GPU half unused: Pocket TTS is WASM with its own thread
   // budget. It owns spawn, teardown, crash detection, restart backoff and the
-  // OOM-storm halt; the provider keeps its own lock because its critical sections span
-  // status transitions the host knows nothing about. TTL is off — there is no
-  // unload-the-weights op here, so an idle eviction would only cost a re-download.
+  // OOM-storm halt. The provider keeps its own lock for critical sections spanning
+  // status transitions the host does not know. TTL is off — no unload-weights op,
+  // so an idle eviction would only cost a re-download.
   const host = createGpuWorkerHost({
     modelId: POCKET_STATUS_ID,
     createWorker: () => {
@@ -120,7 +120,9 @@ export function createPocketTtsProvider(): PocketTtsProvider {
       progress: { phase: 'download', percent: 0 },
     })
 
-    const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+    const hfToken = typeof localStorage !== 'undefined'
+      ? localStorage.getItem('settings/connection/hf-token') || undefined
+      : undefined
     const w = host.ensure().worker
     const { context } = createContext(w)
     const invokeLoad = defineStreamInvoke(context, pocketTtsLoadEvent)
@@ -135,12 +137,15 @@ export function createPocketTtsProvider(): PocketTtsProvider {
       options?.onProgress?.(progress)
     }).catch((error) => {
       // Normalize caller-driven aborts so the caller sees CANCELLED.
-      if (options?.signal?.aborted)
-        throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+      if (options?.signal?.aborted) {
+        throw new InferenceAbortError(typeof options.signal.reason === 'string'
+          ? options.signal.reason
+          : undefined)
+      }
       throw error
     })
 
-    const codec = (readyInfo?.metadata as any)?.codecConfig
+    const codec = readyInfo?.metadata?.codecConfig as { sample_rate?: unknown, channels?: unknown } | undefined
     if (codec && typeof codec.sample_rate === 'number' && typeof codec.channels === 'number') {
       codecConfig = { sample_rate: codec.sample_rate, channels: codec.channels }
     }
@@ -157,7 +162,10 @@ export function createPocketTtsProvider(): PocketTtsProvider {
     // may ask unconditionally before speaking.
     if (state === 'ready' && loadedLanguage === language) {
       options?.onProgress?.({ phase: 'download', percent: 100 })
-      return { ok: true, value: { model: language } }
+      return {
+        ok: true,
+        value: { model: language },
+      }
     }
 
     try {
@@ -176,10 +184,19 @@ export function createPocketTtsProvider(): PocketTtsProvider {
         release()
       }
 
-      return { ok: true, value: { model: language, details: { codec: codecConfig } } }
+      return {
+        ok: true,
+        value: {
+          model: language,
+          details: { codec: codecConfig },
+        },
+      }
     }
     catch (error) {
-      return { ok: false, error: toContractFailure(error, 'load') }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -201,7 +218,9 @@ export function createPocketTtsProvider(): PocketTtsProvider {
           state = 'running'
           updateInferenceStatus(POCKET_STATUS_ID, { state: 'running' })
 
-          const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+          const hfToken = typeof localStorage !== 'undefined'
+            ? localStorage.getItem('settings/connection/hf-token') || undefined
+            : undefined
           const w = host.ensure().worker
           const { context } = createContext(w)
           const invokeGenerate = defineStreamInvoke(context, pocketTtsGenerateEvent)
@@ -242,7 +261,7 @@ export function createPocketTtsProvider(): PocketTtsProvider {
             try {
               const { default: localforage } = await import('localforage')
               const metaStore = localforage.createInstance({ name: 'pocket-voice-profiles-metadata' })
-              const existing = await metaStore.getItem<any>(input.voiceId)
+              const existing = await metaStore.getItem<unknown>(input.voiceId)
               if (existing)
                 await metaStore.setItem(input.voiceId, { ...existing, promptVoiceEmbedding: freshlyEncodedEmbedding })
             }
@@ -260,14 +279,20 @@ export function createPocketTtsProvider(): PocketTtsProvider {
           if (chunks.length === 0)
             throw new Error('Pocket TTS: worker yielded no audio samples.')
 
-          return { samples: concatFloat32(chunks), sampleRate: samplingRate, channels: 1 }
+          return {
+            samples: concatFloat32(chunks),
+            sampleRate: samplingRate,
+            channels: 1,
+          }
         }
         catch (err) {
           // A caller cancellation is request-level, not a worker failure: the
           // worker and the loaded bundle are intact, so return to 'ready'.
           if (options?.signal?.aborted) {
             state = 'ready'
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
           }
           state = 'error'
           updateInferenceStatus(POCKET_STATUS_ID, { state: 'error' })
@@ -281,7 +306,10 @@ export function createPocketTtsProvider(): PocketTtsProvider {
       return { ok: true, value: clip }
     }
     catch (error) {
-      return { ok: false, error: toContractFailure(error, 'inference') }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'inference'),
+      }
     }
   }
 

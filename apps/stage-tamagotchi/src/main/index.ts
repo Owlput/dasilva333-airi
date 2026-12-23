@@ -104,7 +104,7 @@ import { getStageVisibleState, isStageDisabledByFlag, setStageVisibleState, setu
 import { setupWidgetsWindowManager } from './windows/widgets'
 
 // Guard BrowserWindow prototype methods against destroyed window objects to prevent "Object has been destroyed" exceptions
-const dummyWebContents = new Proxy({} as any, {
+const dummyWebContents = new Proxy({} as unknown, {
   get(_target, prop) {
     if (prop === 'isDestroyed')
       return () => true
@@ -135,7 +135,7 @@ if (webContentsDescriptor && webContentsDescriptor.get) {
   })
 }
 
-const proto = BrowserWindow.prototype as any
+const proto = BrowserWindow.prototype as unknown
 const methodsToGuard = [
   'show',
   'hide',
@@ -153,7 +153,7 @@ const methodsToGuard = [
 for (const method of methodsToGuard) {
   const original = proto[method]
   if (typeof original === 'function') {
-    proto[method] = function (this: BrowserWindow, ...args: any[]) {
+    proto[method] = function (this: BrowserWindow, ...args: unknown[]) {
       if (this.isDestroyed()) {
         console.warn(`[WindowManager] Guarded call to ${method} on a destroyed window.`)
         if (method === 'getBounds') {
@@ -182,13 +182,10 @@ function installStreamErrorGuards() {
   stderr?.on('error', guard)
 }
 
-// NOTICE: Electron resolves *and creates* the userData directory inside
-// `app.requestSingleInstanceLock()` (ProcessSingleton). When that directory cannot be
-// created — a confined shell, a redirected profile, damaged ACLs, a policy-blocked
-// `%APPDATA%` — the write failure becomes a Chromium CHECK(), so the process dies
-// natively (crashpad reports 0xFFFF7003) instead of throwing an error we could catch.
-// Resolve a writable location before the lock so the app degrades to a local profile
-// instead of silently disappearing.
+// NOTICE: Electron creates userData inside app.requestSingleInstanceLock().
+// If that directory cannot be created (confined shell, damaged ACLs, blocked
+// `%APPDATA%`), Chromium crashes natively instead of throwing. Resolve a
+// writable directory before the lock so the app can still start.
 function resolveWritableUserDataDir(requested: string | undefined): string | undefined {
   const candidates = [
     requested,
@@ -236,7 +233,7 @@ if (!gotTheLock) {
 
 app.on('second-instance', () => {
   const allWindows = BrowserWindow.getAllWindows()
-  const mainWin = allWindows.find(w => !w.isDestroyed() && (w as any).__is_main_window) || allWindows[0]
+  const mainWin = allWindows.find(w => !w.isDestroyed() && (w as unknown).__is_main_window) || allWindows[0]
   if (mainWin) {
     if (mainWin.isMinimized())
       mainWin.restore()
@@ -285,7 +282,7 @@ if (forceHighPerformanceGpu) {
   console.info('[AIRI] High-performance GPU overrides enabled via AIRI_FORCE_HIGH_PERFORMANCE_GPU=1')
 }
 
-// Perform seamless one-time migration of existing legacy user data if needed
+// Perform one-time migration of existing legacy user data if needed
 const effectiveUserDataPath = ensureLegacyUserDataMigrated(app.getPath('userData'))
 if (effectiveUserDataPath && effectiveUserDataPath !== app.getPath('userData')) {
   app.setPath('userData', effectiveUserDataPath)
@@ -794,7 +791,7 @@ app.whenReady().then(async () => {
         return isOpen
       })
       defineInvokeHandler(context, electronGetCaptionWindowState, async () => {
-        const winEnabled = deps.appConfig.get()?.windows?.find((w: any) => w.tag === 'caption')?.enabled
+        const winEnabled = deps.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'caption')?.enabled
         const winVisible = deps.captionWindow.isVisible()
         const isOpen = Boolean(winEnabled || winVisible)
         console.info('[@proj-airi/stage-tamagotchi] [Main] Retrieved caption window state:', isOpen, 'enabled:', winEnabled, 'visible:', winVisible)
@@ -808,7 +805,7 @@ app.whenReady().then(async () => {
         const appConfig = deps.appConfig.get()
         if (appConfig) {
           const windows = appConfig.windows ?? []
-          const index = windows.findIndex((w: any) => w.tag === 'caption')
+          const index = windows.findIndex((w: unknown) => w.tag === 'caption')
           if (index !== -1) {
             windows[index] = { ...windows[index], dock }
           }
@@ -949,10 +946,10 @@ app.whenReady().then(async () => {
           return
 
         if (target === 'actor') {
-          ;(targetWin as any).__is_programmatic_resize = true
+          ;(targetWin as unknown).__is_programmatic_resize = true
           setTimeout(() => {
             if (targetWin && !targetWin.isDestroyed()) {
-              ;(targetWin as any).__is_programmatic_resize = false
+              ;(targetWin as unknown).__is_programmatic_resize = false
             }
           }, 500)
         }
@@ -961,7 +958,7 @@ app.whenReady().then(async () => {
 
         // Get fallback from config or default if bounds are invalid
         const presetAppConfig = deps.appConfig.get()
-        const winConfig = presetAppConfig?.windows?.find((w: any) => w.tag === target)
+        const winConfig = presetAppConfig?.windows?.find((w: unknown) => w.tag === target)
 
         let width = bounds?.width || winConfig?.width || (target === 'actor'
           ? 450
@@ -1004,7 +1001,7 @@ app.whenReady().then(async () => {
         let boundsDetermined = false
         let newX: number | undefined = bounds?.x
         let newY: number | undefined = bounds?.y
-        if (preset && (preset as any) !== 'undefined') {
+        if (preset && (preset as unknown) !== 'undefined') {
           if (target === 'actor') {
             switch (preset) {
               case 'mini':
@@ -1030,7 +1027,7 @@ app.whenReady().then(async () => {
                 boundsDetermined = true
                 break
               case 'dating-sim-on': {
-                ;(targetWin as any).__is_dating_sim_active = true
+                ;(targetWin as unknown).__is_dating_sim_active = true
 
                 // Save current bounds to 'actor-user' in persistent config
                 const userBounds = {
@@ -1042,7 +1039,7 @@ app.whenReady().then(async () => {
                 const currentAppConfig = deps.appConfig.get()
                 if (currentAppConfig) {
                   const windows = currentAppConfig.windows || []
-                  const userIdx = windows.findIndex((w: any) => w.tag === 'actor-user')
+                  const userIdx = windows.findIndex((w: unknown) => w.tag === 'actor-user')
                   if (userIdx !== -1) {
                     windows[userIdx] = {
                       ...windows[userIdx],
@@ -1061,7 +1058,7 @@ app.whenReady().then(async () => {
                 }
 
                 // Load 'actor-dating-sim' bounds
-                const dsConfig = currentAppConfig?.windows?.find((w: any) => w.tag === 'actor-dating-sim')
+                const dsConfig = currentAppConfig?.windows?.find((w: unknown) => w.tag === 'actor-dating-sim')
                 if (dsConfig && dsConfig.x !== undefined && dsConfig.y !== undefined && !Number.isNaN(dsConfig.x) && !Number.isNaN(dsConfig.y)) {
                   width = dsConfig.width ?? width
                   height = dsConfig.height ?? height
@@ -1078,10 +1075,10 @@ app.whenReady().then(async () => {
                 break
               }
               case 'dating-sim-off': {
-                ;(targetWin as any).__is_dating_sim_active = false
+                ;(targetWin as unknown).__is_dating_sim_active = false
 
                 const currentAppConfig = deps.appConfig.get()
-                const userConfig = currentAppConfig?.windows?.find((w: any) => w.tag === 'actor-user')
+                const userConfig = currentAppConfig?.windows?.find((w: unknown) => w.tag === 'actor-user')
                 if (userConfig && userConfig.x !== undefined && userConfig.y !== undefined && !Number.isNaN(userConfig.x) && !Number.isNaN(userConfig.y)) {
                   width = userConfig.width ?? width
                   height = userConfig.height ?? height
@@ -1209,7 +1206,7 @@ app.whenReady().then(async () => {
         const appConfigToSave = deps.appConfig.get()
         if (appConfigToSave) {
           const windows = appConfigToSave.windows || []
-          const idx = windows.findIndex((w: any) => w.tag === target)
+          const idx = windows.findIndex((w: unknown) => w.tag === target)
           if (idx !== -1) {
             windows[idx] = {
               ...windows[idx],
@@ -1248,7 +1245,7 @@ app.whenReady().then(async () => {
         const primaryDisplay = screen.getPrimaryDisplay()
         const workArea = primaryDisplay.workArea
 
-        const orientation = deps.appConfig.get()?.windows?.find((w: any) => w.tag === 'main')?.orientation || 'vertical'
+        const orientation = deps.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'main')?.orientation || 'vertical'
         const mainW = orientation === 'vertical'
           ? 56
           : 300
@@ -1288,7 +1285,7 @@ app.whenReady().then(async () => {
         if (appConfig) {
           const windows = appConfig.windows || []
           const updateWin = (tag: string, bounds: Rectangle, extra = {}) => {
-            const idx = windows.findIndex((w: any) => w.tag === tag)
+            const idx = windows.findIndex((w: unknown) => w.tag === tag)
             if (idx !== -1) {
               windows[idx] = {
                 ...windows[idx],
@@ -1409,7 +1406,7 @@ app.whenReady().then(async () => {
         // Restore to the renderer-authoritative state (exactly one push arrives at boot), else the
         // persisted `windows[].enabled` entry. Explicit true/false only — never blind-toggle.
         const wasEnabled = captionOpenFromRenderer
-          ?? deps.appConfig.get()?.windows?.find((w: any) => w.tag === 'caption')?.enabled
+          ?? deps.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'caption')?.enabled
         const isNowVisible = deps.captionWindow.isVisible()
         if (wasEnabled && !isNowVisible)
           void deps.captionWindow.toggleVisibility(true)
@@ -1573,7 +1570,7 @@ app.whenReady().then(async () => {
             try {
               await handle.close()
             }
-            catch (closeErr: any) {
+            catch (closeErr: unknown) {
               if (closeErr.code !== 'EINVAL')
                 throw closeErr
             }
@@ -1590,7 +1587,7 @@ app.whenReady().then(async () => {
 
           // Best-effort cleanup — if the file is still locked (e.g. from a prior crashed sync)
           // the write already proved access, so tolerate EBUSY/ENOENT on unlink.
-          await fs.unlink(testFile).catch((unlinkErr: any) => {
+          await fs.unlink(testFile).catch((unlinkErr: unknown) => {
             if (unlinkErr.code !== 'ENOENT') {
               console.warn('[BYOS-FS] Could not remove write-test file (non-fatal):', unlinkErr.message)
             }
@@ -1641,7 +1638,7 @@ app.whenReady().then(async () => {
             try {
               await handle.close()
             }
-            catch (closeErr: any) {
+            catch (closeErr: unknown) {
               if (closeErr.code !== 'EINVAL')
                 throw closeErr
             }
@@ -1682,7 +1679,7 @@ app.whenReady().then(async () => {
             try {
               await handle.close()
             }
-            catch (closeErr: any) {
+            catch (closeErr: unknown) {
               if (closeErr.code !== 'EINVAL')
                 throw closeErr
             }
@@ -1710,7 +1707,7 @@ app.whenReady().then(async () => {
             }
           }
         }
-        catch (error: any) {
+        catch (error: unknown) {
           if (error?.code === 'ENOENT') {
             console.error(`[BYOS-FS] Failed to read file: ENOENT: no such file or directory, open '${fullPath}'`)
           }
@@ -1733,7 +1730,7 @@ app.whenReady().then(async () => {
           return { success: true }
         }
         catch (error) {
-          if ((error as any).code === 'ENOENT') {
+          if ((error as unknown).code === 'ENOENT') {
             return { success: true }
           }
           console.error('[BYOS-FS] Failed to delete file:', error)
@@ -1770,7 +1767,7 @@ app.whenReady().then(async () => {
           return { success: true, files: results }
         }
         catch (error) {
-          if ((error as any).code === 'ENOENT') {
+          if ((error as unknown).code === 'ENOENT') {
             return { success: true, files: [] }
           }
           console.error('[BYOS-FS] Failed to list files:', error)
@@ -1782,7 +1779,7 @@ app.whenReady().then(async () => {
         }
       })
 
-      ipcMain.on('provider-validation-result', (_, data: { providerId: string, valid: boolean, reason: string, config: any }) => {
+      ipcMain.on('provider-validation-result', (_, data: { providerId: string, valid: boolean, reason: string, config: unknown }) => {
         if (data.valid)
           return
 
@@ -1829,12 +1826,7 @@ app.whenReady().then(async () => {
     optimizer.watchWindowShortcuts(window)
 
     window.webContents.on('console-message', (event) => {
-      const { level, message, lineNumber, sourceId } = event as unknown as {
-        level: string | number
-        message: string
-        lineNumber: number
-        sourceId: string
-      }
+      const { level, message, lineNumber, sourceId } = event
       const where = sourceId
         ? `${sourceId.split('/').pop()}:${lineNumber}`
         : 'renderer'
@@ -1845,10 +1837,9 @@ app.whenReady().then(async () => {
   log.withError(err).error('Error during app initialization')
 })
 
-// NOTICE: `window-all-closed` never fires while the shared background window is open, so the quit decision is
-// "the last window that *counts* closed", not "Electron says no windows are left" (D11). The background window
-// never counts: it is hidden, it exists to serve driver code and the migration runtime, and quitting is a user
-// action on a visible window.
+// NOTICE: `window-all-closed` never fires while the shared background window is
+// open, so quit when the last *counting* window closes (D11). The background
+// window never counts: it is hidden and serves driver and migration code.
 let allCountedWindowsClosed = false
 function onAllCountedWindowsClosed() {
   // `window-all-closed` and the per-window `closed` handler below can both decide this for one close, so the
@@ -1904,7 +1895,7 @@ app.on('activate', (event) => {
   }
 
   // 4. Fallback to Control Strip / Main Window
-  const mainWin = allWindows.find(w => !w.isDestroyed() && (w as any).__is_main_window === true)
+  const mainWin = allWindows.find(w => !w.isDestroyed() && (w as unknown).__is_main_window === true)
   if (mainWin) {
     mainWin.show()
     mainWin.focus()

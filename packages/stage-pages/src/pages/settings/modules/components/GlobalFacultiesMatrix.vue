@@ -94,17 +94,23 @@ const activeCardOverrideText = computed(() => {
   if (activeDrawerFaculty.value === 'consciousness') {
     const p = ext.modules?.consciousness?.provider
     const m = ext.modules?.consciousness?.model
-    return (p && p !== 'inherit' && p !== 'default') ? `${p} / ${m || 'default'}` : 'None (Inheriting Global Preferred)'
+    return (p && p !== 'inherit' && p !== 'default')
+      ? `${p} / ${m || 'default'}`
+      : 'None (Inheriting Global Preferred)'
   }
   if (activeDrawerFaculty.value === 'speech') {
     const v = ext.modules?.speech?.voice_id || ext.modules?.speech?.model
     const p = ext.modules?.speech?.provider
-    return (p && p !== 'inherit' && p !== 'default') ? `${p} / ${v || 'default'}` : 'None (Inheriting Global Preferred)'
+    return (p && p !== 'inherit' && p !== 'default')
+      ? `${p} / ${v || 'default'}`
+      : 'None (Inheriting Global Preferred)'
   }
   if (activeDrawerFaculty.value === 'artistry') {
     const p = ext.artistry?.provider
     const m = ext.artistry?.model
-    return p ? `${p} / ${m || 'default'}` : 'None (Inheriting Global Preferred)'
+    return p
+      ? `${p} / ${m || 'default'}`
+      : 'None (Inheriting Global Preferred)'
   }
   return 'System Hardware / Client Sensor'
 })
@@ -133,7 +139,9 @@ function formatEngineLabel(provider: string, model: string, voiceId?: string): s
   if (voiceId)
     return `${name} (${voiceId})`
   if (model) {
-    const shortModel = model.includes('/') ? model.split('/').pop() : model
+    const shortModel = model.includes('/')
+      ? model.split('/').pop()
+      : model
     return `${name} (${shortModel})`
   }
   return name
@@ -201,7 +209,9 @@ const allFacultyProviders = computed<ProviderItem[]>(() => {
       .map(definition => ({
         id: definition.id,
         name: definition.name,
-        isRecommended: definition.business?.({ t: ((key: string) => key) as never }).beginnerRecommended === true,
+        isRecommended: definition.business?.({
+          t: ((key: string) => key) as never,
+        }).beginnerRecommended === true,
       }))
     const drivers = listArtistryDrivers()
       .filter(driver => !declared.some(entry => entry.id === driver.id))
@@ -242,8 +252,11 @@ function resolveModelsForFacultyProvider(faculty: FacultyName | null, provider: 
     return []
 
   if (faculty === 'artistry') {
-    if (provider === 'none')
-      return [{ id: 'none', name: 'None (Disabled)' }]
+    if (provider === 'none') {
+      return [
+        { id: 'none', name: 'None (Disabled)' },
+      ]
+    }
 
     const driver = getArtistryDriver(provider)
     if (driver) {
@@ -253,8 +266,11 @@ function resolveModelsForFacultyProvider(faculty: FacultyName | null, provider: 
         const workflows = Array.isArray(saved)
           ? saved as Array<{ id: string, name?: string, exposedFields?: Record<string, string[]> }>
           : []
-        if (workflows.length === 0)
-          return [{ id: '', name: 'Default Workflow (or configure in its settings)' }]
+        if (workflows.length === 0) {
+          return [
+            { id: '', name: 'Default Workflow (or configure in its settings)' },
+          ]
+        }
         return workflows.map(wf => ({
           id: wf.id,
           name: `${wf.name} (${Object.values(wf.exposedFields || {}).reduce((n, arr) => n + (arr?.length || 0), 0)} exposed fields)`,
@@ -266,7 +282,9 @@ function resolveModelsForFacultyProvider(faculty: FacultyName | null, provider: 
         : (driver.models ?? [])
       return listed.map(model => ({
         id: model.id,
-        name: model.price ? `${model.name} (${model.price})` : model.name,
+        name: model.price
+          ? `${model.name} (${model.price})`
+          : model.name,
       }))
     }
   }
@@ -285,8 +303,12 @@ function resolveModelsForFacultyProvider(faculty: FacultyName | null, provider: 
   }
 
   const listed = providersStore.getModelsForProvider(provider)
-  const visionModels = faculty === 'vision' ? listed.filter(model => model.capabilities?.includes('vision')) : listed
-  for (const model of visionModels.length > 0 ? visionModels : listed) {
+  const visionModels = faculty === 'vision'
+    ? listed.filter(model => model.capabilities?.includes('vision'))
+    : listed
+  for (const model of visionModels.length > 0
+    ? visionModels
+    : listed) {
     if (!result.some(entry => entry.id === model.id)) {
       result.push({ id: model.id, name: model.name || model.id })
     }
@@ -324,7 +346,11 @@ function voicesForSpeechProvider(provider: string): VoiceOption[] {
     if (!result.some(existing => existing.id === voice.id)) {
       result.push({
         id: voice.id,
-        name: voice.name ? `${voice.name}${voice.languages?.[0]?.title ? ` (${voice.languages[0].title})` : ''}` : voice.id,
+        name: voice.name
+          ? `${voice.name}${voice.languages?.[0]?.title
+            ? ` (${voice.languages[0].title})`
+            : ''}`
+          : voice.id,
         group: 'Provider Remote Voices',
       })
     }
@@ -380,7 +406,9 @@ const primarySpeechVoiceGroups = computed(() => {
 })
 
 const fallbackSpeechVoices = computed<VoiceOption[]>(() =>
-  activeDrawerFaculty.value === 'speech' ? voicesForSpeechProvider(tempFallbackProvider.value) : [],
+  activeDrawerFaculty.value === 'speech'
+    ? voicesForSpeechProvider(tempFallbackProvider.value)
+    : [],
 )
 
 // Proactively fetch models when primary provider changes
@@ -470,13 +498,17 @@ function saveDrawer() {
     f,
     tempPrimaryProvider.value,
     tempPrimaryModel.value,
-    f === 'speech' ? tempPrimaryVoiceId.value : undefined,
+    f === 'speech'
+      ? tempPrimaryVoiceId.value
+      : undefined,
   )
   facultyDefaultsStore.setFallback(
     f,
     tempFallbackProvider.value,
     tempFallbackModel.value,
-    f === 'speech' ? tempFallbackVoiceId.value : undefined,
+    f === 'speech'
+      ? tempFallbackVoiceId.value
+      : undefined,
   )
   facultyDefaultsStore.setCircuitBreaker(f, tempAutoFailover.value, tempTriggers.value)
   facultyDefaultsStore.setNotificationStyle(f, tempNotificationStyle.value)
@@ -493,7 +525,12 @@ function handleResetToFactorySafe() {
 
 function handleGlobalCircuitBreakerToggle() {
   const nextState = !isGlobalCircuitBreakerEnabled.value
-  for (const f of ['consciousness', 'speech', 'hearing', 'artistry'] as FacultyName[]) {
+  for (const f of [
+    'consciousness',
+    'speech',
+    'hearing',
+    'artistry',
+  ] as FacultyName[]) {
     facultyDefaultsStore.setCircuitBreaker(f, nextState)
   }
   toast.info(`Global Circuit Breaker ${nextState ? 'Enabled' : 'Disabled'}`)

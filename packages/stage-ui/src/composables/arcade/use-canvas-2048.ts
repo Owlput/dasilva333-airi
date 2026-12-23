@@ -28,7 +28,7 @@ export function useCanvas2048(options?: {
     if (typeof window === 'undefined')
       return null
     if (!audioCtx) {
-      const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext
+      const AudioCtxClass = window.AudioContext || (window as unknown).webkitAudioContext
       if (AudioCtxClass) {
         audioCtx = new AudioCtxClass()
       }
@@ -88,7 +88,9 @@ export function useCanvas2048(options?: {
     if (emptyCoords.length === 0)
       return
     const [r, c] = emptyCoords[Math.floor(Math.random() * emptyCoords.length)]
-    board[r][c] = Math.random() < 0.9 ? 2 : 4
+    board[r][c] = Math.random() < 0.9
+      ? 2
+      : 4
   }
 
   function initGame() {
@@ -145,7 +147,11 @@ export function useCanvas2048(options?: {
         // Value text
         if (val > 0) {
           ctx.fillStyle = tileStyle.text
-          ctx.font = `bold ${val >= 1024 ? 22 : val >= 128 ? 26 : 30}px monospace`
+          ctx.font = `bold ${val >= 1024
+            ? 22
+            : val >= 128
+              ? 26
+              : 30}px monospace`
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
           ctx.fillText(val.toString(), x + tileSize / 2, y + tileSize / 2)
@@ -158,12 +164,16 @@ export function useCanvas2048(options?: {
       ctx.fillStyle = 'rgba(10, 10, 15, 0.82)'
       ctx.fillRect(0, 0, w, h)
 
-      ctx.fillStyle = isGameWon.value ? '#00f5d4' : isGameOver.value ? '#ff0054' : '#edf2f4'
+      ctx.fillStyle = isGameWon.value
+        ? '#00f5d4'
+        : isGameOver.value ? '#ff0054' : '#edf2f4'
       ctx.font = 'bold 32px monospace'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
 
-      const title = isGameWon.value ? 'VICTORY 2048!' : isGameOver.value ? 'GAME OVER' : 'PAUSED'
+      const title = isGameWon.value
+        ? 'VICTORY 2048!'
+        : isGameOver.value ? 'GAME OVER' : 'PAUSED'
       ctx.fillText(title, w / 2, h / 2 - 18)
 
       ctx.fillStyle = '#a0a0b0'
@@ -255,7 +265,11 @@ export function useCanvas2048(options?: {
         bestScore.value = score.value
       }
       options?.onScoreUpdate?.(score.value, bestScore.value)
-      playBeep(turnPoints > 0 ? 580 : 340, turnPoints > 0 ? 100 : 50)
+      playBeep(turnPoints > 0
+        ? 580
+        : 340, turnPoints > 0
+        ? 100
+        : 50)
       spawnRandomTile()
       checkGameState()
       drawBoard()

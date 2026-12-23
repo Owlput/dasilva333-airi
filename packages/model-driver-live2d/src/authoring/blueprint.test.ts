@@ -12,6 +12,7 @@ import type { StoredLive2DModel } from '../storage'
 
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
 import { describe, expect, it } from 'vitest'
 
 import { modelBytesKey, modelRecordKey } from '../storage'
@@ -26,7 +27,9 @@ function memoryStorage(): HostStorageInterface {
     },
     getBytes: (key: string) => {
       const value = values.get(key)
-      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+      return Promise.resolve(value instanceof Uint8Array
+        ? value
+        : undefined)
     },
     setBytes: async (key: string, bytes: Uint8Array) => {
       values.set(key, bytes)
@@ -35,7 +38,9 @@ function memoryStorage(): HostStorageInterface {
       values.delete(key)
       return Promise.resolve()
     },
-    keys: () => Promise.resolve([...values.keys()]),
+    keys: () => Promise.resolve([
+      ...values.keys(),
+    ]),
     watch: () => () => {},
   }
 }
@@ -74,7 +79,7 @@ async function refusalOf(action: () => Promise<unknown>): Promise<string> {
     await action()
   }
   catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return errorMessageFrom(error) ?? (String(error))
   }
   throw new Error('expected the call to refuse')
 }
@@ -91,15 +96,30 @@ const DESCRIPTOR = JSON.stringify({
       { Name: 'Angry', File: 'expressions/angry.exp3.json' },
     ],
     Motions: {
-      Idle: [{ File: 'motions/idle.motion3.json', FadeInTime: 1 }],
-      TapBody: [{ File: 'motions/tap.motion3.json' }, { File: 'motions/tap2.motion3.json' }],
+      Idle: [
+        { File: 'motions/idle.motion3.json', FadeInTime: 1 },
+      ],
+      TapBody: [
+        { File: 'motions/tap.motion3.json' },
+        { File: 'motions/tap2.motion3.json' },
+      ],
     },
   },
   Groups: [
-    { Target: 'Parameter', Name: 'EyeBlink', Ids: ['ParamEyeLOpen', 'ParamEyeROpen'] },
-    { Target: 'Part', Name: 'Hair', Ids: ['PartHairFront'] },
+    {
+      Target: 'Parameter',
+      Name: 'EyeBlink',
+      Ids: ['ParamEyeLOpen', 'ParamEyeROpen'],
+    },
+    {
+      Target: 'Part',
+      Name: 'Hair',
+      Ids: ['PartHairFront'],
+    },
   ],
-  HitAreas: [{ Id: 'HitAreaHead', Name: 'Head' }],
+  HitAreas: [
+    { Id: 'HitAreaHead', Name: 'Head' },
+  ],
 })
 
 describe('authoring blueprint', () => {
@@ -129,7 +149,9 @@ describe('authoring blueprint', () => {
       { path: 'Hiyori/textures/01.png', present: true },
     ])
     expect(blueprint.expressions.map(expression => expression.name)).toEqual(['Smile', 'Angry'])
-    expect(blueprint.hitAreas).toEqual([{ id: 'HitAreaHead', name: 'Head' }])
+    expect(blueprint.hitAreas).toEqual([
+      { id: 'HitAreaHead', name: 'Head' },
+    ])
     expect(blueprint.groups).toEqual([
       { name: 'EyeBlink', target: 'Parameter', count: 2 },
       { name: 'Hair', target: 'Part', count: 1 },
@@ -190,8 +212,20 @@ describe('authoring blueprint', () => {
 
   it('reads the descriptor the record names when the archive carries more than one', async () => {
     const archive = await archiveOf({
-      'variant/A.model3.json': JSON.stringify({ Version: 3, FileReferences: { Moc: 'a.moc3', Textures: ['a.png'] } }),
-      'variant/B.model3.json': JSON.stringify({ Version: 3, FileReferences: { Moc: 'b.moc3', Textures: ['b.png'] } }),
+      'variant/A.model3.json': JSON.stringify({
+        Version: 3,
+        FileReferences: {
+          Moc: 'a.moc3',
+          Textures: ['a.png'],
+        },
+      }),
+      'variant/B.model3.json': JSON.stringify({
+        Version: 3,
+        FileReferences: {
+          Moc: 'b.moc3',
+          Textures: ['b.png'],
+        },
+      }),
       'variant/a.moc3': 'moc',
       'variant/b.moc3': 'moc',
       'variant/a.png': 'a',
@@ -203,7 +237,9 @@ describe('authoring blueprint', () => {
 
     expect(blueprint.settingsFile).toBe('variant/B.model3.json')
     expect(blueprint.moc?.path).toBe('variant/b.moc3')
-    expect(blueprint.textures).toEqual([{ path: 'variant/b.png', present: true }])
+    expect(blueprint.textures).toEqual([
+      { path: 'variant/b.png', present: true },
+    ])
   })
 
   it('refuses a model that has no stored archive', async () => {

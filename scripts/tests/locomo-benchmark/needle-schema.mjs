@@ -33,10 +33,21 @@ export const EXTRACT_MEMORY_FRAGMENTS_TOOL = {
             predicate_span: { type: 'string', minLength: 1, maxLength: 64 },
             object_span: { type: 'string', minLength: 1, maxLength: 96 },
             time_span: { type: 'string', minLength: 1, maxLength: 64 },
-            polarity: { type: 'string', enum: ['positive', 'negative', 'unknown'] },
+            polarity: {
+              type: 'string',
+              enum: ['positive', 'negative', 'unknown'],
+            },
             mode: {
               type: 'string',
-              enum: ['asserted', 'question', 'plan', 'hypothetical', 'quoted', 'fragment', 'unknown'],
+              enum: [
+                'asserted',
+                'question',
+                'plan',
+                'hypothetical',
+                'quoted',
+                'fragment',
+                'unknown',
+              ],
             },
           },
           required: ['quote', 'polarity', 'mode'],
@@ -63,7 +74,9 @@ export function validateExtractionSpans(targetText, extractionResult) {
   const normTarget = targetText.toLowerCase()
 
   // Validate mentions
-  const rawMentions = Array.isArray(extractionResult.mentions) ? extractionResult.mentions : []
+  const rawMentions = Array.isArray(extractionResult.mentions)
+    ? extractionResult.mentions
+    : []
   const validMentions = []
   for (const m of rawMentions) {
     if (typeof m === 'string' && m.trim().length > 0) {
@@ -84,18 +97,32 @@ export function validateExtractionSpans(targetText, extractionResult) {
   }
 
   // Validate claims
-  const rawClaims = Array.isArray(extractionResult.claims) ? extractionResult.claims : []
+  const rawClaims = Array.isArray(extractionResult.claims)
+    ? extractionResult.claims
+    : []
   const validClaims = []
   for (const c of rawClaims) {
     if (!c || typeof c !== 'object')
       continue
-    const quote = typeof c.quote === 'string' ? c.quote.trim() : ''
+    const quote = typeof c.quote === 'string'
+      ? c.quote.trim()
+      : ''
     // Quote must be present in source text
     if (quote.length > 0 && normTarget.includes(quote.toLowerCase())) {
       const validClaim = {
         quote,
-        polarity: ['positive', 'negative', 'unknown'].includes(c.polarity) ? c.polarity : 'positive',
-        mode: ['asserted', 'question', 'plan', 'hypothetical', 'quoted', 'fragment', 'unknown'].includes(c.mode)
+        polarity: ['positive', 'negative', 'unknown'].includes(c.polarity)
+          ? c.polarity
+          : 'positive',
+        mode: [
+          'asserted',
+          'question',
+          'plan',
+          'hypothetical',
+          'quoted',
+          'fragment',
+          'unknown',
+        ].includes(c.mode)
           ? c.mode
           : 'asserted',
       }

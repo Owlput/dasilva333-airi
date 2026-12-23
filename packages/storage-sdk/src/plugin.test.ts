@@ -7,8 +7,8 @@ import { createStorageHost } from './host'
 import {
   createStorageSdkHook,
   defineStoragePlugin,
-  storagePluginOf,
   STORAGE_PLUGIN_API,
+  storagePluginOf,
 } from './plugin'
 import { createMemoryBackend } from './testing/memory-backend'
 

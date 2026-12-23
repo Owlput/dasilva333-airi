@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { BrainModelPicker } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { ModelSelectorDialog } from '@proj-airi/stage-ui/components/scenarios/dialogs/model-selector'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
@@ -10,7 +11,6 @@ import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consci
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { providerDeclaring, providerProvides } from '@proj-airi/stage-ui/stores/providers/derived'
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
 import { Button } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
@@ -35,7 +35,7 @@ const customCharactersStore = useCustomCharactersStore()
 
 // Custom Character Modal state
 const customModalOpen = ref(false)
-const editingCustomCharacter = ref<any | null>(null)
+const editingCustomCharacter = ref<unknown | null>(null)
 const initialCustomName = ref('')
 
 function openCreateCustomCharacter(initialName = '') {
@@ -44,12 +44,14 @@ function openCreateCustomCharacter(initialName = '') {
   customModalOpen.value = true
 }
 
-function openEditCustomCharacter(customChar: any) {
+function openEditCustomCharacter(customChar: unknown) {
   const existing = customCharactersStore.customEntries.find(c => c.id === customChar.id)
   editingCustomCharacter.value = existing || null
   initialCustomName.value = ''
   customModalOpen.value = true
 }
+
+const wizardStore = useAnimaDexWizardStore()
 
 function handleDeleteCustomCharacter(charId: string) {
   wizardStore.removeCharacterFromBasket(charId)
@@ -65,7 +67,6 @@ function handleCloneCustomCharacter(charId: string) {
 }
 
 const router = useRouter()
-const wizardStore = useAnimaDexWizardStore()
 const airiCardStore = useAiriCardStore()
 const llmStore = useLLM()
 const consciousnessStore = useConsciousnessStore()
@@ -109,9 +110,9 @@ const characterIdleAnimations = ref<Record<string, string[]>>({})
 const autoVoiceModalOpen = ref(false)
 
 // Step 4 Preview State
-const synthesisPayload = ref<any>(null)
+const synthesisPayload = ref<unknown>(null)
 const showDeveloperPayload = ref(false)
-const synthesisProposal = ref<any>(null)
+const synthesisProposal = ref<unknown>(null)
 const refinementGuidance = ref('')
 const userDescriptionInput = ref('')
 const userImagePromptInput = ref('')
@@ -127,10 +128,34 @@ interface WizardStepDef {
 }
 
 const wizardSteps: WizardStepDef[] = [
-  { step: 1, id: 'cast', label: '1. Cast', subtitle: 'Select Characters', icon: 'i-solar:users-group-two-rounded-bold' },
-  { step: 2, id: 'roster', label: '2. Roster', subtitle: 'Actor Alignment', icon: 'i-solar:user-circle-bold' },
-  { step: 3, id: 'story', label: '3. Story', subtitle: 'Prompts & Context', icon: 'i-solar:clipboard-text-bold' },
-  { step: 4, id: 'synthesis', label: '4. Synthesis', subtitle: 'World Proposal', icon: 'i-solar:magic-stick-3-bold' },
+  {
+    step: 1,
+    id: 'cast',
+    label: '1. Cast',
+    subtitle: 'Select Characters',
+    icon: 'i-solar:users-group-two-rounded-bold',
+  },
+  {
+    step: 2,
+    id: 'roster',
+    label: '2. Roster',
+    subtitle: 'Actor Alignment',
+    icon: 'i-solar:user-circle-bold',
+  },
+  {
+    step: 3,
+    id: 'story',
+    label: '3. Story',
+    subtitle: 'Prompts & Context',
+    icon: 'i-solar:clipboard-text-bold',
+  },
+  {
+    step: 4,
+    id: 'synthesis',
+    label: '4. Synthesis',
+    subtitle: 'World Proposal',
+    icon: 'i-solar:magic-stick-3-bold',
+  },
 ]
 
 const isStepMenuOpen = ref(false)
@@ -231,7 +256,7 @@ function handleScroll(e: Event) {
 }
 
 // Autocomplete actions
-function selectSuggestion(item: any) {
+function selectSuggestion(item: unknown) {
   if (item.type === 'character') {
     // Add character directly to basket
     const char = wizardStore.characters.find(c => c.name === item.label)
@@ -282,7 +307,9 @@ function getDisplayThumbUrl(char: { id: string, trigger?: string }) {
 function getBindingsMap() {
   try {
     const raw = localStorage.getItem('settings/airi-card/character-bindings')
-    return raw ? JSON.parse(raw) : {}
+    return raw
+      ? JSON.parse(raw)
+      : {}
   }
   catch {
     return {}
@@ -313,7 +340,9 @@ function unbindModel(trigger: string) {
       // Save unbind to blacklist so auto-linker does not re-add this false positive
       try {
         const blacklistRaw = localStorage.getItem('settings/airi-card/character-bindings-blacklist')
-        const blacklist = blacklistRaw ? JSON.parse(blacklistRaw) : []
+        const blacklist = blacklistRaw
+          ? JSON.parse(blacklistRaw)
+          : []
         if (!blacklist.includes(trigger)) {
           blacklist.push(trigger)
           localStorage.setItem('settings/airi-card/character-bindings-blacklist', JSON.stringify(blacklist))
@@ -329,7 +358,7 @@ function unbindModel(trigger: string) {
       showOnlyModels.value = !showOnlyModels.value
     }
   }
-  catch (e: any) {
+  catch (e: unknown) {
     toast.error(`Failed to unbind model: ${e.message}`)
   }
 }
@@ -351,7 +380,9 @@ function getActorChar(actorKey: string) {
 
 function getActorThumbUrl(actorKey: string) {
   const char = getActorChar(actorKey)
-  return char ? getDisplayThumbUrl(char) : ''
+  return char
+    ? getDisplayThumbUrl(char)
+    : ''
 }
 
 // Navigation helpers
@@ -380,7 +411,9 @@ function prefillRosterBindings() {
         // A saved profile is replayed by the provider that declares profile playback.
         const isVirtual = binding.voiceProfileId.startsWith('voice_profile_')
         wizardStore.bindVoiceToCharacter(c.id, {
-          baseProvider: isVirtual ? (providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? '') : '',
+          baseProvider: isVirtual
+            ? (providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) ?? '')
+            : '',
           baseModel: isVirtual ? 'virtual' : '',
           baseVoice: binding.voiceProfileId,
         })
@@ -404,7 +437,7 @@ function openModelSelector(characterId: string) {
   modelSelectorOpen.value = true
 }
 
-function handlePickModel(model: any) {
+function handlePickModel(model: unknown) {
   if (activeBindingCharacterId.value) {
     const charId = activeBindingCharacterId.value
     const modelId = model?.id || ''
@@ -458,17 +491,72 @@ interface TropeTemplate {
 }
 
 const tropeTemplates: TropeTemplate[] = [
-  { id: 'open-ended', label: 'Open-Ended', icon: '🎲', guidance: '' },
-  { id: 'desktop-companion', label: 'Desktop Companion', icon: '🖥️', guidance: 'Ambient desktop companion, casual banter, working alongside the user, low-pressure cozy co-presence' },
-  { id: 'fan-service', label: 'Fan Servicey', icon: '💖', guidance: 'Flirtatious, high tension, romantic comedy, playful banter, intimate setting' },
-  { id: 'slice-of-life', label: 'Slice of Life', icon: '☕', guidance: 'Cozy everyday domestic life, low stakes, relaxed hangout, cafe or home setting' },
-  { id: 'isekai', label: 'Isekai Fantasy', icon: '⚔️', guidance: 'High fantasy adventurer guild, magic academy, epic quest, medieval AU' },
-  { id: 'split-persona', label: 'Split Persona', icon: '🎭', guidance: 'DUPLICATE/OUTFIT VARIATIONS: If the cast contains different versions, forms, or outfits of the same base character (e.g. different ages, dresses, or persona forms), mix up the approach across options: treat them as alternate persona forms, dual-form variants, or a single character who contextually switches outfits and personas in the story.' },
-  { id: 'high-school', label: 'High School', icon: '🏫', guidance: 'High school anime, student council, campus festival, after-school club room, youth drama' },
-  { id: 'game-show', label: 'Game Show', icon: '🎮', guidance: 'Fun chaotic TV game show or competition, where the user is either the host or a contestant playing alongside the characters' },
-  { id: 'royal', label: 'Royal / Noble', icon: '🏰', guidance: 'Kingdom court, royal ball, noble palace dynamics, prince/princess or knight roleplay' },
-  { id: 'apocalypse', label: 'Apocalypse', icon: '🧟', guidance: 'Post-apocalyptic wasteland, safehouse defense, scavenging together, atmospheric survival tension' },
-  { id: 'summer-beach', label: 'Summer Beach', icon: '🏖️', guidance: 'Fun themed event, maid/butler cafe shift, resort vacation, comical customer service chaos' },
+  {
+    id: 'open-ended',
+    label: 'Open-Ended',
+    icon: '🎲',
+    guidance: '',
+  },
+  {
+    id: 'desktop-companion',
+    label: 'Desktop Companion',
+    icon: '🖥️',
+    guidance: 'Ambient desktop companion, casual banter, working alongside the user, low-pressure cozy co-presence',
+  },
+  {
+    id: 'fan-service',
+    label: 'Fan Servicey',
+    icon: '💖',
+    guidance: 'Flirtatious, high tension, romantic comedy, playful banter, intimate setting',
+  },
+  {
+    id: 'slice-of-life',
+    label: 'Slice of Life',
+    icon: '☕',
+    guidance: 'Cozy everyday domestic life, low stakes, relaxed hangout, cafe or home setting',
+  },
+  {
+    id: 'isekai',
+    label: 'Isekai Fantasy',
+    icon: '⚔️',
+    guidance: 'High fantasy adventurer guild, magic academy, epic quest, medieval AU',
+  },
+  {
+    id: 'split-persona',
+    label: 'Split Persona',
+    icon: '🎭',
+    guidance: 'DUPLICATE/OUTFIT VARIATIONS: If the cast contains different versions, forms, or outfits of the same base character (e.g. different ages, dresses, or persona forms), mix up the approach across options: treat them as alternate persona forms, dual-form variants, or a single character who contextually switches outfits and personas in the story.',
+  },
+  {
+    id: 'high-school',
+    label: 'High School',
+    icon: '🏫',
+    guidance: 'High school anime, student council, campus festival, after-school club room, youth drama',
+  },
+  {
+    id: 'game-show',
+    label: 'Game Show',
+    icon: '🎮',
+    guidance: 'Fun chaotic TV game show or competition, where the user is either the host or a contestant playing alongside the characters',
+  },
+  {
+    id: 'royal',
+    label: 'Royal / Noble',
+    icon: '🏰',
+    guidance: 'Kingdom court, royal ball, noble palace dynamics, prince/princess or knight roleplay',
+  },
+  {
+    id: 'apocalypse',
+    label: 'Apocalypse',
+    icon: '🧟',
+    guidance: 'Post-apocalyptic wasteland, safehouse defense, scavenging together, atmospheric survival tension',
+  },
+  {
+    id: 'summer-beach',
+    label: 'Summer Beach',
+    icon: '🏖️',
+    guidance: 'Fun themed event, maid/butler cafe shift, resort vacation, comical customer service chaos',
+  },
 ]
 
 const selectedTropeId = ref<string>('open-ended')
@@ -518,11 +606,13 @@ Return ONLY a raw JSON array (no markdown, no wrapping text). Each element must 
   "lore": "rich 2-3 sentence behavioral or world rules" 
 }`
 
-    const userMsg = `Cast:\n${castInfo}${guidance ? `\n\nUser guidance: ${guidance}` : ''}`
-    const response = await llmStore.generate(activeModel, providerInstance as any, [
+    const userMsg = `Cast:\n${castInfo}${guidance
+      ? `\n\nUser guidance: ${guidance}`
+      : ''}`
+    const response = await llmStore.generate(activeModel, providerInstance as unknown, [
       { role: 'system', content: systemMsg },
       { role: 'user', content: userMsg },
-    ] as any)
+    ] as unknown)
     const cleaned = response.text?.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim()
     const parsed = JSON.parse(cleaned || '[]')
     if (Array.isArray(parsed) && parsed.length > 0) {
@@ -640,7 +730,7 @@ async function handleGenerate(guidance = '') {
     }
 
     synthesisPayload.value = payload
-    console.log('[AnimaDexWizard] Compiled LLM Ingestion Payload:', JSON.stringify(payload, null, 2))
+    console.info('[AnimaDexWizard] Compiled LLM Ingestion Payload:', JSON.stringify(payload, null, 2))
 
     // Call LLM for Synthesis
     const activeModel = consciousnessStore.activeModel
@@ -693,17 +783,19 @@ ${actTemplateRules}
 
 Return ONLY a raw JSON block.`
 
-    const userMsg = `Ingestion Payload:\n${JSON.stringify(payload, null, 2)}${guidance ? `\n\nRefinement request: ${guidance}` : ''}`
-    const response = await llmStore.generate(activeModel, providerInstance as any, [
+    const userMsg = `Ingestion Payload:\n${JSON.stringify(payload, null, 2)}${guidance
+      ? `\n\nRefinement request: ${guidance}`
+      : ''}`
+    const response = await llmStore.generate(activeModel, providerInstance as unknown, [
       { role: 'system', content: systemMsg },
       { role: 'user', content: userMsg },
-    ] as any)
+    ] as unknown)
 
     const cleaned = response.text?.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim()
     synthesisProposal.value = JSON.parse(cleaned || '{}')
     toast.success('World synthesized successfully!')
   }
-  catch (error: any) {
+  catch (error: unknown) {
     console.error('[AnimaDexWizard] Synthesis error:', error)
     toast.error(`Synthesis failed: ${error.message}. Compiling mock placeholder proposal.`)
 
@@ -722,7 +814,7 @@ Return ONLY a raw JSON block.`
           prompt: 'cozy_cafe, warm_lighting, wooden_tables',
         },
       },
-      actors: selectedCharacters.value.reduce((acc: any, c) => {
+      actors: selectedCharacters.value.reduce((acc: unknown, c) => {
         const slug = c.name.toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '')
         acc[`actor_${slug}`] = {
           short_description: `${c.name}'s default outfit`,
@@ -804,8 +896,8 @@ async function doCreateCard(): Promise<boolean> {
     })
 
     // Compile Visual Assets Wardrobes & Modules
-    const visualAssets: Record<string, any> = {}
-    const modules: Record<string, any> = {
+    const visualAssets: Record<string, unknown> = {}
+    const modules: Record<string, unknown> = {
       consciousness: {
         provider: consciousnessStore.activeProvider,
         model: consciousnessStore.activeModel,
@@ -839,7 +931,9 @@ async function doCreateCard(): Promise<boolean> {
       const boundModel = getBoundModel(c.id)
       const boundVoice = boundVoices.value[c.id]
 
-      const cleanPrompt = `${c.trigger}${c.tags ? `, (${c.tags})` : ''}`
+      const cleanPrompt = `${c.trigger}${c.tags
+        ? `, (${c.tags})`
+        : ''}`
 
       // Setup modules[actorKey]
       modules[actorKey] = {
@@ -880,7 +974,9 @@ async function doCreateCard(): Promise<boolean> {
     if (includeSelfConcept.value) {
       visualAssets.concept_user = {
         description: userDescriptionInput.value.trim() || `The user character, ${storyPrompt.value.nickname}`,
-        prompt: userImagePromptInput.value.trim() ? `, (${userImagePromptInput.value.trim()})` : '',
+        prompt: userImagePromptInput.value.trim()
+          ? `, (${userImagePromptInput.value.trim()})`
+          : '',
         isBase: false,
         manifestation: {
           modelId: null,
@@ -891,7 +987,9 @@ async function doCreateCard(): Promise<boolean> {
     // Map each place asset
     Object.keys(proposal.places).forEach((placeKey) => {
       const place = proposal.places[placeKey]
-      const cleanPrompt = place.prompt ? `, (${place.prompt})` : ''
+      const cleanPrompt = place.prompt
+        ? `, (${place.prompt})`
+        : ''
       visualAssets[placeKey] = {
         description: place.description || '',
         prompt: cleanPrompt,
@@ -913,7 +1011,7 @@ async function doCreateCard(): Promise<boolean> {
     }
 
     // Build the final V3 Compliant Card Structure
-    const newCard: any = {
+    const newCard: unknown = {
       id: cardId,
       name: slugName,
       createdAt: Date.now(),
@@ -957,7 +1055,7 @@ async function doCreateCard(): Promise<boolean> {
     toast.success('Card created and set active!')
     return true
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error('[AnimaDexWizard] Error creating card:', e)
     toast.error(`Failed to create card: ${e.message}`)
     return false

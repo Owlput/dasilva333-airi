@@ -133,7 +133,11 @@ describe('cloudflare-auth functional seams', () => {
     it('prioritizes account_id from token exchange payload', () => {
       const accountId = resolveAccountId(
         { account_id: 'token_acc_123' },
-        { result: [{ id: 'membership_acc_456' }] },
+        {
+          result: [
+            { id: 'membership_acc_456' },
+          ],
+        },
       )
       expect(accountId).toBe('token_acc_123')
     })
@@ -141,7 +145,12 @@ describe('cloudflare-auth functional seams', () => {
     it('falls back to the first membership account if token payload lacks account_id', () => {
       const accountId = resolveAccountId(
         {},
-        { result: [{ id: 'membership_acc_456' }, { id: 'membership_acc_789' }] },
+        {
+          result: [
+            { id: 'membership_acc_456' },
+            { id: 'membership_acc_789' },
+          ],
+        },
       )
       expect(accountId).toBe('membership_acc_456')
     })

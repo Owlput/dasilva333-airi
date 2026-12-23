@@ -178,11 +178,26 @@ export interface VRMAMotionSpec {
   expressions?: Record<string, Array<{ t: number, w: number }>>
 }
 
+interface GltfAnimationNode {
+  name?: string
+  translation?: number[]
+  children?: number[]
+}
+
+interface GltfAccessor {
+  bufferView: number
+  componentType: number
+  count: number
+  type: string
+  min?: number[]
+  max?: number[]
+}
+
 /**
  * VRMAMotionSpec から VRMA (GLB) バイナリを生成する。
  */
 export function buildVRMA(spec: VRMAMotionSpec): ArrayBuffer {
-  const nodes: any[] = []
+  const nodes: GltfAnimationNode[] = []
   const nodeIndex: Record<string, number> = {}
   for (const name of ALL_BONES) {
     nodeIndex[name] = nodes.length
@@ -242,8 +257,8 @@ export function buildVRMA(spec: VRMAMotionSpec): ArrayBuffer {
   }
 
   const binParts: Float32Array[] = []
-  const bufferViews: any[] = []
-  const accessors: any[] = []
+  const bufferViews: unknown[] = []
+  const accessors: GltfAccessor[] = []
   let binOffset = 0
 
   function addAccessor(floatArray: Float32Array, type: string, isInput: boolean) {
@@ -251,7 +266,7 @@ export function buildVRMA(spec: VRMAMotionSpec): ArrayBuffer {
     bufferViews.push({ buffer: 0, byteOffset: binOffset, byteLength })
     binParts.push(floatArray)
     binOffset += byteLength
-    const acc: any = {
+    const acc: GltfAccessor = {
       bufferView: bufferViews.length - 1,
       componentType: 5126, // FLOAT
       count: type === 'SCALAR'
@@ -273,8 +288,8 @@ export function buildVRMA(spec: VRMAMotionSpec): ArrayBuffer {
     return accessors.length - 1
   }
 
-  const samplers: any[] = []
-  const channels: any[] = []
+  const samplers: unknown[] = []
+  const channels: unknown[] = []
 
   const trackEntries = Object.entries(tracks).filter(
     ([bone]) => bone in SKELETON,
@@ -383,7 +398,7 @@ export function buildVRMA(spec: VRMAMotionSpec): ArrayBuffer {
   return packGLB(json, binParts, binOffset)
 }
 
-function packGLB(json: any, binParts: Float32Array[], binLength: number): ArrayBuffer {
+function packGLB(json: unknown, binParts: Float32Array[], binLength: number): ArrayBuffer {
   const encoder = new TextEncoder()
   const jsonBytes = encoder.encode(JSON.stringify(json))
   const jsonPad = (4 - (jsonBytes.length % 4)) % 4

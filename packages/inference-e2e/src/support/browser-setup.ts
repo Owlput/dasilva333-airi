@@ -33,7 +33,7 @@ async function clearOriginStorage(): Promise<void> {
     await caches.delete(name)
 
   const root = await navigator.storage.getDirectory()
-  const entries = (root as unknown as { entries: () => AsyncIterable<[string, FileSystemHandle]> }).entries()
+  const entries = root.entries()
   for await (const [name] of entries)
     await root.removeEntry(name, { recursive: true })
 }
@@ -45,4 +45,6 @@ console.info(`[inference-e2e] model cache router installed, serving from ${repor
 
 const gpu = await probeGpu()
 publishGpuFacts(gpu)
-console.info(`[inference-e2e] webgpu adapter: ${gpu.available ? `${gpu.vendor}/${gpu.architecture} f16=${gpu.shaderF16}` : 'none'}`)
+console.info(`[inference-e2e] webgpu adapter: ${gpu.available
+  ? `${gpu.vendor}/${gpu.architecture} f16=${gpu.shaderF16}`
+  : 'none'}`)

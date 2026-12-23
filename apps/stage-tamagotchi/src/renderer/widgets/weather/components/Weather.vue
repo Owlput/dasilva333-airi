@@ -58,25 +58,82 @@ const normalizedCode = computed(() => (props.conditionCode ?? '').toLowerCase().
 const isLarge = computed(() => props.size === 'l')
 
 const conditionMappings: Array<{ keywords: string[], key: string }> = [
-  { keywords: ['thunder', 'storm', 'lightning'], key: 'thunderstorm' },
-  { keywords: ['hurricane', 'typhoon', 'cyclone'], key: 'hurricane' },
-  { keywords: ['tornado'], key: 'tornado' },
-  { keywords: ['hail'], key: 'hail' },
-  { keywords: ['sleet', 'ice'], key: 'sleet' },
-  { keywords: ['snow', 'blizzard', 'flurries'], key: 'snow' },
-  { keywords: ['extreme rain', 'heavy rain', 'downpour'], key: 'extreme-rain' },
-  { keywords: ['rain', 'shower'], key: 'rain' },
-  { keywords: ['drizzle', 'sprinkle'], key: 'drizzle' },
-  { keywords: ['fog'], key: 'fog' },
-  { keywords: ['mist'], key: 'mist' },
-  { keywords: ['haze'], key: 'haze' },
-  { keywords: ['dust', 'sand'], key: 'dust' },
-  { keywords: ['smoke'], key: 'smoke' },
-  { keywords: ['overcast'], key: 'overcast' },
-  { keywords: ['cloud'], key: 'cloudy' },
-  { keywords: ['partly', 'mostly', 'scattered'], key: 'partly-cloudy-day' },
-  { keywords: ['wind', 'breezy', 'gust'], key: 'wind' },
-  { keywords: ['clear', 'sun', 'fair'], key: 'clear-day' },
+  {
+    keywords: ['thunder', 'storm', 'lightning'],
+    key: 'thunderstorm',
+  },
+  {
+    keywords: ['hurricane', 'typhoon', 'cyclone'],
+    key: 'hurricane',
+  },
+  {
+    keywords: ['tornado'],
+    key: 'tornado',
+  },
+  {
+    keywords: ['hail'],
+    key: 'hail',
+  },
+  {
+    keywords: ['sleet', 'ice'],
+    key: 'sleet',
+  },
+  {
+    keywords: ['snow', 'blizzard', 'flurries'],
+    key: 'snow',
+  },
+  {
+    keywords: ['extreme rain', 'heavy rain', 'downpour'],
+    key: 'extreme-rain',
+  },
+  {
+    keywords: ['rain', 'shower'],
+    key: 'rain',
+  },
+  {
+    keywords: ['drizzle', 'sprinkle'],
+    key: 'drizzle',
+  },
+  {
+    keywords: ['fog'],
+    key: 'fog',
+  },
+  {
+    keywords: ['mist'],
+    key: 'mist',
+  },
+  {
+    keywords: ['haze'],
+    key: 'haze',
+  },
+  {
+    keywords: ['dust', 'sand'],
+    key: 'dust',
+  },
+  {
+    keywords: ['smoke'],
+    key: 'smoke',
+  },
+  {
+    keywords: ['overcast'],
+    key: 'overcast',
+  },
+  {
+    keywords: ['cloud'],
+    key: 'cloudy',
+  },
+  {
+    keywords: ['partly', 'mostly', 'scattered'],
+    key: 'partly-cloudy-day',
+  },
+  {
+    keywords: ['wind', 'breezy', 'gust'],
+    key: 'wind',
+  },
+  {
+    keywords: ['clear', 'sun', 'fair'],
+    key: 'clear-day',
+  },
 ]
 
 function isWeatherIconKey(input: string): input is string {

@@ -54,9 +54,15 @@ export function readCardBinding(card: CardAvatarCarrier): CardBindingRead {
   const legacyDisplayModelId = airi?.modules?.displayModelId
 
   return {
-    ...(parsed.kind === 'bound' ? { binding: parsed.binding } : {}),
-    ...(parsed.kind === 'invalid' ? { invalid: parsed.reason } : {}),
-    ...(legacyDisplayModelId ? { legacyDisplayModelId } : {}),
+    ...(parsed.kind === 'bound'
+      ? { binding: parsed.binding }
+      : {}),
+    ...(parsed.kind === 'invalid'
+      ? { invalid: parsed.reason }
+      : {}),
+    ...(legacyDisplayModelId
+      ? { legacyDisplayModelId }
+      : {}),
     legacy: !hasNewPathBinding(airi?.avatar) && Boolean(legacyDisplayModelId),
   }
 }
@@ -68,7 +74,10 @@ function withAiriExtension(card: CardAvatarCarrier, patch: Record<string, unknow
     ...card,
     extensions: {
       ...extensions,
-      airi: { ...airi, ...patch },
+      airi: {
+        ...airi,
+        ...patch,
+      },
     },
   }
 }
@@ -85,15 +94,17 @@ export function withCardBinding(
   binding: AvatarBinding,
   prompt?: ModelPromptSnapshot,
 ): CardAvatarCarrier {
-  // The snapshot survives a rebind that carries none: either side may supply the new pair, and when neither does the
-  // card's own copy is kept. It cannot leak into a prompt for the wrong model, because `classifyPromptPair` reads a
-  // snapshot of another binding as `foreign` and injects nothing (P2-D4, §5.4 row 6).
+  // The snapshot survives a rebind that carries none: either side may supply the new pair;
+  // otherwise the card's copy is kept. `classifyPromptPair` treats another binding's
+  // snapshot as foreign and injects nothing (P2-D4, §5.4 row 6).
   const carried = prompt ?? binding.prompt ?? readCardBinding(card).binding?.prompt
   const avatar: AvatarBinding = {
     driverId: binding.driverId,
     modelId: binding.modelId,
     profileId: binding.profileId,
-    ...(carried ? { prompt: carried } : {}),
+    ...(carried
+      ? { prompt: carried }
+      : {}),
   }
   return withAiriExtension(card, { avatar })
 }
@@ -125,7 +136,9 @@ export function resolveCardAvatarState(
   const read = readCardBinding(card)
   return resolveAvatarState({
     avatar: card.extensions?.airi?.avatar,
-    ...(read.legacyDisplayModelId ? { legacyDisplayModelId: read.legacyDisplayModelId } : {}),
+    ...(read.legacyDisplayModelId
+      ? { legacyDisplayModelId: read.legacyDisplayModelId }
+      : {}),
     ...facts,
   })
 }

@@ -29,7 +29,12 @@ import { createRelaySource, refreshRelay } from './relay'
 const FILENAME = 'airi_plugin_manifest.json'
 const KIND = 'manifest.plugin.airi.moeru.ai'
 
-const quietLog = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const quietLog = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
 
 let root: string
 let pluginsDir: string
@@ -74,7 +79,7 @@ async function createRendererPlatform() {
     collisions: registry.collisions,
   })
   const platform = createPlatform({ store: null, log: quietLog })
-  await platform.registerSdkHook('providers', createProvidersSdkHook(host as unknown as InferenceHost, quietLog))
+  await platform.registerSdkHook('providers', createProvidersSdkHook(host as InferenceHost, quietLog))
   return { platform, registry }
 }
 
@@ -83,7 +88,12 @@ beforeEach(async () => {
   pluginsDir = join(root, 'plugins', 'v1')
   await mkdir(pluginsDir, { recursive: true })
   mainPlatform = createPlatform({ store: null, log: quietLog })
-  mainPlatform.addSource(createDirectorySource({ id: 'user', dir: pluginsDir, category: 'user', runtime: 'node' }))
+  mainPlatform.addSource(createDirectorySource({
+    id: 'user',
+    dir: pluginsDir,
+    category: 'user',
+    runtime: 'node',
+  }))
   await mainPlatform.start()
 })
 
@@ -101,7 +111,9 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     expect(listed?.state).toBe('disabled') // §7.1: user category defaults off until the user says yes
 
     const { platform, registry } = await createRendererPlatform()
-    const source = createRelaySource({ list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')) })
+    const source = createRelaySource({
+      list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')),
+    })
     platform.addSource(source)
     await platform.start()
     await refreshRelay(platform, source, quietLog)
@@ -135,7 +147,8 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
         controller.close()
       },
     })))
-    const answer = await (defs[0] as never as { createProvider: () => { complete: (t: string) => Promise<string> } }).createProvider().complete('echo:')
+    const provider = defs[0].createProvider(undefined) as { complete: (t: string) => Promise<string> }
+    const answer = await provider.complete('echo:')
     expect(answer).toBe('hello-@chunk-loaded') // chunk.mjs resolved RELATIVE to entry.mjs
   })
 
@@ -145,7 +158,9 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     await mainPlatform.enable('com.example.echo')
 
     const { platform, registry } = await createRendererPlatform()
-    const source = createRelaySource({ list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')) })
+    const source = createRelaySource({
+      list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')),
+    })
     platform.addSource(source)
     await platform.start()
     await refreshRelay(platform, source, quietLog)
@@ -165,7 +180,9 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     await mainPlatform.enable('com.example.echo')
 
     const { platform, registry } = await createRendererPlatform()
-    const source = createRelaySource({ list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')) })
+    const source = createRelaySource({
+      list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')),
+    })
     platform.addSource(source)
     await platform.start()
     await refreshRelay(platform, source, quietLog)
@@ -191,7 +208,9 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     await mainPlatform.enable('com.example.echo')
 
     const { platform, registry } = await createRendererPlatform()
-    const source = createRelaySource({ list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')) })
+    const source = createRelaySource({
+      list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')),
+    })
     platform.addSource(source)
     await platform.start()
     await refreshRelay(platform, source, quietLog)
@@ -207,7 +226,9 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     await mainPlatform.enable('com.example.echo')
 
     const { platform, registry } = await createRendererPlatform()
-    const source = createRelaySource({ list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')) })
+    const source = createRelaySource({
+      list: fileTransport(mainPlatform, join(pluginsDir, 'com.example.echo')),
+    })
     platform.addSource(source)
     await platform.start()
     await refreshRelay(platform, source, quietLog)

@@ -17,11 +17,15 @@ const showManageModal = ref(false)
 // List of sessions for dropdown
 const characterSessions = computed(() => {
   const cardId = activeCardId.value
-  const characterIndex = cardId ? chatSessionStore.getCharacterIndex(cardId) : null
+  const characterIndex = cardId
+    ? chatSessionStore.getCharacterIndex(cardId)
+    : null
   const indexedList = characterIndex
     ? Object.values(characterIndex.sessions).map(s => ({
         ...s,
-        messageCount: s.sessionId === activeSessionId.value ? Math.max(s.messageCount || 0, messages.value.length) : (s.messageCount || 0),
+        messageCount: s.sessionId === activeSessionId.value
+          ? Math.max(s.messageCount || 0, messages.value.length)
+          : (s.messageCount || 0),
       }))
     : []
 
@@ -43,16 +47,18 @@ const characterSessions = computed(() => {
 
   // If list is completely empty, provide fallback Main Timeline
   if (indexedList.length === 0) {
-    return [{
-      sessionId: currentId || 'default-session',
-      userId: 'local',
-      characterId: cardId || 'default',
-      title: 'Main Timeline',
-      messageCount: messages.value.length || 0,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      universeId: 'global',
-    }]
+    return [
+      {
+        sessionId: currentId || 'default-session',
+        userId: 'local',
+        characterId: cardId || 'default',
+        title: 'Main Timeline',
+        messageCount: messages.value.length || 0,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        universeId: 'global',
+      },
+    ]
   }
 
   return indexedList.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -70,7 +76,9 @@ const activeSessionLabel = computed(() => {
     return 'Main Timeline'
   if (meta.title && meta.title !== 'Untitled Timeline')
     return meta.title
-  return activeSessionId.value ? chatSessionStore.getSessionDisplayTitle(activeSessionId.value, activeCardId.value) : 'Main Timeline'
+  return activeSessionId.value
+    ? chatSessionStore.getSessionDisplayTitle(activeSessionId.value, activeCardId.value)
+    : 'Main Timeline'
 })
 
 function handleSelectSession(sessionId: string) {

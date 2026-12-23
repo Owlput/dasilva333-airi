@@ -35,7 +35,7 @@ const {
 const currentStep = ref<1 | 2 | 3 | 4>(1)
 
 // Auth Mode
-const isElectron = typeof window !== 'undefined' && Boolean((window as any).electron)
+const isElectron = typeof window !== 'undefined' && Boolean((window as unknown).electron)
 const authMode = ref<'oauth' | 'token'>(isElectron ? 'oauth' : 'token')
 const apiTokenInput = ref('')
 const isValidatingToken = ref(false)
@@ -78,7 +78,7 @@ async function handleOAuthLogin() {
       await runVaultCheck()
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'OAuth authentication failed')
   }
 }
@@ -98,7 +98,7 @@ async function handleApiTokenLogin() {
     subdomainInput.value = cfSubdomain.value || ''
     await runVaultCheck()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to verify API Token')
   }
   finally {
@@ -119,7 +119,7 @@ async function handleClaimSubdomain() {
     subdomainVerified.value = true
     toast.success(`Subdomain '${clean}.workers.dev' claimed!`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to claim subdomain')
   }
   finally {
@@ -172,7 +172,7 @@ async function handleRestoreSync(checkedIds: string[]) {
     toast.success('Successfully restored from cloud!')
     currentStep.value = 4
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Restore failed')
   }
 }
@@ -186,7 +186,7 @@ async function handleBackupLocalToCloud() {
     toast.success('Local companion data successfully backed up to Cloud!')
     currentStep.value = 4
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Backup failed')
   }
 }

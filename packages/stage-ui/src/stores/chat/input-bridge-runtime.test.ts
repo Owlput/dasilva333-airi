@@ -17,7 +17,7 @@ import { useChatSessionStore } from './session-store'
 let mockIsTamagotchi = true
 let mockPostThrows: Error | null = null
 const mockBridgeData = ref<ChatInputBridgePayload | null>(null)
-const mockBridgePost = vi.fn((payload: ChatInputBridgePayload) => {
+const mockBridgePost = vi.fn(() => {
   if (mockPostThrows) {
     throw mockPostThrows
   }
@@ -56,7 +56,10 @@ vi.mock('vue-i18n', () => ({
 }))
 
 vi.mock('../modules/airi-card', () => {
-  const card = { name: 'Airi', extensions: { airi: {} } }
+  const card = {
+    name: 'Airi',
+    extensions: { airi: {} },
+  }
   return {
     // NOTICE: chat.ts imports the standalone buildSystemPrompt helper (2caefdcfa1).
     // Keep this entry in sync with prompt-contracts.test.ts or ingest throws
@@ -77,7 +80,9 @@ vi.mock('../providers', () => ({
   useProvidersStore: () => ({
     getProviderInstance: vi.fn(async () => ({})),
     getProviderConfig: vi.fn(() => ({})),
-    getModelsForProvider: vi.fn(() => [{ id: 'test-model', capabilities: [] }]),
+    getModelsForProvider: vi.fn(() => [
+      { id: 'test-model', capabilities: [] },
+    ]),
   }),
 }))
 
@@ -276,7 +281,12 @@ describe('chat input bridge runtime relay & lifecycle contracts', () => {
     const setActiveSessionSpy = vi.spyOn(chatSession, 'setActiveSession')
 
     // Set local toolsResolver in main window
-    const localTools = [{ name: 'local_tool_a', execute: vi.fn() }]
+    const localTools = [
+      {
+        name: 'local_tool_a',
+        execute: vi.fn(),
+      },
+    ]
     chatStore.setToolsResolver(localTools)
 
     // Simulate inbound message from secondary window targeting session-secondary-target

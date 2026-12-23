@@ -30,7 +30,9 @@ beforeEach(async () => {
   await writeFile(join(pluginRoot, 'chunk.js'), 'export const a = 2\n')
   await writeFile(join(pluginRoot, 'entry.ts'), 'export const a: number = 2\n')
   await writeFile(join(pluginRoot, 'page.html'), '<script src="evil.js"></script>\n')
-  roots = new Map([[TOKEN, pluginRoot]])
+  roots = new Map([
+    [TOKEN, pluginRoot],
+  ])
 })
 
 afterEach(async () => {
@@ -38,7 +40,12 @@ afterEach(async () => {
   // target and hangs (observed here) — the link must go first, via rmdir, before the
   // tree sweep. Retry tolerance covers the indexer holding a freshly written module.
   await rmdir(join(pluginRoot, 'linked')).catch(() => {})
-  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  await rm(root, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  })
 })
 
 const url = (path: string) => `airi-plugin://${PLUGIN_SCHEME_HOST}/${path}`

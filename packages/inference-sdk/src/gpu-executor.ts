@@ -36,13 +36,13 @@ export interface GpuSlot {
   yield: () => Promise<void>
 }
 
-interface Entry<T = any> {
+interface Entry {
   modelId: string
   priority: number
   /** Priority bonus accrued while waiting; bounds starvation. Reset on activation. */
   age: number
-  work: (slot: GpuSlot) => Promise<T>
-  resolve: (value: T) => void
+  work: (slot: GpuSlot) => Promise<unknown>
+  resolve: (value: unknown) => void
   reject: (error: unknown) => void
   signal?: AbortSignal
   abortHandler?: () => void
@@ -146,7 +146,9 @@ export function createGpuExecutor(options?: GpuExecutorOptions): GpuExecutor {
       resume.resolve()
       return
     }
-    entry.work({ yield: () => yieldSlot(entry) })
+    entry.work({
+      yield: () => yieldSlot(entry),
+    })
       .then(value => onWorkSettled(entry, () => entry.resolve(value)))
       .catch((error: unknown) => onWorkSettled(entry, () => entry.reject(error)))
   }
@@ -199,12 +201,22 @@ export function createGpuExecutor(options?: GpuExecutorOptions): GpuExecutor {
     options?: RunOptions,
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
-      const entry: Entry<T> = { modelId, priority, age: 0, work, resolve, reject, signal: options?.signal }
+      const entry: Entry = {
+        modelId,
+        priority,
+        age: 0,
+        work,
+        resolve: value => resolve(value as T),
+        reject,
+        signal: options?.signal,
+      }
 
       if (options?.signal) {
         if (options.signal.aborted) {
           const reason = options.signal.reason
-          reject(reason instanceof Error ? reason : new InferenceAbortError())
+          reject(reason instanceof Error
+            ? reason
+            : new InferenceAbortError())
           return
         }
         entry.abortHandler = () => {
@@ -214,7 +226,9 @@ export function createGpuExecutor(options?: GpuExecutorOptions): GpuExecutor {
           if (!removeWaiter(entry))
             return
           const reason = options.signal!.reason
-          const error = reason instanceof Error ? reason : new InferenceAbortError()
+          const error = reason instanceof Error
+            ? reason
+            : new InferenceAbortError()
           if (entry.resume) {
             // Parked mid-stream: unwind the suspended work; its rejection settles the outer promise.
             const resume = entry.resume

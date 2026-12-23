@@ -29,7 +29,9 @@ import { useModelPreload } from './use-model-preload'
  */
 async function availableEngineIds(): Promise<Set<string>> {
   const { webgpu } = await probeDeviceCapabilities()
-  return new Set(findProviderManifests({ capabilities: { webgpu } }).map(manifest => manifest.id))
+  return new Set(findProviderManifests({
+    capabilities: { webgpu },
+  }).map(manifest => manifest.id))
 }
 
 export interface UseInferencePreloadOptions {

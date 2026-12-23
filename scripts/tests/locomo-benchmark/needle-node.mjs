@@ -9,7 +9,7 @@ import path from 'node:path'
 
 import { createRequire } from 'node:module'
 
-import { EXTRACT_MEMORY_FRAGMENTS_TOOL, validateExtractionSpans } from './needle-schema.mjs'
+import { EXTRACT_MEMORY_FRAGMENTS_TOOL, validateExtractionSpans } from './needle-schema'
 
 const require = createRequire(import.meta.url)
 
@@ -83,7 +83,7 @@ export class NeedleNode {
    * Extract mentions and claims from a target passage using Needle WASM with span validation.
    * @param {string} passage - Full passage (e.g. 3-turn window)
    * @param {string} targetText - The specific target turn text
-   * @returns {{ mentions: string[], temporal_phrase: string|null, claims: any[], rawOutput?: any }}
+   * @returns {{ mentions: string[], temporal_phrase: string|null, claims: any[], rawOutput?: any }} Extracted mentions, temporal phrase, claims, and raw output.
    */
   extractFragments(passage, targetText = passage) {
     if (!this.isInitialized) {
@@ -93,7 +93,7 @@ export class NeedleNode {
     this.cfuncs.needle_reset()
 
     const prompt = `Dialogue Context:\n${passage}\n\nTask: Extract mentions, temporal phrases, and claims from the target passage using extract_memory_fragments.`
-    const compRet = this.cfuncs.needle_complete(prompt, 192, this.outPtr, this.outCap)
+    this.cfuncs.needle_complete(prompt, 192, this.outPtr, this.outCap)
     const outStr = this.Module.UTF8ToString(this.outPtr)
 
     let parsed = null
@@ -124,7 +124,7 @@ export class NeedleNode {
    * Complete a general query using Needle as an SLM answer head.
    * @param {string} prompt
    * @param {number} maxTokens
-   * @returns {string}
+   * @returns {string} Generated completion text.
    */
   complete(prompt, maxTokens = 64) {
     this.cfuncs.needle_reset()
@@ -144,7 +144,7 @@ export class NeedleNode {
   }
 
   /**
-   * Robust heuristic fallback extractor for dialogue turns.
+   * Heuristic fallback extractor for dialogue turns.
    */
   fallbackExtract(text) {
     const mentions = []
@@ -162,7 +162,19 @@ export class NeedleNode {
     for (const w of words) {
       const clean = w.replace(/^\W+|\W+$/g, '')
       if (clean.length > 2 && /^[A-Z][a-z]+$/.test(clean)) {
-        if (!['Hey', 'The', 'And', 'Yes', 'What', 'When', 'Where', 'How', 'Did', 'Does', 'Any'].includes(clean)) {
+        if (![
+          'Hey',
+          'The',
+          'And',
+          'Yes',
+          'What',
+          'When',
+          'Where',
+          'How',
+          'Did',
+          'Does',
+          'Any',
+        ].includes(clean)) {
           if (!mentions.includes(clean))
             mentions.push(clean)
         }

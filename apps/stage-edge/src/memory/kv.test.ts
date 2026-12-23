@@ -57,7 +57,9 @@ describe('apps/stage-edge kv memory store', () => {
       const turn: ConversationTurn = {
         turnId: `turn_${i.toString().padStart(3, '0')}`,
         userId: 'user_bob',
-        role: i % 2 === 1 ? 'user' : 'assistant',
+        role: i % 2 === 1
+          ? 'user'
+          : 'assistant',
         content: `Message ${i}`,
         timestamp: 1725800000 + i * 10,
       }
@@ -86,7 +88,9 @@ describe('apps/stage-edge kv memory store', () => {
       const turn: ConversationTurn = {
         turnId: `turn_${i.toString().padStart(3, '0')}`,
         userId: 'user_charlie',
-        role: i % 2 === 1 ? 'user' : 'assistant',
+        role: i % 2 === 1
+          ? 'user'
+          : 'assistant',
         content: `Message ${i}`,
         timestamp: 1725800000 + i * 10,
       }

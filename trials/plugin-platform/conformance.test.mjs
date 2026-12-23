@@ -8,19 +8,29 @@ import { fileURLToPath } from 'node:url'
 
 import { after, describe, it } from 'vitest'
 
-import { createAuthSdk } from './sdks/sdk-auth.mjs'
-import { createChatSdk } from './sdks/sdk-chat.mjs'
-import { createTelemetrySdk } from './sdks/sdk-telemetry.mjs'
-import { createBackoffSchedule, nextBackoffDelay } from './src/backoff.mjs'
-import { createPlatform } from './src/platform.mjs'
-import { resolveEntrypointPath, validateAnnounce, validateManifest } from './src/protocol.mjs'
-import { RegistryStates, SdkStatuses } from './src/registry.mjs'
-import { createInMemoryPair, createMemoryPolicyStore, createWebManifestSource, runMockPeer } from './src/runtime-web.mjs'
-import { startWebSocketHub } from './src/runtime-ws.mjs'
-import { createScenario, until, wait } from './tools/harness.mjs'
+import { createAuthSdk } from './sdks/sdk-auth'
+import { createChatSdk } from './sdks/sdk-chat'
+import { createTelemetrySdk } from './sdks/sdk-telemetry'
+import { createBackoffSchedule, nextBackoffDelay } from './src/backoff'
+import { createPlatform } from './src/platform'
+import { resolveEntrypointPath, validateAnnounce, validateManifest } from './src/protocol'
+import { RegistryStates, SdkStatuses } from './src/registry'
+import { createInMemoryPair, createMemoryPolicyStore, createWebManifestSource, runMockPeer } from './src/runtime-web'
+import { startWebSocketHub } from './src/runtime-ws'
+import { createScenario, until, wait } from './tools/harness'
 
 const trialRoot = dirname(fileURLToPath(import.meta.url))
-const CORE_FILES = ['protocol.mjs', 'registry.mjs', 'policy.mjs', 'hooks.mjs', 'host.mjs', 'bridge.mjs', 'platform.mjs', 'runtime-web.mjs', 'backoff.mjs']
+const CORE_FILES = [
+  'protocol.mjs',
+  'registry.mjs',
+  'policy.mjs',
+  'hooks.mjs',
+  'host.mjs',
+  'bridge.mjs',
+  'platform.mjs',
+  'runtime-web.mjs',
+  'backoff.mjs',
+]
 
 describe('§4 protocol grammar', () => {
   it('accepts old manifests unchanged: description optional, entrypoints optional', () => {
@@ -36,32 +46,68 @@ describe('§4 protocol grammar', () => {
   })
 
   it('rejects non-kebab names, non-semver versions, empty sdkKeys, unknown runtime keys', () => {
-    const base = { apiVersion: 'v1', kind: 'manifest.plugin.airi.moeru.ai', name: 'ok-name', version: '1.0.0', sdkKeys: ['x'] }
+    const base = {
+      apiVersion: 'v1',
+      kind: 'manifest.plugin.airi.moeru.ai',
+      name: 'ok-name',
+      version: '1.0.0',
+      sdkKeys: ['x'],
+    }
     assert.equal(validateManifest({ ...base, name: 'Bad_Name' }).status, 'invalid')
     assert.equal(validateManifest({ ...base, version: '1.0' }).status, 'invalid')
     assert.equal(validateManifest({ ...base, sdkKeys: [] }).status, 'invalid')
     assert.equal(validateManifest({ ...base, sdkKeys: undefined }).status, 'invalid')
-    assert.equal(validateManifest({ ...base, entrypoints: { deno: 'x.ts' } }).status, 'invalid')
+    assert.equal(validateManifest({
+      ...base,
+      entrypoints: { deno: 'x.ts' },
+    }).status, 'invalid')
     assert.equal(validateManifest({ ...base, entrypoints: undefined }).ok, true) // entrypoints map shape only when present
   })
 
   it('unknown apiVersion is incompatible, still listed when identity is readable (§4.2)', () => {
-    const result = validateManifest({ apiVersion: 'v2', kind: 'manifest.plugin.airi.moeru.ai', name: 'future', version: '1.0.0', sdkKeys: ['chat'] })
+    const result = validateManifest({
+      apiVersion: 'v2',
+      kind: 'manifest.plugin.airi.moeru.ai',
+      name: 'future',
+      version: '1.0.0',
+      sdkKeys: ['chat'],
+    })
     assert.equal(result.status, 'incompatible')
     assert.equal(result.listed, true)
   })
 
   it('announce carries the same identity grammar; entrypoints are ignored for bridges (§9.2)', () => {
-    const ok = validateAnnounce({ apiVersion: 'v1', kind: 'manifest.plugin.airi.moeru.ai', name: 'peer-one', version: '2.1.0', sdkKeys: ['telemetry'] })
+    const ok = validateAnnounce({
+      apiVersion: 'v1',
+      kind: 'manifest.plugin.airi.moeru.ai',
+      name: 'peer-one',
+      version: '2.1.0',
+      sdkKeys: ['telemetry'],
+    })
     assert.equal(ok.ok, true)
-    const bad = validateAnnounce({ apiVersion: 'v9', kind: 'manifest.plugin.airi.moeru.ai', name: 'peer', version: '1.0.0', sdkKeys: ['telemetry'] })
+    const bad = validateAnnounce({
+      apiVersion: 'v9',
+      kind: 'manifest.plugin.airi.moeru.ai',
+      name: 'peer',
+      version: '1.0.0',
+      sdkKeys: ['telemetry'],
+    })
     assert.equal(bad.status, 'incompatible')
-    const withEntry = validateAnnounce({ apiVersion: 'v1', kind: 'manifest.plugin.airi.moeru.ai', name: 'peer', version: '1.0.0', sdkKeys: ['t'], entrypoints: { web: 'x.js' } })
+    const withEntry = validateAnnounce({
+      apiVersion: 'v1',
+      kind: 'manifest.plugin.airi.moeru.ai',
+      name: 'peer',
+      version: '1.0.0',
+      sdkKeys: ['t'],
+      entrypoints: { web: 'x.js' },
+    })
     assert.equal(withEntry.ok, true)
   })
 
   it('entrypoint resolution prefers the exact runtime then default (§4.1)', () => {
-    const manifest = { entrypoints: { default: 'a.mjs', node: 'b.mjs' } }
+    const manifest = {
+      entrypoints: { default: 'a.mjs', node: 'b.mjs' },
+    }
     assert.equal(resolveEntrypointPath(manifest, 'node'), 'b.mjs')
     assert.equal(resolveEntrypointPath(manifest, 'web'), 'a.mjs')
     assert.equal(resolveEntrypointPath({ entrypoints: {} }, 'web'), null)
@@ -98,7 +144,12 @@ describe('§5/§7 in-process core', () => {
 
   it('zero module bytes at boot by default; boot opt-in excepted (§5.4, §10.3)', async () => {
     const s = await createScenario('boot-bytes', {
-      policy: { enabled: ['boot-oneshot', 'greeter'], disabled: [], boot: ['boot-oneshot'], known: {} },
+      policy: {
+        enabled: ['boot-oneshot', 'greeter'],
+        disabled: [],
+        boot: ['boot-oneshot'],
+        known: {},
+      },
     })
     try {
       const boot = await s.platform.start()
@@ -199,7 +250,10 @@ describe('§5/§7 in-process core', () => {
       await s.platform.load('greeter')
       assert.equal(s.entry('greeter').state, RegistryStates.Loaded)
 
-      const collision = { key: 'chat', onHandoffInProcess: async () => {} }
+      const collision = {
+        key: 'chat',
+        onHandoffInProcess: async () => {},
+      }
       const result = await s.platform.registerSdkHook('chat', collision)
       assert.equal(result.collided, true)
 
@@ -247,7 +301,9 @@ describe('§5/§7 in-process core', () => {
       // dup-two starts hidden: only one record exists.
       rmSync(join(s.userDir, 'dup-two'), { recursive: true, force: true })
       await s.platform.start()
-      await s.platform.enable('dup-plugin', { recordId: s.recordId('dup-one') })
+      await s.platform.enable('dup-plugin', {
+        recordId: s.recordId('dup-one'),
+      })
       await s.platform.load('dup-plugin')
       assert.equal(s.entry('dup-plugin').state, RegistryStates.Loaded)
       assert.equal(s.chat.send('dup-plugin', 'x'), 'A:x')
@@ -263,7 +319,7 @@ describe('§5/§7 in-process core', () => {
         entrypoints: { default: 'entry.mjs' },
         sdkKeys: ['chat'],
       }))
-      writeFileSync(join(s.userDir, 'dup-two', 'entry.mjs'), 'export function registerChat(){ return { send: t => `B:${t}` } }\n')
+      writeFileSync(join(s.userDir, 'dup-two', 'entry.mjs'), `export function registerChat(){ return { send: t => \`B:\${t}\` } }\n`)
       await s.platform.discover()
       const records = s.platform.view().filter(e => e.name === 'dup-plugin')
       assert.equal(records.find(e => e.path.includes('dup-one')).state, RegistryStates.Loaded)
@@ -449,7 +505,7 @@ describe('§5/§7 in-process core', () => {
         entrypoints: { default: 'entry.mjs' },
         sdkKeys: ['chat'],
       }))
-      writeFileSync(join(s.userDir, 'fresh-plugin', 'entry.mjs'), 'export function registerChat(){ return { send: t => `fresh:${t}` } }\n')
+      writeFileSync(join(s.userDir, 'fresh-plugin', 'entry.mjs'), `export function registerChat(){ return { send: t => \`fresh:\${t}\` } }\n`)
 
       // A rescan demand discovers it; enablement + ask loads it. No restart.
       await s.platform.discover()
@@ -528,10 +584,18 @@ describe('§5/§7 in-process core', () => {
 
 describe('§9 bridges over a real WebSocket endpoint', () => {
   it('auth gate: a bad token never establishes a session, never announces (§9.1, §9.2)', async () => {
-    const s = await createScenario('bridge-auth', { withHub: true, authTokens: ['valid-token'] })
+    const s = await createScenario('bridge-auth', {
+      withHub: true,
+      authTokens: ['valid-token'],
+    })
     try {
       await s.platform.start()
-      const child = s.spawnPeer(['--token', 'wrong-token', '--name', 'ghost-bridge'], 'auth-fail')
+      const child = s.spawnPeer([
+        '--token',
+        'wrong-token',
+        '--name',
+        'ghost-bridge',
+      ], 'auth-fail')
       await until(() => s.peerLogLines(child).some(line => line.includes('AUTH_FAIL') || line.includes('auth:fail')), { message: 'auth fail logged' })
       assert.equal(s.auth.attempts.length, 1)
       assert.equal(s.auth.attempts[0].accepted, false)
@@ -547,7 +611,16 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
     const s = await createScenario('bridge-default', { withHub: true })
     try {
       await s.platform.start()
-      const child = s.spawnPeer(['--name', 'home-automation', '--sdk-keys', 'telemetry', '--sparks', '50', '--spark-delay', '50'], 'home')
+      s.spawnPeer([
+        '--name',
+        'home-automation',
+        '--sdk-keys',
+        'telemetry',
+        '--sparks',
+        '50',
+        '--spark-delay',
+        '50',
+      ], 'home')
       await until(() => s.entry('home-automation')?.state === RegistryStates.Connected, { message: 'connected' })
       await wait(500)
       assert.equal(s.entry('home-automation').state, RegistryStates.Connected, 'connected but NOT handed off')
@@ -564,7 +637,16 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
     const s = await createScenario('bridge-toggle', { withHub: true })
     try {
       await s.platform.start()
-      const child = s.spawnPeer(['--name', 'home-automation', '--sdk-keys', 'telemetry', '--sparks', '500', '--spark-delay', '40'], 'home')
+      s.spawnPeer([
+        '--name',
+        'home-automation',
+        '--sdk-keys',
+        'telemetry',
+        '--sparks',
+        '500',
+        '--spark-delay',
+        '40',
+      ], 'home')
       await until(() => s.entry('home-automation')?.state === RegistryStates.Connected, { message: 'connected' })
 
       await s.platform.enable('home-automation')
@@ -600,18 +682,36 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
       await s.platform.load('greeter')
 
       // Unknown apiVersion: rejected, listed as incompatible.
-      const rogue = s.spawnPeer(['--name', 'rogue-bridge', '--api-version', 'v2', '--sdk-keys', 'telemetry'], 'rogue')
+      const rogue = s.spawnPeer([
+        '--name',
+        'rogue-bridge',
+        '--api-version',
+        'v2',
+        '--sdk-keys',
+        'telemetry',
+      ], 'rogue')
       await until(() => s.platform.view().some(e => e.name === 'rogue-bridge' && e.state === RegistryStates.Incompatible), { message: 'rogue listed incompatible' })
       assert.ok(s.peerLogLines(rogue).some(line => line.includes('announce:fail') || line.includes('ANNOUNCE_FAIL')))
 
       // Empty sdkKeys: invalid, listed.
-      const hollow = s.spawnPeer(['--name', 'hollow-bridge', '--empty', '--sdk-keys', 'telemetry'], 'hollow')
+      const hollow = s.spawnPeer([
+        '--name',
+        'hollow-bridge',
+        '--empty',
+        '--sdk-keys',
+        'telemetry',
+      ], 'hollow')
       await until(() => s.platform.view().some(e => e.name === 'hollow-bridge'), { message: 'hollow listed' })
       assert.equal(s.platform.view().find(e => e.name === 'hollow-bridge').validation.status, 'invalid')
       void hollow
 
       // Taken name: rejected at announce, listed as conflict; incumbent keeps running.
-      const squatter = s.spawnPeer(['--name', 'greeter', '--sdk-keys', 'telemetry'], 'squatter')
+      const squatter = s.spawnPeer([
+        '--name',
+        'greeter',
+        '--sdk-keys',
+        'telemetry',
+      ], 'squatter')
       await until(() => s.platform.view().some(e => e.category === 'bridge' && e.name === 'greeter' && e.state === RegistryStates.Conflict), { message: 'squatter conflict listed' })
       assert.equal(s.entry('greeter').state, RegistryStates.Loaded, 'loaded incumbent keeps running')
       void squatter
@@ -626,7 +726,16 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
     try {
       await s.platform.start()
       await s.platform.enable('odd-bridge')
-      const child = s.spawnPeer(['--name', 'odd-bridge', '--sdk-keys', 'telemetry,unobtainium', '--sparks', '20', '--spark-delay', '50'], 'odd')
+      const child = s.spawnPeer([
+        '--name',
+        'odd-bridge',
+        '--sdk-keys',
+        'telemetry,unobtainium',
+        '--sparks',
+        '20',
+        '--spark-delay',
+        '50',
+      ], 'odd')
       await until(() => s.entry('odd-bridge')?.state === RegistryStates.HandedOff, { message: 'handed off (enabled => at connect)' })
       const view = s.entry('odd-bridge')
       assert.equal(view.sdkStatuses.telemetry, SdkStatuses.HandedOff)
@@ -645,7 +754,17 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
     try {
       await s.platform.start()
       await s.platform.enable('home-automation')
-      const first = s.spawnPeer(['--name', 'home-automation', '--sdk-keys', 'telemetry', '--sparks', '3', '--spark-delay', '40', '--idle-close'], 'home')
+      const first = s.spawnPeer([
+        '--name',
+        'home-automation',
+        '--sdk-keys',
+        'telemetry',
+        '--sparks',
+        '3',
+        '--spark-delay',
+        '40',
+        '--idle-close',
+      ], 'home')
       await until(() => [RegistryStates.HandedOff, RegistryStates.Disconnected].includes(s.entry('home-automation')?.state), { message: 'first session completed or closed' })
       await until(() => s.entry('home-automation')?.state === RegistryStates.Disconnected, { timeout: 8000, message: 'peer closed socket' })
       void first
@@ -653,7 +772,16 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
       assert.notEqual(s.entry('home-automation').state, RegistryStates.Faulted, 'disconnect is not a fault')
       assert.ok(s.policyRaw().enabled.includes('home-automation'), 'enablement persists across disconnect')
 
-      const second = s.spawnPeer(['--name', 'home-automation', '--sdk-keys', 'telemetry', '--sparks', '200', '--spark-delay', '40'], 'home')
+      const second = s.spawnPeer([
+        '--name',
+        'home-automation',
+        '--sdk-keys',
+        'telemetry',
+        '--sparks',
+        '200',
+        '--spark-delay',
+        '40',
+      ], 'home')
       await until(() => s.entry('home-automation')?.state === RegistryStates.HandedOff, { message: 'reconnected handed off' })
       const states = s.platform.transitions('home-automation').map(t => `${t.from}->${t.to}`)
       assert.ok(states.includes('disconnected->connected') && states.includes('connected->handed-off'), `unexpected trail: ${states.join(' ')}`)
@@ -668,7 +796,16 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
     const s = await createScenario('bridge-override', { withHub: true })
     try {
       await s.platform.start()
-      s.spawnPeer(['--name', 'lab-bridge', '--sdk-keys', 'telemetry', '--sparks', '200', '--spark-delay', '40'], 'lab')
+      s.spawnPeer([
+        '--name',
+        'lab-bridge',
+        '--sdk-keys',
+        'telemetry',
+        '--sparks',
+        '200',
+        '--spark-delay',
+        '40',
+      ], 'lab')
       await until(() => s.entry('lab-bridge')?.state === RegistryStates.Connected, { message: 'connected' })
       const handedOff = s.platform.overrideBridgeHandoff('lab-bridge')
       assert.ok(handedOff)
@@ -695,14 +832,30 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
     // clients wait with backoff; they are not recreated in a loop).
     const s = await createScenario('bridge-backoff')
     const conns = []
-    let hub = startWebSocketHub({ port: 0, onConnection: (conn) => { conns.push(conn); s.platform.attachPeer(conn) } })
+    let hub = startWebSocketHub({
+      port: 0,
+      onConnection: (conn) => {
+        conns.push(conn)
+        s.platform.attachPeer(conn)
+      },
+    })
     await hub.ready
     const port = hub.port
     let child = null
     try {
       await s.platform.start()
       child = s.spawnPeer(
-        ['--name', 'home-automation', '--sparks', '0', '--reconnect', '--backoff-base', '150', '--max-reconnects', '6'],
+        [
+          '--name',
+          'home-automation',
+          '--sparks',
+          '0',
+          '--reconnect',
+          '--backoff-base',
+          '150',
+          '--max-reconnects',
+          '6',
+        ],
         'backoff',
         { url: hub.url },
       )
@@ -720,13 +873,22 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
       const retries = s.peerLogLines(child)
         .filter(line => line.includes('PEER retry'))
         .slice(0, 3)
-        .map(line => ({ attempt: Number(/attempt=(\d+)/.exec(line)[1]), delay: Number(/delay=(\d+)/.exec(line)[1]) }))
+        .map(line => ({
+          attempt: Number(/attempt=(\d+)/.exec(line)[1]),
+          delay: Number(/delay=(\d+)/.exec(line)[1]),
+        }))
       assert.deepEqual(retries.map(r => r.delay), [150, 300, 600], 'exponential backoff (§9.3)')
       assert.deepEqual(retries.map(r => r.attempt), [1, 2, 3])
 
       // Recovery on the SAME port: the counter resets, so the next outage
       // starts from the base delay again.
-      hub = startWebSocketHub({ port, onConnection: (conn) => { conns.push(conn); s.platform.attachPeer(conn) } })
+      hub = startWebSocketHub({
+        port,
+        onConnection: (conn) => {
+          conns.push(conn)
+          s.platform.attachPeer(conn)
+        },
+      })
       await hub.ready
       await until(() => s.entry('home-automation')?.state === RegistryStates.Connected, { timeout: 8000, message: 'reconnected after hub recovery' })
       for (const conn of conns.splice(0)) {
@@ -760,13 +922,31 @@ describe('§9 bridges over a real WebSocket endpoint', () => {
 
 describe('§5.5/§2.3 web runtime flavor & transport agnosticism', () => {
   it('same core boots on the web entry: manifests only, ZERO bytes at boot (§5.5, §10.3)', async () => {
-    const namespace = { registerChat: () => ({ send: t => `web ${t}` }) }
+    const namespace = {
+      registerChat: () => ({
+        send: t => `web ${t}`,
+      }),
+    }
     const source = createWebManifestSource({
       plugins: [
-        { manifest: { apiVersion: 'v1', kind: 'manifest.plugin.airi.moeru.ai', name: 'web-greeter', version: '1.0.0', sdkKeys: ['chat'] }, namespace },
+        {
+          manifest: {
+            apiVersion: 'v1',
+            kind: 'manifest.plugin.airi.moeru.ai',
+            name: 'web-greeter',
+            version: '1.0.0',
+            sdkKeys: ['chat'],
+          },
+          namespace,
+        },
       ],
     })
-    const store = createMemoryPolicyStore({ enabled: ['web-greeter'], disabled: [], boot: [], known: {} })
+    const store = createMemoryPolicyStore({
+      enabled: ['web-greeter'],
+      disabled: [],
+      boot: [],
+      known: {},
+    })
     const chat = createChatSdk()
     const platform = createPlatform({ store })
     platform.addSource(source)
@@ -785,11 +965,31 @@ describe('§5.5/§2.3 web runtime flavor & transport agnosticism', () => {
   })
 
   it('boot opt-in works on the web entry too (§5.4, §7.1)', async () => {
-    const namespace = { registerChat: () => ({ send: t => t }) }
+    const namespace = {
+      registerChat: () => ({
+        send: t => t,
+      }),
+    }
     const source = createWebManifestSource({
-      plugins: [{ manifest: { apiVersion: 'v1', kind: 'manifest.plugin.airi.moeru.ai', name: 'web-booter', version: '1.0.0', sdkKeys: ['chat'] }, namespace }],
+      plugins: [
+        {
+          manifest: {
+            apiVersion: 'v1',
+            kind: 'manifest.plugin.airi.moeru.ai',
+            name: 'web-booter',
+            version: '1.0.0',
+            sdkKeys: ['chat'],
+          },
+          namespace,
+        },
+      ],
     })
-    const store = createMemoryPolicyStore({ enabled: ['web-booter'], disabled: [], boot: ['web-booter'], known: {} })
+    const store = createMemoryPolicyStore({
+      enabled: ['web-booter'],
+      disabled: [],
+      boot: ['web-booter'],
+      known: {},
+    })
     const chat = createChatSdk()
     const platform = createPlatform({ store })
     platform.addSource(source)
@@ -800,9 +1000,14 @@ describe('§5.5/§2.3 web runtime flavor & transport agnosticism', () => {
   })
 
   it('a bridge over an IN-MEMORY link runs the identical hub protocol (§2.3 transport agnosticism)', async () => {
-    const auth = createAuthSdk({ tokens: new Set(['tok-lamp']) })
+    const auth = createAuthSdk({
+      tokens: new Set(['tok-lamp']),
+    })
     const telemetry = createTelemetrySdk()
-    const platform = createPlatform({ store: createMemoryPolicyStore(), authSdk: auth })
+    const platform = createPlatform({
+      store: createMemoryPolicyStore(),
+      authSdk: auth,
+    })
     await platform.registerSdkHook('telemetry', telemetry.hook)
     await platform.start()
 
@@ -811,12 +1016,21 @@ describe('§5.5/§2.3 web runtime flavor & transport agnosticism', () => {
     let seq = 0
     const mock = runMockPeer(peer, {
       token: 'tok-lamp',
-      manifest: { apiVersion: 'v1', kind: 'manifest.plugin.airi.moeru.ai', name: 'lamp-daemon', version: '0.2.0', sdkKeys: ['telemetry'] },
+      manifest: {
+        apiVersion: 'v1',
+        kind: 'manifest.plugin.airi.moeru.ai',
+        name: 'lamp-daemon',
+        version: '0.2.0',
+        sdkKeys: ['telemetry'],
+      },
       heartbeatMs: 25,
       heartbeat: () => ({ topic: 'spark', seq: (seq += 1) }),
       onSdk: (key, msg, reply) => {
         if (msg?.t === 'hello') {
-          reply({ t: 'cap', capabilities: ['spark'] })
+          reply({
+            t: 'cap',
+            capabilities: ['spark'],
+          })
         }
       },
     })
@@ -854,7 +1068,16 @@ describe('§5.5/§2.3 web runtime flavor & transport agnosticism', () => {
       await s.platform.start()
       await s.platform.enable('greeter')
       await s.platform.load('greeter')
-      const child = s.spawnPeer(['--name', 'home-automation', '--sdk-keys', 'telemetry', '--sparks', '100', '--spark-delay', '50'], 'home')
+      const child = s.spawnPeer([
+        '--name',
+        'home-automation',
+        '--sdk-keys',
+        'telemetry',
+        '--sparks',
+        '100',
+        '--spark-delay',
+        '50',
+      ], 'home')
       await until(() => s.entry('home-automation')?.state === RegistryStates.Connected, { message: 'connected' })
       await s.platform.enable('home-automation')
 
@@ -877,7 +1100,18 @@ describe('§5.5/§2.3 web runtime flavor & transport agnosticism', () => {
 
 describe('§3/§5.5 structural laws of the core', () => {
   it('core modules carry no node: imports and no plugin/SDK vocabulary (§5.5, §3)', () => {
-    const banned = ['greeter', 'home-automation', 'kit-alpha', 'boomer', 'unobtainium', 'registerChat', 'exportTelemetry', 'spark:notify', 'chat', 'telemetry']
+    const banned = [
+      'greeter',
+      'home-automation',
+      'kit-alpha',
+      'boomer',
+      'unobtainium',
+      'registerChat',
+      'exportTelemetry',
+      'spark:notify',
+      'chat',
+      'telemetry',
+    ]
     for (const file of CORE_FILES) {
       const source = readFileSync(join(trialRoot, 'src', file), 'utf-8')
       const code = source.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -895,7 +1129,9 @@ describe('§3/§5.5 structural laws of the core', () => {
     // rule means a bundler never sees a Node specifier from these files.
     for (const file of CORE_FILES) {
       const source = readFileSync(join(trialRoot, 'src', file), 'utf-8')
-      const specifiers = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(match => match[1])
+      const specifiers = [
+        ...source.matchAll(/from\s+['"]([^'"]+)['"]/g),
+      ].map(match => match[1])
       for (const specifier of specifiers) {
         assert.ok(specifier.startsWith('.') || specifier.startsWith('node:'), `${file}: unexpected bare specifier "${specifier}"`)
         assert.ok(!specifier.startsWith('node:'), `${file}: node: specifier violates §5.5`)

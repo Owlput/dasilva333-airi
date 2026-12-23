@@ -97,25 +97,6 @@ overrides:
   # vite-plugin-mkcert 2.1 and @intlify/unplugin-vue-i18n 11.2 all allow ^8.
   vite: ~8.4.4
 
-packageExtensions:
-  '@formkit/auto-animate':
-    peerDependencies:
-      vue: '*'
-  '@huggingface/transformers':
-    optionalDependencies:
-      'onnxruntime-common': '*'
-  '@intlify/unplugin-vue-i18n':
-    peerDependencies:
-      vite: '*'
-  '@masknet/eslint-plugin':
-    peerDependencies:
-      typescript: '*'
-  '@unocss/eslint-plugin':
-    peerDependencies:
-      '@typescript-eslint/types': '*'
-  'vue-sonner':
-    peerDependencies:
-      vue: '^3.2.0'
 # NOTICE: get-windows keeps the Windows-only install/binding guard from
 # active-win; Linux and macOS use its JavaScript implementation.
 # https://www.npmjs.com/package/get-windows
@@ -284,6 +265,25 @@ catalogs:
   xsai:
     unspeech: ^0.1.20
 
+packageExtensions:
+  '@formkit/auto-animate':
+    peerDependencies:
+      vue: '*'
+  '@huggingface/transformers':
+    optionalDependencies:
+      'onnxruntime-common': '*'
+  '@intlify/unplugin-vue-i18n':
+    peerDependencies:
+      vite: '*'
+  '@masknet/eslint-plugin':
+    peerDependencies:
+      typescript: '*'
+  '@unocss/eslint-plugin':
+    peerDependencies:
+      '@typescript-eslint/types': '*'
+  'vue-sonner':
+    peerDependencies:
+      vue: '^3.2.0'
 permissions:
   '@anthropic-ai/claude-code':
     build: true

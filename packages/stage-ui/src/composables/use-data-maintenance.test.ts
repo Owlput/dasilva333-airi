@@ -211,8 +211,14 @@ describe('useDataMaintenance characterization tests', () => {
       await importAllCharacters({
         format: 'airi-characters:v1',
         cards: [
-          ['existing-card', { name: 'Should Not Overwrite' }],
-          ['new-card', { name: 'New Companion' }],
+          [
+            'existing-card',
+            { name: 'Should Not Overwrite' },
+          ],
+          [
+            'new-card',
+            { name: 'New Companion' },
+          ],
         ],
       })
 
@@ -223,8 +229,12 @@ describe('useDataMaintenance characterization tests', () => {
 
   describe('memory Export & Import', () => {
     it('exports short term and text journal memory blocks', async () => {
-      mockSTMMBlocks.value = [{ id: 'stmm-1', summary: 'Day 1 recap' }]
-      mockLTMMEntries.value = [{ id: 'ltmm-1', content: 'Journal note' }]
+      mockSTMMBlocks.value = [
+        { id: 'stmm-1', summary: 'Day 1 recap' },
+      ]
+      mockLTMMEntries.value = [
+        { id: 'ltmm-1', content: 'Journal note' },
+      ]
       const { exportMemory } = useDataMaintenance()
 
       const blob = await exportMemory()
@@ -237,8 +247,12 @@ describe('useDataMaintenance characterization tests', () => {
     })
 
     it('imports memory without duplicating existing block IDs', async () => {
-      mockSTMMBlocks.value = [{ id: 'stmm-1', summary: 'Day 1' }]
-      mockLTMMEntries.value = [{ id: 'ltmm-1', content: 'Note 1' }]
+      mockSTMMBlocks.value = [
+        { id: 'stmm-1', summary: 'Day 1' },
+      ]
+      mockLTMMEntries.value = [
+        { id: 'ltmm-1', content: 'Note 1' },
+      ]
       const { importMemory } = useDataMaintenance()
 
       await importMemory({
@@ -283,7 +297,9 @@ describe('useDataMaintenance characterization tests', () => {
       mockChatSessionsRepo.getSession.mockImplementation(async (sid: string) => {
         if (sid === 'sess-yuriel-active') {
           return {
-            messages: [{ content: 'Hello Sorako, remember me?' }],
+            messages: [
+              { content: 'Hello Sorako, remember me?' },
+            ],
           }
         }
         return null
@@ -375,7 +391,9 @@ describe('useDataMaintenance characterization tests', () => {
   describe('data Vault Archive & Commit', () => {
     it('exports selected domains as a zip archive and commits extracted data', async () => {
       mockAiriCardStore.cards.set('card-test', { name: 'Test Companion' })
-      mockSTMMBlocks.value = [{ id: 'stmm-test', summary: 'Recap' }]
+      mockSTMMBlocks.value = [
+        { id: 'stmm-test', summary: 'Recap' },
+      ]
 
       const { exportDataVaultArchive, commitVaultImport } = useDataMaintenance()
 
@@ -389,9 +407,14 @@ describe('useDataMaintenance characterization tests', () => {
 
       // Test committing extracted vault payload
       const mockPayload: any = {
-        manifest: { domains: ['characters'] },
+        manifest: {
+          domains: ['characters'],
+        },
         characters: [
-          ['new-vault-card', { name: 'From Vault' }],
+          [
+            'new-vault-card',
+            { name: 'From Vault' },
+          ],
         ],
       }
 

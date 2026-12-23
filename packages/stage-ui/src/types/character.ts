@@ -53,7 +53,10 @@ const PromptTypeSchema = union([
 ])
 
 const DateSchema = pipe(
-  union([string(), date()]),
+  union([
+    string(),
+    date(),
+  ]),
   transform(v => new Date(v)),
 )
 
@@ -126,8 +129,14 @@ export const CharacterWithRelationsSchema = object({
   avatarModels: optional(array(AvatarModelSchema)),
   i18n: optional(array(CharacterI18nSchema)),
   prompts: optional(array(CharacterPromptSchema)),
-  likes: optional(array(object({ userId: string(), characterId: string() }))),
-  bookmarks: optional(array(object({ userId: string(), characterId: string() }))),
+  likes: optional(array(object({
+    userId: string(),
+    characterId: string(),
+  }))),
+  bookmarks: optional(array(object({
+    userId: string(),
+    characterId: string(),
+  }))),
 })
 
 // --- API Request Schemas ---

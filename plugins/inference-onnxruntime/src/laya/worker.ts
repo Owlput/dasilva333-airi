@@ -23,8 +23,18 @@ const { context } = createContext()
 defineStreamInvokeHandler(context, layaLoadEvent, toStreamHandler<LoadModelRequest, LoadStreamItem>(async ({ payload, emit }) => {
   const precision = precisionFromPayload(payload)
   const wantWebGpu = payload?.device === 'webgpu'
-  await loadLayaModel({ precision, backend: wantWebGpu ? 'webgpu' : 'wasm', emit })
-  emit({ kind: 'ready', info: { device: (wantWebGpu ? 'webgpu' : 'wasm') as InferenceDevice, metadata: { precision } } })
+  await loadLayaModel({
+    precision,
+    backend: wantWebGpu ? 'webgpu' : 'wasm',
+    emit,
+  })
+  emit({
+    kind: 'ready',
+    info: {
+      device: (wantWebGpu ? 'webgpu' : 'wasm') as InferenceDevice,
+      metadata: { precision },
+    },
+  })
 }))
 
 defineInvokeHandler(context, layaDecideEvent, async (req: LayaDecideRequest) => {

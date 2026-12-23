@@ -134,7 +134,11 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
     })
 
     function broadcastState() {
-      channel.postMessage({ type: 'state-change', leaderId: localId, ...snapshot() })
+      channel.postMessage({
+        type: 'state-change',
+        leaderId: localId,
+        ...snapshot(),
+      })
     }
 
     channel.addEventListener('message', async (event: MessageEvent<WebLlmChannelMessage>) => {
@@ -143,7 +147,12 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
         return
 
       if (msg.type === 'ping') {
-        channel.postMessage({ type: 'pong', senderId: localId, leaderId: localId, ...snapshot() })
+        channel.postMessage({
+          type: 'pong',
+          senderId: localId,
+          leaderId: localId,
+          ...snapshot(),
+        })
         return
       }
 
@@ -178,7 +187,11 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
         }
         catch (error) {
           broadcastState()
-          channel.postMessage({ type: 'activate-failed', requestId: msg.requestId, error: toContractFailure(error, 'load') })
+          channel.postMessage({
+            type: 'activate-failed',
+            requestId: msg.requestId,
+            error: toContractFailure(error, 'load'),
+          })
         }
         finally {
           activeAborts.delete(msg.requestId)
@@ -277,7 +290,9 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
       function onAbort() {
         channel.postMessage({ type: 'cancel', requestId, senderId: localId })
         cleanup()
-        reject(new InferenceAbortError(typeof signal?.reason === 'string' ? signal.reason : undefined))
+        reject(new InferenceAbortError(typeof signal?.reason === 'string'
+          ? signal.reason
+          : undefined))
       }
 
       function cleanup() {
@@ -321,8 +336,16 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
       }
 
       channel.addEventListener('message', handleMessage)
-      channel.postMessage({ type: 'activate', requestId, senderId: localId, request })
-    }).catch(error => ({ ok: false as const, error: toContractFailure(error, 'load') }))
+      channel.postMessage({
+        type: 'activate',
+        requestId,
+        senderId: localId,
+        request,
+      })
+    }).catch(error => ({
+      ok: false as const,
+      error: toContractFailure(error, 'load'),
+    }))
   }
 
   function generate(
@@ -345,7 +368,9 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
           channel.postMessage({ type: 'cancel', requestId, senderId: localId })
           cleanup()
           leaderState = 'ready'
-          reject(new InferenceAbortError(typeof invocation?.signal?.reason === 'string' ? invocation.signal.reason : undefined))
+          reject(new InferenceAbortError(typeof invocation?.signal?.reason === 'string'
+            ? invocation.signal.reason
+            : undefined))
         }
 
         if (invocation?.signal?.aborted) {
@@ -379,13 +404,21 @@ export async function createSingleOwnerWebLlmProvider(options?: { forceLeader?: 
 
           if (msg.type === 'generate-failed') {
             cleanup()
-            leaderState = msg.error.code === 'CANCELLED' ? 'ready' : 'error'
+            leaderState = msg.error.code === 'CANCELLED'
+              ? 'ready'
+              : 'error'
             reject(new InferenceContractError(msg.error))
           }
         }
 
         channel.addEventListener('message', handleMessage)
-        channel.postMessage({ type: 'generate', requestId, senderId: localId, request, profileId: invocation?.profileId })
+        channel.postMessage({
+          type: 'generate',
+          requestId,
+          senderId: localId,
+          request,
+          profileId: invocation?.profileId,
+        })
       })
     })
   }

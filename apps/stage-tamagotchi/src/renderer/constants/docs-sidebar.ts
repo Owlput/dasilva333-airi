@@ -7,7 +7,9 @@ export type { SharedSidebarItem as SidebarItem }
 export const DOCS_SECTIONS = SHARED_SIDEBAR.map(section => ({
   id: section.id,
   titleKey: section.titleKey,
-  icon: section.icon.startsWith('i-') ? section.icon : `i-${section.icon}`,
+  icon: section.icon.startsWith('i-')
+    ? section.icon
+    : `i-${section.icon}`,
   defaultPath: section.defaultPath,
 }))
 

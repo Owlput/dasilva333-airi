@@ -65,7 +65,9 @@ class SpineWindowSession {
 
   /** Every mount in this window matching the address. An absent member is "any", never a wildcard row. */
   mountsFor(surface?: RendererMountSurfaceKind, purpose?: RendererMountPurpose): SpineMountBinding[] {
-    return [...this.mounts.values()].filter((mount) => {
+    return [
+      ...this.mounts.values(),
+    ].filter((mount) => {
       if (surface !== undefined && mount.surface !== surface)
         return false
       if (purpose !== undefined && mount.purpose !== purpose)
@@ -75,7 +77,9 @@ class SpineWindowSession {
   }
 
   allMounts(): SpineMountBinding[] {
-    return [...this.mounts.values()]
+    return [
+      ...this.mounts.values(),
+    ]
   }
 
   /**

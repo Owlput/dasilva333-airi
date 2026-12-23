@@ -85,11 +85,11 @@ const subtitleTextColor = ref('#6693b6')
       id="poc-layout"
       title="Proof of Concept Layout"
     >
-      <div flex="1 ~ items-center justify-center" h-full w-full bg-gray-500>
+      <div flex="~ 1 justify-center items-center" h-full w-full bg-gray-500>
         <div h-180 w-100 rounded>
           <div h-full flex>
-            <div flex="1 ~ col" h-full bg="[#1f1f1f]">
-              <div flex="1 ~ col" relative>
+            <div flex="~ 1 col" h-full bg="[#1f1f1f]">
+              <div flex="~ 1 col" relative>
                 <div z-1 flex-1 bg-blue-300>
                   <span text-5xl>BG</span>
                 </div>

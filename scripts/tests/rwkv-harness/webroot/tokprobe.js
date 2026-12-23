@@ -5,7 +5,17 @@ export async function probe() {
   const tk = new wasm.Tokenizer(vocab)
   const enc = new TextEncoder()
   const out = {}
-  for (const s of ['mood', 'flavor', 'journal_candidate', '"type"', '":"', '", "', 'content', 'relevanceScore', '"pills"']) {
+  for (const s of [
+    'mood',
+    'flavor',
+    'journal_candidate',
+    '"type"',
+    '":"',
+    '", "',
+    'content',
+    'relevanceScore',
+    '"pills"',
+  ]) {
     const ids = Array.from(tk.encode(enc.encode(s)))
     out[s] = ids
   }

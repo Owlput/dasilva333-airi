@@ -15,7 +15,7 @@ const props = defineProps<{
       :key="file.filename"
       max-w-full flex flex-col gap="1 sm:2"
     >
-      <div grid="~ cols-[85%_15%]" justify-between text="xs sm:sm neutral-600 dark:neutral-400">
+      <div grid="~ cols-[85%_15%]" justify-between text="xs neutral-600 sm:sm dark:neutral-400">
         <div flex items-center gap-1>
           <div v-if="file.progress < 100" i-svg-spinners:pulse-ring />
           <div v-else i-solar:check-circle-bold-duotone text="green-600 dark:green-400" />

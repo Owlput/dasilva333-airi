@@ -8,12 +8,13 @@ import type {
   StorageLimits,
 } from '@proj-airi/storage-sdk'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
-  StorageBackendError,
   applyBackendClear,
   applyBackendCommit,
   cloneBackendState,
   createRecordMap,
+  StorageBackendError,
   validateBackendStateLimits,
 } from '@proj-airi/storage-sdk'
 
@@ -107,9 +108,7 @@ function toBackendError(error: unknown): StorageBackendError {
     : undefined
   if (name === 'QuotaExceededError')
     return new StorageBackendError('capacity-exceeded', 'The IndexedDB quota was exceeded')
-  return new StorageBackendError('unavailable', error instanceof Error
-    ? error.message
-    : String(error))
+  return new StorageBackendError('unavailable', errorMessageFrom(error) ?? (String(error)))
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {

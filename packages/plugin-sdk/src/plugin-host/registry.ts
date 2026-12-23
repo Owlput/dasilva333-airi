@@ -141,7 +141,12 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
     // Defaults trail the spread: as written before, the record's own (possibly
     // absent-at-runtime, required-on-paper) fields silently clobbered them, so a
     // caller omitting `sdkStatuses`/`faultKind` stored undefined, not the default.
-    byRecordKey.set(record.recordKey, { ...record, transitions: 0, sdkStatuses: record.sdkStatuses ?? {}, faultKind: record.faultKind ?? null } as RegistryRecord)
+    byRecordKey.set(record.recordKey, {
+      ...record,
+      transitions: 0,
+      sdkStatuses: record.sdkStatuses ?? {},
+      faultKind: record.faultKind ?? null,
+    } as RegistryRecord)
     return byRecordKey.get(record.recordKey)!
   }
 
@@ -151,12 +156,16 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
 
   /** All records whose identity address equals `address` (>1 means collision). */
   function recordsAtAddress(address: string): RegistryRecord[] {
-    return [...byRecordKey.values()].filter(record => record.address === address)
+    return [
+      ...byRecordKey.values(),
+    ].filter(record => record.address === address)
   }
 
   /** §4.5 display name is not identity: this is a lookup convenience, not addressing. */
   function recordsNamed(name: string): RegistryRecord[] {
-    return [...byRecordKey.values()].filter(record => record.name === name)
+    return [
+      ...byRecordKey.values(),
+    ].filter(record => record.name === name)
   }
 
   function remove(recordKey: string): void {
@@ -178,12 +187,18 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
       return undefined
     }
     const from = record.state
-    if (from === state && record.faultKind === (state === RegistryState.Faulted ? (typeof reason === 'string' ? FaultKind.Runtime : reason?.faultKind ?? FaultKind.Runtime) : record.faultKind)) {
+    if (from === state && record.faultKind === (state === RegistryState.Faulted
+      ? (typeof reason === 'string'
+          ? FaultKind.Runtime
+          : reason?.faultKind ?? FaultKind.Runtime)
+      : record.faultKind)) {
       return record
     }
     record.state = state
     record.faultKind = state === RegistryState.Faulted
-      ? (typeof reason === 'string' ? FaultKind.Runtime : reason?.faultKind ?? FaultKind.Runtime)
+      ? (typeof reason === 'string'
+          ? FaultKind.Runtime
+          : reason?.faultKind ?? FaultKind.Runtime)
       : null
     record.updatedAt = Date.now()
 
@@ -195,7 +210,9 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
       category: record.category,
       from,
       to: state,
-      reason: typeof reason === 'string' ? reason : reason?.detail,
+      reason: typeof reason === 'string'
+        ? reason
+        : reason?.detail,
       faultKind: record.faultKind,
       at: record.updatedAt,
     }
@@ -210,9 +227,25 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
     if (!record) {
       return
     }
-    record.sdkStatuses = { ...record.sdkStatuses, [sdkKey]: { status, detail, updatedAt: Date.now() } }
+    record.sdkStatuses = {
+      ...record.sdkStatuses,
+      [sdkKey]: {
+        status,
+        detail,
+        updatedAt: Date.now(),
+      },
+    }
     record.updatedAt = Date.now()
-    publish({ type: 'sdk-status', recordKey, address: record.address, name: record.name, category: record.category, sdkKey, status, detail })
+    publish({
+      type: 'sdk-status',
+      recordKey,
+      address: record.address,
+      name: record.name,
+      category: record.category,
+      sdkKey,
+      status,
+      detail,
+    })
   }
 
   function publish(event: RegistryEvent): void {
@@ -221,7 +254,9 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
         listener(event)
       }
       catch (error) {
-        log.error('registry listener failed', { error: String(error) })
+        log.error('registry listener failed', {
+          error: String(error),
+        })
       }
     }
   }
@@ -233,8 +268,25 @@ export function createRegistry({ log = noopLogger }: CreateRegistryOptions = {})
 
   /** Snapshot view; SDK listings (§4.4) and devtools (§8.3) derive from this. */
   function view(): Array<RegistryRecord> {
-    return [...byRecordKey.values()].map(record => ({ ...record, sdkStatuses: { ...record.sdkStatuses } }))
+    return [
+      ...byRecordKey.values(),
+    ].map(record => ({
+      ...record,
+      sdkStatuses: { ...record.sdkStatuses },
+    }))
   }
 
-  return { add, get, remove, recordsAtAddress, recordsNamed, setState, setSdkStatus, subscribe, publish, view, history }
+  return {
+    add,
+    get,
+    remove,
+    recordsAtAddress,
+    recordsNamed,
+    setState,
+    setSdkStatus,
+    subscribe,
+    publish,
+    view,
+    history,
+  }
 }

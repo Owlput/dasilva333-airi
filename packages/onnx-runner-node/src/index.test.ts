@@ -37,13 +37,21 @@ describe('translateExecutionProviders', () => {
 
   it('maps the browser words onto the host\'s pair of providers', async () => {
     const { translateExecutionProviders } = await loadRunner()
-    const target = { accelerated: { name: 'dml', deviceId: 1 }, portable: 'cpu' } as const
+    const target = {
+      accelerated: { name: 'dml', deviceId: 1 },
+      portable: 'cpu',
+    } as const
 
     // `webgpu` is "the accelerated one", `wasm` is "the portable one" — the two
     // words an engine already writes, answered by a host that has neither.
-    expect(translateExecutionProviders(['webgpu'], target)).toEqual([{ name: 'dml', deviceId: 1 }])
+    expect(translateExecutionProviders(['webgpu'], target)).toEqual([
+      { name: 'dml', deviceId: 1 },
+    ])
     expect(translateExecutionProviders(['wasm'], target)).toEqual(['cpu'])
-    expect(translateExecutionProviders(['webgpu', 'wasm'], target)).toEqual([{ name: 'dml', deviceId: 1 }, 'cpu'])
+    expect(translateExecutionProviders(['webgpu', 'wasm'], target)).toEqual([
+      { name: 'dml', deviceId: 1 },
+      'cpu',
+    ])
   })
 
   it('collapses the fallback chain when both words mean one provider', async () => {
@@ -75,7 +83,9 @@ describe('configureOrt on Node', () => {
 
     expect(describeNodeOrt()).toBe('node (portable: cpu, accelerated: cpu)')
 
-    configureOrt({ accelerated: { name: 'dml', deviceId: 1 } })
+    configureOrt({
+      accelerated: { name: 'dml', deviceId: 1 },
+    })
 
     expect(describeNodeOrt()).toBe('node (portable: cpu, accelerated: dml:1)')
   })
@@ -86,7 +96,9 @@ describe('configureOrt on Node', () => {
     // Several engines call `configureOrt()` at module scope. That must be
     // harmless, or a host that configures after its imports silently gets CPU.
     configureOrt()
-    configureOrt({ accelerated: { name: 'dml', deviceId: 1 } })
+    configureOrt({
+      accelerated: { name: 'dml', deviceId: 1 },
+    })
 
     expect(describeNodeOrt()).toContain('dml:1')
   })
@@ -94,7 +106,9 @@ describe('configureOrt on Node', () => {
   it('freezes the policy at the first session, then ignores later calls', async () => {
     const { configureOrt, describeNodeOrt, InferenceSession } = await loadRunner()
 
-    configureOrt({ accelerated: { name: 'dml', deviceId: 1 } })
+    configureOrt({
+      accelerated: { name: 'dml', deviceId: 1 },
+    })
 
     // No model needed: the policy is taken before the runtime is asked, and a
     // missing file is still a session attempt.
@@ -108,8 +122,11 @@ describe('configureOrt on Node', () => {
     const { InferenceSession } = await loadRunner()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    for (let attempt = 0; attempt < 2; attempt++)
-      await expect(InferenceSession.create('/nonexistent-e2e-model.onnx', { executionProviders: ['webgpu'] })).rejects.toThrow()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(InferenceSession.create('/nonexistent-e2e-model.onnx', {
+        executionProviders: ['webgpu'],
+      })).rejects.toThrow()
+    }
 
     const messages = warn.mock.calls.map(call => String(call[0]))
     expect(messages).toHaveLength(1)

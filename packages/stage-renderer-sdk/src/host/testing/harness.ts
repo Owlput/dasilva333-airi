@@ -69,7 +69,9 @@ export function createManualScheduler(startAt = 1_000): ManualScheduler {
       // Fire in due order, letting the work each timer starts settle before the next one, so a test sees
       // the same ordering an event loop would produce.
       for (;;) {
-        const due = [...timers.entries()]
+        const due = [
+          ...timers.entries(),
+        ]
           .filter(([, timer]) => timer.at <= target)
           .sort((left, right) => left[1].at - right[1].at)[0]
         if (!due)
@@ -204,10 +206,21 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
       sharedValue: createDriverSharedValue(createDriverSharedValueHub(), STUB_DRIVER_ID),
       prompt: core.promptService(STUB_DRIVER_ID),
       cues: cueChannel,
-      pointer: { subscribe: () => () => {} },
-      theme: { accentHue: 210, isDark: true, onChange: () => () => {} },
-      ui: { toast: (level: HostToastLevel, message: string) => logger.info('toast', level, message) },
-      i18n: { t: (key: string) => key, locale: 'en' },
+      pointer: {
+        subscribe: () => () => {},
+      },
+      theme: {
+        accentHue: 210,
+        isDark: true,
+        onChange: () => () => {},
+      },
+      ui: {
+        toast: (level: HostToastLevel, message: string) => logger.info('toast', level, message),
+      },
+      i18n: {
+        t: (key: string) => key,
+        locale: 'en',
+      },
       runtime: { windowKind: options.windowKind ?? HostWindowKind.UNKNOWN, debug: {} },
     }
   }
@@ -222,7 +235,9 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
       mounts,
       windowId: options.windowId,
       notifyModelsChanged: () => peer?.window.send({ type: 'notify', method: 'models-changed' }),
-      ...(options.publishEmpty !== undefined ? { publishEmpty: options.publishEmpty } : {}),
+      ...(options.publishEmpty !== undefined
+        ? { publishEmpty: options.publishEmpty }
+        : {}),
     })
     runtime = half
 
@@ -256,8 +271,12 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
         {
           surface,
           purpose,
-          ...(mountOptions.failLoad ? { failLoad: mountOptions.failLoad } : {}),
-          ...(mountOptions.brokenCapture ? { brokenCapture: mountOptions.brokenCapture } : {}),
+          ...(mountOptions.failLoad
+            ? { failLoad: mountOptions.failLoad }
+            : {}),
+          ...(mountOptions.brokenCapture
+            ? { brokenCapture: mountOptions.brokenCapture }
+            : {}),
         },
         driver,
       )
@@ -278,7 +297,12 @@ export function createFakeWindow(options: FakeWindowOptions): FakeWindow {
       const chain = start === 'mounting'
         ? [RendererMountReadinessState.MOUNTING]
         : start === 'model-loaded'
-          ? [RendererMountReadinessState.MOUNTING, RendererMountReadinessState.READY_FOR_MODEL, RendererMountReadinessState.LOADING_MODEL, RendererMountReadinessState.MODEL_LOADED]
+          ? [
+              RendererMountReadinessState.MOUNTING,
+              RendererMountReadinessState.READY_FOR_MODEL,
+              RendererMountReadinessState.LOADING_MODEL,
+              RendererMountReadinessState.MODEL_LOADED,
+            ]
           : [RendererMountReadinessState.MOUNTING, RendererMountReadinessState.READY_FOR_MODEL]
 
       for (const state of chain) {
@@ -358,10 +382,16 @@ export async function createTestHost(options: TestHostOptions = {}): Promise<Tes
   const core = createHostCore({
     storage,
     scheduler,
-    ...(options.logger ? { logger: options.logger } : {}),
-    ...(options.state ? { state: options.state } : {}),
+    ...(options.logger
+      ? { logger: options.logger }
+      : {}),
+    ...(options.state
+      ? { state: options.state }
+      : {}),
     rendererHost: {
-      liveWindows: () => [...windows.keys()],
+      liveWindows: () => [
+        ...windows.keys(),
+      ],
       async ensureBackgroundWindow() {
         if (background)
           return background.windowId
@@ -371,9 +401,15 @@ export async function createTestHost(options: TestHostOptions = {}): Promise<Tes
           core,
           driver,
           windowKind: HostWindowKind.UNKNOWN,
-          ...(options.publishEmpty !== undefined ? { publishEmpty: options.publishEmpty } : {}),
-          ...(options.refuseEntries !== undefined ? { refuseEntries: options.refuseEntries } : {}),
-          ...(options.logger ? { logger: options.logger } : {}),
+          ...(options.publishEmpty !== undefined
+            ? { publishEmpty: options.publishEmpty }
+            : {}),
+          ...(options.refuseEntries !== undefined
+            ? { refuseEntries: options.refuseEntries }
+            : {}),
+          ...(options.logger
+            ? { logger: options.logger }
+            : {}),
         })
         windows.set('background', background)
         return background.windowId
@@ -390,18 +426,20 @@ export async function createTestHost(options: TestHostOptions = {}): Promise<Tes
   const entries = options.entries ?? DEFAULT_ENTRIES
   const table = options.table
     ? options.table(driver)
-    : [{
-        driverId: STUB_DRIVER_ID,
-        manifestSpecifier: STUB_MANIFEST_SPECIFIER,
-        managerSpecifier: STUB_MANAGER_SPECIFIER,
-        loadManifest: async () => STUB_MANIFEST,
-        loadManager: async () => createStubManagerFactory({
-          state: driver,
-          entries: Object.fromEntries(
-            Object.entries(entries).map(([kind, value]) => [kind, value ?? null]),
-          ) as Record<ModelDriverEntryKind, { specifier: string } | null>,
-        }),
-      }]
+    : [
+        {
+          driverId: STUB_DRIVER_ID,
+          manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+          managerSpecifier: STUB_MANAGER_SPECIFIER,
+          loadManifest: async () => STUB_MANIFEST,
+          loadManager: async () => createStubManagerFactory({
+            state: driver,
+            entries: Object.fromEntries(
+              Object.entries(entries).map(([kind, value]) => [kind, value ?? null]),
+            ) as Record<ModelDriverEntryKind, { specifier: string } | null>,
+          }),
+        },
+      ]
 
   if (!options.noStart)
     await core.start(table)
@@ -416,9 +454,15 @@ export async function createTestHost(options: TestHostOptions = {}): Promise<Tes
         windowId,
         core,
         driver,
-        ...(options.publishEmpty !== undefined ? { publishEmpty: options.publishEmpty } : {}),
-        ...(options.refuseEntries !== undefined ? { refuseEntries: options.refuseEntries } : {}),
-        ...(options.logger ? { logger: options.logger } : {}),
+        ...(options.publishEmpty !== undefined
+          ? { publishEmpty: options.publishEmpty }
+          : {}),
+        ...(options.refuseEntries !== undefined
+          ? { refuseEntries: options.refuseEntries }
+          : {}),
+        ...(options.logger
+          ? { logger: options.logger }
+          : {}),
         ...windowOptions,
         // A closed window must stop being a `requestRenderer` candidate.
         onClosed: () => {
@@ -445,7 +489,9 @@ export function managerOf(core: HostCore): ModelDriverManager | undefined {
 /** A one-`act`-cue envelope input addressed at the stub driver. */
 export function envelope(purpose: 'stage' | 'acting' | 'chat' | 'rehearsal' | 'preview' = 'acting'): CueEnvelopeInput {
   return {
-    cues: [{ kind: CueKind.ACT, actToken: 'happy' }],
+    cues: [
+      { kind: CueKind.ACT, actToken: 'happy' },
+    ],
     source: CueSource.HOST,
     override: false,
     target: { modelDriverId: STUB_DRIVER_ID, purpose: purpose as RendererMountPurpose },

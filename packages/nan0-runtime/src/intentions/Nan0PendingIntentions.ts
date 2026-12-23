@@ -48,16 +48,22 @@ export interface Nan0PendingIntentionFormationInput {
 }
 
 function clamp(value: unknown, min = 0, max = 1): number {
-  const number = typeof value === 'number' && Number.isFinite(value) ? value : min
+  const number = typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : min
   return Math.min(max, Math.max(min, number))
 }
 
 function bounded(value: unknown, limit = MAX_TEXT): string {
-  return typeof value === 'string' ? value.trim().slice(0, limit) : ''
+  return typeof value === 'string'
+    ? value.trim().slice(0, limit)
+    : ''
 }
 
 function unique(values: readonly (string | null | undefined)[]): string[] {
-  return [...new Set(values.filter((value): value is string => Boolean(value)))].slice(0, MAX_REFERENCES)
+  return [
+    ...new Set(values.filter((value): value is string => Boolean(value))),
+  ].slice(0, MAX_REFERENCES)
 }
 
 function statusRank(status: Nan0PendingIntentionStatus): number {
@@ -75,7 +81,9 @@ function statusRank(status: Nan0PendingIntentionStatus): number {
 }
 
 function finiteTime(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : null
 }
 
 function normalizeTrigger(trigger: Nan0IntentionTrigger, fallbackAt: number): Nan0IntentionTrigger {
@@ -89,7 +97,12 @@ function normalizeTrigger(trigger: Nan0IntentionTrigger, fallbackAt: number): Na
   }
   switch (type) {
     case 'at-time':
-      return { ...base, type, at: finiteTime(trigger.at) ?? fallbackAt, interpretationStatus: 'known' }
+      return {
+        ...base,
+        type,
+        at: finiteTime(trigger.at) ?? fallbackAt,
+        interpretationStatus: 'known',
+      }
     case 'after-duration':
       return {
         ...base,
@@ -134,8 +147,12 @@ function normalizeTrigger(trigger: Nan0IntentionTrigger, fallbackAt: number): Na
         type,
         at: finiteTime(trigger?.at) ?? undefined,
         anchorAt: finiteTime(trigger?.anchorAt) ?? undefined,
-        durationMs: finiteTime(trigger?.durationMs) == null ? undefined : Math.max(0, finiteTime(trigger.durationMs)!),
-        afterBootCount: finiteTime(trigger?.afterBootCount) == null ? undefined : Math.max(0, Math.floor(finiteTime(trigger.afterBootCount)!)),
+        durationMs: finiteTime(trigger?.durationMs) == null
+          ? undefined
+          : Math.max(0, finiteTime(trigger.durationMs)!),
+        afterBootCount: finiteTime(trigger?.afterBootCount) == null
+          ? undefined
+          : Math.max(0, Math.floor(finiteTime(trigger.afterBootCount)!)),
         referenceId: bounded(trigger?.referenceId, 160) || null,
         condition: bounded(trigger?.condition, 400),
         interpretationStatus: 'unsupported',
@@ -207,7 +224,9 @@ export function normalizePendingIntentionState(
   return {
     schemaVersion: 3,
     revision: Math.max(0, Math.floor(state?.revision ?? 0)),
-    intentions: [...byId.values()].sort((a, b) => a.createdAt - b.createdAt || a.intentionId.localeCompare(b.intentionId)),
+    intentions: [
+      ...byId.values(),
+    ].sort((a, b) => a.createdAt - b.createdAt || a.intentionId.localeCompare(b.intentionId)),
   }
 }
 
@@ -222,16 +241,26 @@ function mergeIntention(left: Nan0PendingIntention, right: Nan0PendingIntention)
         ? left
         : statusRank(right.status) > statusRank(left.status)
           ? right
-          : left.updatedAt >= right.updatedAt ? left : right
-  const secondary = primary === left ? right : left
+          : left.updatedAt >= right.updatedAt
+            ? left
+            : right
+  const secondary = primary === left
+    ? right
+    : left
   return {
     ...structuredClone(secondary),
     ...structuredClone(primary),
     createdAt: Math.min(left.createdAt, right.createdAt),
     updatedAt: Math.max(left.updatedAt, right.updatedAt),
     ownerActorId: 'nan0',
-    continuityThreadIds: unique([...left.continuityThreadIds, ...right.continuityThreadIds]),
-    relationshipIds: unique([...left.relationshipIds, ...right.relationshipIds]),
+    continuityThreadIds: unique([
+      ...left.continuityThreadIds,
+      ...right.continuityThreadIds,
+    ]),
+    relationshipIds: unique([
+      ...left.relationshipIds,
+      ...right.relationshipIds,
+    ]),
     evaluationCount: Math.max(left.evaluationCount, right.evaluationCount),
     attemptCount: Math.max(left.attemptCount, right.attemptCount),
     cooldownUntil: Math.max(left.cooldownUntil ?? 0, right.cooldownUntil ?? 0) || null,
@@ -257,12 +286,16 @@ export function mergePendingIntentionStates(
   const byId = new Map(left.intentions.map(item => [item.intentionId, item]))
   for (const intention of right.intentions) {
     const existing = byId.get(intention.intentionId)
-    byId.set(intention.intentionId, existing ? mergeIntention(existing, intention) : intention)
+    byId.set(intention.intentionId, existing
+      ? mergeIntention(existing, intention)
+      : intention)
   }
   return {
     schemaVersion: 3,
     revision: Math.max(left.revision, right.revision) + 1,
-    intentions: [...byId.values()].sort((a, b) => a.createdAt - b.createdAt || a.intentionId.localeCompare(b.intentionId)),
+    intentions: [
+      ...byId.values(),
+    ].sort((a, b) => a.createdAt - b.createdAt || a.intentionId.localeCompare(b.intentionId)),
   }
 }
 
@@ -291,7 +324,9 @@ export function effectiveIntentionDueAt(
   else if (intention.trigger.type === 'after-silence')
     triggerAt = silenceAnchor(temporal, intention.trigger) + (finiteTime(intention.trigger.durationMs) ?? 0)
   const lowerBound = Math.max(intention.earliestAt ?? 0, intention.cooldownUntil ?? 0)
-  return triggerAt == null ? null : Math.max(triggerAt, intention.dueAt ?? 0, lowerBound)
+  return triggerAt == null
+    ? null
+    : Math.max(triggerAt, intention.dueAt ?? 0, lowerBound)
 }
 
 function eligibleStatus(status: Nan0PendingIntentionStatus): boolean {
@@ -309,7 +344,12 @@ export function eligiblePendingIntentions(input: {
   const state = normalizePendingIntentionState(input.state, input.now)
   const updated = state.intentions.map((intention) => {
     if (!TERMINAL_STATUSES.has(intention.status) && intention.expiresAt != null && input.now >= intention.expiresAt) {
-      return { ...intention, status: 'expired' as const, updatedAt: input.now, resolution: 'intention.expired' }
+      return {
+        ...intention,
+        status: 'expired' as const,
+        updatedAt: input.now,
+        resolution: 'intention.expired',
+      }
     }
     return intention
   })
@@ -353,7 +393,9 @@ export function eligiblePendingIntentions(input: {
       dueAt,
       evidenceKey,
       wakeReason: `Pending intention became eligible because ${intention.trigger.type} matured at ${dueAt}.`,
-      source: intention.trigger.type === 'after-silence' ? 'internal:temporal' : 'internal:intention',
+      source: intention.trigger.type === 'after-silence'
+        ? 'internal:temporal'
+        : 'internal:intention',
     })
   }
   candidates.sort((a, b) =>
@@ -364,7 +406,9 @@ export function eligiblePendingIntentions(input: {
   return {
     state: {
       schemaVersion: 1,
-      revision: state.revision + (updated.some((item, index) => item !== state.intentions[index]) ? 1 : 0),
+      revision: state.revision + (updated.some((item, index) => item !== state.intentions[index])
+        ? 1
+        : 0),
       intentions: updated,
     },
     eligible: candidates.slice(0, Math.max(0, Math.min(input.limit ?? 2, 10))),
@@ -433,15 +477,21 @@ export function settleIntentionEvaluation(input: {
         status = 'completed'
       }
       else if (input.outcome === 'SILENCE') {
-        status = intention.metadata.preserveAfterSilence === true ? 'deferred' : 'completed'
+        status = intention.metadata.preserveAfterSilence === true
+          ? 'deferred'
+          : 'completed'
       }
       else if (input.outcome === 'WAIT' || input.outcome === 'delivery-deferred') {
         status = 'deferred'
         cooldownUntil = Math.max(input.waitUntil ?? 0, input.at + DEFAULT_RETRY_COOLDOWN_MS)
       }
       else if (input.outcome === 'provider-failure') {
-        status = intention.attemptCount >= maxAttempts ? 'failed' : 'deferred'
-        cooldownUntil = status === 'deferred' ? input.at + DEFAULT_RETRY_COOLDOWN_MS : intention.cooldownUntil
+        status = intention.attemptCount >= maxAttempts
+          ? 'failed'
+          : 'deferred'
+        cooldownUntil = status === 'deferred'
+          ? input.at + DEFAULT_RETRY_COOLDOWN_MS
+          : intention.cooldownUntil
       }
       return {
         ...intention,
@@ -475,11 +525,18 @@ export function recoverInterruptedIntentionEvaluations(
       resolution: 'intention.interrupted-evaluation-recovered',
     }
   })
-  return changed ? { ...state, revision: state.revision + 1, intentions } : state
+  return changed
+    ? { ...state, revision: state.revision + 1, intentions }
+    : state
 }
 
 function formationKey(origin: Nan0PendingIntentionOrigin, title: string, trigger: Nan0IntentionTrigger, goalId: string | null): string {
-  return [origin, goalId ?? '', title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(), trigger.type].join('|')
+  return [
+    origin,
+    goalId ?? '',
+    title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(),
+    trigger.type,
+  ].join('|')
 }
 
 function signalFromInput(input: Nan0PendingIntentionFormationInput): Nan0IntentionSignal | null {
@@ -491,7 +548,9 @@ function signalFromInput(input: Nan0PendingIntentionFormationInput): Nan0Intenti
     && goalSignal.confidence >= minimumConfidence
     && goalSignal.stance !== 'reject') {
     return {
-      kind: goalSignal.kind === 'request' ? 'follow-up' : 'reconsider',
+      kind: goalSignal.kind === 'request'
+        ? 'follow-up'
+        : 'reconsider',
       title: goalSignal.title,
       description: goalSignal.description,
       motivation: goalSignal.motivation,
@@ -550,7 +609,9 @@ export function formPendingIntentions(input: Nan0PendingIntentionFormationInput)
           ? 'continuity-derived'
           : 'self-generated'
   const originActorId = input.goal?.originActorId
-    ?? (origin === 'kyo-requested' ? 'kyo' : 'nan0')
+    ?? (origin === 'kyo-requested'
+      ? 'kyo'
+      : 'nan0')
   const key = formationKey(origin, signal.title, trigger, input.goal?.goalId ?? null)
   if (state.intentions.some(item => item.metadata.formationKey === key))
     return state
@@ -588,7 +649,9 @@ export function formPendingIntentions(input: Nan0PendingIntentionFormationInput)
     evaluationCount: 0,
     attemptCount: 0,
     cooldownUntil: null,
-    blockedReason: supported ? null : `intention.unsupported-trigger:${trigger.type}`,
+    blockedReason: supported
+      ? null
+      : `intention.unsupported-trigger:${trigger.type}`,
     resolution: null,
     lastEvaluationId: null,
     lastWakeObservationId: null,
@@ -618,7 +681,9 @@ export function nextPendingIntentionEvaluationAt(
     .filter(item => eligibleStatus(item.status) && !item.blockedReason && item.trigger.type !== 'on-session-resume')
     .map(item => effectiveIntentionDueAt(item, temporal))
     .filter((value): value is number => value != null)
-  return due.length ? Math.min(...due) : null
+  return due.length
+    ? Math.min(...due)
+    : null
 }
 
 export function syncPendingIntentionsToTemporal(
@@ -631,33 +696,44 @@ export function syncPendingIntentionsToTemporal(
     const dueAt = effectiveIntentionDueAt(intention, temporal)
     if (dueAt == null)
       return []
-    return [{
-      schemaVersion: 1 as const,
-      conditionId: `intention:${intention.intentionId}`,
-      ownerType: 'intention' as const,
-      ownerId: intention.intentionId,
-      dueAt,
-      status: intention.status === 'eligible' || intention.status === 'evaluating' ? 'eligible' as const : 'pending' as const,
-      eligibleAt: intention.status === 'eligible' || intention.status === 'evaluating'
-        ? intention.lastEvaluatedAt ?? dueAt
-        : null,
-      lastEvaluatedAt: intention.lastEvaluatedAt,
-      metadata: {
-        triggerId: intention.trigger.triggerId,
-        triggerType: intention.trigger.type,
-        pendingIntentionIndex: true,
+    return [
+      {
+        schemaVersion: 1 as const,
+        conditionId: `intention:${intention.intentionId}`,
+        ownerType: 'intention' as const,
+        ownerId: intention.intentionId,
+        dueAt,
+        status: intention.status === 'eligible' || intention.status === 'evaluating'
+          ? 'eligible' as const
+          : 'pending' as const,
+        eligibleAt: intention.status === 'eligible' || intention.status === 'evaluating'
+          ? intention.lastEvaluatedAt ?? dueAt
+          : null,
+        lastEvaluatedAt: intention.lastEvaluatedAt,
+        metadata: {
+          triggerId: intention.trigger.triggerId,
+          triggerType: intention.trigger.type,
+          pendingIntentionIndex: true,
+        },
       },
-    }]
+    ]
   })
   const retained = temporal.conditions.filter(condition => condition.metadata.pendingIntentionIndex !== true)
-  const nextConditions = [...retained, ...conditions]
+  const nextConditions = [
+    ...retained,
+    ...conditions,
+  ]
     .sort((left, right) => left.dueAt - right.dueAt || left.conditionId.localeCompare(right.conditionId))
   const conditionNextEvaluationAt = nextConditions
     .filter(condition => condition.status === 'pending')
-    .reduce<number | null>((next, condition) => next == null ? condition.dueAt : Math.min(next, condition.dueAt), null)
+    .reduce<number | null>((next, condition) => next == null
+      ? condition.dueAt
+      : Math.min(next, condition.dueAt), null)
   const nextEvaluationAt = [conditionNextEvaluationAt, temporal.engine.nextEvaluationAt]
     .filter((candidate): candidate is number => candidate != null)
-    .reduce<number | null>((next, candidate) => next == null ? candidate : Math.min(next, candidate), null)
+    .reduce<number | null>((next, candidate) => next == null
+      ? candidate
+      : Math.min(next, candidate), null)
   return {
     ...structuredClone(temporal),
     revision: temporal.revision + 1,

@@ -1,4 +1,3 @@
-import type { Plugin } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 
 import Tres from '@tresjs/core'
@@ -44,10 +43,9 @@ import '@fontsource/kiwi-maru'
 import '@fontsource/m-plus-rounded-1c'
 import '@fontsource/sniglet'
 
-// Handover plan P1: the first-party provider plugins are records on the renderer's own
-// plugin platform. The build-time glob was the discovery seam; the platform is now — and
-// the lazy promise holds: setup discovers, and module bytes load when a surface first
-// asks for the catalogue or an engine, through the acquisition seams.
+// Handover plan P1: first-party provider plugins are records on the renderer's
+// plugin platform. Setup discovers them lazily; module bytes load only when a
+// surface asks for the catalogue or an engine.
 const inferenceHost = createInferenceHost()
 
 const pinia = createPinia()
@@ -70,8 +68,7 @@ router.beforeEach((to, from) => {
 
 const app = createApp(App)
   .use(MotionPlugin)
-  // TODO: Fix autoAnimatePlugin type error
-  .use(autoAnimatePlugin as unknown as Plugin)
+  .use(autoAnimatePlugin)
   .use(router)
   .use(pinia)
   .use(i18n)

@@ -89,16 +89,16 @@ export function getProviderRuntimeHooks(): ProviderRuntimeHooks {
       return token
     },
 
-    // Google AI Studio issues one key for both the chat and the speech API, so the
-    // speech vendor may run on the key the chat row already holds. The definition asks
-    // for its parent by id; the app answers from the store that owns the credential,
-    // because where a key lives is app knowledge and the definition must not read a
-    // storage of its own choosing.
+    // Google AI Studio uses one key for chat and speech, so the speech vendor may rely on
+    // the chat row's key. The definition names its parent by id; the app answers from the
+    // credential store because key storage belongs to the app, not the definition.
     sharedCredential: async (providerId) => {
       try {
         const { useProvidersStore } = await import('../../stores/providers')
         const config = useProvidersStore().getProviderConfig(providerId) as Record<string, unknown> | undefined
-        const apiKey = typeof config?.apiKey === 'string' ? config.apiKey.trim() : ''
+        const apiKey = typeof config?.apiKey === 'string'
+          ? config.apiKey.trim()
+          : ''
         return apiKey || undefined
       }
       catch {

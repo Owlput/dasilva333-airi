@@ -12,12 +12,24 @@ import { normalizeIntensity, parseMMDActToken } from './act'
 
 describe('parseMMDActToken', () => {
   it('parses the marked form both prompt.ts emits', () => {
-    expect(parseMMDActToken('<|ACT:emotion="happy"|>')).toEqual({ actions: [{ kind: 'emotion', key: 'happy' }] })
-    expect(parseMMDActToken('<|ACT:motion="wave.vmd"|>')).toEqual({ actions: [{ kind: 'motion', key: 'wave.vmd' }] })
+    expect(parseMMDActToken('<|ACT:emotion="happy"|>')).toEqual({
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
+    })
+    expect(parseMMDActToken('<|ACT:motion="wave.vmd"|>')).toEqual({
+      actions: [
+        { kind: 'motion', key: 'wave.vmd' },
+      ],
+    })
   })
 
   it('takes a JP slot or morph name verbatim', () => {
-    expect(parseMMDActToken('<|ACT:emotion="笑い"|>')).toEqual({ actions: [{ kind: 'emotion', key: '笑い' }] })
+    expect(parseMMDActToken('<|ACT:emotion="笑い"|>')).toEqual({
+      actions: [
+        { kind: 'emotion', key: '笑い' },
+      ],
+    })
   })
 
   it('carries intensity and duration when present', () => {

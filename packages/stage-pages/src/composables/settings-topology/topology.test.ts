@@ -395,14 +395,31 @@ describe('astrolabe Canopy Topology Engine', () => {
       {
         name: 'General',
         items: [
-          { name: 'App Appearance', items: [{ name: 'Theme' }, { name: 'Color' }] },
-          { name: 'Language', items: [{ name: 'English' }] },
+          {
+            name: 'App Appearance',
+            items: [
+              { name: 'Theme' },
+              { name: 'Color' },
+            ],
+          },
+          {
+            name: 'Language',
+            items: [
+              { name: 'English' },
+            ],
+          },
         ],
       },
       {
         name: 'Consciousness',
         items: [
-          { name: 'LLM Dispatch', items: [{ name: 'Model ID' }, { name: 'Temperature' }] },
+          {
+            name: 'LLM Dispatch',
+            items: [
+              { name: 'Model ID' },
+              { name: 'Temperature' },
+            ],
+          },
         ],
       },
     ]

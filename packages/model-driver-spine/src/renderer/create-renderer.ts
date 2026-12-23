@@ -19,6 +19,7 @@ import type { SpineProfileBody } from '../profile'
 import type { StoredSpine } from '../storage'
 import type { SpineCatalogue, SpineLoadOutcome, SpineProfileOutcome, SpineRenderer, SpineRendererState } from './interface'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   RendererMountReadinessState as Readiness,
   ResetScope as Scope,
@@ -246,9 +247,7 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
         ok: false,
         refusal: {
           code: 'internal',
-          message: error instanceof Error
-            ? error.message
-            : 'The Spine archive could not be parsed',
+          message: errorMessageFrom(error) ?? ('The Spine archive could not be parsed'),
         },
       }
     }
@@ -402,10 +401,10 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
     setVisible: visible => view.setVisible(visible),
     setPaused: paused => view.setPaused(paused),
     setSkin: name => Promise.resolve(view.setSkin(name)),
-    // A variant switch is a reload of the same bytes under another skeleton (the interface's own wording).
-    // The renderer owns the archive bytes and the record, so the reload lives here, not in the view; the
-    // adopted body is re-applied afterwards exactly like `applyProfileBody`'s variant branch, and the
-    // catalogue is written back because a sibling skeleton can carry different animations and skins.
+    // A variant switch reloads the same bytes under another skeleton. The renderer owns
+    // the archive and record, so the reload lives here; the adopted body is re-applied
+    // as in `applyProfileBody`, and the catalogue is written back because a sibling
+    // skeleton can carry different animations and skins.
     setVariant: async (name) => {
       if (!loadedBytes || !currentModelId || !view.variantNames().includes(name))
         return false

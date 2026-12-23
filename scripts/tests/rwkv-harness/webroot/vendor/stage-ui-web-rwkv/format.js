@@ -4,8 +4,11 @@ function cleanTurn(text) {
 function messageText(content) {
   if (typeof content === 'string')
     return content
-  if (Array.isArray(content))
-    return content.map(part => typeof part?.text === 'string' ? part.text : '').join('')
+  if (Array.isArray(content)) {
+    return content.map(part => typeof part?.text === 'string'
+      ? part.text
+      : '').join('')
+  }
   return ''
 }
 function buildRwkvPrompt(messages, options) {
@@ -54,7 +57,9 @@ function openAIChatChunk(id, created, model, delta, finishReason) {
     object: 'chat.completion.chunk',
     created,
     model,
-    choices: [{ index: 0, delta, finish_reason: finishReason }],
+    choices: [
+      { index: 0, delta, finish_reason: finishReason },
+    ],
   }
   return `data: ${JSON.stringify(chunk)}
 
@@ -67,7 +72,13 @@ function openAIChatCompletion(id, created, model, content, promptTokens, complet
     object: 'chat.completion',
     created,
     model,
-    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+    choices: [
+      {
+        index: 0,
+        message: { role: 'assistant', content },
+        finish_reason: 'stop',
+      },
+    ],
     usage: {
       prompt_tokens: promptTokens,
       completion_tokens: completionTokens,

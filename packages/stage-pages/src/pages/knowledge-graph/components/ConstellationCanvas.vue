@@ -65,7 +65,7 @@ const tooltipX = ref(0)
 const tooltipY = ref(0)
 
 let simulation: Simulation<GraphNode, GraphEdge> | null = null
-let zoomBehavior: any = null
+let zoomBehavior: unknown = null
 
 // Filter nodes by scrub timestamp
 const timeVisibleNodes = computed(() => {
@@ -81,8 +81,12 @@ const visibleNodeSignature = computed(() => {
 
 const timeVisibleEdges = computed(() => {
   return props.edges.filter((e) => {
-    const srcId = typeof e.source === 'object' ? (e.source as GraphNode).id : e.source
-    const tgtId = typeof e.target === 'object' ? (e.target as GraphNode).id : e.target
+    const srcId = typeof e.source === 'object'
+      ? (e.source as GraphNode).id
+      : e.source
+    const tgtId = typeof e.target === 'object'
+      ? (e.target as GraphNode).id
+      : e.target
     return visibleNodeIds.value.has(srcId) && visibleNodeIds.value.has(tgtId)
   })
 })
@@ -96,8 +100,12 @@ const selectedNeighborhood = computed(() => {
   neighbors.add(props.selectedEntityId)
 
   for (const e of timeVisibleEdges.value) {
-    const srcId = typeof e.source === 'object' ? (e.source as GraphNode).id : e.source
-    const tgtId = typeof e.target === 'object' ? (e.target as GraphNode).id : e.target
+    const srcId = typeof e.source === 'object'
+      ? (e.source as GraphNode).id
+      : e.source
+    const tgtId = typeof e.target === 'object'
+      ? (e.target as GraphNode).id
+      : e.target
     if (srcId === props.selectedEntityId)
       neighbors.add(tgtId)
     if (tgtId === props.selectedEntityId)
@@ -172,8 +180,12 @@ function initSimulation(fullRebuild = false) {
   const nodeMap = new Map(simNodes.map(n => [n.id, n]))
   const simEdges: GraphEdge[] = []
   for (const e of timeVisibleEdges.value) {
-    const srcId = typeof e.source === 'object' ? (e.source as GraphNode).id : e.source
-    const tgtId = typeof e.target === 'object' ? (e.target as GraphNode).id : e.target
+    const srcId = typeof e.source === 'object'
+      ? (e.source as GraphNode).id
+      : e.source
+    const tgtId = typeof e.target === 'object'
+      ? (e.target as GraphNode).id
+      : e.target
     const srcNode = nodeMap.get(srcId)
     const tgtNode = nodeMap.get(tgtId)
     if (srcNode && tgtNode) {
@@ -194,7 +206,9 @@ function initSimulation(fullRebuild = false) {
       simulation.stop()
 
     const isLargeGraph = simNodes.length > 1500
-    const chargeStrength = isLargeGraph ? -140 : -300
+    const chargeStrength = isLargeGraph
+      ? -140
+      : -300
     const chargeDistanceMax = isLargeGraph ? 350 : 700
     const collideIterations = isLargeGraph ? 1 : 2
 
@@ -231,7 +245,7 @@ function initSimulation(fullRebuild = false) {
   else {
     // Gentle update without tearing down forces
     simulation.nodes(simNodes)
-    const linkForce = simulation.force('link') as any
+    const linkForce = simulation.force('link') as unknown
     if (linkForce) {
       linkForce.links(simEdges)
     }

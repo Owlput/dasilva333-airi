@@ -13,8 +13,8 @@ export const pendingIntrusionStaging: {
 } = {}
 
 const { post: postIntrusionStaging } = useBroadcastChannel<
-  { type: 'journal' | 'artistry', data: any },
-  { type: 'journal' | 'artistry', data: any }
+  { type: 'journal' | 'artistry', data: unknown },
+  { type: 'journal' | 'artistry', data: unknown }
 >({ name: 'airi-intrusion-staging' })
 
 export interface JournalStagingData {

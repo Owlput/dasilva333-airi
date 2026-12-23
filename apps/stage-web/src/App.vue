@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { debug } from '@proj-airi/stage-shared'
 import StageTransitions from '@proj-airi/stage-ui/components/layouts/stage-transitions.vue'
 import GetNativeAppDialog from '@proj-airi/stage-ui/components/scenarios/dialogs/download/GetNativeAppDialog.vue'
 import ToasterRoot from '@proj-airi/stage-ui/components/scenarios/toasters/toaster-root.vue'
+
+import { debug } from '@proj-airi/stage-shared'
 import { useChromaticHue } from '@proj-airi/stage-ui/composables/use-chromatic-hue'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
@@ -74,7 +75,9 @@ onMounted(async () => {
   registerSparkIngress(serverChannelStore)
 
   debug('[App] Initializing Server Channel...')
-  await serverChannelStore.initialize({ possibleEvents: ['ui:configure'] }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
+  await serverChannelStore.initialize({
+    possibleEvents: ['ui:configure'],
+  }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
   debug('[App] Initializing Context Bridge...')
   await contextBridgeStore.initialize()
 
@@ -98,12 +101,12 @@ function handleSetupConfigured() {
     return
   }
 
-  setTimeout(() => triggerDelayedGetAppPopup(), 3000)
+  setTimeout(triggerDelayedGetAppPopup, 3000)
 }
 
 function handleSetupSkipped() {
   onboardingStore.markSetupSkipped()
-  setTimeout(() => triggerDelayedGetAppPopup(), 3000)
+  setTimeout(triggerDelayedGetAppPopup, 3000)
 }
 </script>
 

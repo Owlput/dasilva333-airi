@@ -6,7 +6,7 @@ import { onClickOutside } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 
-const props = defineProps<{
+defineProps<{
   viewMode: 'overview' | 'constellation' | 'timeline'
   searchQuery: string
   selectedCategory: string
@@ -34,7 +34,7 @@ onClickOutside(settingsMenuRef, () => {
 const hasGraph = computed(() => entityLedgerStore.entities.length > 0)
 
 const cognitionConfig = computed(() => {
-  const airiExt = activeCard.value?.extensions?.airi as Record<string, any> | undefined
+  const airiExt = activeCard.value?.extensions?.airi as Record<string, unknown> | undefined
   return airiExt?.modules?.cognition ?? airiExt?.cognition
 })
 

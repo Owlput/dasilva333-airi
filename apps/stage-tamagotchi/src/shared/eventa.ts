@@ -45,13 +45,10 @@ export const electronPluginLoad = defineInvokeEventa<PluginRegistrySnapshot, { a
 export const electronPluginReload = defineInvokeEventa<PluginRegistrySnapshot, { address: string, reimport?: boolean }>('eventa:invoke:electron:plugins:reload')
 export const electronPluginInspect = defineInvokeEventa<PluginHostDebugSnapshot>('eventa:invoke:electron:plugins:inspect')
 
-// Plugin relay (handover plan §6.2 D1/D2, §5.5): the main platform is canonical —
-// it discovers disk records and owns persisted enablement. The renderer mirrors
-// THAT list through its own platform instance so disk provider plugins hand off to
-// the inference destination; `enabled` rides along because platform policy decides
-// loading (D2), not renderer-local preference. `importUrl` is the app-owned
-// `airi-plugin://` transport address (§5.5); null means grammar-valid but
-// byte-less — listed, faults at load, never hidden (§5.1).
+// Plugin relay (handover plan §6.2 D1/D2): main is canonical — it discovers
+// disk records and owns enablement. The renderer mirrors that list so provider
+// plugins hand off to inference. `enabled` follows platform policy. `importUrl`
+// is the `airi-plugin://` address; null means grammar-valid but byte-less.
 export interface PluginRelayEntry {
   recordKey: string
   address: string
@@ -164,12 +161,12 @@ export interface RequestWindowPayload {
   id?: string
   route: string
   type?: string
-  payload?: Record<string, any>
+  payload?: Record<string, unknown>
 }
 export interface RequestWindowPending {
   id: string
   type?: string
-  payload?: Record<string, any>
+  payload?: Record<string, unknown>
 }
 
 // Reference window helpers are generic; callers can alias for clarity
@@ -192,7 +189,7 @@ export const noticeWindowEventa = createRequestWindowEventa('notice')
 export interface WidgetsAddPayload {
   id?: string
   componentName: string
-  componentProps?: Record<string, any>
+  componentProps?: Record<string, unknown>
   // size presets or explicit spans; renderer decides mapping
   size?: 's' | 'm' | 'l' | { cols?: number, rows?: number }
   // optional window bounds for standalone widgets
@@ -204,7 +201,7 @@ export interface WidgetsAddPayload {
 export interface WidgetSnapshot {
   id: string
   componentName: string
-  componentProps: Record<string, any>
+  componentProps: Record<string, unknown>
   size: 's' | 'm' | 'l' | { cols?: number, rows?: number }
   ttlMs: number
 }
@@ -337,7 +334,7 @@ export const widgetsOpenWindow = defineInvokeEventa<void, { id?: string }>('even
 export const widgetsAdd = defineInvokeEventa<string | undefined, WidgetsAddPayload>('eventa:invoke:electron:windows:widgets:add')
 export const widgetsRemove = defineInvokeEventa<void, { id: string }>('eventa:invoke:electron:windows:widgets:remove')
 export const widgetsClear = defineInvokeEventa('eventa:invoke:electron:windows:widgets:clear')
-export const widgetsUpdate = defineInvokeEventa<void, { id: string, componentProps?: Record<string, any> }>('eventa:invoke:electron:windows:widgets:update')
+export const widgetsUpdate = defineInvokeEventa<void, { id: string, componentProps?: Record<string, unknown> }>('eventa:invoke:electron:windows:widgets:update')
 export const widgetsFetch = defineInvokeEventa<WidgetSnapshot | void, { id: string }>('eventa:invoke:electron:windows:widgets:fetch')
 export const widgetsPrepareWindow = defineInvokeEventa<string | undefined, { id?: string }>('eventa:invoke:electron:windows:widgets:prepare')
 export const widgetsHideWindow = defineInvokeEventa<void, { id?: string }>('eventa:invoke:electron:windows:widgets:hide')
@@ -369,13 +366,12 @@ export interface ElectronWindowLifecycleState {
 export const electronGetWindowLifecycleState = defineInvokeEventa<ElectronWindowLifecycleState>('eventa:invoke:electron:windows:lifecycle:get')
 export const electronWindowLifecycleChanged = defineEventa<ElectronWindowLifecycleState>('eventa:event:electron:windows:lifecycle:changed')
 
-// NOTICE (redesign v24): the StageThree runtime-trace events are gone with the performance-visualizer cluster —
-// they forwarded `@proj-airi/stage-ui-three/trace` payloads (frozen island, detached importers) to tama's devtools
-// windows. No driver emits mount telemetry yet (the SDK's optional HostDiagnosticsSink is unwired); re-adding a
-// perf surface means drivers trace through that sink first. See the v24 ledger.
+// NOTICE (redesign v24): StageThree runtime-trace events are gone with the
+// performance-visualizer cluster. No driver emits mount telemetry until the
+// SDK's HostDiagnosticsSink is wired; re-add a perf surface through that sink.
 
-export const electronGetMainWindowConfig = defineInvokeEventa<any>('eventa:invoke:electron:windows:main:get-config')
-export const electronMainWindowConfigChanged = defineEventa<any>('eventa:event:electron:windows:main:config-changed')
+export const electronGetMainWindowConfig = defineInvokeEventa<unknown>('eventa:invoke:electron:windows:main:get-config')
+export const electronMainWindowConfigChanged = defineEventa<unknown>('eventa:event:electron:windows:main:config-changed')
 
 export const electronGetChatWindowState = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:chat:get-state')
 export const electronGetCaptionWindowState = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:caption:get-state')
@@ -415,7 +411,7 @@ export const electronWindowSetTitle = defineInvokeEventa<void, { title: string }
 export const widgetsRenderEvent = defineEventa<WidgetSnapshot>('eventa:event:electron:windows:widgets:render')
 export const widgetsRemoveEvent = defineEventa<{ id: string }>('eventa:event:electron:windows:widgets:remove')
 export const widgetsClearEvent = defineEventa('eventa:event:electron:windows:widgets:clear')
-export const widgetsUpdateEvent = defineEventa<{ id: string, componentProps?: Record<string, any> }>('eventa:event:electron:windows:widgets:update')
+export const widgetsUpdateEvent = defineEventa<{ id: string, componentProps?: Record<string, unknown> }>('eventa:event:electron:windows:widgets:update')
 
 // Onboarding window events
 export const electronOnboardingClose = defineInvokeEventa('eventa:invoke:electron:windows:onboarding:close')

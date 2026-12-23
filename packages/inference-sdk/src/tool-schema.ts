@@ -1,76 +1,98 @@
 import type { Tool } from '@xsai/shared-chat'
 
+/** Subset of JSON Schema keywords this normalizer reads or rewrites. */
+interface JsonSchemaObject {
+  [key: string]: unknown
+  $schema?: unknown
+  additionalProperties?: unknown
+  anyOf?: JsonSchemaObject[]
+  oneOf?: JsonSchemaObject[]
+  description?: string
+  type?: string | string[]
+  properties?: Record<string, JsonSchemaObject>
+  required?: string[]
+  items?: JsonSchemaObject | JsonSchemaObject[]
+}
+
+function isJsonSchemaObject(value: unknown): value is JsonSchemaObject {
+  return !!value && typeof value === 'object'
+}
+
 /**
  * Normalizes JSON schemas to comply with strict provider validators (Grok/xAI, OpenAI, Azure).
  * Collapses nullable anyOf/oneOf constructs, removes nullable keys from required lists,
  * and ensures object types always possess a defined properties record.
  */
-export function cleanJsonSchema(obj: any): void {
+export function cleanJsonSchema(obj: unknown): void {
   if (!obj || typeof obj !== 'object')
     return
 
-  delete obj.$schema
-  delete obj.additionalProperties
+  const schema = obj as JsonSchemaObject
+
+  delete schema.$schema
+  delete schema.additionalProperties
 
   // Handle anyOf at the current node level (handles items or nested objects)
-  if (obj.anyOf && Array.isArray(obj.anyOf)) {
-    const nonNullSchemas = obj.anyOf.filter((s: any) => s && s.type !== 'null')
+  if (schema.anyOf && Array.isArray(schema.anyOf)) {
+    const nonNullSchemas = schema.anyOf.filter(s => isJsonSchemaObject(s) && s.type !== 'null')
     if (nonNullSchemas.length >= 1) {
-      const desc = obj.description
+      const desc = schema.description
       const chosen = nonNullSchemas[0]
-      delete obj.anyOf
-      Object.assign(obj, chosen)
-      if (desc && !obj.description)
-        obj.description = desc
+      delete schema.anyOf
+      Object.assign(schema, chosen)
+      if (desc && !schema.description)
+        schema.description = desc
     }
   }
 
   // Handle oneOf at the current node level
-  if (obj.oneOf && Array.isArray(obj.oneOf)) {
-    const nonNullSchemas = obj.oneOf.filter((s: any) => s && s.type !== 'null')
+  if (schema.oneOf && Array.isArray(schema.oneOf)) {
+    const nonNullSchemas = schema.oneOf.filter(s => isJsonSchemaObject(s) && s.type !== 'null')
     if (nonNullSchemas.length >= 1) {
-      const desc = obj.description
+      const desc = schema.description
       const chosen = nonNullSchemas[0]
-      delete obj.oneOf
-      Object.assign(obj, chosen)
-      if (desc && !obj.description)
-        obj.description = desc
+      delete schema.oneOf
+      Object.assign(schema, chosen)
+      if (desc && !schema.description)
+        schema.description = desc
     }
   }
 
   // Handle type as array (e.g. ["string", "null"])
-  if (Array.isArray(obj.type)) {
-    const nonNullTypes = obj.type.filter((t: any) => t !== 'null')
-    obj.type = nonNullTypes[0] || 'string'
+  if (Array.isArray(schema.type)) {
+    const nonNullTypes = schema.type.filter(t => t !== 'null')
+    schema.type = nonNullTypes[0] || 'string'
   }
 
   // Handle explicit null type
-  if (obj.type === 'null') {
-    obj.type = 'string'
+  if (schema.type === 'null') {
+    schema.type = 'string'
   }
 
   // Ensure any node with type: 'object' has a properties object for strict validators (Grok/xAI, OpenAI, Azure)
-  if (obj.type === 'object') {
-    if (!obj.properties || typeof obj.properties !== 'object') {
-      obj.properties = {}
+  if (schema.type === 'object') {
+    if (!schema.properties || typeof schema.properties !== 'object') {
+      schema.properties = {}
     }
   }
 
-  if (obj.properties && typeof obj.properties === 'object') {
-    const requiredSet = new Set(Array.isArray(obj.required) ? obj.required : [])
+  if (schema.properties && typeof schema.properties === 'object') {
+    const requiredSet = new Set(Array.isArray(schema.required)
+      ? schema.required
+      : [])
 
-    for (const [key, prop] of Object.entries(obj.properties)) {
-      if (!prop || typeof prop !== 'object')
+    for (const [key, prop] of Object.entries(schema.properties)) {
+      if (!isJsonSchemaObject(prop))
         continue
 
-      const p = prop as any
+      const p = prop
       let isNullable = false
 
       // Detect nullability before cleaning so we can remove it from requiredSet
-      if (p.anyOf && Array.isArray(p.anyOf) && (p.anyOf.some((s: any) => s?.type === 'null') || p.anyOf.length > 1)) {
+      if (p.anyOf && Array.isArray(p.anyOf) && (p.anyOf.some(s => isJsonSchemaObject(s) && s.type === 'null') || p.anyOf.length > 1)) {
         isNullable = true
       }
-      if (p.oneOf && Array.isArray(p.oneOf) && (p.oneOf.some((s: any) => s?.type === 'null') || p.oneOf.length > 1)) {
+      if (p.oneOf && Array.isArray(p.oneOf) && (p.oneOf.some(s => isJsonSchemaObject(s) && s.type === 'null') || p.oneOf.length > 1)) {
         isNullable = true
       }
       if (Array.isArray(p.type) && p.type.includes('null')) {
@@ -89,19 +111,19 @@ export function cleanJsonSchema(obj: any): void {
     }
 
     if (requiredSet.size > 0) {
-      obj.required = Array.from(requiredSet)
+      schema.required = Array.from(requiredSet)
     }
     else {
-      delete obj.required
+      delete schema.required
     }
   }
 
-  if (obj.items) {
-    if (Array.isArray(obj.items)) {
-      obj.items.forEach((item: any) => cleanJsonSchema(item))
+  if (schema.items) {
+    if (Array.isArray(schema.items)) {
+      schema.items.forEach(item => cleanJsonSchema(item))
     }
-    else if (typeof obj.items === 'object') {
-      cleanJsonSchema(obj.items)
+    else if (typeof schema.items === 'object') {
+      cleanJsonSchema(schema.items)
     }
   }
 }

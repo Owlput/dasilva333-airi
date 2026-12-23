@@ -42,7 +42,7 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
   >(providerKey: string): Promise<R> {
     if (!providerKey) {
       console.warn('getProviderInstance called with empty providerKey')
-      return null as any
+      return null as unknown
     }
 
     const cached = providerInstanceCache.value[providerKey] as R | undefined
@@ -66,7 +66,7 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
     const metadata = providerMetadata[providerId]
     if (!metadata) {
       console.warn(`Provider metadata for ${providerKey} (base: ${providerId}) not found`)
-      return null as any
+      return null as unknown
     }
 
     // Providers that require no credentials (local engines, browser-native APIs) may
@@ -84,7 +84,9 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
       const parentConfig = deps.getProviderCredentials()[credentialParent]
       const parentKey = parentConfig?.apiKey
       if (typeof parentKey === 'string' && parentKey.trim().length > 0) {
-        config = { apiKey: parentKey.trim() }
+        config = {
+          apiKey: parentKey.trim(),
+        }
       }
     }
 
@@ -99,13 +101,17 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
     // `metadata.defaultOptions` fills fields the user never edited, so a form default is
     // also what the provider runs with; persisted options win. NOTICE: not
     // `getDefaultProviderConfig`, whose empty `baseUrl` shim would override a real endpoint.
-    if (config)
-      config = { ...metadata.defaultOptions?.(), ...config }
+    if (config) {
+      config = {
+        ...metadata.defaultOptions?.(),
+        ...config,
+      }
+    }
 
     if (config && !noCredentials) {
       // Defensive check: an empty `{}` or whitespace-only `apiKey` passes `!config` but
       // yields an unauthenticated SDK that fails with a raw 401 at network time.
-      const anyCfg = config as Record<string, any>
+      const anyCfg = config as Record<string, unknown>
       let hasKey = typeof anyCfg.apiKey === 'string' && anyCfg.apiKey.trim().length > 0
       if (!hasKey && credentialParent) {
         const parentKey = deps.getProviderCredentials()[credentialParent]?.apiKey

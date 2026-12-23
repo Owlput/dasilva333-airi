@@ -48,7 +48,9 @@ export function appendActorAwareTextSlice(slices: ChatSlices[], text: string, st
   if (!text)
     return
 
-  const actorId = isValidActorId(state.currentActorId) ? state.currentActorId : undefined
+  const actorId = isValidActorId(state.currentActorId)
+    ? state.currentActorId
+    : undefined
   const startsActor = actorId ? state.pendingStartsActor : undefined
   const lastSlice = slices.at(-1)
 

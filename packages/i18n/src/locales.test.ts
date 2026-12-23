@@ -29,7 +29,9 @@ function extractLeafKeys(obj: any, prefix = ''): string[] {
     return keys
 
   for (const [k, v] of Object.entries(obj)) {
-    const keyPath = prefix ? `${prefix}.${k}` : k
+    const keyPath = prefix
+      ? `${prefix}.${k}`
+      : k
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       keys.push(...extractLeafKeys(v, keyPath))
     }

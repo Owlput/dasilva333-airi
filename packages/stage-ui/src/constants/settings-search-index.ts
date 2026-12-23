@@ -61,7 +61,9 @@ export function convertCatalogItemToSearchItem(item: CatalogNodeItem): SearchIte
 
   const cleanCategory = category.replace(/[\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF]/g, '').trim() || category
 
-  const routeSegments = item.route ? item.route.split('/').filter(Boolean) : []
+  const routeSegments = item.route
+    ? item.route.split('/').filter(Boolean)
+    : []
   const keywords = [
     item.id,
     item.label,
@@ -115,7 +117,9 @@ export function convertProviderMetadataToSearchItem(p: ProviderMetadata): Search
     category: categoryLabel,
     description: p.description || `${p.name} ${p.category} provider`,
     to,
-    icon: p.icon || (p.deployment === 'local' ? 'i-solar:cpu-bold-duotone' : 'i-solar:cloud-bold-duotone'),
+    icon: p.icon || (p.deployment === 'local'
+      ? 'i-solar:cpu-bold-duotone'
+      : 'i-solar:cloud-bold-duotone'),
     keywords,
   }
 }

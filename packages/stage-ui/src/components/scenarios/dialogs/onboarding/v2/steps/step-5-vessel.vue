@@ -19,8 +19,9 @@ const displayModelsStore = useDisplayModelsStore()
 const isModelSelectorOpen = ref(false)
 
 const customModelsCount = computed(() => displayModelsStore.displayModels.length)
+const selectedBody = ref(draftStore.state.vessel.displayModelId || 'preset-live2d-2')
 
-function handleModelPick(model: any) {
+function handleModelPick(model: unknown) {
   if (model?.id) {
     selectedBody.value = model.id
   }
@@ -32,7 +33,6 @@ const presetVrmAvatarBPreview = new URL('../../../../../../assets/vrm/models/Ava
 
 type ViewMode = 'starters' | 'explore'
 const viewMode = ref<ViewMode>('starters')
-const selectedBody = ref(draftStore.state.vessel.displayModelId || 'preset-live2d-2')
 
 if (!draftStore.state.vessel.displayModelId) {
   draftStore.setVessel({ displayModelId: selectedBody.value })
@@ -43,10 +43,30 @@ watch(selectedBody, (val) => {
 })
 
 const starterBodies = [
-  { id: 'preset-live2d-2', name: 'Hiyori (Free)', format: 'Live2D', preview: presetLive2dPreview },
-  { id: 'preset-live2d-1', name: 'Hiyori (Pro)', format: 'Live2D', preview: presetLive2dPreview },
-  { id: 'preset-vrm-1', name: 'AvatarSample_A', format: '3D VRM', preview: presetVrmAvatarAPreview },
-  { id: 'preset-vrm-2', name: 'AvatarSample_B', format: '3D VRM', preview: presetVrmAvatarBPreview },
+  {
+    id: 'preset-live2d-2',
+    name: 'Hiyori (Free)',
+    format: 'Live2D',
+    preview: presetLive2dPreview,
+  },
+  {
+    id: 'preset-live2d-1',
+    name: 'Hiyori (Pro)',
+    format: 'Live2D',
+    preview: presetLive2dPreview,
+  },
+  {
+    id: 'preset-vrm-1',
+    name: 'AvatarSample_A',
+    format: '3D VRM',
+    preview: presetVrmAvatarAPreview,
+  },
+  {
+    id: 'preset-vrm-2',
+    name: 'AvatarSample_B',
+    format: '3D VRM',
+    preview: presetVrmAvatarBPreview,
+  },
 ]
 
 const activeModel = computed(() => {
@@ -83,7 +103,7 @@ async function processModelFile(file: File) {
       toast.success(`Loaded avatar "${newModel.name || file.name}"!`)
     }
   }
-  catch (error: any) {
+  catch (error: unknown) {
     console.error('[Step 5 Vessel] Failed to upload model file:', error)
     toast.error(`Failed to load avatar: ${error?.message || 'Invalid model file'}`)
   }

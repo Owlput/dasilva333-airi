@@ -27,7 +27,7 @@ export interface WidgetsWindowManager {
   getWindow: () => Promise<BrowserWindow>
   openWindow: (params?: { id?: string }) => Promise<void>
   pushWidget: (payload: WidgetsAddPayload) => Promise<string>
-  updateWidget: (payload: { id: string, componentProps?: Record<string, any> }) => Promise<void>
+  updateWidget: (payload: { id: string, componentProps?: Record<string, unknown> }) => Promise<void>
   removeWidget: (id: string) => Promise<void>
   clearWidgets: () => Promise<void>
   getWidgetSnapshot: (id: string) => WidgetSnapshot | undefined
@@ -69,7 +69,9 @@ function createWidgetsWindow(options?: Electron.BrowserWindowConstructorOptions 
     // Top-level overlay style like other overlay windows
     type: 'panel',
     ...transparentWindowConfig(),
-    ...(spotlight ? spotlightLikeWindowConfig() : {}),
+    ...(spotlight
+      ? spotlightLikeWindowConfig()
+      : {}),
     backgroundColor: '#00000000',
     ...rest,
   })
@@ -151,7 +153,9 @@ export function setupWidgetsWindowManager(params: {
 
     const persist = () => {
       if (!window.isDestroyed()) {
-        update({ bounds: window.getBounds() })
+        update({
+          bounds: window.getBounds(),
+        })
       }
     }
     window.on('resize', () => {
@@ -213,7 +217,7 @@ export function setupWidgetsWindowManager(params: {
     const record: WidgetRecord = { ...snapshot }
 
     if (snapshot.ttlMs > 0) {
-      record.timer = setTimeout(() => removeWidgetInternal(snapshot.id), snapshot.ttlMs)
+      record.timer = setTimeout(removeWidgetInternal, snapshot.ttlMs, snapshot.id)
     }
 
     widgetRecords.set(snapshot.id, record)
@@ -272,15 +276,23 @@ export function setupWidgetsWindowManager(params: {
   }
 
   async function openWindow(params?: { id?: string }) {
-    const id = params?.id ? prepareWidgetWindow({ id: params.id }) : undefined
-    const route = id ? `${defaultRoute}?id=${id}` : defaultRoute
-    const context = id ? windowContexts.get(id) : undefined
+    const id = params?.id
+      ? prepareWidgetWindow({ id: params.id })
+      : undefined
+    const route = id
+      ? `${defaultRoute}?id=${id}`
+      : defaultRoute
+    const context = id
+      ? windowContexts.get(id)
+      : undefined
     await showWindowWithRoute(route, context)
   }
 
   async function hideWindow(params?: { id?: string }) {
     const id = params?.id
-    const context = id ? windowContexts.get(id) : undefined
+    const context = id
+      ? windowContexts.get(id)
+      : undefined
     if (context?.window) {
       context.window.close()
     }
@@ -341,7 +353,7 @@ export function setupWidgetsWindowManager(params: {
     return id
   }
 
-  async function updateWidget(payload: { id: string, componentProps?: Record<string, any> }) {
+  async function updateWidget(payload: { id: string, componentProps?: Record<string, unknown> }) {
     if (!payload?.id)
       return
 
@@ -352,7 +364,10 @@ export function setupWidgetsWindowManager(params: {
     const nextSnapshot: WidgetSnapshot = {
       ...toSnapshot(existing),
       componentProps: payload.componentProps
-        ? { ...existing.componentProps, ...payload.componentProps }
+        ? {
+            ...existing.componentProps,
+            ...payload.componentProps,
+          }
         : existing.componentProps,
     }
 
@@ -369,7 +384,9 @@ export function setupWidgetsWindowManager(params: {
   }
 
   async function clearWidgets() {
-    const ids = [...widgetRecords.keys()]
+    const ids = [
+      ...widgetRecords.keys(),
+    ]
     for (const id of ids)
       removeWidgetInternal(id, false)
 
@@ -385,7 +402,7 @@ export function setupWidgetsWindowManager(params: {
     return toSnapshot(record)
   }
 
-  const emit = (event: any, payload: any) => {
+  const emit = (event: unknown, payload: unknown) => {
     eventaContext?.emit(event, payload)
   }
 
@@ -413,10 +430,10 @@ export interface WidgetsWindowManager {
   openWindow: (params?: { id?: string }) => Promise<void>
   hideWindow: (params?: { id?: string }) => Promise<void>
   pushWidget: (payload: WidgetsAddPayload) => Promise<string>
-  updateWidget: (payload: { id: string, componentProps?: Record<string, any> }) => Promise<void>
+  updateWidget: (payload: { id: string, componentProps?: Record<string, unknown> }) => Promise<void>
   removeWidget: (id: string) => Promise<void>
   clearWidgets: () => Promise<void>
   getWidgetSnapshot: (id: string) => WidgetSnapshot | undefined
   prepareWidgetWindow: (options?: { id?: string }) => string
-  emit: (event: any, payload: any) => void
+  emit: (event: unknown, payload: unknown) => void
 }

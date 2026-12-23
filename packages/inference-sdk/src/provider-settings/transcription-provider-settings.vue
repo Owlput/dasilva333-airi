@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiriCardStore, ConsciousnessStore, ProviderSettingsStore } from './host-types'
+
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -16,12 +18,12 @@ const props = defineProps<{
   // Default model to use if not specified in provider settings
   defaultModel?: string
   // Additional provider-specific settings
-  additionalSettings?: Record<string, any>
+  additionalSettings?: Record<string, unknown>
   placeholder?: string
   /** Host-owned stores injected by the app's Pinia layer. */
-  providersStore: any
-  consciousnessStore: any
-  airiCardStore: any
+  providersStore: ProviderSettingsStore
+  consciousnessStore: ConsciousnessStore
+  airiCardStore: AiriCardStore
 }>()
 
 const { t } = useI18n()

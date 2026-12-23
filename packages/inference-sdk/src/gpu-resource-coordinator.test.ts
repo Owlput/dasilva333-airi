@@ -118,8 +118,14 @@ describe('gpuResourceCoordinator', () => {
       const unloadIdle = vi.fn()
 
       coordinator.requestAllocation('active', 400 * MB)
-      coordinator.registerEvictable('active', { unload: unloadActive, isActive: () => true })
-      coordinator.registerEvictable('idle', { unload: unloadIdle, isActive: () => false })
+      coordinator.registerEvictable('active', {
+        unload: unloadActive,
+        isActive: () => true,
+      })
+      coordinator.registerEvictable('idle', {
+        unload: unloadIdle,
+        isActive: () => false,
+      })
       coordinator.requestAllocation('idle', 400 * MB)
 
       expect(unloadActive).not.toHaveBeenCalled()
@@ -139,7 +145,10 @@ describe('gpuResourceCoordinator', () => {
       expect(coordinator.evictModel('unknown')).toBe(false)
 
       coordinator.requestAllocation('busy', 100 * MB)
-      coordinator.registerEvictable('busy', { unload: unloadActive, isActive: () => true })
+      coordinator.registerEvictable('busy', {
+        unload: unloadActive,
+        isActive: () => true,
+      })
       expect(coordinator.evictModel('busy')).toBe(false)
       expect(unloadActive).not.toHaveBeenCalled()
 

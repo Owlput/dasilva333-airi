@@ -35,31 +35,10 @@ const configOverlayOpen = ref(false)
 const showBackgroundLayer = ref(true)
 const showModelLayer = ref(true)
 const allDisplays = useElectronAllDisplays()
-const monitorCount = computed(() => (allDisplays.value && allDisplays.value.length > 0) ? allDisplays.value.length : 1)
+const monitorCount = computed(() => (allDisplays.value && allDisplays.value.length > 0)
+  ? allDisplays.value.length
+  : 1)
 const activeMonitor = ref(1)
-
-function handleApplyPreset(preset: string) {
-  const mapped = preset === 'med.' ? 'medium' : preset
-  applySizePreset({ target: 'actor', preset: mapped })
-}
-
-function handleCenterModel() {
-  const current = positioningStore.getPosition(stageModelSelected.value)
-  positioningStore.setPosition(stageModelSelected.value, {
-    ...current,
-    x: 0,
-    y: 0,
-  })
-}
-
-function handleApplyAlignment(alignment: string) {
-  applySizePreset({ target: 'actor', alignment: alignment as any })
-}
-
-function handleSelectMonitor(m: number) {
-  activeMonitor.value = m
-  applySizePreset({ target: 'actor', monitorIndex: m })
-}
 
 function handleOverlayHide() {
   handleHideStage()
@@ -168,7 +147,7 @@ const cropTop = computed(() => {
 })
 
 // WhisperDock stub tools
-const tools = ref<any[]>([])
+const tools = ref<unknown[]>([])
 function handleSpawnStandalone() {}
 
 // Window Dragging Handle
@@ -178,8 +157,29 @@ const getBounds = useElectronEventaInvoke(electron.window.getBounds, context.val
 const setBounds = useElectronEventaInvoke(electron.window.setBounds, context.value)
 const applySizePreset = useElectronEventaInvoke(electronApplySizePreset)
 
-function startDraggingWindow() {
-  startDraggingWindowInvoke()
+function handleApplyPreset(preset: string) {
+  const mapped = preset === 'med.'
+    ? 'medium'
+    : preset
+  applySizePreset({ target: 'actor', preset: mapped })
+}
+
+function handleCenterModel() {
+  const current = positioningStore.getPosition(stageModelSelected.value)
+  positioningStore.setPosition(stageModelSelected.value, {
+    ...current,
+    x: 0,
+    y: 0,
+  })
+}
+
+function handleApplyAlignment(alignment: string) {
+  applySizePreset({ target: 'actor', alignment: alignment as unknown })
+}
+
+function handleSelectMonitor(m: number) {
+  activeMonitor.value = m
+  applySizePreset({ target: 'actor', monitorIndex: m })
 }
 
 let isTouchDragging = false
@@ -218,12 +218,14 @@ async function onDraggingTouch(e: TouchEvent) {
   const deltaY = touch.screenY - startTouchScreenY
 
   try {
-    await setBounds([{
-      x: Math.round(startWindowBounds.x + deltaX),
-      y: Math.round(startWindowBounds.y + deltaY),
-      width: startWindowBounds.width,
-      height: startWindowBounds.height,
-    }])
+    await setBounds([
+      {
+        x: Math.round(startWindowBounds.x + deltaX),
+        y: Math.round(startWindowBounds.y + deltaY),
+        width: startWindowBounds.width,
+        height: startWindowBounds.height,
+      },
+    ])
   }
   catch (err) {
     console.error('Failed to set window bounds on touch drag:', err)
@@ -274,7 +276,7 @@ function onStageMouseDown(e: MouseEvent) {
     const target = e.target as HTMLElement | null
     if (target?.closest('button, input, select, textarea, .whisper-dock, .center-hub, .radial-menu-root'))
       return
-    startDraggingWindow()
+    startDraggingWindowInvoke()
   }
 }
 
@@ -295,6 +297,8 @@ const notchProximity = computed(() => {
   return stageElementHeight.value - stageElementY.value <= 10
 })
 
+const whisperDockRef = ref<unknown>(null)
+
 function handleStageClick(e: MouseEvent) {
   if (!whisperDockIsOpen.value)
     return
@@ -305,18 +309,29 @@ function handleStageClick(e: MouseEvent) {
 }
 
 watch(
-  [isInsideWindow, fadeOnHoverEnabled, stageEnabled, isOverControls],
+  [
+    isInsideWindow,
+    fadeOnHoverEnabled,
+    stageEnabled,
+    isOverControls,
+  ],
   ([inside, fadeEnabled, stageOn, overControls]) => {
     if (!stageOn) {
       stageIsHidden.value = false
-      setIgnoreMouseEvents([false, { forward: true }])
+      setIgnoreMouseEvents([
+        false,
+        { forward: true },
+      ])
       showControls.value = false
       return
     }
 
     const shouldHide = fadeEnabled && inside && !overControls
     stageIsHidden.value = shouldHide
-    setIgnoreMouseEvents([shouldHide, { forward: true }])
+    setIgnoreMouseEvents([
+      shouldHide,
+      { forward: true },
+    ])
     showControls.value = inside && !shouldHide
   },
   { immediate: true },
@@ -329,7 +344,7 @@ const stageState = ref<'pending' | 'loading' | 'mounted'>('pending')
 const { data: stageModelQuery, post: broadcastModelReady } = useBroadcastChannel<string, string>({ name: 'airi-stage-model-ready' })
 
 watch(stageState, (val) => {
-  console.log('[Actor Window] stageState changed:', val)
+  console.info('[Actor Window] stageState changed:', val)
   if (val === 'mounted') {
     broadcastModelReady('ready')
     // This window's own boot waits on this one, not on the app-wide broadcast: another window's mounted stage must
@@ -345,8 +360,7 @@ watch(stageModelQuery, (msg) => {
 })
 
 // --- Magic Wand Suggestions State & Logic ---
-const whisperDockRef = ref<any>(null)
-const actorSuggestions = ref<any[]>([])
+const actorSuggestions = ref<unknown[]>([])
 const isGeneratingSuggestions = ref(false)
 
 const suggestionCount = useLocalStorage('airi:producer:suggestion-count', 2)
@@ -417,9 +431,15 @@ async function playChoiceSpeech(idx: number, text: string) {
 
   await playSpeech(text, voiceId, {
     onLoading: () => { loadingIndex.value = idx },
-    onPlaying: () => { loadingIndex.value = null; activePlayingIndex.value = idx },
+    onPlaying: () => {
+      loadingIndex.value = null
+      activePlayingIndex.value = idx
+    },
     onDone: () => { activePlayingIndex.value = null },
-    onError: () => { loadingIndex.value = null; activePlayingIndex.value = null },
+    onError: () => {
+      loadingIndex.value = null
+      activePlayingIndex.value = null
+    },
   })
 }
 
@@ -468,8 +488,10 @@ async function handleGetSuggestions(guidance: string) {
 
     const choices = await generateSuggestions({
       characterName: characterNameVal,
-      messages: messagesVal as any,
-      guidance: guidance ? guidance.trim() : undefined,
+      messages: messagesVal as unknown,
+      guidance: guidance
+        ? guidance.trim()
+        : undefined,
       contextDepth: cacheAligned.value ? messagesVal.length : contextDepth.value,
       count: suggestionCount.value,
       shortReplies: shortReplies.value,
@@ -486,7 +508,7 @@ async function handleGetSuggestions(guidance: string) {
       void playAllChoices()
     }
   }
-  catch (err) {
+  catch {
     toast.error('Failed to generate suggestions.')
   }
   finally {
@@ -630,7 +652,7 @@ onBeforeUnmount(() => {
           <button
             class="text-neutral-850 size-6 flex cursor-pointer items-center justify-center rounded-md transition-all duration-200 active:scale-95 hover:bg-neutral-200/60 dark:text-neutral-200 dark:hover:bg-neutral-700/60"
             title="Drag to Reposition Stage"
-            @mousedown="startDraggingWindow"
+            @mousedown="startDraggingWindowInvoke()"
             @touchstart="onDragStartTouch"
           >
             <div class="i-ph:arrows-out-cardinal size-3.5" />

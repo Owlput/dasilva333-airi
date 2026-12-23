@@ -17,7 +17,9 @@ const { t } = useI18n()
 const websocketTlsEnabled = computed({
   get: () => websocketTlsConfig.value != null,
   set: (value: boolean) => {
-    serverChannelSettingsStore.websocketTlsConfig = value ? {} : null
+    serverChannelSettingsStore.websocketTlsConfig = value
+      ? {}
+      : null
   },
 })
 

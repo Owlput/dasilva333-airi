@@ -25,7 +25,13 @@ describe('the slot table', () => {
     expect(MORPH_SLOTS).toContain('vowelA')
     expect(MORPH_SLOTS).toContain('blinkLeft')
     expect(MORPH_SLOTS).toContain('serious')
-    expect(VOWEL_SLOTS).toEqual(['vowelA', 'vowelI', 'vowelU', 'vowelE', 'vowelO'])
+    expect(VOWEL_SLOTS).toEqual([
+      'vowelA',
+      'vowelI',
+      'vowelU',
+      'vowelE',
+      'vowelO',
+    ])
   })
 
   it('lists Japanese candidates first for every slot', () => {
@@ -81,7 +87,17 @@ describe('resolveSlots', () => {
 describe('the emotion projection', () => {
   it('carries the nine legacy emotion names', () => {
     expect([...EMOTION_NAMES].sort()).toEqual(
-      ['angry', 'awkward', 'curious', 'happy', 'neutral', 'question', 'sad', 'surprised', 'think'].sort(),
+      [
+        'angry',
+        'awkward',
+        'curious',
+        'happy',
+        'neutral',
+        'question',
+        'sad',
+        'surprised',
+        'think',
+      ].sort(),
     )
   })
 

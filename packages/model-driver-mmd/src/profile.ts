@@ -48,7 +48,9 @@ export interface MMDProfileBody {
 }
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 /**
@@ -133,7 +135,10 @@ export function isProfileBodyEqual(left: MMDProfileBody, right: MMDProfileBody):
   for (const member of ['materialOpacity', 'morphOverrides'] as const) {
     const x = a[member] ?? {}
     const y = b[member] ?? {}
-    const keys = new Set([...Object.keys(x), ...Object.keys(y)])
+    const keys = new Set([
+      ...Object.keys(x),
+      ...Object.keys(y),
+    ])
     for (const key of keys) {
       if (x[key] !== y[key])
         return false

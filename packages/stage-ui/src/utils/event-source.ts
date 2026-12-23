@@ -14,7 +14,9 @@ function formatMetadataSource(source?: MetadataEventSource) {
   const pluginId = source.plugin.id
   const instanceId = source.id
 
-  return instanceId ? `${pluginId}:${instanceId}` : pluginId
+  return instanceId
+    ? `${pluginId}:${instanceId}`
+    : pluginId
 }
 
 export function getEventSourceKey(event: EventSourcePayload, fallback = 'unknown') {

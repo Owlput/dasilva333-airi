@@ -8,12 +8,13 @@ const CardImportWizard = defineAsyncComponent(() => import('./components/CardImp
 
 const router = useRouter()
 
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as any).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
 const activeBrowserSource = ref<{ name: string, url: string, desc?: string } | null>(null)
-const webviewRef = ref<any>(null)
+const webviewRef = ref<unknown>(null)
+const webviewTag = 'webview'
 
 const isImportWizardOpen = ref(false)
-const importedCardData = ref<any>(null)
+const importedCardData = ref<unknown>(null)
 
 const isDragging = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -80,7 +81,7 @@ function base64ToUtf8(b64: string): string {
   return new TextDecoder('utf-8').decode(bytes)
 }
 
-function parsePngCharaPayload(buffer: ArrayBuffer): any {
+function parsePngCharaPayload(buffer: ArrayBuffer): unknown {
   const bytes = new Uint8Array(buffer)
   for (let offset = 8; offset < bytes.length - 8;) {
     const length = ((bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]) >>> 0
@@ -100,7 +101,7 @@ function parsePngCharaPayload(buffer: ArrayBuffer): any {
   throw new Error('PNG does not contain a supported chara payload')
 }
 
-function parseImportedCard(content: string): any {
+function parseImportedCard(content: string): unknown {
   const parsed = JSON.parse(content)
   if (parsed?.format === 'airi-card' && parsed?.version === 1 && parsed?.card) {
     return parsed.card
@@ -110,7 +111,9 @@ function parseImportedCard(content: string): any {
 
 function parseStMessageExamples(example: string | string[]): string[][] {
   if (Array.isArray(example)) {
-    return example.map(ex => (typeof ex === 'string' ? [ex] : ex))
+    return example.map(ex => (typeof ex === 'string'
+      ? [ex]
+      : ex))
   }
   if (!example || typeof example !== 'string')
     return []
@@ -120,11 +123,11 @@ function parseStMessageExamples(example: string | string[]): string[][] {
   return blocks.map(block => block.split('\n').map(l => l.trim()).filter(Boolean))
 }
 
-function removeNullValues(obj: any): any {
+function removeNullValues(obj: unknown): unknown {
   if (Array.isArray(obj))
     return obj.map(removeNullValues)
   if (obj !== null && typeof obj === 'object') {
-    const clean: Record<string, any> = {}
+    const clean: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(obj)) {
       if (value !== null && value !== undefined) {
         clean[key] = removeNullValues(value)
@@ -135,9 +138,9 @@ function removeNullValues(obj: any): any {
   return obj
 }
 
-function addCardPreviewNormalize(card: any) {
+function addCardPreviewNormalize(card: unknown) {
   const data = card.data || card
-  let normalized: any
+  let normalized: unknown
   const normalizedVersion = (v: unknown): string => {
     if (typeof v === 'string' && v.trim())
       return v.trim()
@@ -207,8 +210,8 @@ function browserReload() {
 
 function openInExternalBrowser() {
   if (activeBrowserSource.value?.url && typeof window !== 'undefined') {
-    if ((window as any).electron?.shell?.openExternal) {
-      void (window as any).electron.shell.openExternal(activeBrowserSource.value.url)
+    if ((window as unknown).electron?.shell?.openExternal) {
+      void (window as unknown).electron.shell.openExternal(activeBrowserSource.value.url)
     }
     else {
       window.open(activeBrowserSource.value.url, '_blank', 'noopener,noreferrer')
@@ -220,7 +223,7 @@ function openInExternalBrowser() {
 
 async function handleFile(file: File) {
   try {
-    let importedCard: any
+    let importedCard: unknown
     if (file.name.toLowerCase().endsWith('.png')) {
       const buffer = await file.arrayBuffer()
       importedCard = parsePngCharaPayload(buffer)
@@ -238,7 +241,7 @@ async function handleFile(file: File) {
     importedCardData.value = normalized
     isImportWizardOpen.value = true
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[ImportHub] Failed to parse card file:', err)
     toast.error(err.message || 'Failed to parse card file')
   }
@@ -301,8 +304,8 @@ function handleBack() {
 // --- Lifecycle Hooks ---
 
 onMounted(() => {
-  if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-    const handler = (_event: any, payload: { base64Data: string, filename: string, ext: string }) => {
+  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+    const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       try {
         const rawData = atob(payload.base64Data)
         const arrayBuffer = new ArrayBuffer(rawData.length)
@@ -311,7 +314,7 @@ onMounted(() => {
           view[i] = rawData.charCodeAt(i)
         }
 
-        let importedCard: any
+        let importedCard: unknown
         if (payload.ext === 'png') {
           importedCard = parsePngCharaPayload(arrayBuffer)
         }
@@ -332,9 +335,9 @@ onMounted(() => {
       }
     }
 
-    (window as any).electron.ipcRenderer.on('chara-card-downloaded', handler)
+    (window as unknown).electron.ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
-      (window as any).electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
+      (window as unknown).electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
     }
   }
 
@@ -485,7 +488,7 @@ onUnmounted(() => {
       <!-- Embedded Webview Canvas -->
       <div class="relative overflow-hidden border border-neutral-200/80 rounded-2xl bg-white shadow-xl dark:border-neutral-800 dark:bg-neutral-950">
         <component
-          is="webview"
+          :is="webviewTag"
           ref="webviewRef"
           :src="activeBrowserSource.url"
           class="h-[74vh] min-h-[580px] w-full"

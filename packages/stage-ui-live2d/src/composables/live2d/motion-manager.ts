@@ -1,7 +1,8 @@
-import type { Cubism4InternalModel, InternalModel } from 'pixi-live2d-display/cubism4'
+import type { Cubism4InternalModel, Live2DModel } from 'pixi-live2d-display/cubism4'
 import type { Ref } from 'vue'
 
 import type { Live2DBreathControlState, Live2DMotionControlState } from '../../stores/motion-control'
+import type { Live2DDrawables } from '../../types/live2d'
 import type { BeatSyncController } from './beat-sync'
 import type { Live2DMotionSpringController } from './motion-control-spring'
 
@@ -11,10 +12,9 @@ import { useLive2DIdleEyeFocus } from './animation'
 type CubismModel = Cubism4InternalModel['coreModel']
 type CubismEyeBlink = Cubism4InternalModel['eyeBlink']
 
-export type PixiLive2DInternalModel = InternalModel & {
+export type PixiLive2DInternalModel = Cubism4InternalModel & {
   breath?: unknown
   eyeBlink?: CubismEyeBlink
-  coreModel: CubismModel
 }
 
 export interface MotionManagerUpdateContext {
@@ -27,7 +27,7 @@ export interface MotionManagerUpdateContext {
 export type MotionManagerPluginContext = MotionManagerUpdateContext & {
   internalModel: PixiLive2DInternalModel
   motionManager: PixiLive2DInternalModel['motionManager']
-  modelParameters: Ref<any>
+  modelParameters: Ref<Record<string, number>>
   live2dIdleAnimationEnabled: Ref<boolean>
   live2dAutoBlinkEnabled: Ref<boolean>
   live2dForceAutoBlinkEnabled: Ref<boolean>
@@ -41,7 +41,7 @@ export type MotionManagerPlugin = (ctx: MotionManagerPluginContext) => void
 export interface UseLive2DMotionManagerUpdateOptions {
   internalModel: PixiLive2DInternalModel
   motionManager: PixiLive2DInternalModel['motionManager']
-  modelParameters: Ref<any>
+  modelParameters: Ref<Record<string, number>>
   live2dIdleAnimationEnabled: Ref<boolean>
   live2dAutoBlinkEnabled: Ref<boolean>
   live2dForceAutoBlinkEnabled: Ref<boolean>
@@ -78,7 +78,9 @@ export function useLive2DMotionManagerUpdate(options: UseLive2DMotionManagerUpda
   }
 
   function hookUpdate(model: CubismModel, now: number, hookedUpdate?: (model: CubismModel, now: number) => boolean) {
-    const timeDelta = lastUpdateTime.value ? now - lastUpdateTime.value : 0
+    const timeDelta = lastUpdateTime.value
+      ? now - lastUpdateTime.value
+      : 0
     const selectedMotionGroup = localStorage.getItem('selected-runtime-motion-group')
     const isIdleMotion = !motionManager.state.currentGroup
       || motionManager.state.currentGroup === motionManager.groups.idle
@@ -136,7 +138,9 @@ export function useMotionUpdatePluginBeatSync(beatSync: BeatSyncController): Mot
 
     // Normalize timeDelta to seconds (safe clamp between 0.001s and 0.1s)
     const rawDelta = Math.max(ctx.timeDelta ?? 0, 0)
-    const dt = Math.min(0.1, (rawDelta > 5 ? rawDelta / 1000 : rawDelta) || 0.016)
+    const dt = Math.min(0.1, (rawDelta > 5
+      ? rawDelta / 1000
+      : rawDelta) || 0.016)
 
     // Semi-implicit Euler approach
     const stiffness = 120 // Higher -> Snappier
@@ -201,12 +205,22 @@ export function useMotionUpdatePluginBeatSync(beatSync: BeatSyncController): Mot
     const debug = beatSync.debugState()
     if (debug.primed && ctx.now - lastLogTime > 1000) {
       lastLogTime = ctx.now
-      console.debug('[Live2D BeatSync]', {
-        bpm: debug.bpm ? Math.round(debug.bpm) : null,
+      console.info('[Live2D BeatSync]', {
+        bpm: debug.bpm
+          ? Math.round(debug.bpm)
+          : null,
         style: debug.style,
         segments: debug.segments.length,
-        targets: { x: Number(beatSync.targetX.value.toFixed(2)), y: Number(beatSync.targetY.value.toFixed(2)), z: Number(beatSync.targetZ.value.toFixed(2)) },
-        applied: { x: Number(curAngleX.toFixed(2)), y: Number(curAngleY.toFixed(2)), z: Number(curAngleZ.toFixed(2)) },
+        targets: {
+          x: Number(beatSync.targetX.value.toFixed(2)),
+          y: Number(beatSync.targetY.value.toFixed(2)),
+          z: Number(beatSync.targetZ.value.toFixed(2)),
+        },
+        applied: {
+          x: Number(curAngleX.toFixed(2)),
+          y: Number(curAngleY.toFixed(2)),
+          z: Number(curAngleZ.toFixed(2)),
+        },
       })
     }
 
@@ -261,7 +275,7 @@ export function useMotionUpdatePluginMouseFocus(
   focusAt: Ref<{ x: number, y: number }>,
   disableFocusAt: Ref<boolean>,
   followSpeed: Ref<number>,
-  model: Ref<any>,
+  model: Ref<Live2DModel<PixiLive2DInternalModel> | undefined>,
   width: Ref<number>,
   height: Ref<number>,
   motionControlActive?: Ref<boolean>,
@@ -442,7 +456,9 @@ export function useMotionUpdatePluginAutoEyeBlink(): MotionManagerPlugin {
     if (ctx.live2dForceAutoBlinkEnabled.value || !ctx.internalModel.eyeBlink) {
       // timeDelta can be seconds or milliseconds depending on source; normalize to ms.
       const rawDelta = Math.max(ctx.timeDelta ?? 0, 0)
-      const dt = rawDelta < 5 ? rawDelta * 1000 : rawDelta // If less than 5, treat as seconds (e.g., 0.016s -> 16ms).
+      const dt = rawDelta < 5
+        ? rawDelta * 1000
+        : rawDelta // If less than 5, treat as seconds (e.g., 0.016s -> 16ms).
       const safeDt = dt || 16 // Fallback to ~1 frame to avoid getting stuck when timeDelta is 0 on first tick.
 
       const { eyeLOpen, eyeROpen } = updateForcedBlink(safeDt, baseLeft, baseRight)
@@ -456,26 +472,10 @@ export function useMotionUpdatePluginAutoEyeBlink(): MotionManagerPlugin {
     // Option 2: Let Cubism drive the blink, but scale it with the user-provided base.
     // If the model has eye blink parameters
     if (ctx.internalModel.eyeBlink != null) {
-      // For the part of the auto eye blink implementation in pixi-live2d-display
-      //
-      // this.emit("beforeMotionUpdate");
-      // const motionUpdated = this.motionManager.update(this.coreModel, now);
-      // this.emit("afterMotionUpdate");
-      // model.saveParameters();
-      // this.motionManager.expressionManager?.update(model, now);
-      // if (!motionUpdated) {
-      //   this.eyeBlink?.updateParameters(model, dt);
-      // }
-      //
-      // https://github.com/guansss/pixi-live2d-display/blob/31317b37d5e22955a44d5b11f37f421e94a11269/src/cubism4/Cubism4InternalModel.ts#L202-L214
-      //
-      // If the this.motionManager.update returns true, as motion updated flag on,
-      // the eye blink parameters will not be updated, in another hand, the auto eye blink is disabled
-      //
-      // Since we are hooking the motionManager.update method currently,
-      // and previously a always `true` was returned, eye blink parameters were never updated.
-      //
-      // Thous we are here to manually update the eye blink parameters within this hooked method
+      // Cubism4InternalModel updates eye blink only when motionManager.update
+      // returns false. We hook that method, so reproduce blink scaling here; mirrors
+      // pixi-live2d-display's Cubism4InternalModel.update order (see commit
+      // 31317b37, Cubism4InternalModel.ts#L202-L214).
       ctx.internalModel.eyeBlink.updateParameters(ctx.model, ctx.timeDelta / 1000)
     }
 
@@ -521,7 +521,7 @@ export function applyArtMeshColorsToDrawables(
     return stats
 
   const coreModel = internalModel.coreModel
-  const drawables = (coreModel as any).getModel?.()?.drawables
+  const drawables = coreModel.getModel().drawables as Live2DDrawables
   if (!drawables?.multiplyColors || !drawables?.screenColors)
     return stats
 
@@ -530,7 +530,7 @@ export function applyArtMeshColorsToDrawables(
       const [multiplyHex, screenHex] = colorValue.split('|')
       const drawableIndex = typeof internalModel.getDrawableIndex === 'function'
         ? internalModel.getDrawableIndex(artMeshId)
-        : (coreModel as any).getDrawableIndex?.(artMeshId) ?? -1
+        : coreModel.getDrawableIndex(artMeshId)
 
       if (drawableIndex < 0) {
         stats.missed++
@@ -585,7 +585,9 @@ export function hookArtMeshColorsAfterModelUpdate(
       diagLogged = true
       console.info(
         `[Live2D] ArtMesh colors applied after model.update: ${stats.applied} ok, ${stats.missed} drawable not found`,
-        stats.missedIds.length > 0 ? `(examples: ${stats.missedIds.join(', ')})` : '',
+        stats.missedIds.length > 0
+          ? `(examples: ${stats.missedIds.join(', ')})`
+          : '',
       )
     }
   }
@@ -605,7 +607,7 @@ export function disableLive2DSdkBreath(internalModel: { breath?: unknown }) {
   delete internalModel.breath
 }
 
-function setModelParameterDual(model: any, idV4: string, idV2: string, value: number) {
+function setModelParameterDual(model: CubismModel, idV4: string, idV2: string, value: number) {
   try {
     model.setParameterValueById(idV4, value)
   }
@@ -660,7 +662,9 @@ export function useMotionUpdatePluginManualControl(
 ): MotionManagerPlugin {
   return (ctx) => {
     const rawDelta = Math.max(ctx.timeDelta ?? 0, 0)
-    const dt = Math.min(0.1, (rawDelta > 5 ? rawDelta / 1000 : rawDelta) || 0.016)
+    const dt = Math.min(0.1, (rawDelta > 5
+      ? rawDelta / 1000
+      : rawDelta) || 0.016)
 
     const isExclusive = !!exclusiveOwnerId?.value && exclusiveOwnerId.value === control.value.ownerId
 
@@ -675,8 +679,12 @@ export function useMotionUpdatePluginManualControl(
       return
 
     const hasMouse = !disableFocusAt?.value && !!ctx.internalModel.focusController
-    const mouseX = hasMouse ? (ctx.internalModel.focusController.x || 0) : 0
-    const mouseY = hasMouse ? (ctx.internalModel.focusController.y || 0) : 0
+    const mouseX = hasMouse
+      ? (ctx.internalModel.focusController.x || 0)
+      : 0
+    const mouseY = hasMouse
+      ? (ctx.internalModel.focusController.y || 0)
+      : 0
     const mouseDist = Math.min(1, Math.hypot(mouseX, mouseY))
 
     // Modulate ambient weights so gaze directs focus while ambient motion adds organic breathing

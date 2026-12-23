@@ -26,17 +26,23 @@ import {
   transitionNan0Goal,
 } from './Nan0Goals'
 
-function ownership(actorId = 'kyo', kind: Nan0ActorOwnership['kind'] = actorId === 'kyo' ? 'kyo' : 'external'): Nan0ActorOwnership {
+function ownership(actorId = 'kyo', kind: Nan0ActorOwnership['kind'] = actorId === 'kyo'
+  ? 'kyo'
+  : 'external'): Nan0ActorOwnership {
   return {
     actorId,
     rawActorId: actorId,
-    displayName: actorId === 'kyo' ? 'Kyo' : 'Visitor',
+    displayName: actorId === 'kyo'
+      ? 'Kyo'
+      : 'Visitor',
     kind,
     source: 'chat',
     actorRole: `The current event belongs to ${actorId}.`,
     nan0Role: 'Nan0 owns Nan0 output.',
     ownershipRule: 'Never reverse ownership.',
-    externalIdentity: kind === 'external' ? { source: 'test', sourceActorId: actorId } : undefined,
+    externalIdentity: kind === 'external'
+      ? { source: 'test', sourceActorId: actorId }
+      : undefined,
   }
 }
 
@@ -142,7 +148,15 @@ function relationship(): Nan0RelationshipContext {
     actorId: 'kyo',
     status: 'bonded',
     interactionCount: 4,
-    dimensions: { trust: 0.8, attachment: 0.9, irritation: 0.1, suspicion: 0.1, respect: 0.8, importance: 1, familiarity: 0.9 },
+    dimensions: {
+      trust: 0.8,
+      attachment: 0.9,
+      irritation: 0.1,
+      suspicion: 0.1,
+      respect: 0.8,
+      importance: 1,
+      familiarity: 0.9,
+    },
     emotionalBalance: 0.7,
     recentMoments: [],
     activeGrievances: [],
@@ -166,7 +180,9 @@ function evaluate(input: {
   const text = input.observationText ?? 'Please remember to revisit the copper lighthouse later.'
   const systemOneAnswers = input.systemOneAnswers ?? (
     text.toLowerCase().includes('remember to') || text.toLowerCase().includes('please')
-      ? { user_directive: { choice: 'user_directive', confidence: 0.95 } }
+      ? {
+          user_directive: { choice: 'user_directive', confidence: 0.95 },
+        }
       : undefined
   )
   return evaluateNan0Goals({
@@ -223,7 +239,9 @@ describe('nan0Goals formation', () => {
   })
 
   it('keeps an unknown external request externally attributed', () => {
-    const goals = evaluate({ ownership: ownership('visitor-7', 'unknown') })
+    const goals = evaluate({
+      ownership: ownership('visitor-7', 'unknown'),
+    })
     expect(goals[0]).toMatchObject({ origin: 'external-request', originActorId: 'visitor-7' })
   })
 
@@ -233,13 +251,23 @@ describe('nan0Goals formation', () => {
   })
 
   it('forms one curiosity candidate after two distinct supporting thoughts', () => {
-    const curiosity = signal({ kind: 'curiosity', stance: 'consider', title: 'Understand the blue signal', confidence: 0.7 })
+    const curiosity = signal({
+      kind: 'curiosity',
+      stance: 'consider',
+      title: 'Understand the blue signal',
+      confidence: 0.7,
+    })
     const thoughts = [
       thought('1', curiosity),
       thought('2', { ...curiosity, title: 'Blue signal anomaly sustained curiosity under repetition' }),
     ]
     expect(evaluate({ observationText: 'The signal flickered.', current: thoughts[1], thoughts })).toMatchObject([
-      { origin: 'curiosity', originActorId: 'nan0', status: 'candidate', supportingThoughtIds: ['1', '2'] },
+      {
+        origin: 'curiosity',
+        originActorId: 'nan0',
+        status: 'candidate',
+        supportingThoughtIds: ['1', '2'],
+      },
     ])
   })
 
@@ -253,7 +281,12 @@ describe('nan0Goals formation', () => {
       confidence: 0.94,
     }), { goalPressure: 0.8 })
     expect(evaluate({ observationText: 'The fan changed pitch again.', current })).toMatchObject([
-      { kind: 'curiosity', origin: 'curiosity', status: 'candidate', supportingThoughtIds: ['1'] },
+      {
+        kind: 'curiosity',
+        origin: 'curiosity',
+        status: 'candidate',
+        supportingThoughtIds: ['1'],
+      },
     ])
   })
 
@@ -266,12 +299,14 @@ describe('nan0Goals formation', () => {
       motivation: 'It has acquired a character I want to recognize.',
       confidence: 0.93,
     }), { goalPressure: 0.75 })
-    expect(evaluate({ observationText: 'The monitor is humming.', current })).toMatchObject([{
-      kind: 'machine-fixation',
-      origin: 'self-generated',
-      status: 'candidate',
-      metadata: { signalKindInterpretation: 'unrecognized' },
-    }])
+    expect(evaluate({ observationText: 'The monitor is humming.', current })).toMatchObject([
+      {
+        kind: 'machine-fixation',
+        origin: 'self-generated',
+        status: 'candidate',
+        metadata: { signalKindInterpretation: 'unrecognized' },
+      },
+    ])
   })
 
   it('forms a candidate from one explicit high-confidence Nan0 commitment', () => {
@@ -281,12 +316,18 @@ describe('nan0Goals formation', () => {
 
   it('promotes repeated high-confidence curiosity to active', () => {
     const curiosity = signal({ kind: 'curiosity', title: 'Understand the blue signal', confidence: 0.8 })
-    const thoughts = [thought('1', curiosity), thought('2', curiosity), thought('3', curiosity)]
+    const thoughts = [
+      thought('1', curiosity),
+      thought('2', curiosity),
+      thought('3', curiosity),
+    ]
     expect(evaluate({ observationText: 'The signal flickered.', current: thoughts[2], thoughts })[0].status).toBe('active')
   })
 
   it('cannot forge self-generation through user metadata or a non-Nan0 thought owner', () => {
-    const current = thought('1', signal({ kind: 'commitment', confidence: 1 }), { metadata: { ownerActorId: 'kyo', origin: 'self-generated' } })
+    const current = thought('1', signal({ kind: 'commitment', confidence: 1 }), {
+      metadata: { ownerActorId: 'kyo', origin: 'self-generated' },
+    })
     expect(evaluate({ observationText: 'Do this for me.', current })).toEqual([])
   })
 
@@ -331,7 +372,12 @@ describe('nan0Goals formation', () => {
 describe('nan0Goals lifecycle and persistence', () => {
   it('retains explicit bidirectional conflicts', () => {
     const first = evaluate()[0]
-    const second = { ...first, goalId: 'goal-other', title: 'Remain private', metadata: { ...first.metadata, formationKey: 'other' } }
+    const second = {
+      ...first,
+      goalId: 'goal-other',
+      title: 'Remain private',
+      metadata: { ...first.metadata, formationKey: 'other' },
+    }
     const [left, right] = linkGoalConflict(first, second, 200)
     expect(left.conflictingGoalIds).toEqual(['goal-other'])
     expect(right.conflictingGoalIds).toEqual([first.goalId])
@@ -350,7 +396,9 @@ describe('nan0Goals lifecycle and persistence', () => {
   it('does not reopen a completed goal from stale state', () => {
     const active = evaluate()[0]
     const completed = transitionNan0Goal(active, { status: 'completed', at: 300, progress: 1 })
-    expect(mergeNan0Goals([completed], [{ ...active, updatedAt: 400 }])[0]).toMatchObject({ status: 'completed', progress: 1 })
+    expect(mergeNan0Goals([completed], [
+      { ...active, updatedAt: 400 },
+    ])[0]).toMatchObject({ status: 'completed', progress: 1 })
   })
 
   it('is idempotent under duplicate evaluation', () => {
@@ -361,7 +409,10 @@ describe('nan0Goals lifecycle and persistence', () => {
   it('survives storage reload exactly once', async () => {
     const values = new Map<string, string>()
     const store = new LocalStorageStateStore('goals-test', {
-      storage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
+      storage: {
+        getItem: key => values.get(key) ?? null,
+        setItem: (key, value) => values.set(key, value),
+      },
     })
     await store.save(state(evaluate()))
     const reloaded = await store.load()
@@ -376,7 +427,12 @@ describe('nan0Goals lifecycle and persistence', () => {
 
   it('keeps progress monotonic and unions provenance on merge', () => {
     const original = evaluate()[0]
-    const newer = { ...original, updatedAt: 200, progress: 0.7, supportingThoughtIds: ['later-thought'] }
+    const newer = {
+      ...original,
+      updatedAt: 200,
+      progress: 0.7,
+      supportingThoughtIds: ['later-thought'],
+    }
     const merged = mergeNan0Goals([original], [newer])[0]
     expect(merged.progress).toBe(0.7)
     expect(merged.supportingThoughtIds).toEqual(expect.arrayContaining(['1', 'later-thought']))
@@ -407,14 +463,20 @@ describe('nan0Goals lifecycle and persistence', () => {
     const goals = evaluate({
       observationText: 'Neutral.',
       current,
-      obligations: [{
-        origin: 'constitutional',
-        title: 'Preserve thought ownership',
-        description: 'Keep speech bound to thought.',
-        motivation: 'The thought contract is mandatory.',
-        constitutionalReferences: ['thought-contract'],
-      }],
+      obligations: [
+        {
+          origin: 'constitutional',
+          title: 'Preserve thought ownership',
+          description: 'Keep speech bound to thought.',
+          motivation: 'The thought contract is mandatory.',
+          constitutionalReferences: ['thought-contract'],
+        },
+      ],
     })
-    expect(goals[0]).toMatchObject({ origin: 'constitutional', originActorId: 'nan0', constitutionalReferences: ['thought-contract'] })
+    expect(goals[0]).toMatchObject({
+      origin: 'constitutional',
+      originActorId: 'nan0',
+      constitutionalReferences: ['thought-contract'],
+    })
   })
 })

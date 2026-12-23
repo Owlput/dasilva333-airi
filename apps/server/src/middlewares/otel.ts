@@ -2,6 +2,7 @@ import type { MiddlewareHandler } from 'hono'
 
 import type { HonoEnv } from '../types/hono'
 
+import { errorMessageFrom } from '@moeru/std'
 import { context, SpanStatusCode, trace } from '@opentelemetry/api'
 
 const tracer = trace.getTracer('airi-server-hono')
@@ -46,8 +47,13 @@ export function otelMiddleware(otelMetrics: {
       })
     }
     catch (err) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : 'Unknown error' })
-      span.recordException(err instanceof Error ? err : new Error(String(err)))
+      span.setStatus({
+        code: SpanStatusCode.ERROR,
+        message: errorMessageFrom(err) ?? ('Unknown error'),
+      })
+      span.recordException(err instanceof Error
+        ? err
+        : new Error(String(err)))
       throw err
     }
     finally {

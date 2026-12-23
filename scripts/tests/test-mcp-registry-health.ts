@@ -100,8 +100,8 @@ async function probeMcpRegistry() {
     process.exit(1)
   }
 
-  const hasValidPackage = Array.isArray(sample.packages) && sample.packages.some((p: any) => p && typeof p.identifier === 'string' && typeof p.registryType === 'string')
-  const hasValidRemote = Array.isArray(sample.remotes) && sample.remotes.some((r: any) => r && typeof r.url === 'string' && typeof r.type === 'string')
+  const hasValidPackage = Array.isArray(sample.packages) && sample.packages.some((p: unknown) => p && typeof p.identifier === 'string' && typeof p.registryType === 'string')
+  const hasValidRemote = Array.isArray(sample.remotes) && sample.remotes.some((r: unknown) => r && typeof r.url === 'string' && typeof r.type === 'string')
 
   if (!hasValidPackage && !hasValidRemote) {
     console.error('❌ [MCP Registry Probe] Sample check failed: server entry contains neither valid `packages` nor valid `remotes` metadata', sample)

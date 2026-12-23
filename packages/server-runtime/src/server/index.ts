@@ -1,7 +1,9 @@
+import type { Hooks } from 'crossws'
+
 import type { AppOptions } from '..'
 
 import { isIP, Socket } from 'node:net'
-import { networkInterfaces, platform as currentPlatform } from 'node:os'
+import { platform as currentPlatform, networkInterfaces } from 'node:os'
 
 import { useLogg } from '@guiiai/logg'
 import { merge } from '@moeru/std'
@@ -68,7 +70,9 @@ export function getLocalIPs(): string[] {
       if (!rawAddress)
         continue
 
-      const address = rawAddress.includes('%') ? rawAddress.split('%')[0] : rawAddress
+      const address = rawAddress.includes('%')
+        ? rawAddress.split('%')[0]
+        : rawAddress
       if (isIP(address))
         addresses.push(address)
     }
@@ -132,8 +136,11 @@ export function createServer(opts?: ServerOptions): Server {
       const hostname = options.hostname
 
       const instance = serve(h3App.app, {
-        // @ts-expect-error - the .crossws property wasn't extended in types
-        plugins: [ws({ resolve: async req => (await h3App.app.fetch(req)).crossws })],
+        plugins: [
+          ws({
+            resolve: async req => ((await h3App.app.fetch(req)) as Response & { crossws?: Partial<Hooks> }).crossws ?? {},
+          }),
+        ],
         port,
         hostname,
         tls: options?.tlsConfig || undefined,
@@ -179,7 +186,11 @@ export function createServer(opts?: ServerOptions): Server {
       if (port === 0) {
         await instance.ready()
         const raw = instance.url ?? ''
-        const parsed = raw.startsWith('http') ? Number(new URL(raw).port) : (/^\d+$/.test(raw) ? Number(raw) : Number.NaN)
+        const parsed = raw.startsWith('http')
+          ? Number(new URL(raw).port)
+          : (/^\d+$/.test(raw)
+              ? Number(raw)
+              : Number.NaN)
         if (!Number.isFinite(parsed) || parsed === 0) {
           throw new Error(`ephemeral bind did not surface a bound port (srvx url: "${raw}")`)
         }
@@ -193,7 +204,9 @@ export function createServer(opts?: ServerOptions): Server {
       const protocol = secureEnabled ? 'wss' : 'ws'
       if (hostname === '0.0.0.0') {
         const ips = getLocalIPs().filter(ip => ip !== '127.0.0.1' && ip !== '::1')
-        const targets = ips.length > 0 ? ips.join(', ') : 'localhost'
+        const targets = ips.length > 0
+          ? ips.join(', ')
+          : 'localhost'
         log.log(`@proj-airi/server-runtime started on ${protocol}://0.0.0.0:${boundPort} (reachable via: ${targets})`)
       }
       else {
@@ -261,7 +274,10 @@ export function createServer(opts?: ServerOptions): Server {
   }
 
   async function updateConfig(newOptions: ServerOptions) {
-    options = { ...options, ...newOptions }
+    options = {
+      ...options,
+      ...newOptions,
+    }
   }
 
   return {

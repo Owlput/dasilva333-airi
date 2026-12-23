@@ -75,7 +75,12 @@ export function setupOnboardingWindowManager(params: {
     defineInvokeHandler(context, electronOnboardingCompleted, async () => newWindow.close())
     defineInvokeHandler(context, electronOnboardingSkipped, async () => newWindow.close())
 
-    await setupBaseWindowElectronInvokes({ context, window: newWindow, i18n: params.i18n, serverChannel: params.serverChannel })
+    await setupBaseWindowElectronInvokes({
+      context,
+      window: newWindow,
+      i18n: params.i18n,
+      serverChannel: params.serverChannel,
+    })
     createWidgetsService({ context, widgetsManager: params.widgetsManager, window: newWindow })
 
     await load(newWindow, withHashRoute(rendererBase, '/onboarding-v3'))

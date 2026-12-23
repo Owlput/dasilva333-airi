@@ -71,7 +71,9 @@ export function buildSynthesisPayload(
       name: c.name,
       series: c.series || 'Original',
       trigger: c.trigger || c.name.toLowerCase().replace(/\s+/g, '_'),
-      tags: Array.isArray(c.tags) ? c.tags.join(', ') : (c.tags || ''),
+      tags: Array.isArray(c.tags)
+        ? c.tags.join(', ')
+        : (c.tags || ''),
       actingCapabilities: c.actingCapabilities || null,
     })),
     storySettings: {
@@ -409,8 +411,8 @@ export function compileCardBundle(options: {
   })
 
   // 5. Visual Assets & Modules Scaffolding
-  const visualAssets: Record<string, any> = {}
-  const modules: Record<string, any> = {
+  const visualAssets: Record<string, unknown> = {}
+  const modules: Record<string, unknown> = {
     displayModelId: vesselDisplayModelId || null,
     speech: boundVoice
       ? {
@@ -424,8 +426,12 @@ export function compileCardBundle(options: {
   cast.forEach((c) => {
     const actorKey = deterministicActorKey(c.name)
     const proposalActor = proposal.actors[actorKey] || {}
-    const tagsStr = Array.isArray(c.tags) ? c.tags.join(', ') : (c.tags || '')
-    const cleanPrompt = `${c.trigger || c.name.toLowerCase()}${tagsStr ? `, (${tagsStr})` : ''}`
+    const tagsStr = Array.isArray(c.tags)
+      ? c.tags.join(', ')
+      : (c.tags || '')
+    const cleanPrompt = `${c.trigger || c.name.toLowerCase()}${tagsStr
+      ? `, (${tagsStr})`
+      : ''}`
 
     modules[actorKey] = {
       description: proposalActor.short_description || `${c.name}'s default attire`,
@@ -468,7 +474,9 @@ export function compileCardBundle(options: {
       if (place) {
         visualAssets[placeKey] = {
           description: place.description || '',
-          prompt: place.prompt ? `, (${place.prompt})` : '',
+          prompt: place.prompt
+            ? `, (${place.prompt})`
+            : '',
           isBase: true,
           manifestation: {
             backgroundId: null,
@@ -496,7 +504,12 @@ export function compileCardBundle(options: {
       scenario: proposal.scenario || '',
       system_prompt: systemPrompt.trim(),
       post_history_instructions: DEFAULT_POST_HISTORY_INSTRUCTIONS,
-      tags: ['ai-character-creator', ...(Array.isArray(firstChar.tags) ? firstChar.tags : [])],
+      tags: [
+        'ai-character-creator',
+        ...(Array.isArray(firstChar.tags)
+          ? firstChar.tags
+          : []),
+      ],
       extensions: {
         airi: {
           modules,
@@ -588,12 +601,14 @@ ${actTemplateRules}
 
 Return ONLY a raw JSON array. No markdown codeblock fences, no extra text.`
 
-      const userMsg = `Ingestion Payload:\n${JSON.stringify(payload, null, 2)}${guidance ? `\n\nRefinement request: ${guidance}` : ''}`
+      const userMsg = `Ingestion Payload:\n${JSON.stringify(payload, null, 2)}${guidance
+        ? `\n\nRefinement request: ${guidance}`
+        : ''}`
 
-      const response = await llmStore.generate(activeModel, providerInstance as any, [
+      const response = await llmStore.generate(activeModel, providerInstance as unknown, [
         { role: 'system', content: systemMsg },
         { role: 'user', content: userMsg },
-      ] as any)
+      ] as unknown)
 
       const cleaned = response.text?.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim()
       const parsed = JSON.parse(cleaned || '[]')

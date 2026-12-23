@@ -66,10 +66,15 @@ export function toggleThinkingPreset(currentJsonStr: string | undefined, presetV
         for (const key of Object.keys(presetValue)) {
           delete updated[key]
         }
-        return Object.keys(updated).length === 0 ? '{}' : JSON.stringify(updated, null, 2)
+        return Object.keys(updated).length === 0
+          ? '{}'
+          : JSON.stringify(updated, null, 2)
       }
       else {
-        return JSON.stringify({ ...existing, ...presetValue }, null, 2)
+        return JSON.stringify({
+          ...existing,
+          ...presetValue,
+        }, null, 2)
       }
     }
     return JSON.stringify(presetValue, null, 2)

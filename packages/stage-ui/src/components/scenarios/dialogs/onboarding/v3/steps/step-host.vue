@@ -17,7 +17,9 @@ const draft = useOnboardingV3Draft()
 
 // This page is served by the desktop gateway when the browser is acting as a
 // presenter, which makes its own origin the host's address by default.
-const pageOrigin = typeof window === 'undefined' ? '' : window.location.origin
+const pageOrigin = typeof window === 'undefined'
+  ? ''
+  : window.location.origin
 
 const resolvedUrl = computed(() => resolveRemoteWebSocketUrl(draft.state.remoteHostAddress || '', pageOrigin))
 

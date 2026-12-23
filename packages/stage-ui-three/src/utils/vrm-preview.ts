@@ -1,6 +1,6 @@
 import type { VRM } from '@pixiv/three-vrm'
 
-import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+import { AmbientLight, BufferGeometry, DirectionalLight, Material, PerspectiveCamera, Scene, Texture, WebGLRenderer } from 'three'
 
 import { loadVrm } from '../composables/vrm'
 
@@ -36,7 +36,9 @@ export async function loadVrmModelPreview(input: File | string, expressions?: Re
   directionalLight.position.set(1, 1, 1)
   scene.add(ambientLight, directionalLight)
 
-  const objUrl = typeof input === 'string' ? input : URL.createObjectURL(input)
+  const objUrl = typeof input === 'string'
+    ? input
+    : URL.createObjectURL(input)
   let vrmInstance: VRM | undefined
 
   try {
@@ -85,17 +87,20 @@ export async function loadVrmModelPreview(input: File | string, expressions?: Re
     renderer.dispose()
     if (vrmInstance) {
       vrmInstance.scene.traverse((child) => {
-        const node = child as any
-        if (node.geometry?.dispose)
-          node.geometry.dispose()
+        if ('geometry' in child && child.geometry instanceof BufferGeometry)
+          child.geometry.dispose()
 
-        if (node.material) {
-          const materials = Array.isArray(node.material) ? node.material : [node.material]
-          for (const mat of materials) {
-            if (mat?.map?.dispose)
-              mat.map.dispose()
-            mat?.dispose?.()
-          }
+        if (!('material' in child))
+          return
+
+        const material: unknown = child.material
+        const materials: unknown[] = Array.isArray(material) ? material : [material]
+        for (const candidate of materials) {
+          if (!(candidate instanceof Material))
+            continue
+          if ('map' in candidate && candidate.map instanceof Texture)
+            candidate.map.dispose()
+          candidate.dispose()
         }
       })
     }

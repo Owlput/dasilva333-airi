@@ -65,7 +65,9 @@ export default defineConfig({
   },
   server: {
     // Every source file the page imports lives outside this directory.
-    fs: { allow: [repo] },
+    fs: {
+      allow: [repo],
+    },
     // The redirect target is a cross-origin request from the page's point of view,
     // so the static response has to allow it.
     headers: { 'access-control-allow-origin': '*' },

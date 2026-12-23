@@ -166,16 +166,25 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
       await host.runExclusive(async () => {
         throwIfAborted(options?.signal)
         host.setPhase('loading')
-        updateInferenceStatus(MODEL_NAMES.WHISPER, { state: 'downloading', device: requestedDevice as any })
+        updateInferenceStatus(MODEL_NAMES.WHISPER, { state: 'downloading', device: requestedDevice })
 
         return host.runOnGpu(MODEL_NAMES.WHISPER, GPU_PRIORITY.STT_LOAD, options?.signal, async ({ crashSignal }) => {
           throwIfAborted(options?.signal)
-          const rpc = (isModelSwitch || isForced) ? host.reset() : host.ensure()
+          const rpc = (isModelSwitch || isForced)
+            ? host.reset()
+            : host.ensure()
 
-          const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+          const hfToken = typeof localStorage !== 'undefined'
+            ? localStorage.getItem('settings/connection/hf-token') || undefined
+            : undefined
           const stream = rpc.load(
             { device: requestedDevice, model: options?.model, hfToken },
-            { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_TIMEOUT), crashSignal]) },
+            {
+              signal: AbortSignal.any([
+                signalWithTimeout(options?.signal, LOAD_TIMEOUT),
+                crashSignal,
+              ]),
+            },
           )
 
           let info
@@ -185,20 +194,33 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
               // Spread to satisfy the WhisperEvent progress variant's
               // `ProgressPayload & Record<string, unknown>` (load progress carries
               // no extras; transcribe progress rides the extras on the contract item).
-              emit({ type: 'progress', payload: { ...progress } })
+              emit({
+                type: 'progress',
+                payload: { ...progress },
+              })
               options?.onProgress?.(progress)
             }).catch((error) => {
               // Normalize caller-driven aborts so the outer catch reports CANCELLED.
-              if (options?.signal?.aborted)
-                throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+              if (options?.signal?.aborted) {
+                throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                  ? options.signal.reason
+                  : undefined)
+              }
               throw error
             })
           }
           catch (error) {
             host.setPhase('error')
             updateInferenceStatus(MODEL_NAMES.WHISPER, { state: 'error' })
-            if ((error as Error)?.name !== 'AbortError')
-              emit({ type: 'error', payload: { code: classifyError(error, 'load'), message: errorMessageFrom(error) ?? 'Whisper load failed' } })
+            if ((error as Error)?.name !== 'AbortError') {
+              emit({
+                type: 'error',
+                payload: {
+                  code: classifyError(error, 'load'),
+                  message: errorMessageFrom(error) ?? 'Whisper load failed',
+                },
+              })
+            }
             throw error
           }
 
@@ -208,7 +230,7 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
           const loadedModel = (info.metadata?.model as string | undefined) || options?.model
           loaded = { device: info.device, model: loadedModel }
           host.setPhase('ready')
-          updateInferenceStatus(MODEL_NAMES.WHISPER, { state: 'ready', device: info.device as any })
+          updateInferenceStatus(MODEL_NAMES.WHISPER, { state: 'ready', device: info.device })
           emit({ type: 'model-ready' })
           host.recordSuccess()
 
@@ -218,13 +240,25 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
         })
       })
 
-      return { ok: true, value: { model: loaded?.model, details: { device: loaded?.device } } }
+      return {
+        ok: true,
+        value: {
+          model: loaded?.model,
+          details: { device: loaded?.device },
+        },
+      }
     }
     catch (error) {
       // Cancellation is not a worker failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -279,7 +313,9 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
                 audioFloat32: input.audioFloat32,
                 language: input.language,
               },
-              { signal: AbortSignal.any(signals) },
+              {
+                signal: AbortSignal.any(signals),
+              },
             )
 
             let collected: string[] = []
@@ -319,16 +355,30 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
           // Caller cancellation is request-level: surface AbortError and do not
           // restart (the catch below restarts only on a wedge). Checked first so
           // cancelling a wedged worker never restarts it.
-          if (options?.signal?.aborted)
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+          if (options?.signal?.aborted) {
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
+          }
           // Inactivity timeout: worker presumed wedged. Surface a TimeoutError so
           // the catch below routes it through host.handleWorkerError (restart).
           if (idle.signal.aborted) {
-            const timeoutError = idle.signal.reason instanceof Error ? idle.signal.reason : new InferenceTimeoutError()
-            emit({ type: 'error', payload: { code: 'TIMEOUT', message: errorMessageFrom(timeoutError) ?? 'Whisper transcribe timed out' } })
+            const timeoutError = idle.signal.reason instanceof Error
+              ? idle.signal.reason
+              : new InferenceTimeoutError()
+            emit({
+              type: 'error',
+              payload: { code: 'TIMEOUT', message: errorMessageFrom(timeoutError) ?? 'Whisper transcribe timed out' },
+            })
             throw timeoutError
           }
-          emit({ type: 'error', payload: { code: classifyError(error, 'inference'), message: errorMessageFrom(error) ?? 'Whisper transcribe failed' } })
+          emit({
+            type: 'error',
+            payload: {
+              code: classifyError(error, 'inference'),
+              message: errorMessageFrom(error) ?? 'Whisper transcribe failed',
+            },
+          })
           throw error
         }
         finally {
@@ -336,7 +386,10 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
         }
 
         const first = text[0] ?? ''
-        emit({ type: 'inference-result', output: { text } })
+        emit({
+          type: 'inference-result',
+          output: { text },
+        })
         host.setPhase('ready')
         host.recordSuccess()
         return first
@@ -348,9 +401,15 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
       // Only an inactivity timeout restarts the worker (presumed wedged). Caller
       // aborts and other transcribe failures leave the provider in 'error' for the
       // next activate(), matching whisper's pre-existing recovery model.
-      if ((error as Error)?.name === 'TimeoutError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'inference') }
+      if ((error as Error)?.name === 'TimeoutError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'inference'),
+      }
     }
   }
 
@@ -366,7 +425,11 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
     terminate: host.terminate,
     onMessage,
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'transcribing' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'transcribing'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

@@ -96,17 +96,23 @@ function isAudioPath(name: string) {
 
 function basename(path: string) {
   const slash = path.lastIndexOf('/')
-  return slash === -1 ? path : path.slice(slash + 1)
+  return slash === -1
+    ? path
+    : path.slice(slash + 1)
 }
 
 function stripExt(name: string) {
   const dot = name.lastIndexOf('.')
-  return dot === -1 ? name : name.slice(0, dot)
+  return dot === -1
+    ? name
+    : name.slice(0, dot)
 }
 
 function dirname(path: string) {
   const slash = path.lastIndexOf('/')
-  return slash === -1 ? '' : path.slice(0, slash + 1)
+  return slash === -1
+    ? ''
+    : path.slice(0, slash + 1)
 }
 
 /**
@@ -164,9 +170,20 @@ export function detectAllSpineLayouts(entries: Record<string, string>, atlasText
 
     usedAtlases.add(candidate)
     const texturePaths = resolveAtlasTextures(candidate, entries, atlasText)
-    const name = dir ? dir.replace(/\/$/, '').split('/').pop()! : baseName
+    const name = dir
+      ? dir.replace(/\/$/, '').split('/').pop()!
+      : baseName
     const premultipliedAlpha = detectAtlasPma(atlasText[candidate] ?? '')
-    variants.push({ name, layout: { skeletonPath, skeletonFormat, atlasPath: candidate, texturePaths }, premultipliedAlpha })
+    variants.push({
+      name,
+      layout: {
+        skeletonPath,
+        skeletonFormat,
+        atlasPath: candidate,
+        texturePaths,
+      },
+      premultipliedAlpha,
+    })
   }
 
   // Fallback: unmatched atlases paired with any skeleton in the same directory.
@@ -180,12 +197,25 @@ export function detectAllSpineLayouts(entries: Record<string, string>, atlasText
     if (!skel)
       continue
 
-    const skeletonFormat: SpineModelLayout['skeletonFormat'] = isSkeletonBinaryPath(skel) ? 'binary' : 'json'
+    const skeletonFormat: SpineModelLayout['skeletonFormat'] = isSkeletonBinaryPath(skel)
+      ? 'binary'
+      : 'json'
     const texturePaths = resolveAtlasTextures(candidate, entries, atlasText)
     const baseName = stripExt(stripExt(basename(candidate)))
-    const name = dir ? dir.replace(/\/$/, '').split('/').pop()! : baseName
+    const name = dir
+      ? dir.replace(/\/$/, '').split('/').pop()!
+      : baseName
     const premultipliedAlpha = detectAtlasPma(atlasText[candidate] ?? '')
-    variants.push({ name, layout: { skeletonPath: skel, skeletonFormat, atlasPath: candidate, texturePaths }, premultipliedAlpha })
+    variants.push({
+      name,
+      layout: {
+        skeletonPath: skel,
+        skeletonFormat,
+        atlasPath: candidate,
+        texturePaths,
+      },
+      premultipliedAlpha,
+    })
   }
 
   return variants
@@ -211,7 +241,7 @@ export function detectAtlasPma(atlasText: string): boolean {
       continue
     // A line without ':' that isn't the texture filename is a region name —
     // we've left the header, stop scanning.
-    if (!trimmed.includes(':') && !trimmed.match(/\.(png|webp|jpg|jpeg)$/i))
+    if (!trimmed.includes(':') && !/\.(?:png|webp|jpg|jpeg)$/i.test(trimmed))
       break
     if (trimmed.toLowerCase() === 'pma:true')
       return true
@@ -304,15 +334,11 @@ export async function loadSpineZip(file: File | Blob | ArrayBuffer): Promise<Spi
     throw new Error('Spine ZIP must contain at least one skeleton+atlas pair')
   const layout = variants[0].layout
 
-  // Pass 2: materialize assets for ALL variants.
-  // NOTICE:
-  // Spine's Downloader has a heuristic for rawDataUris: if the value doesn't
-  // contain ".", it treats it as a data: URI and calls atob(). In Electron,
-  // blob URLs are `blob:null/<uuid>` (no dots), so the Downloader fails.
-  // Even with data: URIs, Spine's atob-based decode can corrupt binary data.
-  // We store raw decoded data (Uint8Array / string) alongside blob URLs and
-  // monkey-patch the Downloader's download methods to serve from memory.
-  // Removal condition: Spine ships a Blob-aware or buffer-aware loader.
+  // Pass 2: materialize assets for all variants.
+  // NOTICE: Spine's Downloader treats rawDataUris without "." as data: URIs and
+  // calls atob(). Electron's `blob:null/<uuid>` URLs lack a dot, so downloads fail;
+  // atob can corrupt binary data too. Serve stored bytes/strings via patched
+  // Downloader methods. Removal condition: Spine supports blobs or buffers.
   const rawData: Record<string, Uint8Array | string> = {}
 
   // Collect all unique paths across all variants.

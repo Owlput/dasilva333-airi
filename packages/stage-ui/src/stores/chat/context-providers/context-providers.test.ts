@@ -60,7 +60,7 @@ describe('chat context providers contracts', () => {
     it('feeds the card\'s durable active_expressions record, filtering negligible weights', () => {
       // Rewired (redesign v24): the source is the host-written card record — no renderer store involved.
       mockActiveCardRef.value.extensions.airi.active_state = {
-        active_expressions: { blush: 1, 'outfit-glasses': 0.8, ghost: 0.05 },
+        active_expressions: { 'blush': 1, 'outfit-glasses': 0.8, 'ghost': 0.05 },
       }
       const ctx = createExpressionsContext()
       expect(ctx).not.toBeNull()
@@ -80,7 +80,10 @@ describe('chat context providers contracts', () => {
     })
 
     it('returns formatted context with source="stickers" when stickers exist', () => {
-      mockStickersStore.currentLibrary = [{ label: 'sparkle' }, { label: 'heart' }]
+      mockStickersStore.currentLibrary = [
+        { label: 'sparkle' },
+        { label: 'heart' },
+      ]
       const ctx = createStickersContext()
       expect(ctx).not.toBeNull()
       expect(ctx?.source).toBe('stickers')
@@ -145,7 +148,13 @@ describe('chat context providers contracts', () => {
       expect(getEventSourceKey({
         source: 'expressions',
         contextId: 'system:expressions',
-        metadata: { source: { kind: 'plugin', plugin: { id: 'custom-plugin' }, id: 'inst-1' } },
+        metadata: {
+          source: {
+            kind: 'plugin',
+            plugin: { id: 'custom-plugin' },
+            id: 'inst-1',
+          },
+        },
       })).toBe('custom-plugin:inst-1')
     })
 

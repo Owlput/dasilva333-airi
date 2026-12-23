@@ -70,7 +70,10 @@ export function createProvidersSdkHook<TProvider extends { id: string }>(
     // contribution wins, the loser keeps its unique ids.
     const refused = host.collisions().filter(entry => entry.rejected === address)
     if (refused.length > 0) {
-      log.warn('provider catalogue collisions', { address, ids: refused.map(entry => entry.id) })
+      log.warn('provider catalogue collisions', {
+        address,
+        ids: refused.map(entry => entry.id),
+      })
     }
   }
 
@@ -103,7 +106,9 @@ export function createProvidersSdkHook<TProvider extends { id: string }>(
 
       // Placeholder marks this attempt current: if the platform's guard times out
       // or a newer hand-off starts, the late answer must not mutate the catalogue.
-      const attempt = { close: () => {} }
+      const attempt = {
+        close: () => {},
+      }
       bridgeRpcs.set(info.address, attempt)
       try {
         const installed = await installBridgeProviders({
@@ -120,7 +125,10 @@ export function createProvidersSdkHook<TProvider extends { id: string }>(
           return
         }
         bridgeRpcs.set(info.address, installed.rpc)
-        log.info('bridge providers installed', { address: info.address, providers: installed.providers.map(entry => entry.id) })
+        log.info('bridge providers installed', {
+          address: info.address,
+          providers: installed.providers.map(entry => entry.id),
+        })
         warnCollisions(info.address)
       }
       catch (error) {

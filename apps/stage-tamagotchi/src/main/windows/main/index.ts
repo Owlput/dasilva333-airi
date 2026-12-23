@@ -46,13 +46,17 @@ export async function setupMainWindow(params: {
   const getConfig = (): InferOutput<typeof globalAppConfigSchema> => params.appConfig.get() ?? { language: 'en', windows: [], microphoneToggleHotkey: 'Scroll' }
   const updateConfig = (newData: InferOutput<typeof globalAppConfigSchema>) => params.appConfig.update(newData)
 
-  const mainWindowConfig = getConfig().windows?.find((w: any) => w.title === 'AIRI' && w.tag === 'main')
+  const mainWindowConfig = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
   const orientation = mainWindowConfig?.orientation || 'vertical'
-  let width = mainWindowConfig?.width ?? mainWindowConfig?.snapshot?.width ?? (orientation === 'vertical' ? 56.0 : 300.0)
-  let height = mainWindowConfig?.height ?? mainWindowConfig?.snapshot?.height ?? (orientation === 'vertical' ? 300.0 : 56.0)
+  let width = mainWindowConfig?.width ?? mainWindowConfig?.snapshot?.width ?? (orientation === 'vertical'
+    ? 56.0
+    : 300.0)
+  let height = mainWindowConfig?.height ?? mainWindowConfig?.snapshot?.height ?? (orientation === 'vertical'
+    ? 300.0
+    : 56.0)
   let x = mainWindowConfig?.x ?? mainWindowConfig?.snapshot?.x
   let y = mainWindowConfig?.y ?? mainWindowConfig?.snapshot?.y
-  if (x !== undefined && y !== undefined && !isNaN(x) && !isNaN(y)) {
+  if (x !== undefined && y !== undefined && !Number.isNaN(x) && !Number.isNaN(y)) {
     const valid = ensureWindowInVisibleBounds({
       x: Math.round(x),
       y: Math.round(y),
@@ -97,8 +101,8 @@ export async function setupMainWindow(params: {
   window.setAlwaysOnTop(true, 'screen-saver', 2)
 
   // Attach config for RPC sync
-  ;(window as any).__airi_config = mainWindowConfig
-  ;(window as any).__is_main_window = true
+  ;(window as unknown).__airi_config = mainWindowConfig
+  ;(window as unknown).__is_main_window = true
 
   window.setMovable(!mainWindowConfig?.locked)
   window.setResizable(false)
@@ -120,14 +124,18 @@ export async function setupMainWindow(params: {
   // }
 
   function restoreBounds() {
-    const mainWindow = getConfig().windows?.find((w: any) => w.title === 'AIRI' && w.tag === 'main')
+    const mainWindow = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
     // console.log('[MainWindow] restoreBounds read config:', JSON.stringify(mainWindow, null, 2))
     const x = mainWindow?.x ?? mainWindow?.snapshot?.x
     const y = mainWindow?.y ?? mainWindow?.snapshot?.y
     const orientation = mainWindow?.orientation || 'vertical'
-    const width = mainWindow?.width ?? (orientation === 'vertical' ? 56.0 : 300.0)
-    const height = mainWindow?.height ?? (orientation === 'vertical' ? 300.0 : 56.0)
-    if (x !== undefined && y !== undefined && !isNaN(x) && !isNaN(y)) {
+    const width = mainWindow?.width ?? (orientation === 'vertical'
+      ? 56.0
+      : 300.0)
+    const height = mainWindow?.height ?? (orientation === 'vertical'
+      ? 300.0
+      : 56.0)
+    if (x !== undefined && y !== undefined && !Number.isNaN(x) && !Number.isNaN(y)) {
       const valid = ensureWindowInVisibleBounds({
         x: Math.round(x),
         y: Math.round(y),
@@ -148,7 +156,7 @@ export async function setupMainWindow(params: {
       window.show()
     }
     // NOTICE: on some platforms/transparency settings, first bounds application might be ignored
-    setTimeout(() => restoreBounds(), 500)
+    setTimeout(restoreBounds, 500)
   })
 
   window.webContents.on('did-finish-load', () => {
@@ -185,14 +193,16 @@ export async function setupMainWindow(params: {
       config.windows = []
     }
 
-    const existingConfigIndex = config.windows.findIndex((w: any) => w.title === 'AIRI' && w.tag === 'main')
-    const existingConfig = existingConfigIndex !== -1 ? config.windows[existingConfigIndex] : null
+    const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
+    const existingConfig = existingConfigIndex !== -1
+      ? config.windows[existingConfigIndex]
+      : null
 
     if (existingConfig?.locked) {
       return
     }
 
-    const state = (window as any).__control_strip_state
+    const state = (window as unknown).__control_strip_state
     if (!state) {
       // Skip saving bounds if the renderer hasn't synced the control strip state yet.
       // This prevents startup and shutdown bounds-changed events from overwriting
@@ -207,17 +217,25 @@ export async function setupMainWindow(params: {
     const activePopover = state?.activePopover || null
     const placement = state?.lastPlacement || 'bottom'
 
-    const savedW = orientation === 'vertical' ? 56 : stripLength
-    const savedH = orientation === 'vertical' ? stripLength : 56
+    const savedW = orientation === 'vertical'
+      ? 56
+      : stripLength
+    const savedH = orientation === 'vertical'
+      ? stripLength
+      : 56
 
     if (activePopover) {
       if (orientation === 'vertical') {
-        savedX = newBounds.x + (placement === 'left' ? 268 : 0)
+        savedX = newBounds.x + (placement === 'left'
+          ? 268
+          : 0)
         savedY = newBounds.y + (newBounds.height - stripLength) / 2
       }
       else {
         savedX = newBounds.x + (newBounds.width - stripLength) / 2
-        savedY = newBounds.y + (placement === 'top' ? 280 : 0)
+        savedY = newBounds.y + (placement === 'top'
+          ? 280
+          : 0)
       }
     }
 
@@ -240,7 +258,7 @@ export async function setupMainWindow(params: {
         backgroundColor: state.backgroundColor,
       }
       config.windows.push(newWin)
-      ;(window as any).__airi_config = newWin
+      ;(window as unknown).__airi_config = newWin
     }
     else {
       const currentConfig = config.windows[existingConfigIndex]
@@ -255,12 +273,12 @@ export async function setupMainWindow(params: {
         backgroundColor: state.backgroundColor,
       }
       config.windows[existingConfigIndex] = updatedWin
-      ;(window as any).__airi_config = updatedWin
+      ;(window as unknown).__airi_config = updatedWin
     }
 
     // console.log('[MainWindow] handleNewBounds saving updated config:', JSON.stringify((window as any).__airi_config, null, 2))
     updateConfig(config)
-    window.webContents.send('eventa:event:electron:windows:main:config-changed', (window as any).__airi_config)
+    window.webContents.send('eventa:event:electron:windows:main:config-changed', (window as unknown).__airi_config)
   }
 
   const throttledHandleNewBounds = throttle(handleNewBounds, 200)

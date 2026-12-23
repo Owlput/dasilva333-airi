@@ -8,13 +8,40 @@
  */
 import type { Live2DInspectableRenderer } from './live'
 
-import { RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
 
 import { liveRendererFor, registerLiveRenderer, watchLiveRenderers } from './live'
 
-function fakeRenderer(tag: string): Live2DInspectableRenderer {
-  return { tag } as unknown as Live2DInspectableRenderer
+function fakeRenderer(tag: string): Live2DInspectableRenderer & { tag: string } {
+  return {
+    tag,
+    state: () => ({ readiness: RendererMountReadinessState.MODEL_LOADED }),
+    load: async () => ({ ok: true }),
+    applyExpression: async () => true,
+    playMotion: async () => true,
+    applyProfile: async () => 'applied',
+    setGaze: () => true,
+    setCaption: () => {},
+    reset: async () => true,
+    capture: async () => null,
+    occupiesPoint: () => false,
+    hitTest: () => null,
+    stopAll: () => {},
+    setVisible: () => {},
+    setPaused: () => {},
+    applyPointer: () => {},
+    setPointerAt: () => {},
+    dispose: () => {},
+    onChange: () => () => {},
+    atlases: () => [],
+    replaceAtlas: async () => false,
+    drawables: () => [],
+    setDrawableHidden: () => true,
+    parts: () => [],
+    setPartHidden: () => true,
+    parameters: () => [],
+  }
 }
 
 const PREVIEW = RendererMountSurfaceKind.PREVIEW

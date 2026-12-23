@@ -102,8 +102,18 @@ interface GamePreset {
 
 const GAME_PRESETS: GamePreset[] = [
   { id: '2048', title: '2048 Retro Canvas', engine: 'canvas-2048' },
-  { id: 'msdos_Doom_1993', title: 'Doom (Shareware 1993)', engine: 'jsdos', bundleUrl: 'https://v8.js-dos.com/bundles/doom.jsdos' },
-  { id: 'digger_1983', title: 'Digger (1983)', engine: 'jsdos', bundleUrl: 'https://v8.js-dos.com/bundles/digger.jsdos' },
+  {
+    id: 'msdos_Doom_1993',
+    title: 'Doom (Shareware 1993)',
+    engine: 'jsdos',
+    bundleUrl: 'https://v8.js-dos.com/bundles/doom.jsdos',
+  },
+  {
+    id: 'digger_1983',
+    title: 'Digger (1983)',
+    engine: 'jsdos',
+    bundleUrl: 'https://v8.js-dos.com/bundles/digger.jsdos',
+  },
   { id: 'msdos_Prince_of_Persia_1990', title: 'Prince of Persia (1990)', engine: 'jsdos' },
   { id: 'msdos_Oregon_Trail_The_1990', title: 'The Oregon Trail (1990)', engine: 'jsdos' },
   { id: 'msdos_Wolfenstein_3D_1992', title: 'Wolfenstein 3D (1992)', engine: 'jsdos' },
@@ -113,16 +123,17 @@ const GAME_PRESETS: GamePreset[] = [
 
 // --- JS-DOS WebAssembly Engine State ---
 const dosContainerRef = ref<HTMLDivElement | null>(null)
-let dosPlayerInstance: any = null
-let currentCommandInterface: any = null
+const canvasRef = ref<HTMLCanvasElement | null>(null)
+let dosPlayerInstance: unknown = null
+let currentCommandInterface: unknown = null
 let isJsDosLoaded = false
 
-async function ensureJsDosLoaded(): Promise<any> {
-  if (typeof (window as any).Dos === 'function') {
-    return (window as any).Dos
+async function ensureJsDosLoaded(): Promise<unknown> {
+  if (typeof (window as unknown).Dos === 'function') {
+    return (window as unknown).Dos
   }
   if (isJsDosLoaded) {
-    return (window as any).Dos
+    return (window as unknown).Dos
   }
 
   // Inject CSS
@@ -149,7 +160,7 @@ async function ensureJsDosLoaded(): Promise<any> {
     })
   }
 
-  return (window as any).Dos
+  return (window as unknown).Dos
 }
 
 // Download stream with percentage reporting
@@ -159,7 +170,9 @@ async function fetchWithProgress(url: string, onProgress?: (pct: number) => void
     throw new Error(`HTTP ${response.status} fetching ${url}`)
 
   const contentLength = response.headers.get('content-length')
-  const total = contentLength ? Number.parseInt(contentLength, 10) : 0
+  const total = contentLength
+    ? Number.parseInt(contentLength, 10)
+    : 0
 
   if (!response.body || total === 0) {
     return await response.arrayBuffer()
@@ -206,7 +219,7 @@ async function resolveArchiveOrgBundle(identifier: string): Promise<ArchiveOrgRe
   if (!res.ok)
     throw new Error(`Failed to fetch metadata for ${identifier} (HTTP ${res.status})`)
   const data = await res.json()
-  const manifest: any[] = data?.files || data?.result || []
+  const manifest: unknown[] = data?.files || data?.result || []
   const emulatorStart: string | undefined = data?.metadata?.emulator_start
 
   console.info(`[Arcade] Archive manifest has ${manifest.length} files. emulator_start:`, emulatorStart)
@@ -289,7 +302,9 @@ async function mountDosGame(buffer: ArrayBuffer | ArrayBufferLike, gameTitle: st
       if (basFile) {
         let basText = await basFile.async('string')
         if (basText.includes('stopTime# - startTime#') && !basText.includes('IF stopTime# <= startTime#')) {
-          const nl = basText.includes('\r\n') ? '\r\n' : '\n'
+          const nl = basText.includes('\r\n')
+            ? '\r\n'
+            : '\n'
           basText = basText.replace(
             /speed\s*=\s*speed\s*\*\s*0?\.5\s*\/\s*\(\s*stopTime#\s*-\s*startTime#\s*\)/gi,
             `IF stopTime# <= startTime# THEN stopTime# = startTime# + .055${nl}speed = speed * .5 / (stopTime# - startTime#)`,
@@ -301,7 +316,9 @@ async function mountDosGame(buffer: ArrayBuffer | ArrayBufferLike, gameTitle: st
 
         // Subscript out of range guard on SUB Set: restore missing sisterRow calculation if corrupted
         if (basText.includes('SUB Set') && !basText.includes('sisterRow = row + arena(row, col).sister')) {
-          const nl = basText.includes('\r\n') ? '\r\n' : '\n'
+          const nl = basText.includes('\r\n')
+            ? '\r\n'
+            : '\n'
           basText = basText.replace(
             /(topFlag\s*=\s*arena\(row,\s*col\)\.sister[^\r\n]*)/gi,
             `$1${nl}        sisterRow = row + arena(row, col).sister`,
@@ -313,7 +330,9 @@ async function mountDosGame(buffer: ArrayBuffer | ArrayBufferLike, gameTitle: st
 
         // Defensive bounds guard for arena(sisterRow, col)
         if (basText.includes('sisterColor = arena(sisterRow, col).acolor') && !basText.includes('IF sisterRow <= 0')) {
-          const nl = basText.includes('\r\n') ? '\r\n' : '\n'
+          const nl = basText.includes('\r\n')
+            ? '\r\n'
+            : '\n'
           basText = basText.replace(
             /sisterColor\s*=\s*arena\(sisterRow,\s*col\)\.acolor/gi,
             `IF sisterRow <= 0 OR sisterRow > 50 THEN sisterRow = row + arena(row, col).sister${nl}        sisterColor = arena(sisterRow, col).acolor`,
@@ -348,7 +367,20 @@ async function mountDosGame(buffer: ArrayBuffer | ArrayBufferLike, gameTitle: st
         console.info('[Arcade] Candidate executables found:', executables)
 
         // Exclude DOS utility & configuration binaries
-        const IGNORED_BINS = ['setup', 'install', 'config', 'settings', 'sound', 'setsound', 'choice', 'readme', 'help', 'terrain', 'dos4gw', 'cwspd']
+        const IGNORED_BINS = [
+          'setup',
+          'install',
+          'config',
+          'settings',
+          'sound',
+          'setsound',
+          'choice',
+          'readme',
+          'help',
+          'terrain',
+          'dos4gw',
+          'cwspd',
+        ]
         const validCandidates = executables.filter((e) => {
           const filename = e.split(/[/\\]/).pop()?.toLowerCase() || ''
           const base = filename.replace(/\.(?:exe|com|bat)$/i, '')
@@ -376,8 +408,12 @@ async function mountDosGame(buffer: ArrayBuffer | ArrayBufferLike, gameTitle: st
       // Format DOS autoexec commands
       const trimmedCmd = execCmd.trim()
       const firstSpaceIdx = trimmedCmd.indexOf(' ')
-      const binaryPart = firstSpaceIdx !== -1 ? trimmedCmd.slice(0, firstSpaceIdx) : trimmedCmd
-      const argsPart = firstSpaceIdx !== -1 ? trimmedCmd.slice(firstSpaceIdx) : ''
+      const binaryPart = firstSpaceIdx !== -1
+        ? trimmedCmd.slice(0, firstSpaceIdx)
+        : trimmedCmd
+      const argsPart = firstSpaceIdx !== -1
+        ? trimmedCmd.slice(firstSpaceIdx)
+        : ''
 
       const cleanBinary = binaryPart.replace(/\//g, '\\')
       const lastSlashIdx = cleanBinary.lastIndexOf('\\')
@@ -506,12 +542,12 @@ ${autoexecLines}
       local: true,
       urlToKey: async () => currentGameIdentifier.value,
     },
-    onEvent: (event: string, ci: any) => {
+    onEvent: (event: string, ci: unknown) => {
       console.info('[Arcade] Dos onEvent:', event)
       if (event === 'ci-ready') {
         currentCommandInterface = ci
         if (typeof window !== 'undefined') {
-          const win = window as any
+          const win = window as unknown
           win.__AIRI_ARCADE_CI__ = ci
           win.__AIRI_ARCADE_CLICK__ = executeClick
           win.__AIRI_ARCADE_DRAG__ = executeDrag
@@ -575,7 +611,7 @@ async function launchDosGame(game: { identifier: string, title: string, bundleUr
     // Store ready-to-run bundle in IndexedDB for 100% offline instant replay
     await arcadeCacheStore.setItem(game.identifier, readyBuffer)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Arcade] Failed to launch game:', err)
     triggerReactiveReaction(`Oops, failed to boot ${game.title}: ${err.message || err}`, 'panicked')
     isDosEngineLoading.value = false
@@ -605,7 +641,7 @@ async function launchCustomFile(file: File) {
     // Cache ready custom upload
     await arcadeCacheStore.setItem(customId, readyBuffer)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Arcade] Failed to launch custom file:', err)
     triggerReactiveReaction(`Could not launch ${file.name}: ${err.message || err}`, 'panicked')
     isDosEngineLoading.value = false
@@ -684,7 +720,7 @@ const activeProvisioningConfig = ref<ArcadeProvisioningConfig | null>(null)
 const latestCalibrationTrace = ref<CalibrationTelemetryTrace | null>(null)
 const pendingCustomFile = ref<File | null>(null)
 
-function handleSelectGameFromHub(game: any) {
+function handleSelectGameFromHub(game: unknown) {
   selectedGameForProvisioning.value = game
   isProvisioningOpen.value = true
 }
@@ -878,7 +914,9 @@ function handleStartLiveReflexTest(code: string) {
           let rowStr = ''
           for (let c = 0; c < diffWidth; c++) {
             const idx = (r * diffWidth + c) * 4
-            rowStr += (data[idx] + data[idx + 1] + data[idx + 2] > 40) ? '1' : '0'
+            rowStr += (data[idx] + data[idx + 1] + data[idx + 2] > 40)
+              ? '1'
+              : '0'
           }
           currentGrid.push(rowStr)
         }
@@ -901,8 +939,12 @@ function handleStartLiveReflexTest(code: string) {
 
         const diff = {
           t: Date.now() - testStartTime,
-          added: added.length > 0 ? added : undefined,
-          removed: removed.length > 0 ? removed : undefined,
+          added: added.length > 0
+            ? added
+            : undefined,
+          removed: removed.length > 0
+            ? removed
+            : undefined,
         }
 
         const state = extractor(prevGrid, currentGrid, diff, diffUtils)
@@ -941,7 +983,7 @@ function handleStartLiveReflexTest(code: string) {
       }
     }, 150)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(`Failed to compile extractor: ${err.message}`)
     handleStopLiveReflexTest()
   }
@@ -994,7 +1036,9 @@ const availableGameOptions = computed(() => {
   const acquired = arcadeKnowledgeStore.allProfiles.map(p => ({
     id: p.gameId,
     title: `🧠 ${p.gameTitle}`,
-    engine: p.gameId === '2048' ? ('canvas-2048' as const) : ('jsdos' as const),
+    engine: p.gameId === '2048'
+      ? ('canvas-2048' as const)
+      : ('jsdos' as const),
     isAcquired: true,
   }))
 
@@ -1081,7 +1125,7 @@ async function handleQuickSave() {
       triggerReactiveReaction(`💾 QuickSave snapshot stored for ${currentGameTitle.value}!`, 'smug')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Arcade] QuickSave error:', err)
     triggerReactiveReaction(`Failed to create savestate: ${err.message || err}`, 'panicked')
   }
@@ -1131,28 +1175,28 @@ async function handleQuickLoad() {
     if (baseBuffer instanceof Blob) {
       rawBaseBuffer = await (baseBuffer as Blob).arrayBuffer()
     }
-    else if ((baseBuffer as any) instanceof ArrayBuffer) {
+    else if ((baseBuffer as unknown) instanceof ArrayBuffer) {
       rawBaseBuffer = baseBuffer as ArrayBuffer
     }
-    else if ((baseBuffer as any).buffer instanceof ArrayBuffer) {
-      rawBaseBuffer = (baseBuffer as any).buffer
+    else if ((baseBuffer as unknown).buffer instanceof ArrayBuffer) {
+      rawBaseBuffer = (baseBuffer as unknown).buffer
     }
     else {
-      rawBaseBuffer = baseBuffer as any
+      rawBaseBuffer = baseBuffer as unknown
     }
 
     let stateBytes: Uint8Array | ArrayBuffer
     if (state instanceof Blob) {
       stateBytes = await (state as Blob).arrayBuffer()
     }
-    else if ((state as any) instanceof Uint8Array) {
+    else if ((state as unknown) instanceof Uint8Array) {
       stateBytes = state as Uint8Array
     }
-    else if ((state as any).buffer instanceof ArrayBuffer) {
-      stateBytes = new Uint8Array((state as any).buffer)
+    else if ((state as unknown).buffer instanceof ArrayBuffer) {
+      stateBytes = new Uint8Array((state as unknown).buffer)
     }
     else {
-      stateBytes = state as any
+      stateBytes = state as unknown
     }
 
     // 2. Merge delta savegame files into base bundle
@@ -1179,7 +1223,7 @@ async function handleQuickLoad() {
     dosLoadingProgress.value = 'Booting DOSBox with savestate...'
     await mountDosGame(mergedBuffer, currentGameTitle.value, emulatorStart)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Arcade] QuickLoad error:', err)
     triggerReactiveReaction(`Failed to load savestate: ${err.message || err}`, 'panicked')
     isDosEngineLoading.value = false
@@ -1201,7 +1245,9 @@ async function loadCustomPromptForGame(gameId: string) {
         const knowledgePrompt = `[ACQUIRED GAME INTELLIGENCE - ${acquired.gameTitle}]
 Architecture: ${acquired.motionArchitecture} | Pace: ${acquired.gameplayPace} | Persona: ${acquired.persona}
 Strategy: ${acquired.strategySummary}
-${acquired.rulesAddendum ? `\nTactical Directives & Hazard Avoidance:\n${acquired.rulesAddendum}` : ''}`
+${acquired.rulesAddendum
+  ? `\nTactical Directives & Hazard Avoidance:\n${acquired.rulesAddendum}`
+  : ''}`
         arcadeAgent.customPromptAddendum.value = knowledgePrompt
         hasCustomPrompt.value = true
       }
@@ -1253,7 +1299,6 @@ watch(currentGameIdentifier, (newId) => {
 })
 
 // --- Game Engine State (2048 Retro Canvas) ---
-const canvasRef = ref<HTMLCanvasElement | null>(null)
 const isCanvasFocused = ref(false)
 const score = ref(0)
 const bestScore = ref(0)
@@ -1275,7 +1320,7 @@ let audioCtx: AudioContext | null = null
 
 function getAudioContext(): AudioContext {
   if (!audioCtx) {
-    const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext
+    const AudioCtxClass = window.AudioContext || (window as unknown).webkitAudioContext
     audioCtx = new AudioCtxClass()
   }
   if (audioCtx.state === 'suspended') {
@@ -1332,7 +1377,9 @@ function spawnRandomTile() {
   if (emptyCoords.length === 0)
     return
   const [r, c] = emptyCoords[Math.floor(Math.random() * emptyCoords.length)]
-  board[r][c] = Math.random() < 0.9 ? 2 : 4
+  board[r][c] = Math.random() < 0.9
+    ? 2
+    : 4
 }
 
 function initGame() {
@@ -1389,7 +1436,11 @@ function drawBoard() {
       // Value text
       if (val > 0) {
         ctx.fillStyle = tileStyle.text
-        ctx.font = `bold ${val >= 1024 ? 22 : val >= 128 ? 26 : 30}px monospace`
+        ctx.font = `bold ${val >= 1024
+          ? 22
+          : val >= 128
+            ? 26
+            : 30}px monospace`
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillText(val.toString(), x + tileSize / 2, y + tileSize / 2)
@@ -1402,12 +1453,16 @@ function drawBoard() {
     ctx.fillStyle = 'rgba(10, 10, 15, 0.82)'
     ctx.fillRect(0, 0, w, h)
 
-    ctx.fillStyle = isGameWon.value ? '#00f5d4' : isGameOver.value ? '#ff0054' : '#edf2f4'
+    ctx.fillStyle = isGameWon.value
+      ? '#00f5d4'
+      : isGameOver.value ? '#ff0054' : '#edf2f4'
     ctx.font = 'bold 32px monospace'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
 
-    const title = isGameWon.value ? 'VICTORY 2048!' : isGameOver.value ? 'GAME OVER' : 'PAUSED'
+    const title = isGameWon.value
+      ? 'VICTORY 2048!'
+      : isGameOver.value ? 'GAME OVER' : 'PAUSED'
     ctx.fillText(title, w / 2, h / 2 - 18)
 
     ctx.fillStyle = '#a0a0b0'
@@ -1497,7 +1552,11 @@ function move(direction: 'left' | 'right' | 'up' | 'down'): boolean {
     if (score.value > bestScore.value) {
       bestScore.value = score.value
     }
-    playBeep(turnPoints > 0 ? 580 : 340, turnPoints > 0 ? 100 : 50)
+    playBeep(turnPoints > 0
+      ? 580
+      : 340, turnPoints > 0
+      ? 100
+      : 50)
     spawnRandomTile()
     checkGameState()
     drawBoard()
@@ -1611,7 +1670,9 @@ watch(() => chatStream.streamingMessage.content, (newContent) => {
       target.text = typeof newContent === 'string'
         ? newContent
         : Array.isArray(newContent)
-          ? newContent.map(part => 'text' in part ? part.text : '').join('')
+          ? newContent.map(part => 'text' in part
+              ? part.text
+              : '').join('')
           : String(newContent || '')
       target.emotion = 'smug'
       scrollToBottom()
@@ -1667,7 +1728,9 @@ function getGameGreeting(title: string): { text: string, emotion: BackseatMessag
 }
 
 async function captureCurrentGameFrame(options: { withGrid?: boolean } = {}): Promise<{ dataUrl: string, base64: string, mimeType: string } | null> {
-  const withGrid = options.withGrid !== undefined ? options.withGrid : showGridOverlay.value
+  const withGrid = options.withGrid !== undefined
+    ? options.withGrid
+    : showGridOverlay.value
   try {
     if (activeEngine.value === 'jsdos') {
       if (currentCommandInterface && typeof currentCommandInterface.screenshot === 'function') {
@@ -1689,7 +1752,9 @@ async function captureCurrentGameFrame(options: { withGrid?: boolean } = {}): Pr
               : {
                   dataUrl: shot,
                   base64: shot.split(',')[1] || shot,
-                  mimeType: shot.startsWith('data:image/png') ? 'image/png' : 'image/jpeg',
+                  mimeType: shot.startsWith('data:image/png')
+                    ? 'image/png'
+                    : 'image/jpeg',
                 }
           }
         }
@@ -1803,13 +1868,15 @@ async function dispatchUserMessage(text: string, frame?: { dataUrl: string, base
       scrollToBottom()
 
       const attachmentsToSend = frame
-        ? [{
-            type: 'image' as const,
-            data: frame.base64,
-            mimeType: frame.mimeType,
-            fileName: `${currentGameIdentifier.value}_snap.jpg`,
-            size: 0,
-          }]
+        ? [
+            {
+              type: 'image' as const,
+              data: frame.base64,
+              mimeType: frame.mimeType,
+              fileName: `${currentGameIdentifier.value}_snap.jpg`,
+              size: 0,
+            },
+          ]
         : []
 
       const systemPrefix = `[Arcade Spectator Mode: You are live-spectating the user playing "${currentGameTitle.value}". Give a quick, energetic, in-character reaction or gaming advice (1-2 sentences) on what you see.] `
@@ -1870,12 +1937,18 @@ async function handleSendAdvice(presetText?: string) {
 // --- Option A: Autonomous Turn & Co-pilot Execution Primitives ---
 
 async function executeClick(normX: number, normY: number, button: 'left' | 'right' | 'middle' = 'left') {
-  const btn = button === 'right' ? 2 : button === 'middle' ? 1 : 0
+  const btn = button === 'right'
+    ? 2
+    : button === 'middle'
+      ? 1
+      : 0
   const normClampedX = Math.max(0, Math.min(1000, normX))
   const normClampedY = Math.max(0, Math.min(1000, normY))
 
   if (activeEngine.value === 'jsdos') {
-    const ci = currentCommandInterface || (typeof window !== 'undefined' ? (window as any).__AIRI_ARCADE_CI__ : null)
+    const ci = currentCommandInterface || (typeof window !== 'undefined'
+      ? (window as unknown).__AIRI_ARCADE_CI__
+      : null)
     if (ci) {
       try {
         let gameX = normClampedX / 1000
@@ -1925,7 +1998,9 @@ async function executeDrag(fromNormX: number, fromNormY: number, toNormX: number
   const normEndY = Math.max(0, Math.min(1000, toNormY))
 
   if (activeEngine.value === 'jsdos') {
-    const ci = currentCommandInterface || (typeof window !== 'undefined' ? (window as any).__AIRI_ARCADE_CI__ : null)
+    const ci = currentCommandInterface || (typeof window !== 'undefined'
+      ? (window as unknown).__AIRI_ARCADE_CI__
+      : null)
     if (ci) {
       try {
         let startX = normStartX / 1000
@@ -2011,8 +2086,12 @@ function resolveKeyDetails(rawKey: string): { key: string, code: string, keyCode
   const charCode = k.toUpperCase().charCodeAt(0)
   return {
     key: k,
-    code: /^\d$/.test(k) ? `Digit${k}` : `Key${k.toUpperCase()}`,
-    keyCode: Number.isNaN(charCode) ? 0 : charCode,
+    code: /^\d$/.test(k)
+      ? `Digit${k}`
+      : `Key${k.toUpperCase()}`,
+    keyCode: Number.isNaN(charCode)
+      ? 0
+      : charCode,
   }
 }
 
@@ -2080,9 +2159,13 @@ async function executeTypeText(text: string) {
 
 function createCurrentGameAdapter(): GameAdapter {
   return {
-    id: activeEngine.value === 'jsdos' ? (currentGameIdentifier.value || 'jsdos') : 'canvas-2048',
+    id: activeEngine.value === 'jsdos'
+      ? (currentGameIdentifier.value || 'jsdos')
+      : 'canvas-2048',
     title: currentGameTitle.value,
-    engine: activeEngine.value === 'jsdos' ? 'jsdos' : 'html5-canvas',
+    engine: activeEngine.value === 'jsdos'
+      ? 'jsdos'
+      : 'html5-canvas',
     captureFrame: async () => {
       const frame = await captureCurrentGameFrame({ withGrid: showGridOverlay.value })
       return frame?.dataUrl || null

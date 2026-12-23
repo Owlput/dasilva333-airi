@@ -1205,7 +1205,7 @@ export interface Nan0PclClaim {
 }
 
 export interface Nan0EntityLedgerAdapter {
-  getOrCreateEntity?: (label: string, type?: string, attributes?: Record<string, any>) => unknown
+  getOrCreateEntity?: (label: string, type?: string, attributes?: Record<string, unknown>) => unknown
   applyPCLClaim?: (claim: {
     subject: string
     predicate: string

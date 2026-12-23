@@ -52,7 +52,9 @@ const harness = createHarness({
   steps: () => (panel.value?.activeSteps ?? []).map(step => ({ id: step.id, label: step.label })),
   currentStep: () => panel.value?.currentStepId ?? '',
   draft: () => draftStore.state as Partial<OnboardingV3DraftState>,
-  cards: () => [...cardStore.cards.entries()].map(([id, card]) => {
+  cards: () => [
+    ...cardStore.cards.entries(),
+  ].map(([id, card]) => {
     // The store normalises a card to its own shape, which lifts `data` to the top level;
     // a card that still carries `data` is read both ways.
     const data = card as {
@@ -92,7 +94,7 @@ const harness = createHarness({
   },
 })
 
-;(window as unknown as { __onboarding: typeof harness }).__onboarding = harness
+Object.assign(window, { __onboarding: harness })
 console.info('[host] setup: harness installed')
 
 onMounted(() => {

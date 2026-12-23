@@ -45,7 +45,7 @@ describe('downloadModel', () => {
           'content-length': String(payload.byteLength),
         },
       },
-    )) as unknown as typeof fetch
+    )) as typeof fetch
     try {
       const progress: number[] = []
       const file = await downloadModel(sample, {
@@ -63,7 +63,7 @@ describe('downloadModel', () => {
 
   it('falls back to the catalog estimate when the response declares no length', async () => {
     const original = globalThis.fetch
-    globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3]))) as unknown as typeof fetch
+    globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3]))) as typeof fetch
     try {
       const seen: Array<{ received: number, total: number }> = []
       const file = await downloadModel(sample, {
@@ -84,16 +84,15 @@ describe('downloadModel', () => {
     let bodyRead = false
     globalThis.fetch = (async () => {
       const response = new Response('nope', { status: 404 })
-      return {
-        ok: response.ok,
-        status: response.status,
-        headers: response.headers,
-        get body() {
+      const body = response.body
+      Object.defineProperty(response, 'body', {
+        get() {
           bodyRead = true
-          return response.body
+          return body
         },
-      }
-    }) as unknown as typeof fetch
+      })
+      return response
+    }) as typeof fetch
     try {
       await expect(downloadModel(sample)).rejects.toThrow('HTTP 404')
       expect(bodyRead).toBe(false)

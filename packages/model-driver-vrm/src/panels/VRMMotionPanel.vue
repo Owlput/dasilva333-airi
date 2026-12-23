@@ -19,6 +19,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { VRMMotionEngine } from '../settings'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
@@ -68,9 +69,7 @@ async function persistEngine(value: VRMMotionEngine) {
     await writeMotionSettings(props.services, { engine: value }, { engine: value })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -85,9 +84,7 @@ async function load() {
       error.value = t('model-drivers.vrm.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -167,9 +164,7 @@ async function onFiles(event: Event) {
     notice.value = t('model-drivers.vrm.motion.imported', { count: files.length })
   }
   catch (cause) {
-    notice.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    notice.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     busy.value = false

@@ -12,27 +12,35 @@ import readline from 'node:readline'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { createAuthSdk } from '../sdks/sdk-auth.mjs'
-import { createChatSdk } from '../sdks/sdk-chat.mjs'
-import { createTelemetrySdk } from '../sdks/sdk-telemetry.mjs'
-import { createPlatform } from '../src/platform.mjs'
-import { createBundledSource, createFilePolicyStore, createFsSource } from '../src/runtime-sources.mjs'
+import { createAuthSdk } from '../sdks/sdk-auth'
+import { createChatSdk } from '../sdks/sdk-chat'
+import { createTelemetrySdk } from '../sdks/sdk-telemetry'
+import { createPlatform } from '../src/platform'
+import { createBundledSource, createFilePolicyStore, createFsSource } from '../src/runtime-sources'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const chat = createChatSdk()
 const telemetry = createTelemetrySdk()
-const auth = createAuthSdk({ tokens: new Set(['valid-token']) })
+const auth = createAuthSdk({
+  tokens: new Set(['valid-token']),
+})
 const platform = createPlatform({
   store: createFilePolicyStore(join(root, 'state', 'devtools-policy.json')),
   authSdk: auth,
   initTimeoutMs: 400,
 })
-platform.addSource(createFsSource({ id: 'fs', dir: join(root, 'state', 'runs', 'devtools', 'user-plugins'), category: 'user', runtime: 'node' }))
-platform.addSource(createBundledSource({ id: 'bundled', dir: join(root, 'state', 'runs', 'devtools', 'bundled'), runtime: 'node' }))
-await platform.registerSdkHook('chat', chat.hook)
-await platform.registerSdkHook('telemetry', telemetry.hook)
-
+platform.addSource(createFsSource({
+  id: 'fs',
+  dir: join(root, 'state', 'runs', 'devtools', 'user-plugins'),
+  category: 'user',
+  runtime: 'node',
+}))
+platform.addSource(createBundledSource({
+  id: 'bundled',
+  dir: join(root, 'state', 'runs', 'devtools', 'bundled'),
+  runtime: 'node',
+}))
 async function render() {
   const lines = []
   lines.push('\n┌── registry (§5.6) ────────────────────────────────────────────────')
@@ -71,7 +79,9 @@ async function render() {
 
 function pad(str, n) {
   const s = String(str)
-  return s.length >= n ? s.slice(0, n) : s + ' '.repeat(n - s.length)
+  return s.length >= n
+    ? s.slice(0, n)
+    : s + ' '.repeat(n - s.length)
 }
 
 const help = `
@@ -92,56 +102,72 @@ async function main() {
   cpSync(join(root, 'fixtures', 'user-plugins'), userDir, { recursive: true })
   cpSync(join(root, 'fixtures', 'bundled'), bundledDir, { recursive: true })
 
+  await platform.registerSdkHook('chat', chat.hook)
+  await platform.registerSdkHook('telemetry', telemetry.hook)
   await platform.start()
-  console.log(await render())
+  console.info(await render())
 
   if (process.argv.includes('--once')) {
     process.exit(0)
   }
 
-  console.log(help)
+  console.info(help)
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
   for await (const raw of rl) {
     const [cmd, ...rest] = raw.trim().split(/\s+/)
     try {
       switch (cmd) {
         case 'enable':
-          await platform.enable(rest[0]); break
+          await platform.enable(rest[0])
+          break
         case 'disable':
-          await platform.disable(rest[0]); break
+          await platform.disable(rest[0])
+          break
         case 'load':
-          await platform.load(rest[0]); break
+          await platform.load(rest[0])
+          break
         case 'ensure':
-          await platform.ensureLoaded(rest[0]); break
+          await platform.ensureLoaded(rest[0])
+          break
         case 'override':
-          await platform.overrideLoad(rest[0]); break
+          await platform.overrideLoad(rest[0])
+          break
         case 'reload': {
           const result = await platform.reload(rest[0], { reimport: rest[1] === 'reimport' })
-          console.log(`⟳ reload ${rest[0]} → ${result.mode}`)
+          console.info(`⟳ reload ${rest[0]} → ${result.mode}`)
           break
         }
         case 'boot':
-          await platform[rest[1] === 'off' ? 'clearBootPreference' : 'setBootPreference'](rest[0]); break
+          await platform[rest[1] === 'off'
+            ? 'clearBootPreference'
+            : 'setBootPreference'](rest[0])
+          break
         case 'check-removal':
-          console.log('removed:', await platform.checkSources()); break
+          console.info('removed:', await platform.checkSources())
+          break
         case 'chat': {
           const text = rest.slice(1).join(' ')
-          console.log('chat:', chat.send(rest[0], text)); break
+          console.info('chat:', chat.send(rest[0], text))
+          break
         }
         case 'q':
         case 'quit':
-          rl.close(); continue
+          rl.close()
+          continue
         default:
           if (cmd) {
-            console.log('unknown command')
+            console.info('unknown command')
           }
       }
     }
     catch (error) {
-      console.log('✘', error.message)
+      console.info('✘', error.message)
     }
-    console.log(await render())
+    console.info(await render())
   }
 }
 
-await main()
+main().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

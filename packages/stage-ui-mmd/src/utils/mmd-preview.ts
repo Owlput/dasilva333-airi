@@ -42,7 +42,12 @@ export async function loadMMDModelPreview(file: File, textureFiles?: { relativeP
   canvas.width = 512
   canvas.height = 768
 
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true })
+  const renderer = new WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    preserveDrawingBuffer: true,
+  })
   renderer.outputColorSpace = SRGBColorSpace
   renderer.setSize(canvas.width, canvas.height, false)
   renderer.setPixelRatio(1)

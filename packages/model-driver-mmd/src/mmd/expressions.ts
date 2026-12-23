@@ -9,10 +9,18 @@ import type { EmotionMorphState, MorphSlot } from './slots'
 
 import { EMOTION_MORPHS, EMOTION_NAMES, EXPRESSION_SLOTS } from './slots'
 
-export const clamp01 = (value: number): number => value < 0 ? 0 : value > 1 ? 1 : value
+export function clamp01(value: number): number {
+  return value < 0
+    ? 0
+    : value > 1
+      ? 1
+      : value
+}
 
 export function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+  return t < 0.5
+    ? 4 * t * t * t
+    : 1 - (-2 * t + 2) ** 3 / 2
 }
 
 /** One frame of a cross-fade between the weights captured at start and the cue's targets. */
@@ -67,10 +75,17 @@ export function expressionTargets(
   }
 
   const bySlot = options.nameBySlot.get(key as MorphSlot)
-  const name = bySlot ?? (options.rawMorphs.has(key) ? key : undefined)
+  const name = bySlot ?? (options.rawMorphs.has(key)
+    ? key
+    : undefined)
   if (name === undefined)
     return undefined
-  return { weights: new Map([[name, intensity]]), duration: 0.3 }
+  return {
+    weights: new Map([
+      [name, intensity],
+    ]),
+    duration: 0.3,
+  }
 }
 
 /**

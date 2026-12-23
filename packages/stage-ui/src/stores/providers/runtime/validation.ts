@@ -97,15 +97,20 @@ export function createProviderValidation(deps: ProviderValidationDeps) {
       // Suppress logging and toasts for unconfigured providers unless forced
       const isUnconfigured = !validationResult.valid && !isConfigured
 
-      if ((window as any).electron?.ipcRenderer) {
+      if ((window as unknown).electron?.ipcRenderer) {
         // Only send results to the main process if it's NOT unconfigured.
         // Even if forced (periodic check), we don't want terminal spam for things that aren't set up.
         if (!isUnconfigured) {
           try {
             // Use safe cloning to prevent "object could not be cloned" errors with Vue/Pinia Proxies
-            const safeConfig = config ? JSON.parse(JSON.stringify({ ...config, apiKey: config.apiKey ? '***' : undefined })) : undefined
+            const safeConfig = config
+              ? JSON.parse(JSON.stringify({
+                  ...config,
+                  apiKey: config.apiKey ? '***' : undefined,
+                }))
+              : undefined
 
-            ;(window as any).electron?.ipcRenderer?.send('provider-validation-result', {
+            ;(window as unknown).electron?.ipcRenderer?.send('provider-validation-result', {
               providerId,
               valid: validationResult.valid,
               reason: validationResult.reason,

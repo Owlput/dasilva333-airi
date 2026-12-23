@@ -93,16 +93,46 @@ export const driverLoaders: DriverLoaderTable = {
     return undefined
   },
   specifiers: (kind) => {
-    if (kind === ModelDriverEntryKind.PROVIDER)
-      return [LIVE2D_PROVIDER_SPECIFIER, VRM_PROVIDER_SPECIFIER, MMD_PROVIDER_SPECIFIER, SPINE_PROVIDER_SPECIFIER]
-    if (kind === ModelDriverEntryKind.MOUNT)
-      return [LIVE2D_MOUNT_SPECIFIER, VRM_MOUNT_SPECIFIER, MMD_MOUNT_SPECIFIER, SPINE_MOUNT_SPECIFIER]
-    if (kind === ModelDriverEntryKind.PANELS)
-      return [LIVE2D_PANELS_SPECIFIER, VRM_PANELS_SPECIFIER, MMD_PANELS_SPECIFIER, SPINE_PANELS_SPECIFIER]
-    if (kind === ModelDriverEntryKind.PICKER)
-      return [LIVE2D_PICKER_SPECIFIER, VRM_PICKER_SPECIFIER, MMD_PICKER_SPECIFIER, SPINE_PICKER_SPECIFIER]
-    if (kind === ModelDriverEntryKind.IMPORT)
-      return [LIVE2D_IMPORT_SPECIFIER, VRM_IMPORT_SPECIFIER, MMD_IMPORT_SPECIFIER, SPINE_IMPORT_SPECIFIER]
+    if (kind === ModelDriverEntryKind.PROVIDER) {
+      return [
+        LIVE2D_PROVIDER_SPECIFIER,
+        VRM_PROVIDER_SPECIFIER,
+        MMD_PROVIDER_SPECIFIER,
+        SPINE_PROVIDER_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.MOUNT) {
+      return [
+        LIVE2D_MOUNT_SPECIFIER,
+        VRM_MOUNT_SPECIFIER,
+        MMD_MOUNT_SPECIFIER,
+        SPINE_MOUNT_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.PANELS) {
+      return [
+        LIVE2D_PANELS_SPECIFIER,
+        VRM_PANELS_SPECIFIER,
+        MMD_PANELS_SPECIFIER,
+        SPINE_PANELS_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.PICKER) {
+      return [
+        LIVE2D_PICKER_SPECIFIER,
+        VRM_PICKER_SPECIFIER,
+        MMD_PICKER_SPECIFIER,
+        SPINE_PICKER_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.IMPORT) {
+      return [
+        LIVE2D_IMPORT_SPECIFIER,
+        VRM_IMPORT_SPECIFIER,
+        MMD_IMPORT_SPECIFIER,
+        SPINE_IMPORT_SPECIFIER,
+      ]
+    }
     return []
   },
 }

@@ -67,7 +67,14 @@ describe('characterRoutes', () => {
   it('post / should create character with cover', async () => {
     const payload = {
       character: { version: '1', coverUrl: 'url', characterId: 'cid' },
-      i18n: [{ language: 'en', name: 'Aster', description: 'desc', tags: [] }],
+      i18n: [
+        {
+          language: 'en',
+          name: 'Aster',
+          description: 'desc',
+          tags: [],
+        },
+      ],
       cover: { foregroundUrl: 'fg', backgroundUrl: 'bg' },
     }
 

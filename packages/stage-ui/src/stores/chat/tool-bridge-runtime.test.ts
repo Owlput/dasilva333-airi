@@ -35,7 +35,9 @@ vi.mock('../providers', () => ({
   useProvidersStore: () => ({
     getProviderInstance: vi.fn(async () => ({})),
     getProviderConfig: vi.fn(() => ({})),
-    getModelsForProvider: vi.fn(() => [{ id: 'test-model', capabilities: [] }]),
+    getModelsForProvider: vi.fn(() => [
+      { id: 'test-model', capabilities: [] },
+    ]),
   }),
 }))
 
@@ -87,7 +89,12 @@ describe('chat orchestrator bridged tool loop runtime contracts', () => {
       function: {
         name: 'test_search',
         description: 'Mock search tool',
-        parameters: { type: 'object', properties: { query: { type: 'string' } } },
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string' },
+          },
+        },
       },
       execute: async (args: any) => {
         toolExecutions.push(args.query || 'default')
@@ -112,7 +119,13 @@ describe('chat orchestrator bridged tool loop runtime contracts', () => {
     // Must execute exactly 5 outer rounds, no 6th round!
     expect(streamInvocationCount).toBe(5)
     expect(toolExecutions.length).toBe(5)
-    expect(toolExecutions).toEqual(['step_1', 'step_2', 'step_3', 'step_4', 'step_5'])
+    expect(toolExecutions).toEqual([
+      'step_1',
+      'step_2',
+      'step_3',
+      'step_4',
+      'step_5',
+    ])
   })
 
   // Contract 2: Normal response without bridged marker exits early after 1 round
@@ -233,7 +246,10 @@ describe('chat orchestrator bridged tool loop runtime contracts', () => {
       {
         type: 'function',
         function: { name: 'tool_alpha' },
-        execute: async () => { executedTools.push('alpha'); return 'alpha_ok' },
+        execute: async () => {
+          executedTools.push('alpha')
+          return 'alpha_ok'
+        },
       },
     ]
 
@@ -276,7 +292,10 @@ describe('chat orchestrator bridged tool loop runtime contracts', () => {
       {
         type: 'function',
         function: { name: 'tool_valid' },
-        execute: async () => { executedTools.push('valid'); return 'valid_ok' },
+        execute: async () => {
+          executedTools.push('valid')
+          return 'valid_ok'
+        },
       },
     ]
 

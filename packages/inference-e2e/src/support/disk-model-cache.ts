@@ -113,8 +113,12 @@ export function createDiskModelCache(options: DiskModelCacheOptions): DiskModelC
     return new Response(
       // `Readable.toWeb` is the same object the DOM `Response` accepts at run
       // time; only the declaration (node's stream/web vs the DOM lib) differs.
-      Readable.toWeb(createReadStream(path)) as unknown as BodyInit,
-      { headers: { 'content-length': String(size) } },
+      Readable.toWeb(createReadStream(path)) as BodyInit,
+      {
+        headers: {
+          'content-length': String(size),
+        },
+      },
     )
   }
 
@@ -139,7 +143,11 @@ export function createDiskModelCache(options: DiskModelCacheOptions): DiskModelC
       const { size } = await stat(partial)
       await rename(partial, path)
 
-      const record: ModelCacheRecord = { file: labelFor(url), bytes: size, ms: Date.now() - startedAt }
+      const record: ModelCacheRecord = {
+        file: labelFor(url),
+        bytes: size,
+        ms: Date.now() - startedAt,
+      }
       recorded.push(record)
       options.onRecord?.(record)
     }

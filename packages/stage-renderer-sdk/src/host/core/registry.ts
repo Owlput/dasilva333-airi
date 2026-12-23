@@ -25,6 +25,8 @@ import type {
 } from '../../contract'
 import type { LiveMountRegistry } from './mounts'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import {
   ContractFailureCode,
   DriverStatus,
@@ -82,7 +84,13 @@ export interface DriverStateSnapshot {
 
 /** An empty snapshot, as a first run reads it. */
 export function emptyDriverStateSnapshot(): DriverStateSnapshot {
-  return { version: 1, enabled: {}, rows: {}, rowsUpdatedAt: {}, legacyRetention: {} }
+  return {
+    version: 1,
+    enabled: {},
+    rows: {},
+    rowsUpdatedAt: {},
+    legacyRetention: {},
+  }
 }
 
 /** A declaration the host refused, with the reason it can show. */
@@ -214,7 +222,9 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       return DriverStatus.NOT_INSTALLED
     if (managerErrors.has(driverId))
       return DriverStatus.ERROR
-    return enabled.get(driverId) ? DriverStatus.ENABLED : DriverStatus.DISABLED
+    return enabled.get(driverId)
+      ? DriverStatus.ENABLED
+      : DriverStatus.DISABLED
   }
 
   const isEnabled = (driverId: ModelDriverId): boolean => {
@@ -242,8 +252,12 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
               kind: 'channel-closed',
               driverId: event.driverId,
               windowId: event.windowId,
-              ...(event.surface === undefined ? {} : { surface: event.surface }),
-              ...(event.purpose === undefined ? {} : { purpose: event.purpose }),
+              ...(event.surface === undefined
+                ? {}
+                : { surface: event.surface }),
+              ...(event.purpose === undefined
+                ? {}
+                : { purpose: event.purpose }),
             })
             return
           }
@@ -273,7 +287,7 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
   }
 
   /** The message of a thrown value, for a failure whose only reader is a renderer seeing `error.message`. */
-  const causeMessage = (error: unknown): string => error instanceof Error ? error.message : String(error)
+  const causeMessage = (error: unknown): string => errorMessageFrom(error) ?? (String(error))
 
   /** Load a driver's manager module and create its manager; a failure is recorded, not thrown. */
   const createManagerFor = async (driverId: ModelDriverId): Promise<boolean> => {
@@ -434,10 +448,14 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
 
       // --- 1b. dotted ids must not nest -------------------------------------------------------
       // `.` separates namespaces, so two nesting driver ids would share a storage prefix; both are refused.
-      for (const outer of [...manifests.keys()].sort()) {
+      for (const outer of [
+        ...manifests.keys(),
+      ].sort()) {
         if (!manifests.has(outer))
           continue
-        for (const inner of [...manifests.keys()].sort()) {
+        for (const inner of [
+          ...manifests.keys(),
+        ].sort()) {
           if (inner === outer || !inner.startsWith(`${outer}.`) || !manifests.has(inner))
             continue
           for (const driverId of [outer, inner]) {
@@ -451,7 +469,9 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
                 message: `Driver ids are dotted namespaces, and \`${inner}\` nests inside \`${outer}\`; both are refused because their storage keys would overlap`,
               },
             })
-            logger.error('model-drivers', `Refused \`${driverId}\`: its id nests with \`${driverId === outer ? inner : outer}\``)
+            logger.error('model-drivers', `Refused \`${driverId}\`: its id nests with \`${driverId === outer
+              ? inner
+              : outer}\``)
           }
         }
       }
@@ -474,13 +494,18 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     },
 
     listDrivers() {
-      const ids = new Set<ModelDriverId>([...manifests.keys(), ...rejections.keys()])
+      const ids = new Set<ModelDriverId>([
+        ...manifests.keys(),
+        ...rejections.keys(),
+      ])
       return [...ids].sort().map<DriverInfo>((driverId) => {
         const manifest = manifests.get(driverId)
         return {
           driverId,
           name: manifest?.name ?? driverId,
-          ...(manifest ? { version: manifest.driverVersion } : {}),
+          ...(manifest
+            ? { version: manifest.driverVersion }
+            : {}),
           status: statusOf(driverId),
           hasManager: managers.has(driverId),
         }
@@ -595,8 +620,12 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
             windowId,
             driverId: request.driverId,
             channel: opened.channel,
-            ...(request.surface === undefined ? {} : { surface: request.surface }),
-            ...(request.purpose === undefined ? {} : { purpose: request.purpose }),
+            ...(request.surface === undefined
+              ? {}
+              : { surface: request.surface }),
+            ...(request.purpose === undefined
+              ? {}
+              : { purpose: request.purpose }),
           })
           return { ok: true, channel: opened.channel }
         }
@@ -614,8 +643,12 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
           windowId: backgroundId,
           driverId: request.driverId,
           channel: opened.channel,
-          ...(request.surface === undefined ? {} : { surface: request.surface }),
-          ...(request.purpose === undefined ? {} : { purpose: request.purpose }),
+          ...(request.surface === undefined
+            ? {}
+            : { surface: request.surface }),
+          ...(request.purpose === undefined
+            ? {}
+            : { purpose: request.purpose }),
         })
         return { ok: true, channel: opened.channel }
       }
@@ -637,16 +670,24 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
           kind: 'channel-closed',
           driverId: cached.driverId,
           windowId: cached.windowId,
-          ...(cached.surface === undefined ? {} : { surface: cached.surface }),
-          ...(cached.purpose === undefined ? {} : { purpose: cached.purpose }),
+          ...(cached.surface === undefined
+            ? {}
+            : { surface: cached.surface }),
+          ...(cached.purpose === undefined
+            ? {}
+            : { purpose: cached.purpose }),
         })
       }
     },
 
     async resolveEntrypoint(request) {
       const manager = managers.get(request.driverId)
-      if (!manager)
-        return { ok: false, error: missingManagerFailure(request.driverId) }
+      if (!manager) {
+        return {
+          ok: false,
+          error: missingManagerFailure(request.driverId),
+        }
+      }
       try {
         return await manager.resolveEntrypoint(request)
       }
@@ -678,7 +719,9 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
 
     async restartManagers() {
       // A restart keeps flags and rows, re-creates managers and drops every channel.
-      for (const driverId of [...managers.keys()])
+      for (const driverId of [
+        ...managers.keys(),
+      ])
         releaseManager(driverId)
       channels.clear()
       for (const driverId of manifests.keys()) {
@@ -729,7 +772,9 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
       return state
     },
 
-    rejections: () => [...rejections.values()],
+    rejections: () => [
+      ...rejections.values(),
+    ],
 
     onEvent(handler) {
       handlers.add(handler)
@@ -756,8 +801,12 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     )
 
     return [...live].sort((left, right) => {
-      const leftServing = serving.has(left) ? 0 : 1
-      const rightServing = serving.has(right) ? 0 : 1
+      const leftServing = serving.has(left)
+        ? 0
+        : 1
+      const rightServing = serving.has(right)
+        ? 0
+        : 1
       return leftServing - rightServing
     })
   }

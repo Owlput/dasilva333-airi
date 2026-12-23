@@ -45,7 +45,9 @@ export function encodeWav(clip: AudioClip): ArrayBuffer {
   const output = new Int16Array(buffer, headerLength)
   for (let i = 0; i < samples.length; i++) {
     const sample = Math.max(-1, Math.min(1, samples[i]))
-    output[i] = sample < 0 ? sample * 0x8000 : sample * 0x7FFF
+    output[i] = sample < 0
+      ? sample * 0x8000
+      : sample * 0x7FFF
   }
 
   return buffer

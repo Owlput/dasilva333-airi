@@ -10,6 +10,11 @@ import type { PocketTtsProvider } from '@proj-airi/inference-onnxruntime/pocket-
 
 import { createPocketTtsProvider } from '@proj-airi/inference-onnxruntime/pocket-tts/client'
 
+type WindowWithWebkitAudio = Window & {
+  webkitAudioContext?: typeof AudioContext
+  webkitOfflineAudioContext?: typeof OfflineAudioContext
+}
+
 /**
  * Singleton accessor for the Pocket TTS engine.
  *
@@ -52,9 +57,12 @@ export async function preprocessPocketReferenceAudio(
   targetChannels = 1,
   options?: Partial<PocketReferencePreprocessOptions>,
 ): Promise<Float32Array> {
-  const opts = { ...POCKET_REFERENCE_PREPROCESS_DEFAULTS, ...options }
+  const opts = {
+    ...POCKET_REFERENCE_PREPROCESS_DEFAULTS,
+    ...options,
+  }
   const AudioContextClass = typeof window !== 'undefined'
-    ? (window.AudioContext || (window as any).webkitAudioContext)
+    ? (window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext)
     : null
   if (!AudioContextClass) {
     throw new Error('AudioContext is not supported in this environment.')
@@ -67,7 +75,7 @@ export async function preprocessPocketReferenceAudio(
     const originalAudio = await decodeCtx.decodeAudioData(arrayBuffer.slice(0))
     const totalSamples = Math.ceil(originalAudio.duration * targetSampleRate)
     const OfflineCtxClass = typeof window !== 'undefined'
-      ? (window.OfflineAudioContext || (window as any).webkitOfflineAudioContext)
+      ? (window.OfflineAudioContext || (window as WindowWithWebkitAudio).webkitOfflineAudioContext)
       : null
     if (!OfflineCtxClass) {
       throw new Error('OfflineAudioContext is not supported in this environment.')

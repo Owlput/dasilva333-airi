@@ -1,8 +1,13 @@
+import process from 'node:process'
+
 import WebSocket from 'ws'
 
-import * as dotenv from 'dotenv'
-
-dotenv.config()
+try {
+  process.loadEnvFile()
+}
+catch {
+  // .env is optional.
+}
 
 // USE THE STABLE AQ KEY
 const PRIMARY_API_KEY = process.env.GEMINI_API_KEY || ''
@@ -10,15 +15,15 @@ const MODEL = 'models/gemini-3.1-flash-live-preview'
 const API_VERSION = 'v1alpha'
 
 async function main() {
-  console.log('--- Tools POC: Isolated Clean Room ---')
+  console.info('--- Tools POC: Isolated Clean Room ---')
 
   const endpoint = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${API_VERSION}.GenerativeService.BidiGenerateContent?key=${PRIMARY_API_KEY}`
-  console.debug('Connecting to endpoint...')
+  console.info('Connecting to endpoint...')
 
   const ws = new WebSocket(endpoint)
 
   ws.on('open', () => {
-    console.debug('WebSocket connected!')
+    console.info('WebSocket connected!')
 
     const setupMessage = {
       setup: {
@@ -41,12 +46,14 @@ async function main() {
           },
         ],
         systemInstruction: {
-          parts: [{ text: 'You are a helpful assistant. Use the "get_secret_word" tool to uncover the secret word.' }],
+          parts: [
+            { text: 'You are a helpful assistant. Use the "get_secret_word" tool to uncover the secret word.' },
+          ],
         },
       },
     }
 
-    console.debug('Sending setup message (Fixed Tools schema)...')
+    console.info('Sending setup message (Fixed Tools schema)...')
     ws.send(JSON.stringify(setupMessage))
   })
 
@@ -55,46 +62,50 @@ async function main() {
       const response = JSON.parse(data.toString())
 
       if (response.setupComplete) {
-        console.debug('--- Setup complete! ---')
+        console.info('--- Setup complete! ---')
 
         // TRY THE OFFICIAL clientContent format for text turns
         const clientMessage = {
           clientContent: {
             turns: [
               {
-                parts: [{ text: 'What is the secret word?' }],
+                parts: [
+                  { text: 'What is the secret word?' },
+                ],
               },
             ],
             turnComplete: true,
           },
         }
-        console.log('Sending query via clientContent: "What is the secret word?"')
+        console.info('Sending query via clientContent: "What is the secret word?"')
         ws.send(JSON.stringify(clientMessage))
       }
 
       if (response.serverContent) {
-        console.log('\n[SERVER CONTENT RECEIVED]:', JSON.stringify(response.serverContent, null, 2))
+        console.info('\n[SERVER CONTENT RECEIVED]:', JSON.stringify(response.serverContent, null, 2))
 
         const content = response.serverContent
         if (content.modelTurn?.parts) {
-          content.modelTurn.parts.forEach((p: any) => {
+          content.modelTurn.parts.forEach((p: unknown) => {
             if (p.text)
-              console.log('\n[ASSISTANT]:', p.text)
+              console.info('\n[ASSISTANT]:', p.text)
 
             const call = p.functionCall || p.function_call
             if (call) {
-              console.log('\n>>> TOOL CALLED:', call.name, 'with ID:', call.id)
+              console.info('\n>>> TOOL CALLED:', call.name, 'with ID:', call.id)
 
               const toolResponse = {
                 toolResponse: {
-                  functionResponses: [{
-                    name: 'get_secret_word',
-                    id: call.id,
-                    response: { output: 'blue flamingo' },
-                  }],
+                  functionResponses: [
+                    {
+                      name: 'get_secret_word',
+                      id: call.id,
+                      response: { output: 'blue flamingo' },
+                    },
+                  ],
                 },
               }
-              console.log('Sending Tool Response: "blue flamingo"')
+              console.info('Sending Tool Response: "blue flamingo"')
               ws.send(JSON.stringify(toolResponse))
             }
           })
@@ -116,7 +127,7 @@ async function main() {
   })
 
   ws.on('close', (code, reason) => {
-    console.debug(`\nWebSocket closed [${code}]:`, reason.toString())
+    console.info(`\nWebSocket closed [${code}]:`, reason.toString())
   })
 }
 

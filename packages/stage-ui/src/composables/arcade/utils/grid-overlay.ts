@@ -43,7 +43,9 @@ export function drawCoordinateGrid(
     ctx.beginPath()
     ctx.lineWidth = isCenter ? 1.5 : 1
     ctx.strokeStyle = isCenter ? '#f59e0b' : 'rgba(56, 189, 248, 0.85)'
-    ctx.setLineDash(isCenter ? [] : [6, 4])
+    ctx.setLineDash(isCenter
+      ? []
+      : [6, 4])
     ctx.moveTo(x, 0)
     ctx.lineTo(x, height)
     ctx.stroke()
@@ -231,7 +233,9 @@ export function burnCoordinateGridToCanvas(
   }
 
   const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
-  const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl
+  const base64 = dataUrl.includes(',')
+    ? dataUrl.split(',')[1]
+    : dataUrl
   return { dataUrl, base64, mimeType: 'image/jpeg' }
 }
 
@@ -243,7 +247,9 @@ export async function burnCoordinateGridToDataUrl(
   sourceDataUrl: string,
 ): Promise<{ dataUrl: string, base64: string, mimeType: string }> {
   if (typeof document === 'undefined') {
-    const base64 = sourceDataUrl.includes(',') ? sourceDataUrl.split(',')[1] : sourceDataUrl
+    const base64 = sourceDataUrl.includes(',')
+      ? sourceDataUrl.split(',')[1]
+      : sourceDataUrl
     return { dataUrl: sourceDataUrl, base64, mimeType: 'image/jpeg' }
   }
 
@@ -259,7 +265,9 @@ export async function burnCoordinateGridToDataUrl(
         if (!ctx) {
           resolve({
             dataUrl: sourceDataUrl,
-            base64: sourceDataUrl.includes(',') ? sourceDataUrl.split(',')[1] : sourceDataUrl,
+            base64: sourceDataUrl.includes(',')
+              ? sourceDataUrl.split(',')[1]
+              : sourceDataUrl,
             mimeType: 'image/jpeg',
           })
           return
@@ -269,18 +277,24 @@ export async function burnCoordinateGridToDataUrl(
         drawCoordinateGrid(ctx, canvas.width, canvas.height)
 
         const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
-        const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl
+        const base64 = dataUrl.includes(',')
+          ? dataUrl.split(',')[1]
+          : dataUrl
         resolve({ dataUrl, base64, mimeType: 'image/jpeg' })
       }
       catch (e) {
         console.warn('[Arcade] Failed burning coordinate grid to canvas:', e)
-        const base64 = sourceDataUrl.includes(',') ? sourceDataUrl.split(',')[1] : sourceDataUrl
+        const base64 = sourceDataUrl.includes(',')
+          ? sourceDataUrl.split(',')[1]
+          : sourceDataUrl
         resolve({ dataUrl: sourceDataUrl, base64, mimeType: 'image/jpeg' })
       }
     }
     img.onerror = (err) => {
       console.warn('[Arcade] Image load failed during grid burn-in:', err)
-      const base64 = sourceDataUrl.includes(',') ? sourceDataUrl.split(',')[1] : sourceDataUrl
+      const base64 = sourceDataUrl.includes(',')
+        ? sourceDataUrl.split(',')[1]
+        : sourceDataUrl
       resolve({ dataUrl: sourceDataUrl, base64, mimeType: 'image/jpeg' })
     }
     img.src = sourceDataUrl

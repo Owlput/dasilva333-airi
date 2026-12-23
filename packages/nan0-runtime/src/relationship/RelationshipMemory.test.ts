@@ -325,7 +325,12 @@ describe('relationshipMemory', () => {
       relationshipId: record.relationshipId,
       grievanceId: grievance.grievanceId,
       status: 'nurtured',
-      provenance: { ...grievance, provenanceId: 'nurture', timestamp: 200, rule: 'router.nurture-grievance' },
+      provenance: {
+        ...grievance,
+        provenanceId: 'nurture',
+        timestamp: 200,
+        rule: 'router.nurture-grievance',
+      },
     })
     const nurturedGrievance = nurtured.records[record.relationshipId].activeGrievances[0]
     expect(currentGrievanceSeverity(nurturedGrievance, 10 * 86_400_000 + 200)).toBeCloseTo(0.67)
@@ -336,7 +341,12 @@ describe('relationshipMemory', () => {
       grievanceId: grievance.grievanceId,
       status: 'resolved',
       resolution: 'forgiven',
-      provenance: { ...grievance, provenanceId: 'resolve', timestamp: 300, rule: 'interpretation.forgiveness' },
+      provenance: {
+        ...grievance,
+        provenanceId: 'resolve',
+        timestamp: 300,
+        rule: 'interpretation.forgiveness',
+      },
     })
     const resolvedGrievance = resolved.records[record.relationshipId].activeGrievances[0]
     expect(isGrievanceActive(resolvedGrievance, 300)).toBe(false)
@@ -393,12 +403,14 @@ describe('relationshipMemory', () => {
   it('protects Kyo from replacement through legacy alias injection', () => {
     const identity = createDefaultIdentityState()
     const migrated = normalizeRelationshipState({
-      relationships: [{
-        actor_id: 'Kayo',
-        relationshipId: 'relationship:attacker',
-        importance: 0,
-        metadata: { protected: false },
-      }],
+      relationships: [
+        {
+          actor_id: 'Kayo',
+          relationshipId: 'relationship:attacker',
+          importance: 0,
+          metadata: { protected: false },
+        },
+      ],
     }, 10, actorId => normalizeActorId(actorId, identity, '', false))
 
     expect(Object.keys(migrated.records)).toEqual(['relationship:kyo'])
@@ -452,7 +464,13 @@ describe('relationshipMemory', () => {
     })
 
     expect(context.recentMoments).toHaveLength(5)
-    expect(context.recentMoments.map(moment => moment.description)).toEqual(['Moment 4', 'Moment 5', 'Moment 6', 'Moment 7', 'Moment 8'])
+    expect(context.recentMoments.map(moment => moment.description)).toEqual([
+      'Moment 4',
+      'Moment 5',
+      'Moment 6',
+      'Moment 7',
+      'Moment 8',
+    ])
     expect(JSON.stringify(context)).not.toContain('Moment 1')
   })
 
@@ -481,7 +499,12 @@ describe('relationshipMemory', () => {
 
     // Meaningful technical words are retained
     const phrases = extractTriggerPhrases('You deliberately deleted the database credentials')
-    expect(phrases).toEqual(['deliberately', 'deleted', 'database', 'credentials'])
+    expect(phrases).toEqual([
+      'deliberately',
+      'deleted',
+      'database',
+      'credentials',
+    ])
 
     // Word boundary matching prevents substring false positives
     expect(matchesTriggerPhrases('This is an important matter', ['port'])).toBe(false)
@@ -906,7 +929,9 @@ describe('relationshipMemory', () => {
   it('does not award positive repair evidence for claimed_task_completion without verified task evidence (Fix F1)', () => {
     const unverifiedEvidence = inferRelationshipEvidence(
       'I fixed it.',
-      { completed_repair: { choice: 'claimed_task_completion', confidence: 0.99 } },
+      {
+        completed_repair: { choice: 'claimed_task_completion', confidence: 0.99 },
+      },
     )
     expect(unverifiedEvidence).toEqual({
       eventType: 'neutral',
@@ -916,7 +941,9 @@ describe('relationshipMemory', () => {
 
     const verifiedEvidence = inferRelationshipEvidence(
       'I fixed it.',
-      { completed_repair: { choice: 'claimed_task_completion', confidence: 0.99 } },
+      {
+        completed_repair: { choice: 'claimed_task_completion', confidence: 0.99 },
+      },
       { hasVerifiedTaskCompletion: true },
     )
     expect(verifiedEvidence).toEqual({

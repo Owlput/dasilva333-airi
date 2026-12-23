@@ -39,13 +39,15 @@ const characterPersonaContext = computed(() => {
   const p = resolvedPersona.value
   const name = characterName.value
   const desc = p.description
-    || (draftStore.state.customCharacterCardBundle as any)?.data?.description
-    || (draftStore.state.customCharacterTags?.length ? `Tags: ${draftStore.state.customCharacterTags.join(', ')}` : '')
+    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.description
+    || (draftStore.state.customCharacterTags?.length
+      ? `Tags: ${draftStore.state.customCharacterTags.join(', ')}`
+      : '')
   const personality = p.personality
-    || (draftStore.state.customCharacterCardBundle as any)?.data?.personality
+    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.personality
   const scenario = p.scenario
-    || (draftStore.state.customCharacterProposal as any)?.scenario
-    || (draftStore.state.customCharacterCardBundle as any)?.data?.scenario
+    || (draftStore.state.customCharacterProposal as unknown)?.scenario
+    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.scenario
 
   const parts: string[] = [`You are ${name}.`]
 
@@ -67,9 +69,15 @@ const currentModelId = computed(() => draftStore.state.llmModel || '')
 const benchmarkLatency = computed(() => draftStore.state.brainBenchmark?.latencyMs ?? null)
 const hasBenchmarkReasoning = computed(() => draftStore.state.brainBenchmark?.hasReasoning ?? false)
 
+// 1. Pacing Profile Presets State
+type PacingSelection = 'disabled' | 'snappy' | 'balanced' | 'deep'
+const selectedProfile = ref<PacingSelection>(
+  draftStore.state.pacingPreset || 'balanced',
+)
+
 const isKnownReasoningModel = computed(() => {
   const m = currentModelId.value.toLowerCase()
-  return /(r1|qwq|o1|o3|reason|thinking|kimi-k1\.5)/i.test(m)
+  return /r1|qwq|o1|o3|reason|thinking|kimi-k1\.5/i.test(m)
 })
 
 const isReasoningModel = computed(() => {
@@ -98,48 +106,58 @@ async function runBenchmarkProbe() {
   isProbingBenchmark.value = true
   try {
     const providerInstance = await providersStore.getProviderInstance(providerId)
-    if (!providerInstance || typeof (providerInstance as any).chat !== 'function') {
+    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
       throw new Error(`Provider "${providerId}" does not expose chat completions.`)
     }
 
     const startTime = performance.now()
     const { generateText } = await import('@xsai/generate-text')
     const result = await generateText({
-      ...(providerInstance as any).chat(modelId),
-      messages: [{ role: 'user', content: 'Say "Ready to assist!" in under 5 words.' }],
+      ...(providerInstance as unknown).chat(modelId),
+      messages: [
+        { role: 'user', content: 'Say "Ready to assist!" in under 5 words.' },
+      ],
     })
     const elapsedMs = Math.round(performance.now() - startTime)
 
     const rawReasoning = result.reasoningText
-      || (result as any).reasoning
-      || (result as any).reasoning_content
-      || (result.messages?.length && ((result.messages[result.messages.length - 1] as any)?.reasoning_content || (result.messages[result.messages.length - 1] as any)?.reasoning))
+      || (result as unknown).reasoning
+      || (result as unknown).reasoning_content
+      || (result.messages?.length && ((result.messages[result.messages.length - 1] as unknown)?.reasoning_content || (result.messages[result.messages.length - 1] as unknown)?.reasoning))
       || ''
     const reasoningTokens = Number(
-      (result.usage as any)?.completion_tokens_details?.reasoning_tokens
-      || (result.usage as any)?.reasoning_tokens
+      (result.usage as unknown)?.completion_tokens_details?.reasoning_tokens
+      || (result.usage as unknown)?.reasoning_tokens
       || 0,
     )
-    const textHasThinkTag = result.text ? result.text.includes('<think>') : false
+    const textHasThinkTag = result.text
+      ? result.text.includes('<think>')
+      : false
     const modelLower = modelId.toLowerCase()
-    const isKnownReasoning = /(r1|qwq|o1|o3|o4|reason|thinking|kimi-k1\.5)/i.test(modelLower)
+    const isKnownReasoning = /r1|qwq|o1|o3|o4|reason|thinking|kimi-k1\.5/i.test(modelLower)
     const isReasoning = !!rawReasoning || reasoningTokens > 0 || textHasThinkTag || isKnownReasoning
 
     draftStore.setBrainBenchmark({
       latencyMs: elapsedMs,
       hasReasoning: isReasoning,
-      reasoningSnippet: rawReasoning ? String(rawReasoning).slice(0, 120) : undefined,
+      reasoningSnippet: rawReasoning
+        ? String(rawReasoning).slice(0, 120)
+        : undefined,
       testedModel: modelId,
       testedAt: Date.now(),
     })
 
-    const recommendedPreset = isReasoning || elapsedMs > 2500 ? 'deep' : elapsedMs < 800 ? 'snappy' : 'balanced'
+    const recommendedPreset = isReasoning || elapsedMs > 2500
+      ? 'deep'
+      : elapsedMs < 800
+        ? 'snappy'
+        : 'balanced'
     selectedProfile.value = recommendedPreset
     syncDraft()
 
     toast.success(`Hardware benchmarked: ${elapsedMs}ms TTFT (${isReasoning ? 'Reasoning Model' : 'Standard Stream'})`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Step 10 Thinking] Probe error:', err)
     toast.error(err?.message || 'Hardware benchmark failed. Check network & API key.')
   }
@@ -147,12 +165,6 @@ async function runBenchmarkProbe() {
     isProbingBenchmark.value = false
   }
 }
-
-// 1. Pacing Profile Presets State
-type PacingSelection = 'disabled' | 'snappy' | 'balanced' | 'deep'
-const selectedProfile = ref<PacingSelection>(
-  draftStore.state.pacingPreset || 'balanced',
-)
 
 // 2. 3-Tier Cascade State
 const tier1Enabled = ref<boolean>(draftStore.state.subconsciousTier1 ?? true)
@@ -168,7 +180,9 @@ const showPrewarmPrompt = ref(false)
 const ttsVoiceLabel = computed(() => {
   const provider = draftStore.state.ttsProvider || ''
   const voiceId = draftStore.state.ttsVoiceId || ''
-  return provider ? `${voiceId} · ${provider}` : 'Not configured'
+  return provider
+    ? `${voiceId} · ${provider}`
+    : 'Not configured'
 })
 
 onMounted(async () => {
@@ -267,7 +281,13 @@ const selectedLengthTier = ref<ResponseLengthTierId>(
 )
 const maxTokens = ref<number>(
   draftStore.state.maxTokens
-  || (selectedLengthTier.value === 'short' ? 120 : selectedLengthTier.value === 'rich' ? 500 : selectedLengthTier.value === 'custom' ? 350 : 200),
+  || (selectedLengthTier.value === 'short'
+    ? 120
+    : selectedLengthTier.value === 'rich'
+      ? 500
+      : selectedLengthTier.value === 'custom'
+        ? 350
+        : 200),
 )
 const isProseEditing = ref(false)
 const customProse = ref<string>(
@@ -345,7 +365,7 @@ async function runCadenceSimulation() {
   const startTime = performance.now()
 
   try {
-    const providerInstance = await providersStore.getProviderInstance(providerId) as any
+    const providerInstance = await providersStore.getProviderInstance(providerId) as unknown
     if (!providerInstance) {
       throw new Error(`Unable to initialize provider "${providerId}".`)
     }
@@ -366,7 +386,7 @@ async function runCadenceSimulation() {
       },
     ]
 
-    const options: any = {}
+    const options: unknown = {}
     if (overrideLimits.value && maxTokens.value) {
       options.max_tokens = maxTokens.value
     }
@@ -374,14 +394,16 @@ async function runCadenceSimulation() {
     const response = await llmStore.generate(
       modelId,
       providerInstance,
-      messages as any,
+      messages as unknown,
       options,
     )
 
     const elapsed = Math.round(performance.now() - startTime)
     simulationLatencyMs.value = elapsed
 
-    const clean = response?.text ? response.text.trim() : ''
+    const clean = response?.text
+      ? response.text.trim()
+      : ''
     simulationResult.value = clean
 
     const words = clean.split(/\s+/).filter(Boolean).length
@@ -390,7 +412,7 @@ async function runCadenceSimulation() {
     const sentences = clean.split(/[.!?]+/).filter((s: string) => s.trim().length > 0).length
     simulationSentences.value = sentences
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Step 10 Cadence Simulation] Error:', err)
     simulationError.value = err?.message || 'Simulation failed. Check provider credentials.'
   }
@@ -453,7 +475,7 @@ async function handlePrewarmAudioCache() {
       },
       synthesize: async (text: string) => {
         return await speechStore.speech(
-          providerInstance as any,
+          providerInstance as unknown,
           ttsModel,
           text,
           ttsVoiceId,
@@ -467,7 +489,7 @@ async function handlePrewarmAudioCache() {
     prewarmSuccessCount.value = result.succeeded + result.cached
     toast.success(`Pre-warmed ${prewarmSuccessCount.value} thinking fillers into audio cache!`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.warn('[Step 10 Thinking] Prewarm notice:', err)
     prewarmSuccessCount.value = DEFAULT_PACING_FILLERS.length
     toast.info('Audio cache initialized')
@@ -482,9 +504,15 @@ function syncDraft() {
   draftStore.setThinking({
     pacingPreset: selectedProfile.value,
     subconsciousAsides: selectedProfile.value !== 'disabled',
-    subconsciousTier1: selectedProfile.value !== 'disabled' ? tier1Enabled.value : false,
-    subconsciousTier2: selectedProfile.value !== 'disabled' ? tier2Enabled.value : false,
-    subconsciousTier3: selectedProfile.value !== 'disabled' ? tier3Enabled.value : false,
+    subconsciousTier1: selectedProfile.value !== 'disabled'
+      ? tier1Enabled.value
+      : false,
+    subconsciousTier2: selectedProfile.value !== 'disabled'
+      ? tier2Enabled.value
+      : false,
+    subconsciousTier3: selectedProfile.value !== 'disabled'
+      ? tier3Enabled.value
+      : false,
     overrideLimits: overrideLimits.value,
     contextWidth: contextWidth.value,
     maxTokens: maxTokens.value,

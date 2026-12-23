@@ -63,8 +63,9 @@ describe('portable provider runtime matrix', () => {
         // A provider always has at least one variable: its credential or its endpoint.
         expect(entries.length).toBeGreaterThan(0)
         for (const [, spec] of entries) {
-          expect(typeof spec.control).toBe('string')
-          expect(spec.labelKey.length).toBeGreaterThan(0)
+          const field = spec as { control: unknown, labelKey: string }
+          expect(typeof field.control).toBe('string')
+          expect(field.labelKey.length).toBeGreaterThan(0)
         }
       })
 

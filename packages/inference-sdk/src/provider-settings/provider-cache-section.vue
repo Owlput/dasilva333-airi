@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { ModelStore } from '@proj-airi/inference-sdk/cache-contract'
 
+import type { ProviderSettingsStore } from './host-types'
+
+import { errorMessageFrom } from '@moeru/std'
 import { listModelStores } from '@proj-airi/inference-sdk/cache-registry'
 import { formatBytes } from '@proj-airi/inference-sdk/cache-utils'
 import { Button } from '@proj-airi/ui'
@@ -25,7 +28,7 @@ const props = defineProps<{
     }
   }
   /** Host provider store; the SDK owns the survey and cache actions. */
-  providersStore: any
+  providersStore: ProviderSettingsStore
 }>()
 
 const providersStore = props.providersStore
@@ -124,9 +127,7 @@ async function remove(row: ModelRow): Promise<void> {
   catch (cause) {
     error.value = t('settings.pages.providers.common.modelCache.provider.errors.remove', {
       model: row.name,
-      message: cause instanceof Error
-        ? cause.message
-        : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
   }
   finally {
@@ -147,9 +148,7 @@ async function clearSlot(): Promise<void> {
   catch (cause) {
     error.value = t('settings.pages.providers.common.modelCache.provider.errors.remove', {
       model: t('settings.pages.providers.common.modelCache.provider.slot-title'),
-      message: cause instanceof Error
-        ? cause.message
-        : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
   }
 }
@@ -169,9 +168,7 @@ async function download(row: ModelRow): Promise<void> {
   catch (cause) {
     error.value = t('settings.pages.providers.common.modelCache.provider.errors.download', {
       model: row.name,
-      message: cause instanceof Error
-        ? cause.message
-        : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
   }
   finally {

@@ -24,7 +24,9 @@ const atlas = [
 
 describe('patchAtlasText', () => {
   it('scales bounds and offsets by the page ratio, rounding each number', () => {
-    const patched = patchAtlasText(atlas, { 'body.png': { width: 1024, height: 1024 } })
+    const patched = patchAtlasText(atlas, {
+      'body.png': { width: 1024, height: 1024 },
+    })
     const lines = patched.split('\n')
     expect(lines[1]).toBe('size:1024,1024')
     // scaleX 0.5, scaleY 1: x/w halve, y/h stay. NOTICE (ported with the function): the legacy
@@ -39,12 +41,16 @@ describe('patchAtlasText', () => {
   })
 
   it('a page measured at its authored size changes nothing', () => {
-    expect(patchAtlasText(atlas, { 'body.png': { width: 2048, height: 1024 } })).toBe(atlas)
+    expect(patchAtlasText(atlas, {
+      'body.png': { width: 2048, height: 1024 },
+    })).toBe(atlas)
   })
 
   it('indented property lines are never mistaken for page headers', () => {
     const tricky = '  body.png\nsize:1,1\n'
-    expect(patchAtlasText(tricky, { 'body.png': { width: 9, height: 9 } })).toBe(tricky)
+    expect(patchAtlasText(tricky, {
+      'body.png': { width: 9, height: 9 },
+    })).toBe(tricky)
   })
 })
 

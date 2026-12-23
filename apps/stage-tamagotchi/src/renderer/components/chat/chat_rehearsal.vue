@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import RendererStage from '@proj-airi/stage-ui/components/scenes/RendererStage.vue'
 
+import { errorMessageFrom } from '@moeru/std'
 import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm/manifest'
 import {
   buildPersonaContext,
@@ -95,8 +96,8 @@ const onSetModels = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, any>
-  const modules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, any>
+  const assets = (activeCard.value.extensions?.airi?.visual_assets || {}) as Record<string, unknown>
+  const modules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, unknown>
 
   const list: Array<{
     key: string
@@ -145,7 +146,7 @@ const onSetModels = computed(() => {
   if (list.length === 0) {
     const fallbackId = modules.displayModelId
     if (fallbackId) {
-      const displayName = (activeCard.value as any).nickname || activeCard.value.name || 'Primary Actor'
+      const displayName = (activeCard.value as unknown).nickname || activeCard.value.name || 'Primary Actor'
       let avatarUrl = getModelPreviewUrl(fallbackId)
       if (!avatarUrl) {
         const rawPrompt = activeCard.value.systemPrompt || ''
@@ -203,11 +204,11 @@ const activeModelId = computed<string | null>(() => {
 // Experimental System1 auto-cues: tied directly to the character card's autoCuesEnabled state.
 // Armed only when enabled on the active character AND a System1 provider is configured globally.
 const autoCuesEnabled = computed({
-  get: () => Boolean((activeCard.value as any)?.extensions?.airi?.acting?.autoCuesEnabled),
+  get: () => Boolean((activeCard.value as unknown)?.extensions?.airi?.acting?.autoCuesEnabled),
   set: async (val: boolean) => {
     if (!activeCard.value || !activeCardId.value)
       return
-    const currentCard = activeCard.value as any
+    const currentCard = activeCard.value as unknown
     const extensions = JSON.parse(JSON.stringify(currentCard.extensions || {}))
     if (!extensions.airi)
       extensions.airi = {}
@@ -322,7 +323,7 @@ function releaseStrideCues(itemText: string) {
 
 try {
   console.info('[Rehearsal System1] subscribed to segment playback events')
-  getSpeechBusContext().on(speechSegmentPlaybackEvent, (evt: any) => {
+  getSpeechBusContext().on(speechSegmentPlaybackEvent, (evt: unknown) => {
     const payload = evt?.body
     console.info('[Rehearsal System1] playback event', {
       intentId: payload?.intentId,
@@ -345,8 +346,8 @@ catch (err) {
 
 async function resolveRehearsalEmotionOptions(modelId: string | null): Promise<{ options: string[], fallback: boolean }> {
   // Source 1: the card's compiled whitelist (Verify keepers + Remap slots union).
-  const whitelist = (activeCard.value as any)?.extensions?.airi?.acting?.cueAllowlist
-    || (activeCard.value as any)?.extensions?.airi?.acting?.compiledWhitelist
+  const whitelist = (activeCard.value as unknown)?.extensions?.airi?.acting?.cueAllowlist
+    || (activeCard.value as unknown)?.extensions?.airi?.acting?.compiledWhitelist
   const whitelisted = Object.keys(whitelist?.emotions || {})
   // DIAG: snapshot for DevTools inspection (window.__jevDebug.snapshot()).
   stashJevSnapshot({ whitelist, whitelisted, modelId })
@@ -404,10 +405,10 @@ async function resolveRehearsalEmotionOptions(modelId: string | null): Promise<{
 
 // DIAG: DevTools dump hook. Call window.__jevDebug.snapshot() in the chat
 // window console to inspect the exact whitelist/criteria state per run.
-function stashJevSnapshot(extra: Record<string, any>) {
+function stashJevSnapshot(extra: Record<string, unknown>) {
   try {
-    const card = activeCard.value as any
-    ;(window as any).__jevDebug = {
+    const card = activeCard.value as unknown
+    ;(window as unknown).__jevDebug = {
       snapshot: () => JSON.parse(JSON.stringify({
         cardName: card?.name,
         cardId: activeCardId.value,
@@ -420,10 +421,10 @@ function stashJevSnapshot(extra: Record<string, any>) {
   catch {}
 }
 
-// NOTICE (redesign v24): triggerRehearsalEmotion and the `window.expressionManager` DIAG probes are gone —
-// they wrote the legacy renderer stores / globals that no renderer instance populates any more. A rehearsal
-// cue resolves to a raw morph and reaches the avatar through the card's driver binding (ControlStripHost
-// dispatch path); the Jev readout below keeps logging what would have fired.
+// NOTICE (redesign v24): triggerRehearsalEmotion and the
+// `window.expressionManager` DIAG probes are gone; they wrote legacy renderer
+// stores nobody populates. A rehearsal cue resolves to a raw morph through the
+// card's driver binding. The Jev readout still logs what would have fired.
 const rigExpressionsCache = ref<{ modelId: string, expressions: string[] } | null>(null)
 
 async function getRigExpressions(modelId: string | null): Promise<string[]> {
@@ -449,8 +450,8 @@ async function getRigExpressions(modelId: string | null): Promise<string[]> {
 // The legacy `window.expressionManager` live-map shortcut is gone with v24: the rig truth here is the
 // model's file capabilities, which `getRigExpressions` caches per model.
 async function resolveActToken(token: string, modelId: string | null): Promise<string | null> {
-  const allowlist = (activeCard.value as any)?.extensions?.airi?.acting?.cueAllowlist
-    || (activeCard.value as any)?.extensions?.airi?.acting?.compiledWhitelist
+  const allowlist = (activeCard.value as unknown)?.extensions?.airi?.acting?.cueAllowlist
+    || (activeCard.value as unknown)?.extensions?.airi?.acting?.compiledWhitelist
   const model = modelId
     ? await displayModelsStore.getDisplayModel(modelId)
     : null
@@ -467,11 +468,10 @@ async function resolveActToken(token: string, modelId: string | null): Promise<s
   return rawKey
 }
 
-// Single choke point for every Jev-originated cue in rehearsal: resolves the
-// curated actToken to a rig-playable raw morph first. Returns the fired raw
-// key, or null when unresolvable (caller marks `unmapped` — never fired).
-// Phase E will extend this with rawContent persistence exclusion; the readout
-// + log already carry provenance so nothing here can be mistaken for LLM output.
+// Choke point for every Jev-originated rehearsal cue: resolve the curated
+// actToken to a raw morph. Return the played key, or null when unresolvable
+// (caller marks it `unmapped` and it never fires). Readout and log preserve
+// System-1 provenance.
 async function injectJevCue(sentence: string, emotion: string): Promise<string | null> {
   const rawKey = await resolveActToken(emotion, activeModelId.value)
   if (!rawKey) {
@@ -531,7 +531,7 @@ async function dispatchSoloStride(sentence: string) {
     })
     const latencyMs = Math.round(performance.now() - t0)
     systemOneRequestCount.value += 1
-    const ans = (res.answers as any)?.emotion || {}
+    const ans = (res.answers as unknown)?.emotion || {}
     const emotion: string = ans.choice || 'none'
     const confidence: number = typeof ans.confidence === 'number'
       ? ans.confidence
@@ -550,7 +550,7 @@ async function dispatchSoloStride(sentence: string) {
     }
     holdStrideCue(sentence, emotion, confidence, latencyMs)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Rehearsal System1] Solo stride failed:', err)
     systemOneRuns.value.push({
       sentence,
@@ -583,7 +583,7 @@ async function runSystemOneSimulation(text: string) {
 
     // Mirror rule: the simulator holds the complete text (remainder case), so
     // all strides ride ONE batched execute() with per-sentence groups.
-    const questions: Record<string, any> = {}
+    const questions: Record<string, unknown> = {}
     cleanStrides.forEach((sentence, i) => {
       if (!sentence) {
         return
@@ -623,7 +623,7 @@ async function runSystemOneSimulation(text: string) {
         })
         return
       }
-      const ansEmotion = (res.answers as any)?.[`s${i}_emotion`] || {}
+      const ansEmotion = (res.answers as unknown)?.[`s${i}_emotion`] || {}
       const emotion: string = ansEmotion.choice || 'none'
       const confidence: number = typeof ansEmotion.confidence === 'number'
         ? ansEmotion.confidence
@@ -644,7 +644,7 @@ async function runSystemOneSimulation(text: string) {
     })
     showSystemOneReadout.value = true
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Rehearsal System1] Simulation failed:', err)
     systemOneRuns.value.push({
       sentence: '',
@@ -677,11 +677,10 @@ const aiSuggestions = ref<Array<{ title: string, dialogue: string }>>([])
 const visibleEmotions = ref<string[]>([])
 const visibleMotions = ref<string[]>([])
 
-// The old flow saved into the legacy custom-vrm-animations store and staged the motion name for the legacy
-// scene, both detached (redesign v24). Generation is the VRM driver's (`@proj-airi/model-driver-vrm/motion`),
-// which reads its own engine setting from the services this window's adapter carries, so
-// the button stays as generate → disk export; importing the .vrma into a driver is that driver's motion
-// panel's job (driver-vrm ships one).
+// Generation is the VRM driver's job (`@proj-airi/model-driver-vrm/motion`),
+// which reads its engine setting from the services this window's adapter
+// carries. The button only generates and exports to disk; importing the .vrma
+// is the driver's motion panel. Legacy custom-animation stores are detached.
 async function createMotion() {
   const prompt = playgroundText.value.trim()
   if (!prompt) {
@@ -709,7 +708,7 @@ async function createMotion() {
     useDownload(new Blob([motion.buffer.buffer as ArrayBuffer], { type: 'model/gltf-binary' }), `${motion.name}_${Date.now()}.vrma`).download()
     toast.success('Motion exported to disk — import it through the driver\'s motion panel to use it.')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CreateMotion] Failed:', err)
     toast.error(`Generation failed: ${err.message || String(err)}`)
   }
@@ -773,14 +772,14 @@ async function playRehearsal() {
     console.info('[Rehearsal System1] Act pressed', { mode: rehearsalSimMode.value })
 
     // Start of response
-    await orchestrator.emitBeforeSendHooks('', dummyContext as any)
+    await orchestrator.emitBeforeSendHooks('', dummyContext as unknown)
 
     // Prepend ACTOR tag if a specific actress/concept is selected on set
     if (selectedModel.value && !selectedModel.value.isFallback && actorId) {
       const actorToken = `<|ACTOR:${actorId}|>`
       console.info('[Rehearsal Playback] Emitting Selected Actor Tag:', actorToken)
       intent.writeSpecial(actorToken)
-      await orchestrator.emitTokenSpecialHooks(actorToken, dummyContext as any)
+      await orchestrator.emitTokenSpecialHooks(actorToken, dummyContext as unknown)
     }
 
     // Parse text and ACT/DELAY/ACTOR markers through canonical LLM marker parser
@@ -789,7 +788,7 @@ async function playRehearsal() {
         if (literal) {
           console.info('[Rehearsal Playback] Emitting Literal Text:', literal)
           intent?.writeLiteral(literal)
-          await orchestrator.emitTokenLiteralHooks(literal, dummyContext as any)
+          await orchestrator.emitTokenLiteralHooks(literal, dummyContext as unknown)
           if (dressModeArmed) {
             const complete = sentenceBuffer.feed(literal)
             for (const sentence of complete) {
@@ -802,7 +801,7 @@ async function playRehearsal() {
         if (special) {
           console.info('[Rehearsal Playback] Emitting Special Tag:', special)
           intent?.writeSpecial(special)
-          await orchestrator.emitTokenSpecialHooks(special, dummyContext as any)
+          await orchestrator.emitTokenSpecialHooks(special, dummyContext as unknown)
         }
       },
     })
@@ -824,10 +823,10 @@ async function playRehearsal() {
     intent.end()
 
     // End of stream
-    await orchestrator.emitStreamEndHooks(dummyContext as any)
+    await orchestrator.emitStreamEndHooks(dummyContext as unknown)
 
     const content = text.replace(/<\|ACT:[^|]+\|>/g, '').trim()
-    await orchestrator.emitAssistantResponseEndHooks(content, dummyContext as any)
+    await orchestrator.emitAssistantResponseEndHooks(content, dummyContext as unknown)
 
     toast.success('Rehearsal playback dispatched to Stage!')
 
@@ -841,13 +840,9 @@ async function playRehearsal() {
   catch (err) {
     console.error('[Rehearsal Playback] Streaming failed:', err)
     if (intent) {
-      intent.cancel(err instanceof Error
-        ? err.message
-        : String(err))
+      intent.cancel(errorMessageFrom(err) ?? (String(err)))
     }
-    toast.error(`Rehearsal playback failed: ${err instanceof Error
-      ? err.message
-      : String(err)}`)
+    toast.error(`Rehearsal playback failed: ${errorMessageFrom(err) ?? (String(err))}`)
     isRehearsing.value = false
   }
 }
@@ -899,9 +894,9 @@ Preset 2: Title: 'Fire Ignition', Dialogue: '<|ACT:vfx="fire"|> Stand back! <|AC
       ),
     })
 
-    const result = await llmStore.generateObject<any>(
+    const result = await llmStore.generateObject<unknown>(
       activeModel.value,
-      providerInstance as any,
+      providerInstance as unknown,
       {
         messages: [
           { role: 'system', content: systemPrompt },
@@ -921,9 +916,7 @@ Preset 2: Title: 'Fire Ignition', Dialogue: '<|ACT:vfx="fire"|> Stand back! <|AC
   }
   catch (err) {
     console.error('AI suggestion failed:', err)
-    toast.error(`AI Suggestion failed: ${err instanceof Error
-      ? err.message
-      : String(err)}`)
+    toast.error(`AI Suggestion failed: ${errorMessageFrom(err) ?? (String(err))}`)
   }
   finally {
     isGeneratingAI.value = false

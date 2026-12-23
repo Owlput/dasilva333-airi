@@ -60,13 +60,15 @@ const speechProviders = computed(() => [
     .filter(meta => !providerProvides(meta.id, PROVIDER_SERVICES.silentSpeech))
     .map(meta => ({ value: meta.id, label: meta.name })),
   ...(wrapperProviderId.value
-    ? [{ value: wrapperProviderId.value, label: providersStore.getProviderMetadata(wrapperProviderId.value)?.localizedName || providersStore.getProviderMetadata(wrapperProviderId.value)?.name || wrapperProviderId.value }]
+    ? [
+        { value: wrapperProviderId.value, label: providersStore.getProviderMetadata(wrapperProviderId.value)?.localizedName || providersStore.getProviderMetadata(wrapperProviderId.value)?.name || wrapperProviderId.value },
+      ]
     : []),
 ])
 
 const isLoadingProviderData = ref(false)
-const selectedProviderVoices = ref<any[]>([])
-const selectedProviderModels = ref<any[]>([])
+const selectedProviderVoices = ref<unknown[]>([])
+const selectedProviderModels = ref<unknown[]>([])
 
 watch(() => voiceForm.value.baseProvider, async (newProvider) => {
   if (!newProvider || isProfileProvider(newProvider)) {
@@ -144,9 +146,18 @@ const filteredVoicePresets = computed(() => {
 })
 
 // Initialize state
-watch(() => [props.modelValue, props.characterName, props.characterGender, props.initialProvider, props.initialModel, props.initialVoice], () => {
+watch(() => [
+  props.modelValue,
+  props.characterName,
+  props.characterGender,
+  props.initialProvider,
+  props.initialModel,
+  props.initialVoice,
+], () => {
   if (props.modelValue) {
-    const slug = props.characterName ? props.characterName.toLowerCase().replace(/[^a-z0-9]/g, '_') : 'custom'
+    const slug = props.characterName
+      ? props.characterName.toLowerCase().replace(/[^a-z0-9]/g, '_')
+      : 'custom'
     voiceForm.value.name = `${slug}_voice`
     voiceForm.value.pitch = 1.0
     voiceForm.value.rate = 1.0
@@ -190,7 +201,9 @@ function handleSave() {
   if (!isProfileProvider(voiceForm.value.baseProvider)) {
     emit('save', {
       baseProvider: voiceForm.value.baseProvider,
-      baseModel: voiceForm.value.baseProvider === wrapperProviderId.value ? 'virtual' : voiceForm.value.baseModel,
+      baseModel: voiceForm.value.baseProvider === wrapperProviderId.value
+        ? 'virtual'
+        : voiceForm.value.baseModel,
       baseVoice: voiceForm.value.baseVoice,
     })
     emit('update:modelValue', false)
@@ -218,7 +231,7 @@ function handleSave() {
     },
     ust: {
       enabled: true,
-      mode: 'mute' as any,
+      mode: 'mute' as unknown,
       customStripChars: '*_[]()<>"\'',
       stripEmojis: true,
       tildeReplacement: '',
@@ -229,7 +242,7 @@ function handleSave() {
     },
   }
 
-  speechStore.saveVoiceProfile(newProfile as any)
+  speechStore.saveVoiceProfile(newProfile as unknown)
   toast.success(`Voice profile "${voiceForm.value.name}" created!`)
   emit('save', {
     baseProvider: wrapperProviderId.value,
@@ -248,7 +261,7 @@ async function playVoicePreview() {
         throw new Error('The saved-profile provider is not active.')
       }
       const audioData = await speechStore.speech(
-        provider as any,
+        provider as unknown,
         'virtual',
         voiceForm.value.testText,
         voiceForm.value.baseVoice,
@@ -269,7 +282,7 @@ async function playVoicePreview() {
       || providerDefaultModel(voiceForm.value.baseProvider)
 
     const audioData = await speechStore.speech(
-      provider as any,
+      provider as unknown,
       model,
       voiceForm.value.testText,
       voiceForm.value.baseVoice,
@@ -278,7 +291,7 @@ async function playVoicePreview() {
     const audio = new Audio(audioUrl)
     audio.play()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[VoiceCreatorModal] Play preview error:', err)
     toast.error(err.message || 'Failed to play voice preview.')
   }

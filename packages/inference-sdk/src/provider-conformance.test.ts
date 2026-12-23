@@ -18,7 +18,11 @@ import { createProviderPluginRegistry, defineProviderPlugin, installProviderPlug
 import { installBridgeProviders, PROVIDERS_BRIDGE_API } from './provider-plugin-bridge'
 
 function createInProcessHarness(): ProviderConformanceHarness & { registry: ReturnType<typeof createProviderPluginRegistry<{ id: string }>> } {
-  const registry = createProviderPluginRegistry<{ id: string }>({ session: { sessionId: () => undefined } })
+  const registry = createProviderPluginRegistry<{ id: string }>({
+    session: {
+      sessionId: () => undefined,
+    },
+  })
   return {
     registry,
     providers: registry.providers,
@@ -32,14 +36,31 @@ function createInProcessHarness(): ProviderConformanceHarness & { registry: Retu
     disable: (address) => {
       registry.removeByOwner(address)
     },
-    valid: ids => ({ default: defineProviderPlugin({ id: `conf-plugin-${ids[0]}`, providers: ids.map(id => ({ id })) }) }),
+    valid: ids => ({
+      default: defineProviderPlugin({
+        id: `conf-plugin-${ids[0]}`,
+        providers: ids.map(id => ({ id })),
+      }),
+    }),
     junk: () => ({ note: 'no plugin here' }),
-    staleApi: () => ({ default: { apiVersion: 99, id: 'conf-stale', providers: [{ id: 'conf-poison' }] } }),
+    staleApi: () => ({
+      default: {
+        apiVersion: 99,
+        id: 'conf-stale',
+        providers: [
+          { id: 'conf-poison' },
+        ],
+      },
+    }),
   }
 }
 
 function createBridgeHarness(): ProviderConformanceHarness {
-  const registry = createProviderPluginRegistry<RemoteProvider>({ session: { sessionId: () => undefined } })
+  const registry = createProviderPluginRegistry<RemoteProvider>({
+    session: {
+      sessionId: () => undefined,
+    },
+  })
   const open = new Map<string, Array<{ close: () => void }>>()
   const track = (address: string, rpc: { close: () => void }) => {
     const bucket = open.get(address)
@@ -55,7 +76,12 @@ function createBridgeHarness(): ProviderConformanceHarness {
     ownerOf: registry.ownerOf,
     install: async (address, payload) => {
       const { session } = createScriptedSession(listResponder(payload))
-      const { rpc } = await installBridgeProviders({ session, address, host: registry.host, rpcOptions: { requestTimeoutMs: 50 } })
+      const { rpc } = await installBridgeProviders({
+        session,
+        address,
+        host: registry.host,
+        rpcOptions: { requestTimeoutMs: 50 },
+      })
       track(address, rpc)
     },
     disable: async (address) => {
@@ -65,12 +91,25 @@ function createBridgeHarness(): ProviderConformanceHarness {
       open.delete(address)
       registry.removeByOwner(address)
     },
-    valid: ids => ({ apiVersion: PROVIDERS_BRIDGE_API, providers: ids.map(id => descriptorOf({ id })) }),
+    valid: ids => ({
+      apiVersion: PROVIDERS_BRIDGE_API,
+      providers: ids.map(id => descriptorOf({ id })),
+    }),
     junk: () => ({ note: 'junk list' }),
-    staleApi: () => ({ apiVersion: 99, providers: [descriptorOf({ id: 'conf-poison' })] }),
+    staleApi: () => ({
+      apiVersion: 99,
+      providers: [
+        descriptorOf({ id: 'conf-poison' }),
+      ],
+    }),
     hanging: async () => {
       const { session } = createScriptedSession(() => {})
-      await installBridgeProviders({ session, address: 'conf-hang', host: registry.host, rpcOptions: { requestTimeoutMs: 20 } })
+      await installBridgeProviders({
+        session,
+        address: 'conf-hang',
+        host: registry.host,
+        rpcOptions: { requestTimeoutMs: 20 },
+      })
     },
   }
 }
@@ -91,7 +130,9 @@ describe('providers conformance kit (§10.1)', () => {
       install: (address, payload) => {
         base.install(address, payload)
         if ((payload as { note?: string }).note) {
-          base.registry.host.addProviders([{ id: 'forced-in' }], address)
+          base.registry.host.addProviders([
+            { id: 'forced-in' },
+          ], address)
         }
       },
     }
@@ -100,6 +141,9 @@ describe('providers conformance kit (§10.1)', () => {
 
   it('a destination whose disable does not withdraw fails the kit', async () => {
     const base = createInProcessHarness()
-    await expect(assertProviderContribution({ ...base, disable: () => {} })).rejects.toThrow(/conformance.*withdraw/)
+    await expect(assertProviderContribution({
+      ...base,
+      disable: () => {},
+    })).rejects.toThrow(/conformance.*withdraw/)
   })
 })

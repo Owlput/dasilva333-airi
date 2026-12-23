@@ -115,13 +115,19 @@ function issuesText(headline: string, issues: ValidationIssue[]): string {
     .slice(0, 4)
     .map(issue => `${issue.path}: ${issue.message}`)
     .join('; ')
-  const more = issues.length > 4 ? `; and ${issues.length - 4} more` : ''
+  const more = issues.length > 4
+    ? `; and ${issues.length - 4} more`
+    : ''
   return `${headline} (${shown}${more})`
 }
 
 /** A failure whose message summarises its issues and whose details carry them. */
 function failure(code: ContractFailureCode, headline: string, issues: ValidationIssue[]): ContractFailure {
-  return { code, message: issuesText(headline, issues), details: { issues } }
+  return {
+    code,
+    message: issuesText(headline, issues),
+    details: { issues },
+  }
 }
 
 /** The value is not what it claims to be. */
@@ -139,8 +145,14 @@ export function validateManifest(
   input: unknown,
   options: { hostVersion?: ModelDriverContractVersion } = {},
 ): ContractResult<ModelDriverManifest> {
-  if (!isRecord(input))
-    return { ok: false, error: failure(SHAPE_CODE, 'A driver declaration must be an object', [{ path: '$', message: 'got a non-object' }]) }
+  if (!isRecord(input)) {
+    return {
+      ok: false,
+      error: failure(SHAPE_CODE, 'A driver declaration must be an object', [
+        { path: '$', message: 'got a non-object' },
+      ]),
+    }
+  }
 
   const issues: ValidationIssue[] = []
 
@@ -188,8 +200,12 @@ export function validateManifest(
   if (!capabilities.ok)
     issues.push({ path: 'capabilities', message: capabilities.error.message })
 
-  if (issues.length > 0)
-    return { ok: false, error: failure(SHAPE_CODE, 'Invalid driver declaration', issues) }
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      error: failure(SHAPE_CODE, 'Invalid driver declaration', issues),
+    }
+  }
 
   // Shape is sound, so the revision is worth naming.
   const declared = declaredVersion as ModelDriverContractVersion
@@ -216,8 +232,14 @@ export function validateManifest(
  * RFC §6.4).
  */
 export function assertCapabilityCompleteness(input: unknown): ContractResult<ModelDriverCapabilities> {
-  if (!isRecord(input))
-    return { ok: false, error: failure(SHAPE_CODE, 'Capabilities must be an object', [{ path: 'capabilities', message: 'got a non-object' }]) }
+  if (!isRecord(input)) {
+    return {
+      ok: false,
+      error: failure(SHAPE_CODE, 'Capabilities must be an object', [
+        { path: 'capabilities', message: 'got a non-object' },
+      ]),
+    }
+  }
 
   const issues: ValidationIssue[] = []
   const present = new Set(Object.keys(input))
@@ -281,8 +303,12 @@ export function assertCapabilityCompleteness(input: unknown): ContractResult<Mod
     }
   }
 
-  if (issues.length > 0)
-    return { ok: false, error: failure(SHAPE_CODE, 'Incomplete or invalid capability record', issues) }
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      error: failure(SHAPE_CODE, 'Incomplete or invalid capability record', issues),
+    }
+  }
 
   return { ok: true, value: input as unknown as ModelDriverCapabilities }
 }
@@ -292,8 +318,14 @@ export function assertCapabilityCompleteness(input: unknown): ContractResult<Mod
  * cue's own fields. `persistent: false` cannot carry a load/reset/caption; a `capture` may share the envelope.
  */
 export function validateCueEnvelope(input: unknown): ContractResult<CueEnvelope> {
-  if (!isRecord(input))
-    return { ok: false, error: envelopeFailure([{ path: '$', message: 'got a non-object' }]) }
+  if (!isRecord(input)) {
+    return {
+      ok: false,
+      error: envelopeFailure([
+        { path: '$', message: 'got a non-object' },
+      ]),
+    }
+  }
 
   const issues: ValidationIssue[] = []
 
@@ -340,14 +372,20 @@ export function validateCueEnvelope(input: unknown): ContractResult<CueEnvelope>
       if (notTransient.length > 0) {
         issues.push({
           path: 'persistent',
-          message: `cannot be false with ${[...new Set(notTransient)].join(', ')}: it has no transient form`,
+          message: `cannot be false with ${[
+            ...new Set(notTransient),
+          ].join(', ')}: it has no transient form`,
         })
       }
     }
   }
 
-  if (issues.length > 0)
-    return { ok: false, error: envelopeFailure(issues) }
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      error: envelopeFailure(issues),
+    }
+  }
 
   return { ok: true, value: input as unknown as CueEnvelope }
 }
@@ -355,12 +393,18 @@ export function validateCueEnvelope(input: unknown): ContractResult<CueEnvelope>
 /** Check one cue's own fields. `index` is its slot in the envelope. */
 function validateCue(cue: unknown, index: number): ValidationIssue[] {
   const path = `cues.${index}`
-  if (!isRecord(cue))
-    return [{ path, message: 'must be an object' }]
+  if (!isRecord(cue)) {
+    return [
+      { path, message: 'must be an object' },
+    ]
+  }
 
   const kind = cue.kind
-  if (typeof kind !== 'string' || !CUE_KIND_VALUES.has(kind))
-    return [{ path: `${path}.kind`, message: `must be one of ${[...CUE_KIND_VALUES].join(', ')}` }]
+  if (typeof kind !== 'string' || !CUE_KIND_VALUES.has(kind)) {
+    return [
+      { path: `${path}.kind`, message: `must be one of ${[...CUE_KIND_VALUES].join(', ')}` },
+    ]
+  }
 
   const issues: ValidationIssue[] = []
   const requireString = (field: string) => {
@@ -418,8 +462,14 @@ function validateCue(cue: unknown, index: number): ValidationIssue[] {
  * derived from those outcomes, and a named driver. A `capture` slot's payload is checked as well.
  */
 export function assertAckShape(input: unknown, expectedSlotCount: number): ContractResult<CueAck> {
-  if (!isRecord(input))
-    return { ok: false, error: failure(ACK_CODE, 'An acknowledgement must be an object', [{ path: '$', message: 'got a non-object' }]) }
+  if (!isRecord(input)) {
+    return {
+      ok: false,
+      error: failure(ACK_CODE, 'An acknowledgement must be an object', [
+        { path: '$', message: 'got a non-object' },
+      ]),
+    }
+  }
 
   const issues: ValidationIssue[] = []
 
@@ -453,8 +503,12 @@ export function assertAckShape(input: unknown, expectedSlotCount: number): Contr
     }
   }
 
-  if (issues.length > 0)
-    return { ok: false, error: failure(ACK_CODE, 'Invalid acknowledgement', issues) }
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      error: failure(ACK_CODE, 'Invalid acknowledgement', issues),
+    }
+  }
 
   return { ok: true, value: input as unknown as CueAck }
 }
@@ -462,24 +516,35 @@ export function assertAckShape(input: unknown, expectedSlotCount: number): Contr
 /** Check one acknowledgement slot; a resolved `capture` carries a payload to check too. */
 function validateOutcome(outcome: unknown, index: number): ValidationIssue[] {
   const path = `results.${index}`
-  if (!isRecord(outcome))
-    return [{ path, message: 'must be an object' }]
+  if (!isRecord(outcome)) {
+    return [
+      { path, message: 'must be an object' },
+    ]
+  }
 
   if (outcome.status === 'resolved') {
-    if (!isRecord(outcome.value) || typeof outcome.value.kind !== 'string' || !CUE_KIND_VALUES.has(outcome.value.kind))
-      return [{ path: `${path}.value`, message: 'a resolved outcome must carry a `{ kind }` value' }]
+    if (!isRecord(outcome.value) || typeof outcome.value.kind !== 'string' || !CUE_KIND_VALUES.has(outcome.value.kind)) {
+      return [
+        { path: `${path}.value`, message: 'a resolved outcome must carry a `{ kind }` value' },
+      ]
+    }
     if (outcome.value.kind === CueKind.CAPTURE)
       return validateCaptureValue(outcome.value, `${path}.value`)
     return []
   }
 
   if (outcome.status === 'rejected') {
-    if (typeof outcome.reason !== 'string' || !CUE_REJECTION_VALUES.has(outcome.reason))
-      return [{ path: `${path}.reason`, message: `must be one of ${[...CUE_REJECTION_VALUES].join(', ')}` }]
+    if (typeof outcome.reason !== 'string' || !CUE_REJECTION_VALUES.has(outcome.reason)) {
+      return [
+        { path: `${path}.reason`, message: `must be one of ${[...CUE_REJECTION_VALUES].join(', ')}` },
+      ]
+    }
     return []
   }
 
-  return [{ path: `${path}.status`, message: 'must be `resolved` or `rejected`' }]
+  return [
+    { path: `${path}.status`, message: 'must be `resolved` or `rejected`' },
+  ]
 }
 
 /** Bytes: an `ArrayBuffer`, or a view of one such as a `Uint8Array` or a `Buffer`. */
@@ -508,8 +573,12 @@ function validateCaptureValue(value: Record<string, unknown>, path: string): Val
  * nonce bounds. `pop`/`pop-all` select by receiver, so they need `address`.
  */
 export function validateWithdrawalRequest(input: unknown): ContractResult<CueWithdrawalRequest> {
-  if (!isRecord(input))
-    return { ok: false, error: envelopeFailureWithPath('$', 'got a non-object') }
+  if (!isRecord(input)) {
+    return {
+      ok: false,
+      error: envelopeFailureWithPath('$', 'got a non-object'),
+    }
+  }
 
   const issues: ValidationIssue[] = []
 
@@ -567,8 +636,12 @@ export function validateWithdrawalRequest(input: unknown): ContractResult<CueWit
     }
   }
 
-  if (issues.length > 0)
-    return { ok: false, error: envelopeFailure(issues) }
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      error: envelopeFailure(issues),
+    }
+  }
 
   return { ok: true, value: input as unknown as CueWithdrawalRequest }
 }
@@ -622,8 +695,14 @@ export function evaluatePromptPublicationState(input: {
  * published "no prompt", not a missing one.
  */
 export function validatePromptPublication(input: unknown): ContractResult<ModelPromptPublication> {
-  if (!isRecord(input))
-    return { ok: false, error: failure(SHAPE_CODE, 'A prompt publication must be an object', [{ path: '$', message: 'got a non-object' }]) }
+  if (!isRecord(input)) {
+    return {
+      ok: false,
+      error: failure(SHAPE_CODE, 'A prompt publication must be an object', [
+        { path: '$', message: 'got a non-object' },
+      ]),
+    }
+  }
 
   const issues: ValidationIssue[] = []
 
@@ -642,8 +721,12 @@ export function validatePromptPublication(input: unknown): ContractResult<ModelP
   if (!isFiniteNumber(input.publishedAt))
     issues.push({ path: 'publishedAt', message: 'must be a finite epoch-milliseconds number' })
 
-  if (issues.length > 0)
-    return { ok: false, error: failure(SHAPE_CODE, 'Invalid prompt publication', issues) }
+  if (issues.length > 0) {
+    return {
+      ok: false,
+      error: failure(SHAPE_CODE, 'Invalid prompt publication', issues),
+    }
+  }
 
   return { ok: true, value: input as unknown as ModelPromptPublication }
 }
@@ -657,7 +740,12 @@ export function assertReadinessTransition(
   to: RendererMountReadinessState,
 ): ContractResult<RendererMountReadinessState> {
   if (!READINESS_STATE_VALUES.has(from) || !READINESS_STATE_VALUES.has(to)) {
-    return { ok: false, error: failure(SHAPE_CODE, 'Unknown readiness state', [{ path: '$', message: `got ${String(from)} → ${String(to)}` }]) }
+    return {
+      ok: false,
+      error: failure(SHAPE_CODE, 'Unknown readiness state', [
+        { path: '$', message: `got ${String(from)} → ${String(to)}` },
+      ]),
+    }
   }
 
   if (!isReadinessTransitionAllowed(from, to)) {
@@ -681,5 +769,7 @@ function envelopeFailure(issues: ValidationIssue[]): ContractFailure {
 
 /** The same failure, for a malformed value at one path. */
 function envelopeFailureWithPath(path: string, message: string): ContractFailure {
-  return envelopeFailure([{ path, message }])
+  return envelopeFailure([
+    { path, message },
+  ])
 }

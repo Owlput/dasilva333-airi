@@ -22,7 +22,7 @@ const { getVaultStats, exportDataVaultArchive } = useDataMaintenance()
 
 const loadingStats = ref(true)
 const isExporting = ref(false)
-const stats = ref<any>(null)
+const stats = ref<unknown>(null)
 
 const selection = reactive({
   characters: true,

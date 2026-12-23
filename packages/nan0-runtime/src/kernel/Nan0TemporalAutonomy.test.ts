@@ -51,7 +51,13 @@ function harness(input: { response?: string, client?: Nan0ReasoningClient, timeo
       maxObservationsPerEvaluation: 2,
     },
   })
-  return { kernel, clock, store, requests, calls: () => calls }
+  return {
+    kernel,
+    clock,
+    store,
+    requests,
+    calls: () => calls,
+  }
 }
 
 async function crossPhase(subject: ReturnType<typeof harness>) {
@@ -69,15 +75,22 @@ describe('nan0 temporal autonomy integration', () => {
   })
 
   it('creates one Nan0-owned internal observation only after eligibility', async () => {
-    const subject = harness({ response: thought('SILENCE') })
+    const subject = harness({
+      response: thought('SILENCE'),
+    })
     await crossPhase(subject)
     const memory = subject.kernel.getStateSnapshot().memories.find(item => item.tags.includes('internal-observation'))
     expect(memory).toMatchObject({ actorId: 'nan0' })
-    expect(memory?.metadata).toMatchObject({ temporalEventId: expect.any(String), ownership: { actorId: 'nan0' } })
+    expect(memory?.metadata).toMatchObject({
+      temporalEventId: expect.any(String),
+      ownership: { actorId: 'nan0' },
+    })
   })
 
   it('uses the existing Thought Engine and DecisionEngine for temporal evidence', async () => {
-    const subject = harness({ response: thought('SPEAK') })
+    const subject = harness({
+      response: thought('SPEAK'),
+    })
     const batch = await crossPhase(subject)
     const prepared = batch.evaluations[0].prepared!
     expect(subject.calls()).toBe(1)
@@ -87,7 +100,9 @@ describe('nan0 temporal autonomy integration', () => {
   })
 
   it('persists SILENCE and handles the event without outward output', async () => {
-    const subject = harness({ response: thought('SILENCE') })
+    const subject = harness({
+      response: thought('SILENCE'),
+    })
     const emitted = vi.fn()
     subject.kernel.onExpression(emitted)
     const batch = await crossPhase(subject)
@@ -98,7 +113,9 @@ describe('nan0 temporal autonomy integration', () => {
   })
 
   it('does not re-enter cognition after a temporal event is handled', async () => {
-    const subject = harness({ response: thought('SILENCE') })
+    const subject = harness({
+      response: thought('SILENCE'),
+    })
     await crossPhase(subject)
     await subject.kernel.evaluateTemporalAutonomy({ reason: 'interval', hostReady: true })
     expect(subject.calls()).toBe(1)
@@ -106,7 +123,9 @@ describe('nan0 temporal autonomy integration', () => {
   })
 
   it('persists successful temporal SPEAK provenance and Nan0 ownership', async () => {
-    const subject = harness({ response: thought('SPEAK') })
+    const subject = harness({
+      response: thought('SPEAK'),
+    })
     const batch = await crossPhase(subject)
     const evaluation = batch.evaluations[0]
     const prepared = evaluation.prepared!
@@ -128,7 +147,12 @@ describe('nan0 temporal autonomy integration', () => {
   it('keeps sleep compatibility state durable while expected wake becomes eligible', async () => {
     const subject = harness()
     await subject.kernel.boot()
-    await subject.kernel.setTemporalSleepCompatibility({ status: 'sleeping', sleepId: 'sleep-1', startedAt: subject.clock.utcNow(), expectedWakeAt: subject.clock.utcNow() + 60_000 })
+    await subject.kernel.setTemporalSleepCompatibility({
+      status: 'sleeping',
+      sleepId: 'sleep-1',
+      startedAt: subject.clock.utcNow(),
+      expectedWakeAt: subject.clock.utcNow() + 60_000,
+    })
     subject.clock.advance({ wallMs: 60_000, monotonicMs: 60_000 })
     const eligible = await subject.kernel.evaluateTemporalEligibility()
     expect(eligible).toContainEqual(expect.objectContaining({ conditionId: 'sleep-wake:sleep-1', ownerType: 'sleep' }))
@@ -137,10 +161,17 @@ describe('nan0 temporal autonomy integration', () => {
   })
 
   it('does not let a private-thought timeout alter persisted sleep duration', async () => {
-    const client: Nan0ReasoningClient = { generate: request => new Promise((_resolve, reject) => request.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })) }
+    const client: Nan0ReasoningClient = {
+      generate: request => new Promise((_resolve, reject) => request.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })),
+    }
     const subject = harness({ client, timeout: 5 })
     await subject.kernel.boot()
-    await subject.kernel.setTemporalSleepCompatibility({ status: 'sleeping', sleepId: 'sleep-1', startedAt: subject.clock.utcNow(), expectedWakeAt: subject.clock.utcNow() + hour })
+    await subject.kernel.setTemporalSleepCompatibility({
+      status: 'sleeping',
+      sleepId: 'sleep-1',
+      startedAt: subject.clock.utcNow(),
+      expectedWakeAt: subject.clock.utcNow() + hour,
+    })
     subject.clock.advance({ wallMs: 2 * 60_000, monotonicMs: 2 * 60_000 })
     await subject.kernel.evaluateTemporalAutonomy({ reason: 'interval', hostReady: true })
     expect(subject.kernel.getTemporalState().engine.sleep).toMatchObject({ status: 'sleeping', sleepId: 'sleep-1', expectedWakeAt: 6 * hour - 60_000 })

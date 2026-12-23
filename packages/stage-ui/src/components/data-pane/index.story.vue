@@ -136,8 +136,20 @@ function useDataPane<T extends DataPaneSchema>(schema: T): {
 }
 
 const { data, schema } = useDataPane({
-  number: { type: 'number', default: 50, min: 0, max: 100, step: 0.01, label: 'Number' },
-  color: { type: 'color', default: '#ff0000', defaultMode: 'hex', label: 'Color' },
+  number: {
+    type: 'number',
+    default: 50,
+    min: 0,
+    max: 100,
+    step: 0.01,
+    label: 'Number',
+  },
+  color: {
+    type: 'color',
+    default: '#ff0000',
+    defaultMode: 'hex',
+    label: 'Color',
+  },
 })
 </script>
 

@@ -46,42 +46,220 @@ export function createEikiReferenceFixture(): SettingsTopology {
 
   // 10 Areas
   const areaDefs: Array<{ id: string, label: string, shortLabel: string, route: string, icon: string, glyph?: string, children?: string[] }> = [
-    { id: 'area-card', label: 'AIRI Card Editor', shortLabel: 'Card', route: '/settings/airi-card', icon: 'i-solar:emoji-funny-square-bold-duotone', glyph: '01' },
-    { id: 'area-scene', label: 'Scene & Stage', shortLabel: 'Scene', route: '/settings/scene', icon: 'i-solar:armchair-2-bold-duotone', glyph: '02' },
-    { id: 'area-models', label: 'Display Models', shortLabel: 'Models', route: '/settings/models', icon: 'i-solar:people-nearby-bold-duotone', glyph: '03' },
-    { id: 'area-memory', label: 'Memory Systems', shortLabel: 'Memory', route: '/settings/memory', icon: 'i-solar:leaf-bold-duotone', glyph: '04' },
-    { id: 'area-dating-sim', label: 'Dating Sim Mode', shortLabel: 'DatingSim', route: '/settings/dating-sim', icon: 'i-solar:heart-bold-duotone', glyph: '05' },
-    { id: 'area-stage', label: 'Control Strip Stage', shortLabel: 'Stage', route: '/settings/stage', icon: 'i-solar:widget-2-bold-duotone', glyph: '06' },
-    { id: 'area-modules', label: 'Modules (部品)', shortLabel: 'Modules', route: '/settings/modules', icon: 'i-solar:layers-bold-duotone', glyph: '部品' },
-    { id: 'area-providers', label: 'Inference Providers', shortLabel: 'Providers', route: '/settings/providers', icon: 'i-solar:box-minimalistic-bold-duotone', glyph: '08' },
-    { id: 'area-system', label: 'System (系)', shortLabel: 'System', route: '/settings/system', icon: 'i-solar:filters-bold-duotone', glyph: '系' },
-    { id: 'area-data', label: 'Data Management', shortLabel: 'Data', route: '/settings/data', icon: 'i-solar:database-bold-duotone', glyph: '10' },
+    {
+      id: 'area-card',
+      label: 'AIRI Card Editor',
+      shortLabel: 'Card',
+      route: '/settings/airi-card',
+      icon: 'i-solar:emoji-funny-square-bold-duotone',
+      glyph: '01',
+    },
+    {
+      id: 'area-scene',
+      label: 'Scene & Stage',
+      shortLabel: 'Scene',
+      route: '/settings/scene',
+      icon: 'i-solar:armchair-2-bold-duotone',
+      glyph: '02',
+    },
+    {
+      id: 'area-models',
+      label: 'Display Models',
+      shortLabel: 'Models',
+      route: '/settings/models',
+      icon: 'i-solar:people-nearby-bold-duotone',
+      glyph: '03',
+    },
+    {
+      id: 'area-memory',
+      label: 'Memory Systems',
+      shortLabel: 'Memory',
+      route: '/settings/memory',
+      icon: 'i-solar:leaf-bold-duotone',
+      glyph: '04',
+    },
+    {
+      id: 'area-dating-sim',
+      label: 'Dating Sim Mode',
+      shortLabel: 'DatingSim',
+      route: '/settings/dating-sim',
+      icon: 'i-solar:heart-bold-duotone',
+      glyph: '05',
+    },
+    {
+      id: 'area-stage',
+      label: 'Control Strip Stage',
+      shortLabel: 'Stage',
+      route: '/settings/stage',
+      icon: 'i-solar:widget-2-bold-duotone',
+      glyph: '06',
+    },
+    {
+      id: 'area-modules',
+      label: 'Modules (部品)',
+      shortLabel: 'Modules',
+      route: '/settings/modules',
+      icon: 'i-solar:layers-bold-duotone',
+      glyph: '部品',
+    },
+    {
+      id: 'area-providers',
+      label: 'Inference Providers',
+      shortLabel: 'Providers',
+      route: '/settings/providers',
+      icon: 'i-solar:box-minimalistic-bold-duotone',
+      glyph: '08',
+    },
+    {
+      id: 'area-system',
+      label: 'System (系)',
+      shortLabel: 'System',
+      route: '/settings/system',
+      icon: 'i-solar:filters-bold-duotone',
+      glyph: '系',
+    },
+    {
+      id: 'area-data',
+      label: 'Data Management',
+      shortLabel: 'Data',
+      route: '/settings/data',
+      icon: 'i-solar:database-bold-duotone',
+      glyph: '10',
+    },
   ]
 
   // 14 Module subpages
   const moduleSubpages: Array<{ id: string, label: string, shortLabel: string, route: string, icon: string }> = [
-    { id: 'mod-01-consciousness', label: 'MODULE 01 · Consciousness', shortLabel: 'M01', route: '/settings/modules/consciousness', icon: 'i-solar:ghost-bold-duotone' },
-    { id: 'mod-02-speech', label: 'MODULE 02 · Speech (TTS)', shortLabel: 'M02', route: '/settings/modules/speech', icon: 'i-solar:user-speak-rounded-bold-duotone' },
-    { id: 'mod-03-hearing', label: 'MODULE 03 · Hearing (STT)', shortLabel: 'M03', route: '/settings/modules/hearing', icon: 'i-solar:microphone-3-bold-duotone' },
-    { id: 'mod-04-vision', label: 'MODULE 04 · Vision (VLM)', shortLabel: 'M04', route: '/settings/modules/vision', icon: 'i-solar:eye-closed-bold-duotone' },
-    { id: 'mod-05-artistry', label: 'MODULE 05 · Artistry', shortLabel: 'M05', route: '/settings/modules/artistry', icon: 'i-iconify-heroicons:photo' },
-    { id: 'mod-06-text-to-motion', label: 'MODULE 06 · Text to Motion', shortLabel: 'M06', route: '/settings/modules/text-to-motion', icon: 'i-solar:running-round-bold-duotone' },
-    { id: 'mod-07-discord', label: 'MODULE 07 · Discord Bot', shortLabel: 'M07', route: '/settings/modules/messaging-discord', icon: 'i-simple-icons:discord' },
-    { id: 'mod-08-twitter', label: 'MODULE 08 · X (Twitter)', shortLabel: 'M08', route: '/settings/modules/x', icon: 'i-simple-icons:x' },
-    { id: 'mod-09-cloudflare', label: 'MODULE 09 · Cloudflare Stage', shortLabel: 'M09', route: '/settings/modules/cloudflare', icon: 'i-simple-icons:cloudflare' },
-    { id: 'mod-10-factorio', label: 'MODULE 10 · Factorio', shortLabel: 'M10', route: '/settings/modules/gaming-factorio', icon: 'i-solar:gamepad-bold-duotone' },
-    { id: 'mod-11-mcp', label: 'MODULE 11 · MCP Servers', shortLabel: 'M11', route: '/settings/modules/mcp', icon: 'i-solar:server-bold-duotone' },
-    { id: 'mod-12-beat-sync', label: 'MODULE 12 · Beat Sync', shortLabel: 'M12', route: '/settings/modules/beat-sync', icon: 'i-solar:music-notes-bold-duotone' },
-    { id: 'mod-13-cloud-sync', label: 'MODULE 13 · Cloud Sync', shortLabel: 'M13', route: '/settings/modules/cloud-sync', icon: 'i-solar:cloud-bold-duotone' },
-    { id: 'mod-14-stmm', label: 'MODULE 14 · Short-Term Memory', shortLabel: 'M14', route: '/settings/modules/memory-short-term', icon: 'i-solar:bookmark-bold-duotone' },
+    {
+      id: 'mod-01-consciousness',
+      label: 'MODULE 01 · Consciousness',
+      shortLabel: 'M01',
+      route: '/settings/modules/consciousness',
+      icon: 'i-solar:ghost-bold-duotone',
+    },
+    {
+      id: 'mod-02-speech',
+      label: 'MODULE 02 · Speech (TTS)',
+      shortLabel: 'M02',
+      route: '/settings/modules/speech',
+      icon: 'i-solar:user-speak-rounded-bold-duotone',
+    },
+    {
+      id: 'mod-03-hearing',
+      label: 'MODULE 03 · Hearing (STT)',
+      shortLabel: 'M03',
+      route: '/settings/modules/hearing',
+      icon: 'i-solar:microphone-3-bold-duotone',
+    },
+    {
+      id: 'mod-04-vision',
+      label: 'MODULE 04 · Vision (VLM)',
+      shortLabel: 'M04',
+      route: '/settings/modules/vision',
+      icon: 'i-solar:eye-closed-bold-duotone',
+    },
+    {
+      id: 'mod-05-artistry',
+      label: 'MODULE 05 · Artistry',
+      shortLabel: 'M05',
+      route: '/settings/modules/artistry',
+      icon: 'i-iconify-heroicons:photo',
+    },
+    {
+      id: 'mod-06-text-to-motion',
+      label: 'MODULE 06 · Text to Motion',
+      shortLabel: 'M06',
+      route: '/settings/modules/text-to-motion',
+      icon: 'i-solar:running-round-bold-duotone',
+    },
+    {
+      id: 'mod-07-discord',
+      label: 'MODULE 07 · Discord Bot',
+      shortLabel: 'M07',
+      route: '/settings/modules/messaging-discord',
+      icon: 'i-simple-icons:discord',
+    },
+    {
+      id: 'mod-08-twitter',
+      label: 'MODULE 08 · X (Twitter)',
+      shortLabel: 'M08',
+      route: '/settings/modules/x',
+      icon: 'i-simple-icons:x',
+    },
+    {
+      id: 'mod-09-cloudflare',
+      label: 'MODULE 09 · Cloudflare Stage',
+      shortLabel: 'M09',
+      route: '/settings/modules/cloudflare',
+      icon: 'i-simple-icons:cloudflare',
+    },
+    {
+      id: 'mod-10-factorio',
+      label: 'MODULE 10 · Factorio',
+      shortLabel: 'M10',
+      route: '/settings/modules/gaming-factorio',
+      icon: 'i-solar:gamepad-bold-duotone',
+    },
+    {
+      id: 'mod-11-mcp',
+      label: 'MODULE 11 · MCP Servers',
+      shortLabel: 'M11',
+      route: '/settings/modules/mcp',
+      icon: 'i-solar:server-bold-duotone',
+    },
+    {
+      id: 'mod-12-beat-sync',
+      label: 'MODULE 12 · Beat Sync',
+      shortLabel: 'M12',
+      route: '/settings/modules/beat-sync',
+      icon: 'i-solar:music-notes-bold-duotone',
+    },
+    {
+      id: 'mod-13-cloud-sync',
+      label: 'MODULE 13 · Cloud Sync',
+      shortLabel: 'M13',
+      route: '/settings/modules/cloud-sync',
+      icon: 'i-solar:cloud-bold-duotone',
+    },
+    {
+      id: 'mod-14-stmm',
+      label: 'MODULE 14 · Short-Term Memory',
+      shortLabel: 'M14',
+      route: '/settings/modules/memory-short-term',
+      icon: 'i-solar:bookmark-bold-duotone',
+    },
   ]
 
   // 4 System subpages
   const systemSubpages: Array<{ id: string, label: string, shortLabel: string, route: string, icon: string }> = [
-    { id: 'sys-01-user-profile', label: 'SYSTEM 1 · User Profile', shortLabel: 'S01', route: '/settings/system/user-profile', icon: 'i-solar:user-bold-duotone' },
-    { id: 'sys-02-general', label: 'SYSTEM 2 · General Settings', shortLabel: 'S02', route: '/settings/system/general', icon: 'i-solar:emoji-funny-square-bold-duotone' },
-    { id: 'sys-03-color-scheme', label: 'SYSTEM 3 · Color Scheme', shortLabel: 'S03', route: '/settings/system/color-scheme', icon: 'i-solar:pallete-2-bold-duotone' },
-    { id: 'sys-04-developer', label: 'SYSTEM 4 · Developer Tools', shortLabel: 'S04', route: '/settings/system/developer', icon: 'i-solar:code-bold-duotone' },
+    {
+      id: 'sys-01-user-profile',
+      label: 'SYSTEM 1 · User Profile',
+      shortLabel: 'S01',
+      route: '/settings/system/user-profile',
+      icon: 'i-solar:user-bold-duotone',
+    },
+    {
+      id: 'sys-02-general',
+      label: 'SYSTEM 2 · General Settings',
+      shortLabel: 'S02',
+      route: '/settings/system/general',
+      icon: 'i-solar:emoji-funny-square-bold-duotone',
+    },
+    {
+      id: 'sys-03-color-scheme',
+      label: 'SYSTEM 3 · Color Scheme',
+      shortLabel: 'S03',
+      route: '/settings/system/color-scheme',
+      icon: 'i-solar:pallete-2-bold-duotone',
+    },
+    {
+      id: 'sys-04-developer',
+      label: 'SYSTEM 4 · Developer Tools',
+      shortLabel: 'S04',
+      route: '/settings/system/developer',
+      icon: 'i-solar:code-bold-duotone',
+    },
   ]
 
   for (let i = 0; i < areaDefs.length; i++) {
@@ -322,20 +500,32 @@ export function createDeepChainFixture(depth: number = 5): SettingsTopology {
 
   let prevId: string | null = null
   for (let d = 0; d <= depth; d++) {
-    const id = d === 0 ? 'hub' : `level-${d}`
+    const id = d === 0
+      ? 'hub'
+      : `level-${d}`
     const isRoot = d === 0
     const isLeaf = d === depth
-    const nextId = isLeaf ? undefined : `level-${d + 1}`
+    const nextId = isLeaf
+      ? undefined
+      : `level-${d + 1}`
 
     nodesById[id] = {
       id,
-      label: isRoot ? 'Deep Chain Root (L0)' : `Deep Chain Level ${d}`,
+      label: isRoot
+        ? 'Deep Chain Root (L0)'
+        : `Deep Chain Level ${d}`,
       shortLabel: `L${d}`,
-      route: d === 0 ? '/settings' : `/settings/d${d}`,
+      route: d === 0
+        ? '/settings'
+        : `/settings/d${d}`,
       parentId: prevId,
-      children: nextId ? [nextId] : [],
+      children: nextId
+        ? [nextId]
+        : [],
       order: d,
-      kind: isRoot ? 'root' : isLeaf ? 'page' : 'area',
+      kind: isRoot
+        ? 'root'
+        : isLeaf ? 'page' : 'area',
       icon: 'i-solar:link-round-bold-duotone',
     }
     prevId = id

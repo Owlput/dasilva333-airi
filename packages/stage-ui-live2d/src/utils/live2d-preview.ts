@@ -43,7 +43,9 @@ export async function loadLive2DModelPreview(input: File | string, parameters?: 
   app.ticker.stop()
 
   const modelInstance = new Live2DModel()
-  const objUrl = typeof input === 'string' ? input : URL.createObjectURL(input)
+  const objUrl = typeof input === 'string'
+    ? input
+    : URL.createObjectURL(input)
 
   const cleanup = () => {
     app.destroy()
@@ -57,10 +59,14 @@ export async function loadLive2DModelPreview(input: File | string, parameters?: 
   try {
     const res = await fetch(objUrl)
     const blob = await res.blob()
-    const fileName = typeof input === 'string' ? input.split('/').pop() || 'model.zip' : input.name
+    const fileName = typeof input === 'string'
+      ? input.split('/').pop() || 'model.zip'
+      : input.name
 
-    console.log('🔍 [Live2D Preview] Calling setupLive2DModel with:', fileName)
-    await Live2DFactory.setupLive2DModel(modelInstance, [new File([blob], fileName)], { autoInteract: false })
+    console.info('🔍 [Live2D Preview] Calling setupLive2DModel with:', fileName)
+    await Live2DFactory.setupLive2DModel(modelInstance, [
+      new File([blob], fileName),
+    ], { autoInteract: false })
     app.stage.addChild(modelInstance)
 
     modelInstance.x = 275
@@ -72,8 +78,11 @@ export async function loadLive2DModelPreview(input: File | string, parameters?: 
 
     // Apply active parameters if provided
     if (parameters) {
+      const coreModel = modelInstance.internalModel.coreModel as {
+        setParameterValueById?: (id: string, value: number) => void
+      }
       for (const [name, value] of Object.entries(parameters)) {
-        (modelInstance.internalModel.coreModel as any).setParameterValueById?.(name, value)
+        coreModel.setParameterValueById?.(name, value)
       }
     }
 
@@ -84,7 +93,9 @@ export async function loadLive2DModelPreview(input: File | string, parameters?: 
 
     // padding to 12:16
     const paddingCanvas = document.createElement('canvas')
-    paddingCanvas.width = croppedCanvas.width > croppedCanvas.height / 16 * 12 ? croppedCanvas.width : croppedCanvas.height / 16 * 12
+    paddingCanvas.width = croppedCanvas.width > croppedCanvas.height / 16 * 12
+      ? croppedCanvas.width
+      : croppedCanvas.height / 16 * 12
     paddingCanvas.height = paddingCanvas.width / 12 * 16
     const paddingCanvasCtx = paddingCanvas.getContext('2d')!
 

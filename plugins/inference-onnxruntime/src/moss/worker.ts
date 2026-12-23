@@ -10,30 +10,86 @@ import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from 
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
 import { mossGenerateEvent, mossLoadEvent, mossUnloadEvent } from '@proj-airi/inference-sdk/contract'
 
-import { createBrowserOnnxTtsRuntime } from './browser_onnx_runtime.js'
+import { createBrowserOnnxTtsRuntime } from './browser_onnx_runtime'
 
 // Import NanoReaderBrowserModelStore onto globalThis
-import './browser_model_store.js'
-import './tokenizer_sandbox.js'
+import './browser_model_store'
+import './tokenizer_sandbox'
 
 const { context } = createContext()
 
-let runtime: any = null
+interface MossProgress {
+  phase?: string
+  fileCount?: number
+  fileIndex?: number
+  message?: string
+  fileName?: string
+}
+
+interface MossAudioChunk {
+  chunkData?: Float32Array[]
+  sampleRate?: number
+}
+
+interface MossVoiceEntry {
+  voice: string
+  display_name: string
+  group: string
+  audio_file: string
+  prompt_audio_codes: number[][]
+}
+
+interface MossSynthesizeOptions {
+  text: string
+  voiceName: string
+  extraVoices: MossVoiceEntry[]
+  sampleMode: string
+  doSample: boolean
+  streaming: boolean
+  enableNormalizeTtsText: boolean
+  enableWeTextProcessing: boolean
+  voiceCloneMaxTextTokens: number
+  onPreparedText: () => Promise<void>
+  isCancelled: () => boolean
+  onAudioChunk: (chunk: MossAudioChunk) => Promise<void>
+}
+
+interface MossRuntime {
+  localPathRoot?: string
+  codecMeta?: { codec_config?: { sample_rate?: number, channels?: number } } | null
+  configure: (options: { modelPath: string, threadCount: number }) => Promise<void>
+  ensureManifestLoaded: () => Promise<void>
+  ensureSynthesisLoaded: () => Promise<void>
+  ensureCodecEncodeLoaded: () => Promise<void>
+  encodeReferenceAudioFromWaveform: (waveform: Float32Array, waveformLength: number, channels: number) => Promise<number[][]>
+  synthesizeVoiceClone: (options: MossSynthesizeOptions) => Promise<unknown>
+}
+
+interface NanoReaderBrowserModelStore {
+  ensureExternalBrowserOnnxModels: (options: {
+    onProgress?: (progress: MossProgress) => void
+    accessToken?: string
+  }) => Promise<{ managedPath: string }>
+}
+
+let runtime: MossRuntime | null = null
 
 defineStreamInvokeHandler(context, mossLoadEvent, toStreamHandler<LoadModelRequest, LoadStreamItem>(async ({ payload, emit, options }) => {
   const signal = options?.abortController?.signal
   const { hfToken } = payload
 
-  const onProgress = (p: any) => {
+  const onProgress = (p: MossProgress) => {
     emit({
       kind: 'progress',
       payload: {
-        phase: p.phase || 'download',
-        percent: p.fileCount ? Math.round((p.fileIndex / p.fileCount) * 100) : 0,
+        phase: 'download',
+        percent: p.fileCount
+          ? Math.round(((p.fileIndex ?? 0) / p.fileCount) * 100)
+          : 0,
         message: p.message || '',
         file: p.fileName || '',
-        loaded: p.fileIndex || 0,
-        total: p.fileCount || 0,
+        loaded: p.fileIndex ?? 0,
+        total: p.fileCount ?? 0,
       },
     })
   }
@@ -44,7 +100,11 @@ defineStreamInvokeHandler(context, mossLoadEvent, toStreamHandler<LoadModelReque
   }
 
   // Ensure MOSS models are downloaded/available in OPFS
-  const NanoReaderBrowserModelStore = (globalThis as any).NanoReaderBrowserModelStore
+  const NanoReaderBrowserModelStore = (globalThis as typeof globalThis & {
+    NanoReaderBrowserModelStore?: NanoReaderBrowserModelStore
+  }).NanoReaderBrowserModelStore
+  if (!NanoReaderBrowserModelStore)
+    throw new Error('MOSS TTS worker: browser model store is unavailable')
   const modelSpec = await NanoReaderBrowserModelStore.ensureExternalBrowserOnnxModels({
     onProgress,
     accessToken: hfToken || '',
@@ -57,8 +117,8 @@ defineStreamInvokeHandler(context, mossLoadEvent, toStreamHandler<LoadModelReque
   // Initialize runtime
   if (!runtime) {
     runtime = createBrowserOnnxTtsRuntime({
-      logger: (msg: string) => console.log('[MOSS Worker]', msg),
-    })
+      logger: (msg: string) => console.info('[MOSS Worker]', msg),
+    }) as unknown as MossRuntime
   }
 
   await runtime.configure({
@@ -94,7 +154,12 @@ defineStreamInvokeHandler(context, mossGenerateEvent, toStreamHandler<MossGenera
 
   const signal = options?.abortController?.signal
   const { text, voiceId, cpuThreads, attentionBackend: _attentionBackend, samplingMode, voiceCloneMaxTokens, promptAudioWaveform, promptAudioChannels, promptAudioCodes: cachedPromptAudioCodes } = payload
-  console.log('[MOSS Worker] generate request:', { voiceId, hasWaveform: !!promptAudioWaveform, channels: promptAudioChannels, hasCachedCodes: !!cachedPromptAudioCodes })
+  console.info('[MOSS Worker] generate request:', {
+    voiceId,
+    hasWaveform: !!promptAudioWaveform,
+    channels: promptAudioChannels,
+    hasCachedCodes: !!cachedPromptAudioCodes,
+  })
 
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError')
@@ -109,7 +174,7 @@ defineStreamInvokeHandler(context, mossGenerateEvent, toStreamHandler<MossGenera
   }
 
   // Prepare extraVoices for custom voice clone
-  const extraVoices: any[] = []
+  const extraVoices: MossVoiceEntry[] = []
   let freshlyEncodedCodes: number[][] | undefined
   if (voiceId) {
     // NOTICE: Option 1 — raw reference bytes are decoded inside the runtime so the
@@ -117,7 +182,7 @@ defineStreamInvokeHandler(context, mossGenerateEvent, toStreamHandler<MossGenera
     // source of truth. Phase A preconditioning was applied in providers.ts before
     // these bytes were buffered. Phase B cache hits skip the codec encode entirely.
     if (cachedPromptAudioCodes && cachedPromptAudioCodes.length > 0) {
-      console.log('[MOSS Worker] cache hit: using stored prompt_audio_codes, frames:', cachedPromptAudioCodes.length)
+      console.info('[MOSS Worker] cache hit: using stored prompt_audio_codes, frames:', cachedPromptAudioCodes.length)
       extraVoices.push({
         voice: voiceId,
         display_name: voiceId,
@@ -128,7 +193,7 @@ defineStreamInvokeHandler(context, mossGenerateEvent, toStreamHandler<MossGenera
     }
     else if (promptAudioWaveform && promptAudioWaveform.length > 0) {
       const waveformLength = Math.floor(promptAudioWaveform.length / (promptAudioChannels || 1))
-      console.log('[MOSS Worker] cache miss: encoding planar waveform, frames:', waveformLength)
+      console.info('[MOSS Worker] cache miss: encoding planar waveform, frames:', waveformLength)
       await runtime.ensureCodecEncodeLoaded()
       const codes = await runtime.encodeReferenceAudioFromWaveform(
         promptAudioWaveform,
@@ -158,7 +223,7 @@ defineStreamInvokeHandler(context, mossGenerateEvent, toStreamHandler<MossGenera
     voiceCloneMaxTextTokens: voiceCloneMaxTokens,
     onPreparedText: async () => {},
     isCancelled: () => signal?.aborted || false,
-    onAudioChunk: async (chunk: any) => {
+    onAudioChunk: async (chunk: MossAudioChunk) => {
       if (signal?.aborted)
         return
       if (chunk.chunkData && chunk.chunkData[0]) {

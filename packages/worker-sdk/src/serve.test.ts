@@ -50,12 +50,19 @@ function runtimeWith(
 describe('serveWorker', () => {
   describe('boot validation', () => {
     it('refuses to serve when a declared operation has no handler', () => {
-      expect(() => serveWorker({ contract, ops: { index: async () => 0 } } as never, noopConnection))
+      expect(() => serveWorker({
+        contract,
+        ops: {
+          index: async () => 0,
+        },
+      } as never, noopConnection))
         .toThrow(/declares count, snapshot but the runtime has no handler/)
     })
 
     it('refuses handlers that the contract does not declare', () => {
-      const runtime = runtimeWith({ extra: () => 1 } as never)
+      const runtime = runtimeWith({
+        extra: () => 1,
+      } as never)
 
       expect(() => serveWorker(runtime, noopConnection))
         .toThrow(/handlers the contract does not declare: extra/)
@@ -72,7 +79,10 @@ describe('serveWorker', () => {
       const first = await connection.invoke(PRIME_EVENT_ID, { kind: 'search' })
       const second = await connection.invoke(PRIME_EVENT_ID, { kind: 'search' })
 
-      expect(first).toEqual({ kind: 'search', ops: ['count', 'index', 'snapshot'] })
+      expect(first).toEqual({
+        kind: 'search',
+        ops: ['count', 'index', 'snapshot'],
+      })
       expect(second).toEqual(first)
       expect(prime).toHaveBeenCalledTimes(1)
     })
@@ -82,9 +92,14 @@ describe('serveWorker', () => {
       const transport = createInMemoryTransport(connection =>
         serveWorker(runtimeWith({}, prime), connection))
 
-      await transport.connect().invoke(PRIME_EVENT_ID, { kind: 'search', config: { device: 'webgpu' } })
+      await transport.connect().invoke(PRIME_EVENT_ID, {
+        kind: 'search',
+        config: { device: 'webgpu' },
+      })
 
-      expect(prime).toHaveBeenCalledWith({ config: { device: 'webgpu' } })
+      expect(prime).toHaveBeenCalledWith({
+        config: { device: 'webgpu' },
+      })
     })
 
     it('rejects a handshake aimed at a different kind of worker', async () => {
@@ -93,7 +108,9 @@ describe('serveWorker', () => {
 
       await expect(transport.connect().invoke(PRIME_EVENT_ID, { kind: 'kokoro' }))
         .rejects
-        .toMatchObject({ message: expect.stringContaining('this worker serves "search", not "kokoro"') })
+        .toMatchObject({
+          message: expect.stringContaining('this worker serves "search", not "kokoro"'),
+        })
     })
 
     it('does not cache a failed prime, so the next handshake retries', async () => {
@@ -112,7 +129,10 @@ describe('serveWorker', () => {
         .toEqual({ name: 'Error', message: 'warmup failed' })
       await expect(connection.invoke(PRIME_EVENT_ID, { kind: 'search' }))
         .resolves
-        .toEqual({ kind: 'search', ops: ['count', 'index', 'snapshot'] })
+        .toEqual({
+          kind: 'search',
+          ops: ['count', 'index', 'snapshot'],
+        })
       expect(attempts).toBe(2)
     })
   })

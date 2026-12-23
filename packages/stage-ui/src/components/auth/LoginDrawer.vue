@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { OAuthProvider } from '../../libs/auth'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button } from '@proj-airi/ui'
 import { useResizeObserver, useScreenSafeArea } from '@vueuse/core'
 import { DrawerContent, DrawerHandle, DrawerOverlay, DrawerPortal, DrawerRoot } from 'vaul-vue'
@@ -25,7 +26,7 @@ async function handleSignIn(provider: OAuthProvider) {
     await signIn(provider)
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : 'An unknown error occurred')
+    toast.error(errorMessageFrom(error) ?? ('An unknown error occurred'))
   }
   finally {
     loading.value[provider] = false

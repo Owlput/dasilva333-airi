@@ -14,11 +14,25 @@ interface Detection {
 }
 
 const box1 = ref<Detection>(
-  { x: 100, y: 100, width: 200, height: 200, confidence: 0.9, className: 'box_1' },
+  {
+    x: 100,
+    y: 100,
+    width: 200,
+    height: 200,
+    confidence: 0.9,
+    className: 'box_1',
+  },
 )
 
 const box2 = ref<Detection>(
-  { x: 150, y: 150, width: 200, height: 200, confidence: 0.8, className: 'box_2' },
+  {
+    x: 150,
+    y: 150,
+    width: 200,
+    height: 200,
+    confidence: 0.8,
+    className: 'box_2',
+  },
 )
 
 const colors = ref([
@@ -110,19 +124,19 @@ const iou = computed(() => {
 
 <template>
   <div font-mono class="nms-iou">
-    <div ref="containerEl" class="relative size-160" border="gray-100 solid 2px" rounded="t-md" user-select-none>
+    <div ref="containerEl" class="relative size-160" border="2px gray-100 solid" rounded="t-md" user-select-none>
       <div
         ref="object1El" :style="{
           left: `${box1.x}px`,
           top: `${box1.y}px`,
           width: `${box1.width}px`,
           height: `${box1.height}px`,
-        }" class="absolute" border="solid 2px"
+        }" class="absolute" border="2px solid"
         :class="[colors[0]?.border, colors[0]?.bg]" rounded="b-md" z="1 hover:2"
       >
         <div
-          ref="object1HandleEl" class="label" text="no-wrap white" h="6" w="full" outline="solid 2px"
-          :class="[colors[0]?.border, colors[0]?.labelBg]" flex="~ items-center justify-between" rounded="t-md"
+          ref="object1HandleEl" class="label" text="no-wrap white" h="6" w="full" outline="2px solid"
+          :class="[colors[0]?.border, colors[0]?.labelBg]" flex="~ justify-between items-center" rounded="t-md"
           top="-6" absolute cursor-grab select-none px-2
         >
           <div>
@@ -145,12 +159,12 @@ const iou = computed(() => {
           top: `${box2.y}px`,
           width: `${box2.width}px`,
           height: `${box2.height}px`,
-        }" class="absolute" border="solid 2px"
+        }" class="absolute" border="2px solid"
         :class="[colors[1]?.border, colors[1]?.bg]" rounded="b-md" z="1 hover:2"
       >
         <div
-          ref="object2HandleEl" class="label" text="no-wrap white" h="6" w="full" outline="solid 2px"
-          :class="[colors[1]?.border, colors[1]?.labelBg]" flex="~ items-center justify-between" rounded="t-md"
+          ref="object2HandleEl" class="label" text="no-wrap white" h="6" w="full" outline="2px solid"
+          :class="[colors[1]?.border, colors[1]?.labelBg]" flex="~ justify-between items-center" rounded="t-md"
           top="-6" absolute cursor-grab select-none px-2
         >
           <div>
@@ -174,7 +188,7 @@ const iou = computed(() => {
           width: `${intersect.width}px`,
           top: `${intersect.yTop}px`,
           left: `${intersect.xLeft}px`,
-        }" border="solid 2px blue" absolute rounded-md z="3"
+        }" border="2px blue solid" absolute rounded-md z="3"
       />
     </div>
     <div rounded-b-md bg-gray-100 p-4>

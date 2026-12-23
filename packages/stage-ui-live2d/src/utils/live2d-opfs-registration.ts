@@ -1,3 +1,5 @@
+import type { ModelSettings, ZipReader } from 'pixi-live2d-display/cubism4'
+
 import { FileLoader, Live2DFactory, ZipLoader } from 'pixi-live2d-display/cubism4'
 
 import { live2dEncodeFilenamesMiddleware } from './live2d-uri-encode-filenames'
@@ -29,30 +31,34 @@ if (!Live2DFactory.live2DModelMiddlewares.includes(live2dEncodeFilenamesMiddlewa
 
 // Monkeypatch ZipLoader.unzip to sanitize manifest settings in-memory before pixi-live2d-display parses them,
 // preventing WebGL initialization crashes (TypeError: Parameter 'url' must be a string) on custom/non-standard triggers.
+type SanitizableModelSettings = ModelSettings & {
+  motions?: Record<string, unknown[]>
+  expressions?: unknown[]
+}
+
+function hasFileReference(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null)
+    return false
+  const reference = value as { file?: unknown, File?: unknown }
+  return (typeof reference.file === 'string' && reference.file.trim() !== '')
+    || (typeof reference.File === 'string' && reference.File.trim() !== '')
+}
+
 const originalUnzip = ZipLoader.unzip
-ZipLoader.unzip = function (reader: any, settings: any) {
+ZipLoader.unzip = function (reader: ZipReader, settings: ModelSettings) {
   if (settings) {
+    const sanitizableSettings = settings as SanitizableModelSettings
     // Sanitize motions
-    if (settings.motions && typeof settings.motions === 'object') {
-      for (const [groupName, motions] of Object.entries(settings.motions)) {
+    if (sanitizableSettings.motions && typeof sanitizableSettings.motions === 'object') {
+      for (const [groupName, motions] of Object.entries(sanitizableSettings.motions)) {
         if (Array.isArray(motions)) {
-          settings.motions[groupName] = motions.filter((motion: any) => {
-            return (
-              (typeof motion?.file === 'string' && motion.file.trim() !== '')
-              || (typeof motion?.File === 'string' && motion.File.trim() !== '')
-            )
-          })
+          sanitizableSettings.motions[groupName] = motions.filter(hasFileReference)
         }
       }
     }
     // Sanitize expressions
-    if (settings.expressions && Array.isArray(settings.expressions)) {
-      settings.expressions = settings.expressions.filter((exp: any) => {
-        return (
-          (typeof exp?.file === 'string' && exp.file.trim() !== '')
-          || (typeof exp?.File === 'string' && exp.File.trim() !== '')
-        )
-      })
+    if (sanitizableSettings.expressions && Array.isArray(sanitizableSettings.expressions)) {
+      sanitizableSettings.expressions = sanitizableSettings.expressions.filter(hasFileReference)
     }
   }
   return originalUnzip.call(this, reader, settings)

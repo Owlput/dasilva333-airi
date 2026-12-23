@@ -64,7 +64,11 @@ const dynamicCharacterIndex = computed<SearchItem[]>(() => {
         description: `Open ${cardName}'s card editor`,
         to: `/settings/airi-card?cardId=${id}`,
         icon: 'i-solar:user-bold-duotone',
-        keywords: ['character', 'card', cardName.toLowerCase()],
+        keywords: [
+          'character',
+          'card',
+          cardName.toLowerCase(),
+        ],
       }
     })
   }

@@ -32,7 +32,7 @@ export type VRMProviderReply
   = | { type: 'result', id: number, value: unknown }
     | { type: 'error', id: number, error: ContractFailure }
   /** "Read the authority again" — never the rows themselves (plan §4.3, `onModelsChanged`). */
-  | { type: 'notify', method: 'models-changed' }
+    | { type: 'notify', method: 'models-changed' }
 
 /** The value the manager receives for a `list-models` call. */
 export type VRMListModelsValue = ModelSummary[]

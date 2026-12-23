@@ -49,16 +49,22 @@ interface AlignSliceDef {
   label: string
 }
 
+interface SceneDisplayInfo {
+  isPrimary?: boolean
+  bounds?: { x?: number, y?: number, width?: number, height?: number }
+  size?: { width?: number, height?: number }
+}
+
 const props = withDefaults(defineProps<{
   open?: boolean
   sceneRef?: { getHeadPose?: () => HeadPoseData | null | undefined } | null
-  live2dSceneRef?: any
+  live2dSceneRef?: unknown
   stageModelRenderer?: string
   showBackground?: boolean
   showModel?: boolean
   monitorCount?: number
   activeMonitor?: number
-  displays?: any[]
+  displays?: SceneDisplayInfo[]
 }>(), {
   open: false,
   stageModelRenderer: 'vrm',
@@ -73,10 +79,10 @@ const emit = defineEmits<{
   (e: 'update:open', val: boolean): void
   (e: 'update:showBackground', val: boolean): void
   (e: 'update:showModel', val: boolean): void
-  (e: 'apply-preset', preset: 'mini' | 'medium' | 'large' | 'full'): void
-  (e: 'apply-alignment', alignment: string): void
-  (e: 'hide-stage'): void
-  (e: 'select-monitor', monitorId: number): void
+  (e: 'applyPreset', preset: 'mini' | 'medium' | 'large' | 'full'): void
+  (e: 'applyAlignment', alignment: string): void
+  (e: 'hideStage'): void
+  (e: 'selectMonitor', monitorId: number): void
 }>()
 
 const isOpen = ref(false)
@@ -96,12 +102,42 @@ const { dispatchAction } = useControlStripAction()
 
 // 1. Root Menu: 6 Core Slices (or 5 when single display)
 const MAIN_WEDGES: RadialWedgeDef[] = [
-  { id: 'size', icon: 'i-solar:maximize-square-2-linear', label: 'Size', color: '#38BDF8' }, // Sky Blue
-  { id: 'align', icon: 'i-ph:corners-out', label: 'Snap', color: '#A855F7' }, // Purple
-  { id: 'mode', icon: 'i-ph:hand-pointing', label: 'Mode', color: '#10B981' }, // Emerald
-  { id: 'layers', icon: 'i-ph:stack', label: 'Layers', color: '#EC4899' }, // Pink
-  { id: 'hide', icon: 'i-ph:eye-slash', label: 'Hide', color: '#EF4444' }, // Red
-  { id: 'monitor', icon: 'i-ph:desktop', label: 'Monitor', color: '#F59E0B' }, // Amber (multi-display only)
+  {
+    id: 'size',
+    icon: 'i-solar:maximize-square-2-linear',
+    label: 'Size',
+    color: '#38BDF8',
+  }, // Sky Blue
+  {
+    id: 'align',
+    icon: 'i-ph:corners-out',
+    label: 'Snap',
+    color: '#A855F7',
+  }, // Purple
+  {
+    id: 'mode',
+    icon: 'i-ph:hand-pointing',
+    label: 'Mode',
+    color: '#10B981',
+  }, // Emerald
+  {
+    id: 'layers',
+    icon: 'i-ph:stack',
+    label: 'Layers',
+    color: '#EC4899',
+  }, // Pink
+  {
+    id: 'hide',
+    icon: 'i-ph:eye-slash',
+    label: 'Hide',
+    color: '#EF4444',
+  }, // Red
+  {
+    id: 'monitor',
+    icon: 'i-ph:desktop',
+    label: 'Monitor',
+    color: '#F59E0B',
+  }, // Amber (multi-display only)
 ]
 
 const activeMainWedges = computed(() => {
@@ -113,18 +149,66 @@ const activeMainWedges = computed(() => {
 
 // 2. Mode Presets: 4 Radial Slices (90° each)
 const MODE_SLICES = computed<ModeSliceDef[]>(() => [
-  { id: 'tactileMode', label: 'Tactile', sub: 'Interact', icon: 'i-ph:sparkle', action: 'viewport-tactile', active: controlStripStore.stageMode === 'tactileMode' }, // 0° (Top)
-  { id: 'orbitMode', label: 'Orbit', sub: '3D Rotate', icon: 'i-ph:arrows-clockwise', action: 'viewport-orbit', active: controlStripStore.stageMode === 'orbitMode' }, // 90° (Right)
-  { id: 'dragMode', label: 'Pan', sub: 'Offset', icon: 'i-ph:hand-palm', action: 'viewport-drag', active: controlStripStore.stageMode === 'dragMode' }, // 180° (Bottom)
-  { id: 'positionMode', label: 'Move', sub: 'Window Drag', icon: 'i-ph:app-window', action: 'viewport-positioning', active: controlStripStore.stageMode === 'positionMode' }, // 270° (Left)
+  {
+    id: 'tactileMode',
+    label: 'Tactile',
+    sub: 'Interact',
+    icon: 'i-ph:sparkle',
+    action: 'viewport-tactile',
+    active: controlStripStore.stageMode === 'tactileMode',
+  }, // 0° (Top)
+  {
+    id: 'orbitMode',
+    label: 'Orbit',
+    sub: '3D Rotate',
+    icon: 'i-ph:arrows-clockwise',
+    action: 'viewport-orbit',
+    active: controlStripStore.stageMode === 'orbitMode',
+  }, // 90° (Right)
+  {
+    id: 'dragMode',
+    label: 'Pan',
+    sub: 'Offset',
+    icon: 'i-ph:hand-palm',
+    action: 'viewport-drag',
+    active: controlStripStore.stageMode === 'dragMode',
+  }, // 180° (Bottom)
+  {
+    id: 'positionMode',
+    label: 'Move',
+    sub: 'Window Drag',
+    icon: 'i-ph:app-window',
+    action: 'viewport-positioning',
+    active: controlStripStore.stageMode === 'positionMode',
+  }, // 270° (Left)
 ])
 
 // 3. Size Presets: 4 Radial Slices (90° each)
 const SIZE_PRESETS: SizePresetDef[] = [
-  { id: 'mini', label: 'Mini', sub: '220×315', icon: 'i-solar:minimize-square-3-linear' }, // 0° (Top)
-  { id: 'medium', label: 'Med', sub: '450×600', icon: 'i-solar:maximize-square-2-linear' }, // 90° (Right)
-  { id: 'large', label: 'Large', sub: '800×1000', icon: 'i-solar:maximize-square-3-linear' }, // 180° (Bottom)
-  { id: 'full', label: 'Full', sub: 'Workarea', icon: 'i-solar:screencast-linear' }, // 270° (Left)
+  {
+    id: 'mini',
+    label: 'Mini',
+    sub: '220×315',
+    icon: 'i-solar:minimize-square-3-linear',
+  }, // 0° (Top)
+  {
+    id: 'medium',
+    label: 'Med',
+    sub: '450×600',
+    icon: 'i-solar:maximize-square-2-linear',
+  }, // 90° (Right)
+  {
+    id: 'large',
+    label: 'Large',
+    sub: '800×1000',
+    icon: 'i-solar:maximize-square-3-linear',
+  }, // 180° (Bottom)
+  {
+    id: 'full',
+    label: 'Full',
+    sub: 'Workarea',
+    icon: 'i-solar:screencast-linear',
+  }, // 270° (Left)
 ]
 
 // 4. Snap / Alignment: 8 Directional Radial Slices (45° each)
@@ -161,12 +245,14 @@ const LAYER_SLICES = computed(() => [
 const MONITOR_SLICES = computed(() => {
   const displays = props.displays || []
   if (displays.length > 0) {
-    return displays.map((d: any, i: number) => {
+    return displays.map((d, i: number) => {
       const w = d.bounds?.width || d.size?.width || 0
       const h = d.bounds?.height || d.size?.height || 0
       const isPortrait = h > w
       const isPrimary = Boolean(d.isPrimary || (d.bounds?.x === 0 && d.bounds?.y === 0))
-      const tag = isPrimary ? 'Primary' : isPortrait ? 'Portrait' : 'Landscape'
+      const tag = isPrimary
+        ? 'Primary'
+        : isPortrait ? 'Portrait' : 'Landscape'
       return {
         id: i + 1,
         label: `Display ${i + 1}`,
@@ -242,7 +328,7 @@ let audioCtx: AudioContext | null = null
 
 function playTone(freq: number, durationSec: number, type: OscillatorType = 'sine', gainVal = 0.08) {
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+    const AudioCtx = window.AudioContext || (window as unknown).webkitAudioContext
     if (!AudioCtx)
       return
     if (!audioCtx)
@@ -269,7 +355,7 @@ function playTone(freq: number, durationSec: number, type: OscillatorType = 'sin
 
 function playOpenSound() {
   playTone(420, 0.12, 'triangle', 0.09)
-  setTimeout(() => playTone(640, 0.15, 'sine', 0.07), 40)
+  setTimeout(playTone, 40, 640, 0.15, 'sine', 0.07)
 }
 
 function playHoverSound() {
@@ -431,7 +517,7 @@ function onSliceClick(idx: number) {
       hoveredIndex.value = null
     }
     else if (wedge.id === 'hide') {
-      emit('hide-stage')
+      emit('hideStage')
       closeMenu()
     }
     else if (wedge.id === 'monitor') {
@@ -440,7 +526,7 @@ function onSliceClick(idx: number) {
         hoveredIndex.value = null
       }
       else {
-        emit('select-monitor', 1)
+        emit('selectMonitor', 1)
         closeMenu()
       }
     }
@@ -448,14 +534,14 @@ function onSliceClick(idx: number) {
   else if (subMenuMode.value === 'size') {
     const preset = SIZE_PRESETS[idx]
     if (preset) {
-      emit('apply-preset', preset.id)
+      emit('applyPreset', preset.id)
       closeMenu()
     }
   }
   else if (subMenuMode.value === 'align') {
     const dir = ALIGN_SLICES[idx]
     if (dir) {
-      emit('apply-alignment', dir.id)
+      emit('applyAlignment', dir.id)
       closeMenu()
     }
   }
@@ -475,14 +561,14 @@ function onSliceClick(idx: number) {
     }
   }
   else if (subMenuMode.value === 'monitor') {
-    emit('select-monitor', idx + 1)
+    emit('selectMonitor', idx + 1)
     closeMenu()
   }
 }
 
 function selectAlignment(alignment: string) {
   playActionSound()
-  emit('apply-alignment', alignment)
+  emit('applyAlignment', alignment)
   closeMenu()
 }
 

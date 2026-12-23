@@ -14,6 +14,11 @@ import type { MossProvider } from '@proj-airi/inference-onnxruntime/moss/client'
 
 import { createMossProvider } from '@proj-airi/inference-onnxruntime/moss/client'
 
+type WindowWithWebkitAudio = Window & {
+  webkitAudioContext?: typeof AudioContext
+  webkitOfflineAudioContext?: typeof OfflineAudioContext
+}
+
 /**
  * Singleton accessor for the MOSS engine.
  *
@@ -58,9 +63,12 @@ export async function preprocessMossReferenceAudio(
   targetChannels: number,
   options?: Partial<MossReferencePreprocessOptions>,
 ): Promise<Float32Array> {
-  const opts = { ...MOSS_REFERENCE_PREPROCESS_DEFAULTS, ...options }
+  const opts = {
+    ...MOSS_REFERENCE_PREPROCESS_DEFAULTS,
+    ...options,
+  }
   const AudioContextClass = typeof window !== 'undefined'
-    ? (window.AudioContext || (window as any).webkitAudioContext)
+    ? (window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext)
     : null
   if (!AudioContextClass) {
     throw new Error('AudioContext is not supported in this environment.')
@@ -77,7 +85,7 @@ export async function preprocessMossReferenceAudio(
     }
     else {
       const frameCount = Math.max(1, Math.ceil(decodedAudio.duration * targetSampleRate))
-      const OfflineContextClass = (window as any).OfflineAudioContext || (window as any).webkitOfflineAudioContext
+      const OfflineContextClass = window.OfflineAudioContext || (window as WindowWithWebkitAudio).webkitOfflineAudioContext
       if (!OfflineContextClass) {
         throw new Error('OfflineAudioContext is not supported in this environment.')
       }
@@ -142,8 +150,12 @@ function conditionMossPlanarWaveform(
         count++
       }
     }
-    const rms = count > 0 ? Math.sqrt(sumSquares / count) : 0
-    frameRmsDb[f] = rms > 0 ? 20 * Math.log10(rms) : -Infinity
+    const rms = count > 0
+      ? Math.sqrt(sumSquares / count)
+      : 0
+    frameRmsDb[f] = rms > 0
+      ? 20 * Math.log10(rms)
+      : -Infinity
   }
 
   let firstActive = 0

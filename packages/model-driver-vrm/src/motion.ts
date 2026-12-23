@@ -9,10 +9,10 @@
  */
 export {
   FLOWMDM_PROVIDER_ID,
-  LOCAL_TEXT_ENGINE_ID,
   generateFlowmdmMotion,
   generateMotion,
   generateProceduralMotion,
+  LOCAL_TEXT_ENGINE_ID,
 } from './motion/generate'
 
 export type {

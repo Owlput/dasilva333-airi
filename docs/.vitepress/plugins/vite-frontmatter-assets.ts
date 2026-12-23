@@ -120,7 +120,11 @@ export function frontmatterAssets(): Plugin {
     async configResolved(config) {
       resolvedConfig = config as VitePressConfig
 
-      const markdownFiles = await glob('**/*.md', { ignore: ['**/node_modules/**'], cwd: resolvedConfig?.vitepress.srcDir || '', absolute: true })
+      const markdownFiles = await glob('**/*.md', {
+        ignore: ['**/node_modules/**'],
+        cwd: resolvedConfig?.vitepress.srcDir || '',
+        absolute: true,
+      })
       for (const file of markdownFiles) {
         const res = (await readFile(file))
         const { data } = matter(res.toString('utf-8'))
@@ -165,7 +169,9 @@ export function frontmatterAssets(): Plugin {
         const fileContent = await readFile(filePath)
 
         res.writeHead(200, {
-          'Content-Type': ext === 'svg' ? 'image/svg+xml' : `image/${ext}`,
+          'Content-Type': ext === 'svg'
+            ? 'image/svg+xml'
+            : `image/${ext}`,
           'Content-Length': fileContent.length,
           'Cache-Control': 'public, max-age=31536000, immutable',
         })

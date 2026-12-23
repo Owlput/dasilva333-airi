@@ -5,22 +5,30 @@ const RESOLUTIONS = ['1K', '2K', '4K']
 
 function stringSetting(settings: ArtistryJobSettings, key: string): string {
   const value = settings[key]
-  return typeof value === 'string' ? value.trim() : ''
+  return typeof value === 'string'
+    ? value.trim()
+    : ''
 }
 
 function resolutionOf(input: ArtistryJobInput, settings: ArtistryJobSettings): string {
-  const requested = typeof input.options?.resolution === 'string' ? input.options.resolution : ''
+  const requested = typeof input.options?.resolution === 'string'
+    ? input.options.resolution
+    : ''
   const configured = stringSetting(settings, 'resolution')
   // Only an image size the vendor documents is usable; anything else keeps its default.
   return RESOLUTIONS.includes(requested)
     ? requested
-    : RESOLUTIONS.includes(configured) ? configured : '1K'
+    : RESOLUTIONS.includes(configured)
+      ? configured
+      : '1K'
 }
 
 /** The vendor strips the `data:` prefix itself, so either form is accepted. */
 function imageBytes(image: string): string {
   const separator = image.indexOf('base64,')
-  return separator >= 0 ? image.slice(separator + 'base64,'.length) : image
+  return separator >= 0
+    ? image.slice(separator + 'base64,'.length)
+    : image
 }
 
 /**
@@ -61,7 +69,9 @@ const declaration: ArtistryDriverDeclaration = {
         throw new Error('An API key is required for this provider.')
 
       const model = input.model?.trim() || stringSetting(settings, 'model') || MODEL_PLACEHOLDER
-      const parts: Array<Record<string, unknown>> = [{ text: input.prompt }]
+      const parts: Array<Record<string, unknown>> = [
+        { text: input.prompt },
+      ]
 
       if (input.image) {
         parts.push({
@@ -77,18 +87,29 @@ const declaration: ArtistryDriverDeclaration = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: {
-          contents: [{ parts }],
+          contents: [
+            { parts },
+          ],
           generationConfig: {
-            imageConfig: { aspectRatio: '1:1', imageSize: resolutionOf(input, settings) },
+            imageConfig: {
+              aspectRatio: '1:1',
+              imageSize: resolutionOf(input, settings),
+            },
           },
         },
       }
     },
     artifact(payload) {
-      const parts = (payload as any)?.candidates?.[0]?.content?.parts
-      const first = Array.isArray(parts) ? parts.find((part: any) => part?.inlineData?.data) : undefined
+      const parts = (payload as {
+        candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { data?: string } }> } }>
+      } | null)?.candidates?.[0]?.content?.parts
+      const first = Array.isArray(parts)
+        ? parts.find(part => typeof part?.inlineData?.data === 'string')
+        : undefined
       const data = first?.inlineData?.data
-      return typeof data === 'string' ? { base64: data } : undefined
+      return typeof data === 'string'
+        ? { base64: data }
+        : undefined
     },
   },
 }

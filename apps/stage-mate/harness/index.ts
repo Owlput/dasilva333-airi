@@ -2,10 +2,12 @@ import type { WebSocket } from 'ws'
 
 import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import readline from 'node:readline'
 
 import { fileURLToPath } from 'node:url'
 
+import { errorMessageFrom } from '@moeru/std'
 import { WebSocketServer } from 'ws'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -62,7 +64,9 @@ const AUTH_TOKEN = process.env.AIRI_AUTH_TOKEN ?? process.env.MATE_AUTH_TOKEN ??
 
 // Model discovery
 const defaultModel = path.resolve(process.env.MATE_MODEL_PATH ?? path.join(here, '..', 'test-model.vrm'))
-const extraModel = process.env.MATE_MODEL_PATH_2 ? path.resolve(process.env.MATE_MODEL_PATH_2) : null
+const extraModel = process.env.MATE_MODEL_PATH_2
+  ? path.resolve(process.env.MATE_MODEL_PATH_2)
+  : null
 
 // Find all .vrm files in parent directory
 const parentDir = path.join(here, '..')
@@ -85,38 +89,150 @@ const IDLE_ANIMATIONS = (process.env.MATE_IDLE_ANIMATIONS ?? '')
 
 // Macaron Presets
 export const MACARON_PRESETS = [
-  { id: 'strawberry_cream', name: 'Strawberry Cream (Default)', shell: 'pink', whip: 'berry', heart: 'pink' },
-  { id: 'vanilla_strawberry', name: 'Vanilla Strawberry', shell: 'pink', whip: 'milk', heart: 'blue' },
-  { id: 'chocolate_berry', name: 'Chocolate Berry', shell: 'pink', whip: 'chocolate', heart: 'brawn' },
-  { id: 'mint_fresh', name: 'Mint Fresh', shell: 'blue', whip: 'milk', heart: 'blue' },
-  { id: 'blueberry_whip', name: 'Blueberry Whip', shell: 'blue', whip: 'berry', heart: 'purple' },
-  { id: 'mint_choco', name: 'Mint Choco', shell: 'blue', whip: 'chocolate', heart: 'brawn' },
-  { id: 'matcha_classic', name: 'Matcha Classic', shell: 'green', whip: 'matcha', heart: 'green' },
-  { id: 'matcha_milk', name: 'Matcha Milk', shell: 'green', whip: 'milk', heart: 'yellow' },
-  { id: 'matcha_chocolate', name: 'Matcha Chocolate', shell: 'green', whip: 'chocolate', heart: 'brawn' },
-  { id: 'lemon_custard', name: 'Lemon Custard', shell: 'yellow', whip: 'milk', heart: 'yellow' },
-  { id: 'lavender_berry', name: 'Lavender Berry', shell: 'purple', whip: 'berry', heart: 'purple' },
-  { id: 'mocha_caramel', name: 'Mocha Caramel', shell: 'brawn', whip: 'chocolate', heart: 'brawn' },
+  {
+    id: 'strawberry_cream',
+    name: 'Strawberry Cream (Default)',
+    shell: 'pink',
+    whip: 'berry',
+    heart: 'pink',
+  },
+  {
+    id: 'vanilla_strawberry',
+    name: 'Vanilla Strawberry',
+    shell: 'pink',
+    whip: 'milk',
+    heart: 'blue',
+  },
+  {
+    id: 'chocolate_berry',
+    name: 'Chocolate Berry',
+    shell: 'pink',
+    whip: 'chocolate',
+    heart: 'brawn',
+  },
+  {
+    id: 'mint_fresh',
+    name: 'Mint Fresh',
+    shell: 'blue',
+    whip: 'milk',
+    heart: 'blue',
+  },
+  {
+    id: 'blueberry_whip',
+    name: 'Blueberry Whip',
+    shell: 'blue',
+    whip: 'berry',
+    heart: 'purple',
+  },
+  {
+    id: 'mint_choco',
+    name: 'Mint Choco',
+    shell: 'blue',
+    whip: 'chocolate',
+    heart: 'brawn',
+  },
+  {
+    id: 'matcha_classic',
+    name: 'Matcha Classic',
+    shell: 'green',
+    whip: 'matcha',
+    heart: 'green',
+  },
+  {
+    id: 'matcha_milk',
+    name: 'Matcha Milk',
+    shell: 'green',
+    whip: 'milk',
+    heart: 'yellow',
+  },
+  {
+    id: 'matcha_chocolate',
+    name: 'Matcha Chocolate',
+    shell: 'green',
+    whip: 'chocolate',
+    heart: 'brawn',
+  },
+  {
+    id: 'lemon_custard',
+    name: 'Lemon Custard',
+    shell: 'yellow',
+    whip: 'milk',
+    heart: 'yellow',
+  },
+  {
+    id: 'lavender_berry',
+    name: 'Lavender Berry',
+    shell: 'purple',
+    whip: 'berry',
+    heart: 'purple',
+  },
+  {
+    id: 'mocha_caramel',
+    name: 'Mocha Caramel',
+    shell: 'brawn',
+    whip: 'chocolate',
+    heart: 'brawn',
+  },
 ] as const
 
 // Outfits Test Manifests (Customizer / Mesh Wardrobe Probing)
 export const OUTFIT_MANIFEST_A = {
   entries: [
-    { name: 'WINGS', tag: '', meshes: ['Wing'] },
-    { name: 'HEAD DRESS', tag: '', meshes: ['HeadDress'] },
-    { name: 'CLOTHES A', tag: 'dress', meshes: ['ClothesA'] },
-    { name: 'CLOTHES B', tag: 'dress', meshes: ['ClothesB'] },
+    {
+      name: 'WINGS',
+      tag: '',
+      meshes: ['Wing'],
+    },
+    {
+      name: 'HEAD DRESS',
+      tag: '',
+      meshes: ['HeadDress'],
+    },
+    {
+      name: 'CLOTHES A',
+      tag: 'dress',
+      meshes: ['ClothesA'],
+    },
+    {
+      name: 'CLOTHES B',
+      tag: 'dress',
+      meshes: ['ClothesB'],
+    },
   ],
 }
 
 export const OUTFIT_MANIFEST_B = {
   entries: [
-    { name: 'WINGS', tag: '', meshes: ['Wing'] },
-    { name: 'HEAD DRESS', tag: '', meshes: ['HeadDress'] },
-    { name: 'LONG SLEEVES', tag: '', meshes: ['LongSleeve'] },
-    { name: 'LONG SKIRT', tag: '', meshes: ['Skirt_Long'] },
-    { name: 'CLOTHES A', tag: 'dress', meshes: ['ClothesA'] },
-    { name: 'CLOTHES B', tag: 'dress', meshes: ['ClothesB'] },
+    {
+      name: 'WINGS',
+      tag: '',
+      meshes: ['Wing'],
+    },
+    {
+      name: 'HEAD DRESS',
+      tag: '',
+      meshes: ['HeadDress'],
+    },
+    {
+      name: 'LONG SLEEVES',
+      tag: '',
+      meshes: ['LongSleeve'],
+    },
+    {
+      name: 'LONG SKIRT',
+      tag: '',
+      meshes: ['Skirt_Long'],
+    },
+    {
+      name: 'CLOTHES A',
+      tag: 'dress',
+      meshes: ['ClothesA'],
+    },
+    {
+      name: 'CLOTHES B',
+      tag: 'dress',
+      meshes: ['ClothesB'],
+    },
   ],
 }
 
@@ -145,8 +261,8 @@ function applyOutfitManifest(label: string, manifest: { entries: Array<{ name: s
     fs.writeFileSync(sidecarPath, JSON.stringify(manifest, null, 2), 'utf8')
     logEvent(`Wrote ${label} (${manifest.entries.length} slots) -> ${path.basename(sidecarPath)}`)
   }
-  catch (err: any) {
-    logEvent(`Failed to write outfits sidecar: ${err.message}`)
+  catch (err: unknown) {
+    logEvent(`Failed to write outfits sidecar: ${errorMessageFrom(err) ?? String(err)}`)
     return
   }
 
@@ -199,7 +315,7 @@ function logEvent(msg: string) {
   const now = new Date().toTimeString().split(' ')[0]
   lastEvent = `[${now}] ${msg}`
   if (!process.stdout.isTTY) {
-    console.log(`[harness ${now}] ${msg}`)
+    console.info(`[harness ${now}] ${msg}`)
   }
   else {
     render()
@@ -217,18 +333,28 @@ function render() {
     : clientCount > 0
       ? `${c.yellow}○ CONNECTING / AUTH...${c.reset}`
       : `${c.red}○ WAITING FOR SIDECAR${c.reset}`
-  const curModel = modelPaths[activeModelIndex] ? path.basename(modelPaths[activeModelIndex]) : '(none)'
+  const curModel = modelPaths[activeModelIndex]
+    ? path.basename(modelPaths[activeModelIndex])
+    : '(none)'
   const modelExists = fs.existsSync(modelPaths[activeModelIndex] ?? '')
-  const modelStatus = modelExists ? `${c.cyan}${curModel}${c.reset} ${c.dim}[${activeModelIndex + 1}/${modelPaths.length}]${c.reset}` : `${c.red}${curModel} (missing)${c.reset}`
-  const aotStatus = alwaysOnTop ? `${c.green}ON${c.reset}` : `${c.dim}OFF${c.reset}`
-  const visStatus = stageVisible ? `${c.green}VISIBLE${c.reset}` : `${c.dim}HIDDEN${c.reset}`
+  const modelStatus = modelExists
+    ? `${c.cyan}${curModel}${c.reset} ${c.dim}[${activeModelIndex + 1}/${modelPaths.length}]${c.reset}`
+    : `${c.red}${curModel} (missing)${c.reset}`
+  const aotStatus = alwaysOnTop
+    ? `${c.green}ON${c.reset}`
+    : `${c.dim}OFF${c.reset}`
+  const visStatus = stageVisible
+    ? `${c.green}VISIBLE${c.reset}`
+    : `${c.dim}HIDDEN${c.reset}`
   const lipStatus = lipSyncRemaining > 0
     ? `${c.magenta}🗣️ Playing (${(lipSyncRemaining / 10).toFixed(1)}s)${c.reset}`
     : `${c.dim}Idle${c.reset}`
   const exprStatus = activeExpression !== 'Neutral'
     ? `${c.red}${c.bold}😡 ${activeExpression} (Active)${c.reset}`
     : `${c.dim}Neutral${c.reset}`
-  const peerStatus = peerIdentity ? `${c.green}${peerIdentity}${c.reset}` : `${c.dim}(unauthenticated)${c.reset}`
+  const peerStatus = peerIdentity
+    ? `${c.green}${peerIdentity}${c.reset}`
+    : `${c.dim}(unauthenticated)${c.reset}`
 
   const lines = [
     '\x1B[2J\x1B[H',
@@ -293,7 +419,10 @@ function triggerLipSyncSimulation() {
       if (lipSyncInterval)
         clearInterval(lipSyncInterval)
       lipSyncInterval = null
-      broadcast({ type: 'stage:vrm:lip-sync', data: { rms: 0 } })
+      broadcast({
+        type: 'stage:vrm:lip-sync',
+        data: { rms: 0 },
+      })
       logEvent('Completed speech lip-sync simulation')
     }
     else {
@@ -326,9 +455,16 @@ function toggleFixedExpression(name: string) {
   fixedExpressionStates[name] = next
   broadcast({
     type: 'stage:vrm:expression',
-    data: { name, weight: next ? 1.0 : 0.0, durationMs: 0, isFixed: true },
+    data: {
+      name,
+      weight: next ? 1.0 : 0.0,
+      durationMs: 0,
+      isFixed: true,
+    },
   })
-  activeExpression = next ? `${name} (Fixed ON)` : 'Neutral'
+  activeExpression = next
+    ? `${name} (Fixed ON)`
+    : 'Neutral'
   logEvent(`Sent stage:vrm:expression → ${name} (Fixed ${next ? 'ON' : 'OFF'})`)
   render()
 }
@@ -351,37 +487,55 @@ function handleKeypress(key: string) {
       break
     case '1':
       activeSizePreset = 'mini (220×315)'
-      broadcast({ type: 'stage:size-preset', data: { preset: 'mini' } })
+      broadcast({
+        type: 'stage:size-preset',
+        data: { preset: 'mini' },
+      })
       logEvent('Sent stage:size-preset → mini')
       break
 
     case '2':
       activeSizePreset = 'med. (450×600)'
-      broadcast({ type: 'stage:size-preset', data: { preset: 'med.' } })
+      broadcast({
+        type: 'stage:size-preset',
+        data: { preset: 'med.' },
+      })
       logEvent('Sent stage:size-preset → med.')
       break
 
     case '3':
       activeSizePreset = 'large (800×1000)'
-      broadcast({ type: 'stage:size-preset', data: { preset: 'large' } })
+      broadcast({
+        type: 'stage:size-preset',
+        data: { preset: 'large' },
+      })
       logEvent('Sent stage:size-preset → large')
       break
 
     case '4':
       activeSizePreset = 'full (workarea)'
-      broadcast({ type: 'stage:size-preset', data: { preset: 'full' } })
+      broadcast({
+        type: 'stage:size-preset',
+        data: { preset: 'full' },
+      })
       logEvent('Sent stage:size-preset → full')
       break
 
     case 't':
       alwaysOnTop = !alwaysOnTop
-      broadcast({ type: 'control:always-on-top', data: { enabled: alwaysOnTop } })
+      broadcast({
+        type: 'control:always-on-top',
+        data: { enabled: alwaysOnTop },
+      })
       logEvent(`Sent control:always-on-top → ${alwaysOnTop}`)
       break
 
     case 'h':
       stageVisible = !stageVisible
-      broadcast({ type: 'control:stage', data: { enabled: stageVisible } })
+      broadcast({
+        type: 'control:stage',
+        data: { enabled: stageVisible },
+      })
       logEvent(`Sent control:stage → ${stageVisible}`)
       break
 
@@ -417,7 +571,10 @@ function handleKeypress(key: string) {
       if (modelPaths.length > 0) {
         activeModelIndex = (activeModelIndex + 1) % modelPaths.length
         const target = modelPaths[activeModelIndex]
-        broadcast({ type: 'stage:vrm:load', data: { modelPath: target } })
+        broadcast({
+          type: 'stage:vrm:load',
+          data: { modelPath: target },
+        })
         logEvent(`Sent stage:vrm:load → ${path.basename(target)}`)
       }
       break
@@ -452,7 +609,10 @@ function handleKeypress(key: string) {
     }
 
     case 'r':
-      broadcast({ type: 'stage:window:bounds', data: { x: 100, y: 100 } })
+      broadcast({
+        type: 'stage:window:bounds',
+        data: { x: 100, y: 100 },
+      })
       logEvent('Sent stage:window:bounds → Reset Coordinates (100, 100)')
       break
 
@@ -469,7 +629,12 @@ wss.on('connection', (ws) => {
 
   const pingTimer = setInterval(() => {
     if (ws.readyState === ws.OPEN) {
-      ws.send(JSON.stringify({ type: 'ping', data: { t: Date.now() } }))
+      ws.send(JSON.stringify({
+        type: 'ping',
+        data: {
+          t: Date.now(),
+        },
+      }))
     }
   }, 2000)
 

@@ -78,7 +78,12 @@ describe('providers converters', () => {
           () => ({
             id: 'openai-compatible:check-config',
             name: 'config',
-            validator: async () => ({ errors: [], reason: '', reasonKey: '', valid: true }),
+            validator: async () => ({
+              errors: [],
+              reason: '',
+              reasonKey: '',
+              valid: true,
+            }),
           }),
         ],
       },
@@ -117,7 +122,16 @@ describe('providers converters', () => {
           () => ({
             id: 'openai-compatible:check-config',
             name: 'config',
-            validator: async () => ({ errors: [{ error: new Error('Base URL is required.') }], reason: 'Base URL is required.', reasonKey: '', valid: false }),
+            validator: async () => ({
+              errors: [
+                {
+                  error: new Error('Base URL is required.'),
+                },
+              ],
+              reason: 'Base URL is required.',
+              reasonKey: '',
+              valid: false,
+            }),
           }),
         ],
       },
@@ -181,7 +195,11 @@ describe('providers converters', () => {
           { id: 'deepseek-v4-flash-vision-exp', name: 'DeepSeek Vision' },
           { id: 'deepseek-v4-flash', name: 'DeepSeek Flash' },
           { id: 'gpt-4o', name: 'GPT-4o' },
-          { id: '@cf/meta/llama-4-scout-17b-16e-instruct', name: 'Llama 4 Scout 17B (CF)', capabilities: ['chat', 'vision'] },
+          {
+            id: '@cf/meta/llama-4-scout-17b-16e-instruct',
+            name: 'Llama 4 Scout 17B (CF)',
+            capabilities: ['chat', 'vision'],
+          },
         ],
       },
       createProvider: () => ({}) as any,

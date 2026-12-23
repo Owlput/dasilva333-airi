@@ -2,6 +2,7 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelCapabilityItem } from '../stores/display-models'
 
+import { errorMessageFrom } from '@moeru/std'
 import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { storeToRefs } from 'pinia'
 import { computed, ref, toRaw } from 'vue'
@@ -106,7 +107,7 @@ export function useExpressionCuration() {
       const charName = options?.characterName || activeCard.value?.name || 'Character'
       const charPersonality = options?.personality || activeCard.value?.personality || ''
       const charDescription = options?.description || activeCard.value?.description || ''
-      const charScenario = options?.scenario || (activeCard.value as any)?.scenario || ''
+      const charScenario = options?.scenario || activeCard.value?.scenario || ''
 
       const systemInstruction = `You are an expert anime avatar director and emotional acting coach for AI companions.
 Your task is to analyze a list of raw 3D/2D model blendshapes and curate them for emotional acting with the <|ACT:emotion="..."|> token system.
@@ -122,9 +123,15 @@ Directives:
 
 Character Persona Context (the CHARACTER being built — never the user):
 - Name: ${charName}
-${charPersonality ? `- Personality: ${charPersonality}` : ''}
-${charDescription ? `- Description: ${charDescription}` : ''}
-${charScenario ? `- Scenario: ${charScenario}` : ''}
+${charPersonality
+  ? `- Personality: ${charPersonality}`
+  : ''}
+${charDescription
+  ? `- Description: ${charDescription}`
+  : ''}
+${charScenario
+  ? `- Scenario: ${charScenario}`
+  : ''}
 - Avatar Model Format: ${modelFormat.toUpperCase()}`
 
       const userPrompt = `Here is the candidate list of expressions to curate:
@@ -151,9 +158,9 @@ Return a structured JSON object containing the curated items array.`
       curationResult.value = res
       return res
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.error('[useExpressionCuration] Curation failed:', err)
-      curationError.value = err?.message || 'Failed to curate expressions with LLM.'
+      curationError.value = errorMessageFrom(err) ?? 'Failed to curate expressions with LLM.'
       toast.error(`AI Curation Error: ${curationError.value}`)
       return null
     }
@@ -163,7 +170,7 @@ Return a structured JSON object containing the curated items array.`
   }
 
   /**
-   * Dedicated 2nd LLM pass to draft comprehensive acting directives based on the final curated tokens.
+   * Dedicated 2nd LLM pass to draft complete acting directives based on the final curated tokens.
    */
   async function generateActingPrompt(
     characterContext: {
@@ -237,10 +244,18 @@ Return a structured JSON object containing the curated items array.`
 
       const userPrompt = `Character Profile:
 - Name: ${charName}
-${charPersonality ? `- Personality: ${charPersonality}` : ''}
-${charDescription ? `- Description: ${charDescription}` : ''}
-${charScenario ? `- Scenario: ${charScenario}` : ''}
-${charSystemPrompt ? `\nCharacter Voice (system prompt — match this register):\n${charSystemPrompt}` : ''}
+${charPersonality
+  ? `- Personality: ${charPersonality}`
+  : ''}
+${charDescription
+  ? `- Description: ${charDescription}`
+  : ''}
+${charScenario
+  ? `- Scenario: ${charScenario}`
+  : ''}
+${charSystemPrompt
+  ? `\nCharacter Voice (system prompt — match this register):\n${charSystemPrompt}`
+  : ''}
 
 Complete Curated Expression Tokens (${validTokens.length} total):
 ${categorizedTokenText}
@@ -287,13 +302,17 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
     try {
       if (modelType === 'live2d' || modelType === 'vrm') {
         const adapter = driverHost?.adapter.value
-        const binding = activeCard.value ? readCardBinding(activeCard.value).binding : undefined
+        const binding = activeCard.value
+          ? readCardBinding(activeCard.value).binding
+          : undefined
         if (!adapter || !binding) {
           toast.info('No driver is bound to the active card — the live preview needs the driver path.')
           return
         }
         await adapter.cues.send({
-          cues: [{ kind: CueKind.EXPRESSION, key: rawKey, value: 1.0 }],
+          cues: [
+            { kind: CueKind.EXPRESSION, key: rawKey, value: 1.0 },
+          ],
           source: CueSource.HOST,
           override: true,
           target: {
@@ -302,7 +321,7 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
             purpose: RendererMountPurpose.STAGE,
           },
         }, { timeoutMs: 4_000 })
-        if (modelType === 'vrm' && stageMateEnabled.value && typeof window !== 'undefined' && (window as any).electron) {
+        if (modelType === 'vrm' && stageMateEnabled.value && typeof window !== 'undefined' && 'electron' in window && Boolean(window.electron)) {
           import('@proj-airi/electron-vueuse').then(({ useElectronEventaInvoke }) => {
             import('@proj-airi/stage-shared').then(({ electronStageMateTriggerExpression }) => {
               const triggerExpr = useElectronEventaInvoke(electronStageMateTriggerExpression)
@@ -340,7 +359,9 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
         throw new Error(`Model ${modelId} not found in database.`)
       }
 
-      const expressionCapabilities: ModelCapabilityItem[] = [...(model.expressionCapabilities || [])]
+      const expressionCapabilities: ModelCapabilityItem[] = [
+        ...(model.expressionCapabilities || []),
+      ]
       const validActTokens: string[] = []
 
       for (const item of items) {
@@ -395,9 +416,9 @@ Please draft the comprehensive Acting Directive instructing ${charName} how to u
       toast.success('Curated expressions and acting directives saved!')
       return true
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.error('[useExpressionCuration] Failed to apply curation:', err)
-      toast.error(`Save failed: ${err?.message || 'Unknown error'}`)
+      toast.error(`Save failed: ${errorMessageFrom(err) ?? 'Unknown error'}`)
       return false
     }
   }

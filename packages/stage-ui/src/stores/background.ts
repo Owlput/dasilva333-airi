@@ -1,3 +1,5 @@
+import type { AiriExtension } from './modules/airi-card'
+
 import localforage from 'localforage'
 
 import { debug } from '@proj-airi/stage-shared'
@@ -27,7 +29,32 @@ export interface BackgroundEntry {
   createdAt: number
   universeId?: string
   sessionId?: string
-  metadata?: any
+  metadata?: unknown
+}
+
+interface LegacyBackgroundEntry {
+  characterId: string | null
+  title: string
+  blob: Blob
+  prompt?: string
+  createdAt: number
+  universeId?: string
+  sessionId?: string
+}
+
+interface AiriCardWithLegacyData {
+  extensions?: {
+    airi?: AiriExtension
+  }
+  data?: {
+    extensions?: {
+      airi?: AiriExtension
+    }
+  }
+}
+
+function getAiriExtensionFromCard(card: AiriCardWithLegacyData | undefined): AiriExtension | undefined {
+  return card?.extensions?.airi || card?.data?.extensions?.airi
 }
 
 const BUILTIN_BACKGROUNDS = [
@@ -50,7 +77,7 @@ export const useBackgroundStore = defineStore('background', () => {
   const loading = ref(true)
 
   // Track object URLs to prevent leaks
-  const blobRefs = new Map<string, any>()
+  const blobRefs = new Map<string, { value?: unknown }>()
   const backgroundUrls = reactive<Record<string, string | null>>({})
 
   function ensureObjectUrl(id: string, blob: Blob) {
@@ -113,7 +140,7 @@ export const useBackgroundStore = defineStore('background', () => {
       const legacyEntriesToMigrate: BackgroundEntry[] = []
       const legacyKeysToDelete: string[] = []
 
-      await localforage.iterate<any, void>((val, key) => {
+      await localforage.iterate<LegacyBackgroundEntry, void>((val, key) => {
         if (key.startsWith(legacyPrefix)) {
           legacyKeysToDelete.push(key)
           const newId = key.replace(legacyPrefix, STORAGE_PREFIX)
@@ -217,7 +244,7 @@ export const useBackgroundStore = defineStore('background', () => {
     get: () => {
       const airiCardStore = useAiriCardStore()
       const card = airiCardStore.activeCard
-      const ext = (card as any)?.extensions?.airi || (card as any)?.data?.extensions?.airi
+      const ext = getAiriExtensionFromCard(card)
       const cardBgId = ext?.modules?.activeBackgroundId
       if (cardBgId && cardBgId !== 'none') {
         return cardBgId
@@ -266,7 +293,7 @@ export const useBackgroundStore = defineStore('background', () => {
     get: () => {
       const airiCardStore = useAiriCardStore()
       const card = airiCardStore.activeCard
-      const ext = (card as any)?.extensions?.airi || (card as any)?.data?.extensions?.airi
+      const ext = getAiriExtensionFromCard(card)
       const cardAtmosphere = ext?.modules?.activeAtmosphereId as StageAtmosphere | undefined
       if (cardAtmosphere) {
         return cardAtmosphere
@@ -368,12 +395,6 @@ export const useBackgroundStore = defineStore('background', () => {
     broadcastSync(Date.now())
   }
 
-  // List of available backgrounds for the current character
-  const availableBackgrounds = computed(() => {
-    const airiCardStore = useAiriCardStore()
-    return getCharacterBackgrounds.value(airiCardStore.activeCardId)
-  })
-
   const getCharacterBackgrounds = computed(() => (characterId?: string) => {
     const chatSessionStore = useChatSessionStore()
     const airiCardStore = useAiriCardStore()
@@ -397,12 +418,13 @@ export const useBackgroundStore = defineStore('background', () => {
     })).sort((a, b) => b.createdAt - a.createdAt)
   })
 
-  // The 'journal' store functionality needs to access just the journal entries for the active char
-  const journalEntries = computed(() => {
+  // List of available backgrounds for the current character
+  const availableBackgrounds = computed(() => {
     const airiCardStore = useAiriCardStore()
-    return getCharacterJournalEntries.value(airiCardStore.activeCardId)
+    return getCharacterBackgrounds.value(airiCardStore.activeCardId)
   })
 
+  // The 'journal' store functionality needs to access just the journal entries for the active char
   const getCharacterJournalEntries = computed(() => (characterId?: string) => {
     const chatSessionStore = useChatSessionStore()
     const airiCardStore = useAiriCardStore()
@@ -422,6 +444,11 @@ export const useBackgroundStore = defineStore('background', () => {
       ...e,
       url: backgroundUrls[e.id] ?? null,
     })).sort((a, b) => b.createdAt - a.createdAt)
+  })
+
+  const journalEntries = computed(() => {
+    const airiCardStore = useAiriCardStore()
+    return getCharacterJournalEntries.value(airiCardStore.activeCardId)
   })
 
   // ── Hooks ─────────────────────────────────────────────────────────────────
@@ -445,7 +472,7 @@ export const useBackgroundStore = defineStore('background', () => {
     remixId?: string,
     universeId?: string,
     sessionId?: string,
-    metadata?: any,
+    metadata?: unknown,
   ) {
     const airiCardStore = useAiriCardStore()
     const chatSessionStore = useChatSessionStore()
@@ -454,7 +481,9 @@ export const useBackgroundStore = defineStore('background', () => {
     // Default to active card if journal and no charId provided
     const resolvedCharacterId = characterId !== undefined
       ? characterId
-      : ((type === 'journal' || type === 'selfie') ? airiCardStore.activeCardId : null)
+      : ((type === 'journal' || type === 'selfie')
+          ? airiCardStore.activeCardId
+          : null)
 
     const activeSessionId = sessionId !== undefined
       ? sessionId
@@ -463,8 +492,12 @@ export const useBackgroundStore = defineStore('background', () => {
           : chatSessionStore.activeSessionId)
     const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
 
-    const resolvedUniverseId = universeId !== undefined ? universeId : (activeSessionMeta?.universeId || 'global')
-    const resolvedSessionId = sessionId !== undefined ? sessionId : activeSessionId
+    const resolvedUniverseId = universeId !== undefined
+      ? universeId
+      : (activeSessionMeta?.universeId || 'global')
+    const resolvedSessionId = sessionId !== undefined
+      ? sessionId
+      : activeSessionId
 
     const entry: BackgroundEntry = {
       id,
@@ -485,7 +518,7 @@ export const useBackgroundStore = defineStore('background', () => {
         const { storage } = await import('../database/storage')
         await storage.removeItem(`local:sync-metadata/deleted-backgrounds/${id}`)
       }
-      catch (e) {}
+      catch {}
 
       await localforage.setItem(id, entry)
       ensureObjectUrl(id, blob)

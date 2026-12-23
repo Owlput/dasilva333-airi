@@ -1,3 +1,5 @@
+import { errorMessageFrom } from '@moeru/std'
+
 import * as ort from '@proj-airi/onnx-runner'
 
 import { alphasCumprod } from './constants'
@@ -26,8 +28,8 @@ export async function getDenoisingSession(onLog?: (msg: string) => void): Promis
           onLog?.('ONNX Inference Session initialized with WebGPU.')
           return session
         }
-        catch (gpuErr: any) {
-          onLog?.(`[WARN] WebGPU EP failed (${gpuErr.message}). Retrying with WASM...`)
+        catch (gpuErr: unknown) {
+          onLog?.(`[WARN] WebGPU EP failed (${errorMessageFrom(gpuErr) ?? String(gpuErr)}). Retrying with WASM...`)
         }
       }
 
@@ -38,8 +40,8 @@ export async function getDenoisingSession(onLog?: (msg: string) => void): Promis
       onLog?.('ONNX Inference Session initialized with WASM.')
       return session
     }
-    catch (err: any) {
-      onLog?.(`[WARN] ONNX model load failed: ${err.message || String(err)}`)
+    catch (err: unknown) {
+      onLog?.(`[WARN] ONNX model load failed: ${errorMessageFrom(err) || String(err)}`)
       sessionPromise = null
       return null
     }
@@ -98,11 +100,15 @@ export async function* runDdimLoop(
 
   for (let step = 0; step < numSteps; step++) {
     const tVal = timesteps[step]
-    const sVal = (step === numSteps - 1) ? 0 : timesteps[step + 1]
+    const sVal = (step === numSteps - 1)
+      ? 0
+      : timesteps[step + 1]
 
     if (session) {
       const motionTensor = new ort.Tensor('float32', x, [1, inputDim, 1, seqLen])
-      const timestepTensor = new ort.Tensor('int64', new BigInt64Array([BigInt(tVal)]), [1])
+      const timestepTensor = new ort.Tensor('int64', new BigInt64Array([
+        BigInt(tVal),
+      ]), [1])
       const clipTensor = new ort.Tensor('float32', clipEmbedding, [1, 512])
       const scaleTensor = new ort.Tensor('float32', new Float32Array([2.5]), [1])
 

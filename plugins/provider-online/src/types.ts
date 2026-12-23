@@ -19,7 +19,7 @@ import type { MaybePromise } from 'clustr'
  * Generic translation function signature for runtime-neutral provider definitions and validators.
  * Decouples provider metadata, schemas, and validators from framework-specific i18n libraries.
  */
-export type ProviderTranslationFn = (key: string, ...args: any[]) => string
+export type ProviderTranslationFn = (key: string, ...args: unknown[]) => string
 
 export interface System1Answer {
   type?: string
@@ -40,7 +40,7 @@ export interface System1Response {
 }
 
 export interface System1Provider {
-  systemOne: (state: string | object, questions: Record<string, any>, model?: string) => Promise<System1Response>
+  systemOne: (state: string | object, questions: Record<string, unknown>, model?: string) => Promise<System1Response>
 }
 
 export type ProviderInstance
@@ -133,7 +133,7 @@ export interface VoiceInfo {
 }
 
 // eslint-disable-next-line ts/no-unnecessary-type-constraint
-export interface ProviderDefinition<TConfig extends any = any> {
+export interface ProviderDefinition<TConfig extends unknown = unknown> {
   id: string
   order?: number
   requiresCredentials?: boolean
@@ -283,7 +283,7 @@ export interface ProviderDefinition<TConfig extends any = any> {
    * The hearing store reads it by provider id and calls it instead of the generation
    * path. Typed structurally so this package need not depend on the transcription client.
    */
-  streamTranscription?: (options: any) => any
+  streamTranscription?: (options: unknown) => unknown
   /**
    * One-shot transcription for a vendor whose HTTP shape differs from the shared path:
    * the definition owns the request, the store only supplies the clip and reads the text

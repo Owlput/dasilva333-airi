@@ -7,7 +7,7 @@ import type { ModelInfo, VoiceInfo } from './types'
  * member here when the app needs one from a vendor definition.
  */
 
-export type ProviderTranslation = (key: string, ...args: any[]) => string
+export type ProviderTranslation = (key: string, ...args: unknown[]) => string
 
 /**
  * What a System-1 provider answers: one decision per question with the confidence the
@@ -32,7 +32,7 @@ export interface System1Response {
 }
 
 export interface System1Provider {
-  systemOne: (state: string | object, questions: Record<string, any>, model?: string) => Promise<System1Response>
+  systemOne: (state: string | object, questions: Record<string, unknown>, model?: string) => Promise<System1Response>
 }
 
 /** A config validator's answer. `reasonKey` is optional: older validators omit it. */
@@ -53,7 +53,7 @@ export interface ProviderDefinitionValidationContext {
   validationCache?: Map<string, unknown>
 }
 
-export interface ProviderDefinitionConfigValidator<TConfig = any> {
+export interface ProviderDefinitionConfigValidator<TConfig = unknown> {
   id: string
   name: string
   validator: (
@@ -63,12 +63,12 @@ export interface ProviderDefinitionConfigValidator<TConfig = any> {
   schedule?: ProviderDefinitionValidatorSchedule
 }
 
-export interface ProviderDefinitionRuntimeValidator<TConfig = any> {
+export interface ProviderDefinitionRuntimeValidator<TConfig = unknown> {
   id: string
   name: string
   validator: (
     config: TConfig,
-    provider: any,
+    provider: unknown,
     providerExtra: ProviderDefinitionExtraMethods<TConfig>,
     contextOptions: ProviderDefinitionValidationContext,
   ) => ProviderDefinitionValidationResult | Promise<ProviderDefinitionValidationResult>
@@ -77,12 +77,12 @@ export interface ProviderDefinitionRuntimeValidator<TConfig = any> {
   manualOnly?: boolean
 }
 
-export interface ProviderDefinitionExtraMethods<TConfig = any> {
-  listModels?: (config: TConfig, provider: any) => Promise<ModelInfo[]>
-  listVoices?: (config: TConfig, provider: any) => Promise<VoiceInfo[]>
+export interface ProviderDefinitionExtraMethods<TConfig = unknown> {
+  listModels?: (config: TConfig, provider: unknown) => Promise<ModelInfo[]>
+  listVoices?: (config: TConfig, provider: unknown) => Promise<VoiceInfo[]>
   loadModel?: (
     config: TConfig,
-    provider: any,
+    provider: unknown,
     hooks?: { onProgress?: (progress: ModelLoadProgress) => Promise<void> | void },
   ) => Promise<void>
 }
@@ -131,7 +131,7 @@ export interface ProviderDefinitionTranscriptionCapabilities {
  * settings: one spec per config variable with its control and i18n keys, mapped over
  * `ProviderFormFields<TConfig>`.
  */
-export interface ProviderDefinition<TConfig = any> {
+export interface ProviderDefinition<TConfig = unknown> {
   id: string
   order?: number
   requiresCredentials?: boolean
@@ -239,7 +239,7 @@ export interface ProviderDefinition<TConfig = any> {
    * Streaming transcription for a vendor with its own socket. Read by the hearing
    * store by provider id; typed structurally.
    */
-  streamTranscription?: (options: any) => any
+  streamTranscription?: (options: unknown) => unknown
   /**
    * One-shot transcription for a vendor whose HTTP shape differs from the shared path:
    * the definition owns the request, the store only supplies the clip and reads the text

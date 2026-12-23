@@ -97,7 +97,9 @@ export function createWebRwkvChatProvider(config: WebRwkvConfig = {}): ChatProvi
       model: model || defaultModelUrl,
       headers: {},
       fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const body = (init?.body && typeof init.body === 'string' ? JSON.parse(init.body) : {}) as OpenAIChatBody
+        const body = (init?.body && typeof init.body === 'string'
+          ? JSON.parse(init.body)
+          : {}) as OpenAIChatBody
         let modelUrl = body.model || model || defaultModelUrl
         if (modelUrl === 'https' || !modelUrl.startsWith('http')) {
           modelUrl = defaultModelUrl
@@ -139,7 +141,9 @@ export function createWebRwkvChatProvider(config: WebRwkvConfig = {}): ChatProvi
         if (body.stream) {
           // Drops the leftover `>` the model emits to close the fake-think prefill
           // (see buildRwkvPrompt / createThinkPrefixStripper). Stateful — one per stream.
-          const stripThinkPrefix = enableG1Prefill ? createThinkPrefixStripper() : (text: string) => text
+          const stripThinkPrefix = enableG1Prefill
+            ? createThinkPrefixStripper()
+            : (text: string) => text
           const stream = new ReadableStream<Uint8Array>({
             async start(controller) {
               try {
@@ -173,7 +177,9 @@ export function createWebRwkvChatProvider(config: WebRwkvConfig = {}): ChatProvi
         // Drop the fake-think prefill's leftover `>` (see buildRwkvPrompt). Token
         // usage isn't tracked on the JS side (the worker owns tokenization), so
         // usage counts are reported as 0.
-        const content = enableG1Prefill ? createThinkPrefixStripper()(text) : text
+        const content = enableG1Prefill
+          ? createThinkPrefixStripper()(text)
+          : text
         return new Response(openAIChatCompletion(id, created, modelUrl, content, 0, 0), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -259,13 +265,22 @@ export const providerWebRwkv = defineProvider<WebRwkvConfig>({
           const url = config.model || DEFAULT_WEB_RWKV_MODEL
           if (!url) {
             return {
-              errors: [{ error: new Error('No model URL configured') }],
+              errors: [
+                {
+                  error: new Error('No model URL configured'),
+                },
+              ],
               reason: 'A model URL is required.',
               reasonKey: '',
               valid: false,
             }
           }
-          return { errors: [], reason: '', reasonKey: '', valid: true }
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
         },
       }),
     ],

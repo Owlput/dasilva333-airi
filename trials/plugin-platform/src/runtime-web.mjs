@@ -44,10 +44,14 @@ export function createWebManifestSource({ id = 'web', category = 'bundled', plug
 
 /** In-memory policy store: the web analogue of "persisted alongside configs". */
 export function createMemoryPolicyStore(initial = null) {
-  let saved = initial ? structuredClone(initial) : null
+  let saved = initial
+    ? structuredClone(initial)
+    : null
   return {
     async load() {
-      return saved ? structuredClone(saved) : null
+      return saved
+        ? structuredClone(saved)
+        : null
     },
     async save(data) {
       saved = structuredClone(data)
@@ -73,7 +77,9 @@ export function createInMemoryPair() {
     _message: null,
     _close: null,
     send(message) {
-      const peer = a?.id === id ? b : a
+      const peer = a?.id === id
+        ? b
+        : a
       if (!peer || this.closed) {
         return
       }
@@ -92,7 +98,9 @@ export function createInMemoryPair() {
       }
       this.closed = true
       this._close?.()
-      const peer = a?.id === id ? b : a
+      const peer = a?.id === id
+        ? b
+        : a
       peer?.close()
     },
     closed: false,

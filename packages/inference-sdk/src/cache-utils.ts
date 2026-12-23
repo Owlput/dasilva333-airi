@@ -84,5 +84,7 @@ export function formatBytes(bytes: number): string {
   const i = Math.floor(Math.log(bytes) / Math.log(k))
   const value = bytes / k ** i
 
-  return `${value.toFixed(i > 0 ? 1 : 0)} ${units[i]}`
+  return `${value.toFixed(i > 0
+    ? 1
+    : 0)} ${units[i]}`
 }

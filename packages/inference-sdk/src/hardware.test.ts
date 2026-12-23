@@ -6,7 +6,13 @@ describe('probeDeviceCapabilities', () => {
   it('answers every axis instead of leaving them unknown', async () => {
     const capabilities = await probeDeviceCapabilities()
 
-    expect(Object.keys(capabilities).sort()).toEqual(['adapter', 'opfs', 'shaderF16', 'wasm', 'webgpu'])
+    expect(Object.keys(capabilities).sort()).toEqual([
+      'adapter',
+      'opfs',
+      'shaderF16',
+      'wasm',
+      'webgpu',
+    ])
     expect(typeof capabilities.webgpu).toBe('boolean')
     // The weights axes are answered even when there is nothing to report.
     expect(typeof capabilities.shaderF16).toBe('boolean')

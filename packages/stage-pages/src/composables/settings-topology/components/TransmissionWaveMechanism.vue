@@ -81,7 +81,7 @@ const { pause, resume } = useRafFn(({ timestamp }) => {
   phraseElapsedMs.value += delta
 
   if (phraseElapsedMs.value >= totalPhraseMs) {
-    // Settle completed phrase into base angles and rollover seamlessly
+    // Settle completed phrase into base angles and roll over cleanly
     const endPose = computeTransmissionPose(baseAngles.value, totalPhraseMs, props.config, false)
     baseAngles.value = [endPose.angles[0], endPose.angles[1], endPose.angles[2]]
     phraseElapsedMs.value %= totalPhraseMs

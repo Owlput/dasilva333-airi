@@ -55,7 +55,9 @@ export class HeadlessDslTestHarness {
         },
         motion: {
           startMotion: (ref: MotionRef) => {
-            this.startedMotions.push(ref.group + (ref.item ? `:${ref.item}` : ''))
+            this.startedMotions.push(ref.group + (ref.item
+              ? `:${ref.item}`
+              : ''))
           },
           stopAllMotions: () => {},
           setMotionGroupEnabled: () => {},
@@ -89,7 +91,9 @@ export class HeadlessDslTestHarness {
       if (!groupsOrManifest.trim().startsWith('{')) {
         try {
           // NOTICE: Node-only file reading in test harness
-          const req = typeof require !== 'undefined' ? require : null
+          const req = typeof require !== 'undefined'
+            ? require
+            : null
           if (req) {
             content = req('node:fs').readFileSync(groupsOrManifest, 'utf-8')
           }
@@ -106,7 +110,8 @@ export class HeadlessDslTestHarness {
       this.vm.loadGroups(groupsOrManifest)
     }
     else {
-      const motions = (groupsOrManifest as any).FileReferences?.Motions || (groupsOrManifest as any).motions
+      const manifest = groupsOrManifest as { FileReferences?: { Motions?: unknown }, motions?: unknown }
+      const motions = manifest.FileReferences?.Motions || manifest.motions
       this.vm.loadGroups(captureDslGroups(motions))
     }
   }
@@ -140,7 +145,9 @@ export class HeadlessDslTestHarness {
 
     const currentHeap = this.getHeap()
     const pending = this.vm.getPendingChoices()
-    const choiceTexts = pending ? pending.choices.map(c => c.text) : null
+    const choiceTexts = pending
+      ? pending.choices.map(c => c.text)
+      : null
 
     let passed = true
     let error: string | undefined
@@ -201,7 +208,7 @@ export class HeadlessDslTestHarness {
     }
   }
 
-  /** Run a multi-step scenario and return a comprehensive test report. */
+  /** Run a multi-step scenario and return a complete test report. */
   runScenario(steps: TestStep[]): ScenarioReport {
     const reports: StepReport[] = []
     let passedCount = 0

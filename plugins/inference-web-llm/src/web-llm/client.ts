@@ -156,7 +156,9 @@ export function createWebLlmProvider(): WebLlmProvider {
       return host.runOnGpu(MODEL_NAMES.WEB_LLM, GPU_PRIORITY.LLM_LOAD, options?.signal, async ({ crashSignal }) => {
         throwIfAborted(options?.signal)
 
-        const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+        const hfToken = typeof localStorage !== 'undefined'
+          ? localStorage.getItem('settings/connection/hf-token') || undefined
+          : undefined
         const stream = rpc.load(
           {
             device: 'webgpu',
@@ -166,15 +168,23 @@ export function createWebLlmProvider(): WebLlmProvider {
             vramMB: options?.vramMB,
             hfToken,
           },
-          { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_TIMEOUT), crashSignal]) },
+          {
+            signal: AbortSignal.any([
+              signalWithTimeout(options?.signal, LOAD_TIMEOUT),
+              crashSignal,
+            ]),
+          },
         )
 
         await consumeLoadStream(stream, (progress) => {
           updateInferenceStatus(MODEL_NAMES.WEB_LLM, { progress })
           options?.onProgress?.(progress)
         }).catch((error) => {
-          if (options?.signal?.aborted)
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+          if (options?.signal?.aborted) {
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
+          }
           throw error
         })
 
@@ -190,7 +200,10 @@ export function createWebLlmProvider(): WebLlmProvider {
         updateInferenceStatus(MODEL_NAMES.WEB_LLM, { state: 'ready', device: 'webgpu' })
         host.recordSuccess()
 
-        return { model: modelId, details: { custom, vramMB: options?.vramMB } }
+        return {
+          model: modelId,
+          details: { custom, vramMB: options?.vramMB },
+        }
       })
     }), { custom })
   }
@@ -201,9 +214,15 @@ export function createWebLlmProvider(): WebLlmProvider {
     }
     catch (error) {
       // Cancellation is not a worker failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -251,7 +270,9 @@ export function createWebLlmProvider(): WebLlmProvider {
                 signals.push(options.signal)
               const stream = host.rpc!.generate(
                 request,
-                { signal: AbortSignal.any(signals) },
+                {
+                  signal: AbortSignal.any(signals),
+                },
               )
               for await (const chunk of stream) {
                 idle.reset()
@@ -268,11 +289,16 @@ export function createWebLlmProvider(): WebLlmProvider {
             // AbortError (the outer catch exempts it from restart logic).
             if (options?.signal?.aborted) {
               host.setPhase('ready')
-              throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+              throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                ? options.signal.reason
+                : undefined)
             }
             // Inactivity timeout: worker wedged → TimeoutError routes through restart.
-            if (idle.signal.aborted)
-              throw idle.signal.reason instanceof Error ? idle.signal.reason : new InferenceTimeoutError()
+            if (idle.signal.aborted) {
+              throw idle.signal.reason instanceof Error
+                ? idle.signal.reason
+                : new InferenceTimeoutError()
+            }
             throw error
           }
           finally {
@@ -288,8 +314,11 @@ export function createWebLlmProvider(): WebLlmProvider {
       catch (error) {
         // notReadyError and caller cancellation are request-level — don't tear the
         // worker down or trigger restart logic.
-        if (error !== notReadyError && (error as Error)?.name !== 'AbortError')
-          host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
+        if (error !== notReadyError && (error as Error)?.name !== 'AbortError') {
+          host.handleWorkerError(error instanceof Error
+            ? error
+            : new Error(String(error)))
+        }
         throw error
       }
     })
@@ -301,7 +330,11 @@ export function createWebLlmProvider(): WebLlmProvider {
     invoke: fromText(generate),
     terminate: () => host.terminate(),
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'running' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'running'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

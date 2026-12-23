@@ -1,14 +1,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import readline from 'node:readline'
 
-import { DesktopCaptureManager } from './engine/screen-capture.js'
-import { computeImageDelta } from './engine/stage0-phash.js'
-import { calculateCosineSimilarity, disposeVisionEncoder, getVisionEmbedding, loadVisionEncoder, normalizeVector } from './engine/stage1-vision-embed.js'
-import { analyzeDeltaRegion, disposeOcrEngine, loadOcrEngine } from './engine/stage2-ocr.js'
-import { classifyZeroShot, disposeTextEncoder, evaluateSalience, loadTextEncoder } from './engine/stage2-salience-eval.js'
-import { disposeVlmForwarder, runForwarder } from './engine/stage3-vlm-forwarder.js'
+import { DesktopCaptureManager } from './engine/screen-capture'
+import { computeImageDelta } from './engine/stage0-phash'
+import { calculateCosineSimilarity, disposeVisionEncoder, getVisionEmbedding, loadVisionEncoder, normalizeVector } from './engine/stage1-vision-embed'
+import { analyzeDeltaRegion, disposeOcrEngine, loadOcrEngine } from './engine/stage2-ocr'
+import { classifyZeroShot, disposeTextEncoder, evaluateSalience, loadTextEncoder } from './engine/stage2-salience-eval'
+import { disposeVlmForwarder, runForwarder } from './engine/stage3-vlm-forwarder'
 
 const TEMP_CAPTURE_PATH = path.join(os.tmpdir(), 'airi-live-screen-capture.png')
 const TEMP_PREV_PATH = path.join(os.tmpdir(), 'airi-live-screen-prev.png')
@@ -28,7 +29,18 @@ let overallStatus = '💤 MONITORING SCREEN (0-COST IDLE)'
 let lastLatencyMs = 0
 let lastCaptureSource = captureManager.getMethodName()
 
-const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+const SPINNER_FRAMES = [
+  '⠋',
+  '⠙',
+  '⠹',
+  '⠸',
+  '⠼',
+  '⠴',
+  '⠦',
+  '⠧',
+  '⠇',
+  '⠏',
+]
 let spinnerIndex = 0
 
 interface PromotedEvent {
@@ -41,7 +53,12 @@ const MAX_EVENT_STREAM = 5
 const eventStream: PromotedEvent[] = []
 
 function formatTime12h(date = new Date()): string {
-  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true })
+  return date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  })
 }
 
 function renderProgressBar(percent: number, width = 20): string {
@@ -52,7 +69,9 @@ function renderProgressBar(percent: number, width = 20): string {
 }
 
 function renderWarmupScreen(step: string, detail: string, percent?: number) {
-  const bar = percent !== undefined ? ` ${renderProgressBar(percent, 18)}` : ''
+  const bar = percent !== undefined
+    ? ` ${renderProgressBar(percent, 18)}`
+    : ''
   const ui = `\x1B[H\x1B[J`
     + `┌─────────────────────────────────────────────────────────────────────────────┐\n`
     + `│ 👁️  AIRI ATTENTION ECOLOGY :: SYSTEM WARMUP & INITIALIZATION               │\n`
@@ -74,12 +93,9 @@ function renderWarmupScreen(step: string, detail: string, percent?: number) {
 }
 
 function renderDashboard() {
-  const tickStr = String(tickCount).padStart(3, '0')
   const latencyStr = `${lastLatencyMs}ms`
   const spinner = SPINNER_FRAMES[spinnerIndex % SPINNER_FRAMES.length]
   spinnerIndex++
-
-  const captureTag = `[${lastCaptureSource}]`
 
   let streamBoxLines = ''
   if (eventStream.length === 0) {
@@ -90,7 +106,9 @@ function renderDashboard() {
     for (const evt of eventStream.slice(-MAX_EVENT_STREAM)) {
       const headerLine = `[${evt.timeStr}] ${evt.windowName}`
       const capLine1 = `└─► ${evt.caption.slice(0, 68)}`
-      const capLine2 = evt.caption.length > 68 ? `    ${evt.caption.slice(68, 136)}` : ''
+      const capLine2 = evt.caption.length > 68
+        ? `    ${evt.caption.slice(68, 136)}`
+        : ''
 
       formattedBlocks.push(`│  ${headerLine.padEnd(73, ' ')}  │`)
       formattedBlocks.push(`│  ${capLine1.padEnd(73, ' ')}  │`)
@@ -149,7 +167,7 @@ function captureDesktopScreen(): boolean {
     }
     return true
   }
-  catch (err: any) {
+  catch (err: unknown) {
     overallStatus = `❌ CAPTURE ERROR: ${err.message || String(err)}`
     return false
   }
@@ -163,8 +181,12 @@ async function warmUpPipeline() {
       renderWarmupScreen('[1/4] Stage 1 CLIP Vision Model', msg)
     },
     (info) => {
-      const pct = info.progress ?? (info.loaded && info.total ? (info.loaded / info.total) * 100 : undefined)
-      const file = info.file ? ` (${path.basename(info.file)})` : ''
+      const pct = info.progress ?? (info.loaded && info.total
+        ? (info.loaded / info.total) * 100
+        : undefined)
+      const file = info.file
+        ? ` (${path.basename(info.file)})`
+        : ''
       renderWarmupScreen('[1/4] Stage 1 CLIP Vision Model', `Downloading ${info.name || 'model'}${file}`, pct)
     },
   )
@@ -175,7 +197,9 @@ async function warmUpPipeline() {
       renderWarmupScreen('[2/4] Stage 2 CLIP Text & Salience Model', msg)
     },
     (info) => {
-      const pct = info.progress ?? (info.loaded && info.total ? (info.loaded / info.total) * 100 : undefined)
+      const pct = info.progress ?? (info.loaded && info.total
+        ? (info.loaded / info.total) * 100
+        : undefined)
       renderWarmupScreen('[2/4] Stage 2 CLIP Text & Salience Model', `Downloading ${info.name || 'tokenizer'}`, pct)
     },
   )
@@ -337,7 +361,9 @@ async function runLiveTick() {
       }
     }
     else {
-      overallStatus = novelty > 0.02 ? '📝 CONTEXT SHIFT RECORDED IN DIARY' : '💤 NO PROMOTION EVENT'
+      overallStatus = novelty > 0.02
+        ? '📝 CONTEXT SHIFT RECORDED IN DIARY'
+        : '💤 NO PROMOTION EVENT'
       if (!stage3Status.includes('VLM OK')) {
         stage3Status = '💤 IDLE (No VLM Pass Required)'
       }
@@ -353,7 +379,7 @@ async function runLiveTick() {
     lastLatencyMs = Date.now() - startMs
     renderDashboard()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     overallStatus = `❌ ERROR: ${err.message || String(err)}`
     renderDashboard()
   }
@@ -412,7 +438,7 @@ async function cleanExit() {
       fs.unlinkSync(TEMP_PREV_PATH)
   }
   catch {}
-  console.log('👋 Terminal Observer Dashboard stopped cleanly.')
+  console.info('👋 Terminal Observer Dashboard stopped cleanly.')
   process.exit(0)
 }
 

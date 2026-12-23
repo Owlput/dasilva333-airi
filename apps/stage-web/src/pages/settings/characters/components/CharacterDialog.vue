@@ -91,12 +91,14 @@ async function handleSubmit() {
       version: form.version,
       coverUrl: form.coverUrl,
     },
-    i18n: [{
-      language: 'en',
-      name: form.name,
-      description: form.description,
-      tags: [],
-    }],
+    i18n: [
+      {
+        language: 'en',
+        name: form.name,
+        description: form.description,
+        tags: [],
+      },
+    ],
     capabilities: [
       {
         type: 'llm',
@@ -141,24 +143,17 @@ async function handleSubmit() {
 
   try {
     if (props.character) {
-      // TODO: Implement update logic (requires diffing or full replacement strategy on backend)
-      // For now, we only support Create in this dialog fully or partial updates if we map correctly.
-      // Since UpdateCharacterSchema is partial, we'd need a separate flow.
-      // The current store.update takes UpdateCharacterPayload which is limited.
-      // Let's assume Create for now or minimal Update.
-      // Actually, let's just use create for new and warn for edit.
+      // TODO: Update logic is limited by UpdateCharacterPayload. Only the basic
+      // character fields can be updated here; relation updates need a dedicated
+      // endpoint.
       await characterStore.update(props.character.id, {
         characterId: form.characterId,
         version: form.version,
         coverUrl: form.coverUrl,
       })
-      // Capabilities/I18n update not supported in simple UpdateCharacterSchema yet?
-      // Checking types/character.ts: UpdateCharacterSchema only has version, coverUrl, characterId.
-      // So deep update is not supported by the simple endpoint yet?
-      // The plan said "update(id, payload)".
-      // The backend `update` endpoint only updates the `character` table fields.
-      // To update relations, we'd need specific endpoints or a smarter update endpoint.
-      // I will only update basic info for now.
+      // UpdateCharacterSchema only accepts version, coverUrl, and characterId, so
+      // deep updates (capabilities/i18n) are not supported by this endpoint yet.
+      // Only basic info is updated for now.
     }
     else {
       await characterStore.create(payload)

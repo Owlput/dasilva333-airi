@@ -49,7 +49,7 @@ function getBarHeight(frequency: number, index: number) {
   <div h-full flex items-center gap-1>
     <div v-for="(frequency, index) in frequencies" :key="index" h-full flex flex-1 items-end>
       <div
-        transition="all 100 ease-in-out" mx-auto my-0 w-full rounded-full :class="barsClass"
+        transition="100 all ease-in-out" mx-auto my-0 w-full rounded-full :class="barsClass"
         :style="{ height: `${getBarHeight(frequency, index)}%` }"
       />
     </div>

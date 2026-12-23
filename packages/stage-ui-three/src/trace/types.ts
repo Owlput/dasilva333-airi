@@ -1,5 +1,4 @@
-import type { VRM } from '@pixiv/three-vrm'
-import type { AnimationMixer } from 'three'
+import type { AnimationMixer, Object3D } from 'three'
 
 export interface StageThreeRuntimeTraceBasePayload {
   originId?: string
@@ -143,7 +142,7 @@ export type VrmDisposeEndTracePayload = VrmLifecycleTracePayload
 
 export interface VrmSceneSnapshotInput {
   mixer?: AnimationMixer
-  vrm?: VRM
+  vrm?: { scene: Object3D }
 }
 
 export type VrmCacheAction = 'clear' | 'stash' | 'take'

@@ -97,7 +97,11 @@ describe('intrusions pure computational seams', () => {
 
   describe('formatDreamPrompt', () => {
     it('returns empty string when dream injection is disabled or chips are empty', () => {
-      expect(formatDreamPrompt({ injectDreamContext: false, pendingDreamChips: ['stargazing'], nowMs: 1000 })).toBe('')
+      expect(formatDreamPrompt({
+        injectDreamContext: false,
+        pendingDreamChips: ['stargazing'],
+        nowMs: 1000,
+      })).toBe('')
       expect(formatDreamPrompt({ injectDreamContext: true, pendingDreamChips: [], nowMs: 1000 })).toBe('')
       expect(formatDreamPrompt({ injectDreamContext: true, pendingDreamChips: undefined, nowMs: 1000 })).toBe('')
     })

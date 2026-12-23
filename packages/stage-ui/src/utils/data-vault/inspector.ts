@@ -1,3 +1,4 @@
+import type { AiriCard } from '../../stores/modules/airi-card'
 import type { BackgroundArchiveItem, ExtractedVaultPayload, VaultManifest } from './archive'
 
 import { extractDataVaultArchive } from './archive'
@@ -14,7 +15,7 @@ export interface UnalignedCompanion {
 export interface VaultInspectionReport {
   domains: string[]
   manifest?: VaultManifest
-  cardsFound: Map<string, any>
+  cardsFound: Map<string, AiriCard>
   sessionsCount: number
   messagesCount: number
   memoryCount: number
@@ -41,7 +42,7 @@ function base64ToUtf8(input: string) {
   return decodeURIComponent(escape(atob(input)))
 }
 
-function tryParsePngChara(buffer: ArrayBuffer): any | null {
+function tryParsePngChara(buffer: ArrayBuffer): { id?: string, data?: AiriCard } | null {
   try {
     const bytes = new Uint8Array(buffer)
     for (let offset = 8; offset < bytes.length - 8;) {
@@ -87,8 +88,8 @@ function tryParsePngChara(buffer: ArrayBuffer): any | null {
  * Detects included domains and any companion IDs that would become orphans.
  */
 export async function inspectImportPayload(
-  files: (Blob | File | { name?: string, data?: any })[],
-  installedCards: Map<string, any>,
+  files: (Blob | File | { name?: string, data?: unknown })[],
+  installedCards: Map<string, AiriCard>,
 ): Promise<VaultInspectionReport> {
   const mergedPayload: ExtractedVaultPayload = {
     manifest: {
@@ -129,7 +130,10 @@ export async function inspectImportPayload(
           mergedPayload.manifest = extracted.manifest
         }
         if (extracted.characters) {
-          mergedPayload.characters = [...(mergedPayload.characters || []), ...extracted.characters]
+          mergedPayload.characters = [
+            ...(mergedPayload.characters || []),
+            ...extracted.characters,
+          ]
         }
         if (extracted.chatSessions) {
           mergedPayload.chatSessions = extracted.chatSessions
@@ -138,13 +142,22 @@ export async function inspectImportPayload(
           mergedPayload.memory = extracted.memory
         }
         if (extracted.providers) {
-          mergedPayload.providers = { ...mergedPayload.providers, ...extracted.providers }
+          mergedPayload.providers = {
+            ...mergedPayload.providers,
+            ...extracted.providers,
+          }
         }
         if (extracted.settings) {
-          mergedPayload.settings = { ...mergedPayload.settings, ...extracted.settings }
+          mergedPayload.settings = {
+            ...mergedPayload.settings,
+            ...extracted.settings,
+          }
         }
         if (extracted.backgrounds) {
-          mergedPayload.backgrounds = [...(mergedPayload.backgrounds || []), ...extracted.backgrounds]
+          mergedPayload.backgrounds = [
+            ...(mergedPayload.backgrounds || []),
+            ...extracted.backgrounds,
+          ]
         }
         continue
       }
@@ -157,9 +170,12 @@ export async function inspectImportPayload(
     if (fileName.endsWith('.png') || mimeType === 'image/png') {
       const chara = tryParsePngChara(arrayBuffer)
       if (chara) {
-        const cardData = chara.data || chara
+        const cardData = (chara.data || chara) as AiriCard
         const cardId = chara.id || `card_${Date.now()}`
-        mergedPayload.characters = [...(mergedPayload.characters || []), [cardId, cardData]]
+        mergedPayload.characters = [
+          ...(mergedPayload.characters || []),
+          [cardId, cardData],
+        ]
         continue
       }
     }
@@ -174,7 +190,10 @@ export async function inspectImportPayload(
           mergedPayload.chatSessions = parsed
         }
         else if (parsed.format === 'airi-characters:v1' && Array.isArray(parsed.cards)) {
-          mergedPayload.characters = [...(mergedPayload.characters || []), ...parsed.cards]
+          mergedPayload.characters = [
+            ...(mergedPayload.characters || []),
+            ...parsed.cards,
+          ]
         }
         else if (parsed.format === 'airi-memory:v1' || parsed.format === 'airi-memory:v2') {
           mergedPayload.memory = parsed
@@ -191,13 +210,19 @@ export async function inspectImportPayload(
               })
             }
           }
-          mergedPayload.backgrounds = [...(mergedPayload.backgrounds || []), ...bgItems]
+          mergedPayload.backgrounds = [
+            ...(mergedPayload.backgrounds || []),
+            ...bgItems,
+          ]
         }
         else if ('spec' in parsed || ('name' in parsed && 'extensions' in parsed)) {
           // Single character card JSON
           const cardData = parsed.data || parsed
           const cardId = parsed.id || `card_${Date.now()}`
-          mergedPayload.characters = [...(mergedPayload.characters || []), [cardId, cardData]]
+          mergedPayload.characters = [
+            ...(mergedPayload.characters || []),
+            [cardId, cardData],
+          ]
         }
       }
     }
@@ -207,7 +232,7 @@ export async function inspectImportPayload(
   }
 
   // Deduplicate characters
-  const cardsFound = new Map<string, any>()
+  const cardsFound = new Map<string, AiriCard>()
   if (mergedPayload.characters) {
     for (const [id, card] of mergedPayload.characters) {
       if (!cardsFound.has(id)) {
@@ -235,7 +260,7 @@ export async function inspectImportPayload(
   mergedPayload.manifest.domains = domains
 
   // Combined candidate pool: cards installed in AIRI + cards present in dropped files
-  const candidateCards = new Map<string, any>(installedCards)
+  const candidateCards = new Map<string, AiriCard>(installedCards)
   for (const [id, card] of cardsFound.entries()) {
     candidateCards.set(id, card)
   }
@@ -260,14 +285,14 @@ export async function inspectImportPayload(
 
   // 1. Scan chat sessions
   if (mergedPayload.chatSessions?.index?.characters) {
-    for (const [charId, charIndex] of Object.entries(mergedPayload.chatSessions.index.characters) as [string, any][]) {
+    for (const [charId, charIndex] of Object.entries(mergedPayload.chatSessions.index.characters)) {
       if (!candidateCards.has(charId)) {
         const stats = getOrInitStats(charId)
-        if (charIndex.name) {
+        if ('name' in charIndex && typeof charIndex.name === 'string' && charIndex.name) {
           stats.suggestedName = charIndex.name
         }
         if (charIndex.sessions) {
-          for (const [sid, smeta] of Object.entries(charIndex.sessions) as [string, any][]) {
+          for (const [sid, smeta] of Object.entries(charIndex.sessions)) {
             stats.sessionCount++
             stats.messageCount += (smeta.messageCount ?? 0)
 
@@ -346,9 +371,9 @@ export async function inspectImportPayload(
   let sessionsCount = 0
   let messagesCount = 0
   if (mergedPayload.chatSessions?.index?.characters) {
-    for (const charIndex of Object.values(mergedPayload.chatSessions.index.characters) as any[]) {
+    for (const charIndex of Object.values(mergedPayload.chatSessions.index.characters)) {
       if (charIndex.sessions) {
-        for (const s of Object.values(charIndex.sessions) as any[]) {
+        for (const s of Object.values(charIndex.sessions)) {
           sessionsCount++
           messagesCount += (s.messageCount ?? 0)
         }
@@ -395,32 +420,35 @@ export function applyCompanionAlignment(
     if (config.action === 'recreate') {
       const companionName = config.name || unalignedId
       result.characters = result.characters || []
-      result.characters.push([unalignedId, {
-        name: companionName,
-        nickname: companionName,
-        version: '1.0.0',
-        description: 'Restored from archive',
-        personality: '',
-        scenario: '',
-        greetings: [],
-        greetingsGroupOnly: [],
-        systemPrompt: '',
-        postHistoryInstructions: '',
-        messageExample: [],
-        tags: [],
-        extensions: {
-          airi: {
-            modules: {
-              consciousness: { provider: '', model: '' },
-              speech: { provider: '', model: '', voice_id: '' },
-              displayModelId: 'preset-live2d-1',
-              activeBackgroundId: 'none',
+      result.characters.push([
+        unalignedId,
+        {
+          name: companionName,
+          nickname: companionName,
+          version: '1.0.0',
+          description: 'Restored from archive',
+          personality: '',
+          scenario: '',
+          greetings: [],
+          greetingsGroupOnly: [],
+          systemPrompt: '',
+          postHistoryInstructions: '',
+          messageExample: [],
+          tags: [],
+          extensions: {
+            airi: {
+              modules: {
+                consciousness: { provider: '', model: '' },
+                speech: { provider: '', model: '', voice_id: '' },
+                displayModelId: 'preset-live2d-1',
+                activeBackgroundId: 'none',
+              },
+              agents: {},
+              groundingEnabled: false,
             },
-            agents: {},
-            groundingEnabled: false,
           },
-        },
-      } as any])
+        } as AiriCard,
+      ])
     }
     else if (config.action === 'link' && config.targetId) {
       const targetId = config.targetId
@@ -437,7 +465,7 @@ export function applyCompanionAlignment(
           }
           const targetIndex = result.chatSessions.index.characters[targetId]
           if (orphanIndex.sessions) {
-            for (const [sid, smeta] of Object.entries(orphanIndex.sessions) as [string, any][]) {
+            for (const [sid, smeta] of Object.entries(orphanIndex.sessions)) {
               smeta.characterId = targetId
               targetIndex.sessions[sid] = smeta
             }
@@ -451,7 +479,7 @@ export function applyCompanionAlignment(
 
       // 2. Chat Sessions Records
       if (result.chatSessions?.sessions) {
-        for (const sRecord of Object.values(result.chatSessions.sessions) as any[]) {
+        for (const sRecord of Object.values(result.chatSessions.sessions)) {
           if (sRecord.meta?.characterId === unalignedId) {
             sRecord.meta.characterId = targetId
           }

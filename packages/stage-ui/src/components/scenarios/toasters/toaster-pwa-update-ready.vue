@@ -11,7 +11,9 @@ const emits = defineEmits<{ (e: 'update'): void }>()
 
 const { t } = useI18n()
 
-const toastRoot = inject(ToasterRootInjectionKey, { close: (id: string) => console.warn('No toast root provided, cannot close toast', id) })
+const toastRoot = inject(ToasterRootInjectionKey, {
+  close: (id: string) => console.warn('No toast root provided, cannot close toast', id),
+})
 
 function handleUpdate() {
   emits('update')

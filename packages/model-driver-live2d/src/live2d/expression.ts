@@ -120,8 +120,12 @@ export function expressionDefinitions(
   definitions: ReadonlyArray<{ Name?: string, File?: string }> | undefined,
 ): Live2DExpressionDefinition[] {
   return (definitions ?? []).map((definition, index) => {
-    const name = typeof definition?.Name === 'string' ? definition.Name.trim() : ''
-    const file = typeof definition?.File === 'string' ? definition.File : ''
+    const name = typeof definition?.Name === 'string'
+      ? definition.Name.trim()
+      : ''
+    const file = typeof definition?.File === 'string'
+      ? definition.File
+      : ''
     const key = name || fileBase(file) || `expression-${index}`
     return { key, label: name || key, file }
   })
@@ -135,11 +139,44 @@ export function expressionDefinitions(
  * result is stable for a catalogue that does not change.
  */
 const EMOTION_CLUSTERS: readonly (readonly string[])[] = [
-  ['happy', 'smile', 'joy', 'laugh', 'glad', 'fun', '喜', '笑'],
-  ['angry', 'anger', 'mad', 'frown', 'disgust', 'upset', 'hate', '怒'],
-  ['sad', 'cry', 'tear', 'sorrow', 'depressed', '泣', '悲'],
+  [
+    'happy',
+    'smile',
+    'joy',
+    'laugh',
+    'glad',
+    'fun',
+    '喜',
+    '笑',
+  ],
+  [
+    'angry',
+    'anger',
+    'mad',
+    'frown',
+    'disgust',
+    'upset',
+    'hate',
+    '怒',
+  ],
+  [
+    'sad',
+    'cry',
+    'tear',
+    'sorrow',
+    'depressed',
+    '泣',
+    '悲',
+  ],
   ['surprise', 'shock', 'gasp', '驚'],
-  ['blush', 'shy', 'embarrass', 'red', '照', '恥'],
+  [
+    'blush',
+    'shy',
+    'embarrass',
+    'red',
+    '照',
+    '恥',
+  ],
   ['wink', 'smug', 'proud', 'heh', 'ドヤ'],
   ['think', 'confused', 'what', '困', '思'],
   ['sleep', 'close', '眠', '閉'],
@@ -181,11 +218,13 @@ export function resolveExpressionIndex(
   if (index >= 0)
     return index
 
-  // The cluster: every keyword the request belongs to, and every definition that carries one. A request that belongs to
-  // no cluster is tried as its own keyword, but only from three characters up: `sl` would otherwise match `Sleep`, which
-  // is the kind of accident that makes a face unpredictable rather than mapped.
+  // The cluster is every keyword the request matches and every definition carrying one.
+  // With no cluster, try the whole request as a keyword only from three characters:
+  // `sl` would otherwise match `Sleep` and make the face unpredictable.
   const cluster = EMOTION_CLUSTERS.find(members => members.some(keyword => lower.includes(keyword)))
-  const keywords = cluster ?? (lower.length >= 3 ? [lower] : [])
+  const keywords = cluster ?? (lower.length >= 3
+    ? [lower]
+    : [])
   index = keywords.length === 0
     ? -1
     : definitions.findIndex((entry) => {
@@ -211,7 +250,9 @@ export function normalizeExpressionKey(value: unknown): string | undefined {
   if (typeof value !== 'string')
     return undefined
   const key = value.trim()
-  return key.length === 0 ? undefined : key
+  return key.length === 0
+    ? undefined
+    : key
 }
 
 /** `0`..`1`, defaulting to full strength for anything a record or a caller got wrong. */
@@ -263,7 +304,7 @@ function patchIntensity(
       return original.call(manager, model, now)
 
     if (baseline.length !== count)
-      baseline = Array.from({ length: count }, () => 0)
+      baseline = Array.from<number>({ length: count }).fill(0)
     for (let index = 0; index < count; index += 1)
       baseline[index] = read.call(model, index)
 
@@ -434,7 +475,9 @@ export function createExpressionPlayer(options: ExpressionPlayerOptions): Live2D
 
     clear,
 
-    current: () => held ? { ...held } : undefined,
+    current: () => held
+      ? { ...held }
+      : undefined,
 
     dispose() {
       if (disposed)

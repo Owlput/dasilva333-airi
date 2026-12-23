@@ -41,7 +41,10 @@ function fakeModel(options: {
   motionUpdated?: boolean
   pointer?: { x: number, y: number }
 }) {
-  const settings = { ...DEFAULT_VIEW_SETTINGS, ...options.settings }
+  const settings = {
+    ...DEFAULT_VIEW_SETTINGS,
+    ...options.settings,
+  }
   const coreModel = recordingCoreModel({ ParamEyeLOpen: 1, ParamEyeROpen: 1 })
   const focusCalls: Array<{ x: number, y: number, instant?: boolean }> = []
   const order: string[] = []
@@ -51,7 +54,13 @@ function fakeModel(options: {
     focusController: {
       focus: (x, y, instant) => {
         order.push('focus')
-        focusCalls.push({ x, y, ...(instant === undefined ? {} : { instant }) })
+        focusCalls.push({
+          x,
+          y,
+          ...(instant === undefined
+            ? {}
+            : { instant }),
+        })
       },
     },
     motionManager: {
@@ -70,7 +79,14 @@ function fakeModel(options: {
     random: () => 0,
   })
 
-  return { target, coreModel, focusCalls, order, uninstall, settings }
+  return {
+    target,
+    coreModel,
+    focusCalls,
+    order,
+    uninstall,
+    settings,
+  }
 }
 
 describe('live2d render pipeline', () => {
@@ -86,7 +102,10 @@ describe('live2d render pipeline', () => {
   })
 
   it('reports the motion result when blinking is off, so the library keeps its own blink', () => {
-    const model = fakeModel({ settings: { autoBlink: false }, motionUpdated: false })
+    const model = fakeModel({
+      settings: { autoBlink: false },
+      motionUpdated: false,
+    })
     const handled = model.target.motionManager!.update!({}, 1)
 
     expect(handled).toBe(false)
@@ -95,7 +114,9 @@ describe('live2d render pipeline', () => {
   })
 
   it('sends the gaze to the focus controller and never to a parameter', () => {
-    const model = fakeModel({ pointer: { x: 1, y: -1 } })
+    const model = fakeModel({
+      pointer: { x: 1, y: -1 },
+    })
     model.target.motionManager!.update!({}, 1)
 
     // `instant` keeps the smoothing in `stepFocus`; the first step covers half the distance at the default speed.
@@ -105,7 +126,10 @@ describe('live2d render pipeline', () => {
   })
 
   it('drifts to its own target while tracking is off, and ignores the pointer', () => {
-    const model = fakeModel({ settings: { mouseTracking: false }, pointer: { x: 1, y: 1 } })
+    const model = fakeModel({
+      settings: { mouseTracking: false },
+      pointer: { x: 1, y: 1 },
+    })
     model.target.motionManager!.update!({}, 1)
 
     expect(model.focusCalls.at(-1)!.x).toBeGreaterThan(0)
@@ -117,7 +141,10 @@ describe('live2d render pipeline', () => {
     // The cursor has never entered this mount, or has just left it. Holding `NEUTRAL_FOCUS` there is the "frozen
     // gaze" bug: a pointer target always outranks the drift, so the fallback is the only thing that can keep the
     // face alive (P3-D31).
-    const model = fakeModel({ settings: { mouseTracking: true }, pointer: undefined })
+    const model = fakeModel({
+      settings: { mouseTracking: true },
+      pointer: undefined,
+    })
     model.target.motionManager!.update!({}, 1)
 
     expect(model.focusCalls.at(-1)).toEqual({ x: 0.2, y: 0, instant: true })
@@ -194,14 +221,29 @@ function idleManager(options: {
   const manager: MotionManagerTarget = {
     update: () => false,
     groups: { idle: 'Idle' },
-    definitions: options.definitions ?? { Idle: [{}, {}] },
-    motionGroups: options.loaded ?? { Idle: [{}, {}] },
+    definitions: options.definitions ?? {
+      Idle: [{}, {}],
+    },
+    motionGroups: options.loaded ?? {
+      Idle: [{}, {}],
+    },
     startMotion: (group, index, priority) => {
-      started.push({ group, index, ...(priority === undefined ? {} : { priority }) })
+      started.push({
+        group,
+        index,
+        ...(priority === undefined
+          ? {}
+          : { priority }),
+      })
       return Promise.resolve(true)
     },
     startRandomMotion: (group, priority) => {
-      delegated.push({ group, ...(priority === undefined ? {} : { priority }) })
+      delegated.push({
+        group,
+        ...(priority === undefined
+          ? {}
+          : { priority }),
+      })
       return Promise.resolve(true)
     },
   }
@@ -212,7 +254,11 @@ function installIdle(manager: MotionManagerTarget, policy?: Live2DMotionPolicy, 
   return installRenderPipeline({ motionManager: manager }, {
     settings: () => DEFAULT_VIEW_SETTINGS,
     overrides: () => ({}),
-    ...(policy ? { motionPolicy: () => policy } : {}),
+    ...(policy
+      ? {
+          motionPolicy: () => policy,
+        }
+      : {}),
     pointerTarget: () => undefined,
     driftTarget: () => ({ x: 0, y: 0 }),
     random,
@@ -226,7 +272,9 @@ describe('live2d idle motion policy', () => {
 
     void manager.startRandomMotion!('Idle', 1)
 
-    expect(delegated).toEqual([{ group: 'Idle', priority: 1 }])
+    expect(delegated).toEqual([
+      { group: 'Idle', priority: 1 },
+    ])
     expect(started).toEqual([])
   })
 
@@ -241,16 +289,25 @@ describe('live2d idle motion policy', () => {
 
   it('plays the motion a pool names instead of a random one from the idle group', async () => {
     const { manager, started } = idleManager()
-    installIdle(manager, { ...DEFAULT_MOTION_POLICY, idleKeys: ['Wave#2'] })
+    installIdle(manager, {
+      ...DEFAULT_MOTION_POLICY,
+      idleKeys: ['Wave#2'],
+    })
 
     expect(await manager.startRandomMotion!('Idle', 1)).toBe(true)
 
-    expect(started).toEqual([{ group: 'Wave', index: 2, priority: 1 }])
+    expect(started).toEqual([
+      { group: 'Wave', index: 2, priority: 1 },
+    ])
   })
 
   it('walks a sequential pool across idle turns, wrapping instead of stopping', async () => {
     const { manager, started } = idleManager()
-    installIdle(manager, { ...DEFAULT_MOTION_POLICY, idleKeys: ['Idle#1', 'Wave#0'], order: 'sequential' })
+    installIdle(manager, {
+      ...DEFAULT_MOTION_POLICY,
+      idleKeys: ['Idle#1', 'Wave#0'],
+      order: 'sequential',
+    })
 
     await manager.startRandomMotion!('Idle', 1)
     await manager.startRandomMotion!('Idle', 1)
@@ -261,8 +318,12 @@ describe('live2d idle motion policy', () => {
 
   it('falls back to the model\'s idle group and skips a motion that failed to load', async () => {
     const { manager, started } = idleManager({
-      definitions: { Idle: [{}, {}, {}] },
-      loaded: { Idle: [{}, null, {}] },
+      definitions: {
+        Idle: [{}, {}, {}],
+      },
+      loaded: {
+        Idle: [{}, null, {}],
+      },
     })
     installIdle(manager, DEFAULT_MOTION_POLICY)
 
@@ -279,7 +340,9 @@ describe('live2d idle motion policy', () => {
 
     void manager.startRandomMotion!('Idle', 2)
 
-    expect(delegated).toEqual([{ group: 'Idle', priority: 2 }])
+    expect(delegated).toEqual([
+      { group: 'Idle', priority: 2 },
+    ])
     expect(started).toEqual([])
   })
 
@@ -292,6 +355,8 @@ describe('live2d idle motion policy', () => {
     undo()
     expect(manager.startRandomMotion).toBe(original)
     void manager.startRandomMotion!('Idle', 1)
-    expect(delegated).toEqual([{ group: 'Idle', priority: 1 }])
+    expect(delegated).toEqual([
+      { group: 'Idle', priority: 1 },
+    ])
   })
 })

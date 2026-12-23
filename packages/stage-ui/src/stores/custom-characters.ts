@@ -63,9 +63,9 @@ export const useCustomCharactersStore = defineStore('custom-characters', () => {
       name: c.name,
       trigger: c.trigger,
       tags: c.tags,
-      traits: [0, 0, 0, 0], // Default traits
+      traits: [0, 0, 0, 0] as [number, number, number, number], // Default traits
       isCustom: true,
-    } as any))
+    }))
   })
 
   return {

@@ -4,11 +4,15 @@ import { buildRwkvPrompt, createThinkPrefixStripper, openAIChatChunk, openAIChat
 
 describe('buildRwkvPrompt', () => {
   it('wraps a single user message and ends with the fake-think Assistant opener', () => {
-    expect(buildRwkvPrompt([{ role: 'user', content: 'Hi' }])).toBe('User: Hi\n\nAssistant: <think></think')
+    expect(buildRwkvPrompt([
+      { role: 'user', content: 'Hi' },
+    ])).toBe('User: Hi\n\nAssistant: <think></think')
   })
 
   it('omits fake-think prefill when enableG1Prefill is false', () => {
-    expect(buildRwkvPrompt([{ role: 'user', content: 'Hi' }], { enableG1Prefill: false })).toBe('User: Hi\n\nAssistant:')
+    expect(buildRwkvPrompt([
+      { role: 'user', content: 'Hi' },
+    ], { enableG1Prefill: false })).toBe('User: Hi\n\nAssistant:')
   })
 
   it('renders system + multi-turn history in RWKV World format', () => {
@@ -22,13 +26,21 @@ describe('buildRwkvPrompt', () => {
   })
 
   it('cleans CRLF and collapses blank lines per turn', () => {
-    expect(buildRwkvPrompt([{ role: 'user', content: 'a\r\n\n\nb  ' }])).toBe('User: a\nb\n\nAssistant: <think></think')
+    expect(buildRwkvPrompt([
+      { role: 'user', content: 'a\r\n\n\nb  ' },
+    ])).toBe('User: a\nb\n\nAssistant: <think></think')
   })
 
   it('flattens multimodal text parts and skips empty system/user turns', () => {
     const prompt = buildRwkvPrompt([
       { role: 'system', content: '   ' },
-      { role: 'user', content: [{ type: 'text', text: 'multi' }, { type: 'image_url' }] },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'multi' },
+          { type: 'image_url' },
+        ],
+      },
     ])
     expect(prompt).toBe('User: multi\n\nAssistant: <think></think')
   })

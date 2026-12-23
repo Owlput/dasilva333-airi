@@ -1,16 +1,16 @@
+import fs from 'node:fs'
 /**
  * Fix and fill remaining models for the Simple Flower Shootout.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { startStaticServer } from '../engine/server.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
+import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { startStaticServer } from '../engine/server'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
 
 const SIMPLE_FLOWER_PROMPT = 'A single simple flower with soft pink petals, a warm yellow center, a thin vertical stem, and one small green leaf on a light background.'
 
@@ -47,9 +47,27 @@ interface Target {
 }
 
 const TARGETS: Target[] = [
-  { filename: 'google-gemini-flash-lite.png', name: 'Gemini Flash-Lite', providerKey: 'google', modelId: 'models/gemini-flash-lite-latest', temperature: 0.7 },
-  { filename: 'opencode-minimax-m3.png', name: 'MiniMax M3', providerKey: 'opencode', modelId: 'minimax-m3', temperature: 0.7 },
-  { filename: 'iamhc-kat-coder-pro-v2-5.png', name: 'Kat Coder Pro v2.5', providerKey: 'iamhc', modelId: 'kat-coder-pro-v2.5', temperature: 0.7 },
+  {
+    filename: 'google-gemini-flash-lite.png',
+    name: 'Gemini Flash-Lite',
+    providerKey: 'google',
+    modelId: 'models/gemini-flash-lite-latest',
+    temperature: 0.7,
+  },
+  {
+    filename: 'opencode-minimax-m3.png',
+    name: 'MiniMax M3',
+    providerKey: 'opencode',
+    modelId: 'minimax-m3',
+    temperature: 0.7,
+  },
+  {
+    filename: 'iamhc-kat-coder-pro-v2-5.png',
+    name: 'Kat Coder Pro v2.5',
+    providerKey: 'iamhc',
+    modelId: 'kat-coder-pro-v2.5',
+    temperature: 0.7,
+  },
 ]
 
 function extractJs(raw: string): string {
@@ -61,7 +79,9 @@ function extractJs(raw: string): string {
     const newline = afterFirstFence.indexOf('\n')
     const codeContent = afterFirstFence.slice(newline + 1)
     const lastFence = codeContent.lastIndexOf('```')
-    code = (lastFence >= 0 ? codeContent.slice(0, lastFence) : codeContent).trim()
+    code = (lastFence >= 0
+      ? codeContent.slice(0, lastFence)
+      : codeContent).trim()
   }
   else {
     code = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
@@ -82,11 +102,11 @@ function extractJs(raw: string): string {
   return repairTruncatedProgram(full) || full
 }
 
-async function queryModel(p: any, modelId: string, prompt: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
+async function queryModel(p: unknown, modelId: string, prompt: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
   const url = `${p.baseUrl.replace(/\/+$/, '')}/chat/completions`
   const t0 = Date.now()
 
-  const payload: any = {
+  const payload: unknown = {
     model: modelId,
     messages: [
       { role: 'system', content: 'You are a master generative artist specializing in p5.js and p5.brush.' },
@@ -137,14 +157,14 @@ async function main() {
 
   try {
     for (const c of TARGETS) {
-      console.log(`Processing: ${c.name}...`)
+      console.info(`Processing: ${c.name}...`)
       const provider = creds[c.providerKey]
       if (!provider)
         continue
 
       try {
         const gen = await queryModel(provider, c.modelId, prompt, c.temperature)
-        console.log(`  ✓ Received ${gen.text.length} chars in ${(gen.latencyMs / 1000).toFixed(1)}s`)
+        console.info(`  ✓ Received ${gen.text.length} chars in ${(gen.latencyMs / 1000).toFixed(1)}s`)
         const jsCode = extractJs(gen.text)
 
         const outcome = await renderer.render({
@@ -157,14 +177,14 @@ async function main() {
         if (outcome.dataUrl && !outcome.blank) {
           const outPath = path.join(outDir, c.filename)
           renderer.savePng(outPath, outcome.dataUrl)
-          console.log(`  ✓ SAVED: ${outPath} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
+          console.info(`  ✓ SAVED: ${outPath} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
         }
         else {
-          console.log(`  ✗ Blank/Error: ${outcome.error || outcome.sketchError}`)
+          console.info(`  ✗ Blank/Error: ${outcome.error || outcome.sketchError}`)
         }
       }
-      catch (err: any) {
-        console.log(`  ✗ Error: ${err.message}`)
+      catch (err: unknown) {
+        console.info(`  ✗ Error: ${err.message}`)
       }
     }
   }

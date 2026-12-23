@@ -15,19 +15,33 @@ function interpolate(characters: string[], initial?: Character[]) {
     return [
       ...chars,
       [
-        ...chars.length > 0 ? chars[chars.length - 1]! : [],
+        ...chars.length > 0
+          ? chars[chars.length - 1]!
+          : [],
         { value: c, variant: 'dotted' },
       ],
     ]
-  }, initial ? [initial] : [])
+  }, initial
+    ? [initial]
+    : [])
 }
 
 const STATES: Character[][] = [
   ...interpolate([...'💆🏼‍♀️'].splice(0, 2)),
-  ...interpolate([...'💆🏼‍♀️'].splice(2), [{ value: '💆🏼', variant: 'default' }]),
-  ...interpolate([...'👩🏻‍💻'].splice(0, 2), [{ value: '💆🏼‍♀️', variant: 'default' }]),
-  ...interpolate([...'👩🏻‍💻'].splice(2), [{ value: '💆🏼‍♀️', variant: 'active' }, { value: '👩🏻', variant: 'default' }]),
-  [{ value: '💆🏼‍♀️', variant: 'active' }, { value: '👩🏻‍💻', variant: 'active' }],
+  ...interpolate([...'💆🏼‍♀️'].splice(2), [
+    { value: '💆🏼', variant: 'default' },
+  ]),
+  ...interpolate([...'👩🏻‍💻'].splice(0, 2), [
+    { value: '💆🏼‍♀️', variant: 'default' },
+  ]),
+  ...interpolate([...'👩🏻‍💻'].splice(2), [
+    { value: '💆🏼‍♀️', variant: 'active' },
+    { value: '👩🏻', variant: 'default' },
+  ]),
+  [
+    { value: '💆🏼‍♀️', variant: 'active' },
+    { value: '👩🏻‍💻', variant: 'active' },
+  ],
 ]
 
 const { lang } = useData()
@@ -84,9 +98,9 @@ function stepBack() {
 </script>
 
 <template>
-  <div flex="~ col items-center justify-start gap-1" bg="primary/5" min-h-80 w-full rounded-lg p-2>
-    <div flex="~ row items-stretch gap-2 grow" bg="primary/5" w-full rounded-lg p-2>
-      <div flex="~ col items-center justify-start gap-1" py-2>
+  <div flex="~ col gap-1 justify-start items-center" bg="primary/5" min-h-80 w-full rounded-lg p-2>
+    <div flex="~ grow row gap-2 items-stretch" bg="primary/5" w-full rounded-lg p-2>
+      <div flex="~ col gap-1 justify-start items-center" py-2>
         <div
           flex="~ row items-center"
           rounded-lg p="2"
@@ -123,7 +137,7 @@ function stepBack() {
       </div>
 
       <div
-        flex="~ row items-start gap-1 grow"
+        flex="~ grow row gap-1 items-start"
         transition="~ all duration-150 ease-out"
         overflow="x-scroll"
         bg="primary/5" w-full rounded-lg p-2
@@ -144,31 +158,31 @@ function stepBack() {
       </div>
     </div>
 
-    <div flex="~ row items-center justify-center gap-1 wrap" py-2 text-xs>
+    <div flex="~ row wrap gap-1 justify-center items-center" py-2 text-xs>
       <div font-semibold w="full md:auto" text="center md:unset">
         {{ lang === 'zh-Hans' ? '图例' : 'Legend' }}
       </div>
       <div
-        b="~ 2 dotted primary/20"
+        b="~ 2 primary/20 dotted"
         rounded-lg px-2
-        flex="~ items-center justify-center shrink-0"
+        flex="~ shrink-0 justify-center items-center"
         transition="~ all duration-150 ease-out"
       >
         {{ lang === 'zh-Hans' ? '字符' : 'Character' }}
       </div>
       <div
-        b="~ 2 dashed primary/20"
+        b="~ 2 primary/20 dashed"
         rounded-lg px-2
-        flex="~ items-center justify-center shrink-0"
+        flex="~ shrink-0 justify-center items-center"
         transition="~ all duration-150 ease-out"
       >
         {{ lang === 'zh-Hans' ? '不完整字素簇' : 'Incomplete cluster' }}
       </div>
       <div
-        b="~ 2 solid primary/50"
+        b="~ 2 primary/50 solid"
         bg="primary/10"
         rounded-lg px-2
-        flex="~ items-center justify-center shrink-0"
+        flex="~ shrink-0 justify-center items-center"
         transition="~ all duration-150 ease-out"
       >
         {{ lang === 'zh-Hans' ? '完整字素簇' : 'Complete cluster' }}

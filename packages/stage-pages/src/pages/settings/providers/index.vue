@@ -114,7 +114,10 @@ const allArtistryProvidersMetadata = computed(() => {
     }
   })
 
-  return [...declared, ...drivers]
+  return [
+    ...declared,
+    ...drivers,
+  ]
 })
 
 const allMotionProvidersMetadata = computed(() => {
@@ -272,7 +275,7 @@ const providerBlocks = computed(() => {
         })
         .map(provider => ({
           ...provider,
-          configured: (provider as any).configured ?? !!configuredProviders.value[provider.id],
+          configured: (provider as unknown).configured ?? !!configuredProviders.value[provider.id],
           renderIndex: globalIndex++,
         }))
 
@@ -456,10 +459,10 @@ const providerBlocks = computed(() => {
       <div class="i-solar:arrow-right-linear ml-auto shrink-0 text-neutral-400" />
     </RouterLink>
 
-    <div flex="~ row items-center gap-4 wrap" pb-2 text-sm>
-      <div flex="~ row items-center gap-2">
+    <div flex="~ row wrap gap-4 items-center" pb-2 text-sm>
+      <div flex="~ row gap-2 items-center">
         <span text="neutral-400 dark:neutral-500" font-medium>{{ $t('settings.pages.providers.filters.pricing') }}:</span>
-        <div flex="~ row items-center gap-1" bg="neutral-100 dark:neutral-800" rounded-lg p-0.5>
+        <div flex="~ row gap-1 items-center" bg="neutral-100 dark:neutral-800" rounded-lg p-0.5>
           <button
             v-for="opt in ['all', 'free', 'paid'] as const"
             :key="opt"
@@ -472,9 +475,9 @@ const providerBlocks = computed(() => {
         </div>
       </div>
 
-      <div flex="~ row items-center gap-2">
+      <div flex="~ row gap-2 items-center">
         <span text="neutral-400 dark:neutral-500" font-medium>{{ $t('settings.pages.providers.filters.deployment') }}:</span>
-        <div flex="~ row items-center gap-1" bg="neutral-100 dark:neutral-800" rounded-lg p-0.5>
+        <div flex="~ row gap-1 items-center" bg="neutral-100 dark:neutral-800" rounded-lg p-0.5>
           <button
             v-for="opt in ['all', 'local', 'cloud'] as const"
             :key="opt"
@@ -496,11 +499,11 @@ const providerBlocks = computed(() => {
       @item-click="({ globalIndex }) => setLastClickedIndex(globalIndex)"
     >
       <template #header="{ section: block }">
-        <div mb-1 flex="~ row items-center gap-2">
-          <div :id="block.id" :class="block.icon" text="neutral-500 dark:neutral-400 4xl" />
+        <div mb-1 flex="~ row gap-2 items-center">
+          <div :id="block.id" :class="block.icon" text="4xl neutral-500 dark:neutral-400" />
           <div>
             <div>
-              <span text="neutral-400 dark:neutral-500 sm sm:base">{{ block.description }}</span>
+              <span text="sm neutral-400 sm:base dark:neutral-500">{{ block.description }}</span>
             </div>
             <div flex text-nowrap text-2xl font-semibold>
               <div>

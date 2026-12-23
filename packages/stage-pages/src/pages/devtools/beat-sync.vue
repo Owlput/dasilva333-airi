@@ -14,12 +14,13 @@
  *
  * Windows without an injected driver host (web, pocket) run the math sandbox only — the mount column says so.
  */
-import type { ModelDriverAdapter, ModelSummary } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverAdapter, ModelSummary, RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 
-import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
+import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+
+import { RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
-import { RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, FieldRange, Section } from '@proj-airi/ui'
 import { useRafFn } from '@vueuse/core'
 import { computed, onUnmounted, reactive, ref } from 'vue'
@@ -70,7 +71,11 @@ function springTowardBase(now: number) {
   const stiffness = 120
   const damping = 16
   for (const key of ['angleX', 'angleY', 'angleZ'] as const) {
-    const base = key === 'angleX' ? baseAngleX.value : key === 'angleY' ? baseAngleY.value : baseAngleZ.value
+    const base = key === 'angleX'
+      ? baseAngleX.value
+      : key === 'angleY'
+        ? baseAngleY.value
+        : baseAngleZ.value
     const velKey = key.replace('angle', 'vel') as 'velX' | 'velY' | 'velZ'
     const accel = stiffness * (base - state[key]) - damping * state[velKey]
     state[velKey] += accel * dt
@@ -191,7 +196,7 @@ if (adapter.value)
 function onSelect(selection: { modelId: string, profileId: string }) {
   selected.value = rows.value.find(row =>
     row.modelId === selection.modelId && row.profileId === selection.profileId)
-    ?? rows.value.find(row => row.modelId === selection.modelId)
+  ?? rows.value.find(row => row.modelId === selection.modelId)
 }
 
 useRafFn(({ timestamp }) => {

@@ -21,10 +21,15 @@ const SALIENCE_LABELS = {
 
 export type SalienceLabel = keyof typeof SALIENCE_LABELS
 
-let visionProcessorPromise: Promise<any> | null = null
-let visionModelPromise: Promise<any> | null = null
-let tokenizerPromise: Promise<any> | null = null
-let textModelPromise: Promise<any> | null = null
+type VisionProcessor = Awaited<ReturnType<typeof AutoProcessor.from_pretrained>>
+type VisionModel = Awaited<ReturnType<typeof CLIPVisionModelWithProjection.from_pretrained>>
+type ClipTokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>
+type ClipTextModel = Awaited<ReturnType<typeof CLIPTextModelWithProjection.from_pretrained>>
+
+let visionProcessorPromise: Promise<VisionProcessor> | null = null
+let visionModelPromise: Promise<VisionModel> | null = null
+let tokenizerPromise: Promise<ClipTokenizer> | null = null
+let textModelPromise: Promise<ClipTextModel> | null = null
 const textEmbeddingCache = new Map<SalienceLabel, Float32Array>()
 
 /** Writes the model-weight cache into the app's configured transformers cache. */
@@ -33,7 +38,7 @@ export function configureVisionEnv(): void {
 }
 
 /** Prime the CLIP vision + text towers (load handler warm-up). */
-export async function warmupVision(device: InferenceDevice, progressCallback?: (progress: any) => void): Promise<void> {
+export async function warmupVision(device: InferenceDevice, progressCallback?: (progress: unknown) => void): Promise<void> {
   if (!visionProcessorPromise)
     visionProcessorPromise = AutoProcessor.from_pretrained(CLIP_MODEL_ID)
   if (!visionModelPromise)
@@ -66,20 +71,23 @@ export function normalizeVector(vec: Float32Array): Float32Array {
 }
 
 /** Safely disposes WebGPU/WASM tensors and dictionary outputs to prevent VRAM leaks. */
-export function disposeTensors(...items: any[]): void {
+function hasDispose(value: unknown): value is { dispose: () => void } {
+  return !!value && typeof value === 'object' && 'dispose' in value && typeof value.dispose === 'function'
+}
+
+export function disposeTensors(...items: unknown[]): void {
   for (const item of items) {
     if (!item)
       continue
-    if (typeof item.dispose === 'function') {
+    if (hasDispose(item)) {
       try {
         item.dispose()
       }
       catch {}
     }
     else if (typeof item === 'object') {
-      for (const key of Object.keys(item)) {
-        const val = item[key]
-        if (val && typeof val.dispose === 'function') {
+      for (const val of Object.values(item)) {
+        if (hasDispose(val)) {
           try {
             val.dispose()
           }
@@ -90,7 +98,7 @@ export function disposeTensors(...items: any[]): void {
   }
 }
 
-async function getVisionEncoder(device: InferenceDevice): Promise<[any, any]> {
+async function getVisionEncoder(device: InferenceDevice): Promise<[VisionProcessor, VisionModel]> {
   if (!visionProcessorPromise)
     visionProcessorPromise = AutoProcessor.from_pretrained(CLIP_MODEL_ID)
   if (!visionModelPromise)
@@ -105,8 +113,8 @@ export async function getVisionEmbedding(imageInput: RawImage | string, device: 
     ? await RawImage.fromURL(imageInput)
     : imageInput
 
-  let visionInputs: any = null
-  let outputs: any = null
+  let visionInputs: Awaited<ReturnType<VisionProcessor>> | null = null
+  let outputs: Awaited<ReturnType<VisionModel>> | null = null
   try {
     visionInputs = await processor(image)
     outputs = await model(visionInputs)
@@ -162,8 +170,8 @@ async function getTextEmbedding(prompt: string, device: InferenceDevice): Promis
   if (!textModelPromise)
     textModelPromise = CLIPTextModelWithProjection.from_pretrained(CLIP_MODEL_ID, { device })
   const [tokenizer, textModel] = await Promise.all([tokenizerPromise, textModelPromise])
-  let inputs: any = null
-  let outputs: any = null
+  let inputs: Awaited<ReturnType<ClipTokenizer>> | null = null
+  let outputs: Awaited<ReturnType<ClipTextModel>> | null = null
   try {
     inputs = await tokenizer(prompt)
     outputs = await textModel(inputs)

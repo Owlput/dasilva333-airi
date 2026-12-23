@@ -4,7 +4,17 @@ import type { AsideCandidate, Clock, PacingPlaybackMeta, ThinkingCategory } from
 import type { ThinkingAudioFingerprintParams } from './pacing-cache'
 import type { TurnPacingCoordinator } from './turn-pacing-coordinator'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { computeThinkingAudioFingerprint, deleteThinkingAudio, getThinkingAudio, saveThinkingAudio } from './pacing-cache'
+
+function getAudioDuration(audio: unknown): number | undefined {
+  if (typeof audio === 'object' && audio !== null && 'duration' in audio) {
+    const duration = audio.duration
+    return typeof duration === 'number' ? duration : undefined
+  }
+  return undefined
+}
 
 export interface PacingCommitReceipt {
   accepted: boolean
@@ -105,7 +115,7 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
     this.clock = options.clock ?? {
       now: () => Date.now(),
       setTimeout: (fn, delay) => setTimeout(fn, delay),
-      clearTimeout: id => clearTimeout(id),
+      clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>),
     }
   }
 
@@ -150,7 +160,7 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
         const synthStart = this.clock.now()
         const budgetMs = this.coordinator.policy.maxFillerSynthesisBudgetMs ?? 2500
         let timedOut = false
-        let timerHandle: any
+        let timerHandle: unknown
         let onAbort!: () => void
         try {
           const aborted = new Promise<never>((_resolve, reject) => {
@@ -161,7 +171,10 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
               controller.abort(new Error(`Filler synthesis timed out after ${budgetMs}ms`))
             }, budgetMs)
           })
-          rawBuffer = await Promise.race([this.synthesizeAudio(phraseText, controller.signal), aborted])
+          rawBuffer = await Promise.race([
+            this.synthesizeAudio(phraseText, controller.signal),
+            aborted,
+          ])
           if (!rawBuffer?.byteLength)
             throw new Error('Empty audio buffer returned from synthesis')
           synthesized = true
@@ -170,7 +183,7 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
           if (isCurrent() || timedOut) {
             this.coordinator.notifyCacheMiss({
               reason: timedOut ? 'synthesis_timeout' : 'synthesis_failed',
-              error: err instanceof Error ? err.message : String(err),
+              error: errorMessageFrom(err) ?? (String(err)),
               elapsedMs: this.clock.now() - synthStart,
             })
           }
@@ -188,7 +201,9 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
       const decodeStart = this.clock.now()
       try {
         // Decoders may detach their input buffer; preserve the bytes for persistence.
-        audioData = this.decodeAudio ? await this.decodeAudio(rawBuffer.slice(0)) : rawBuffer as unknown as TAudio
+        audioData = this.decodeAudio
+          ? await this.decodeAudio(rawBuffer.slice(0))
+          : rawBuffer as TAudio
       }
       catch (err) {
         if (!isCurrent())
@@ -199,7 +214,7 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
         }
         this.coordinator.notifyCacheMiss({
           reason: 'decode_failed',
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessageFrom(err) ?? (String(err)),
           elapsedMs: this.clock.now() - decodeStart,
         })
         return false
@@ -208,8 +223,9 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
         return false
 
       durationSec = (cached?.durationMs ?? 1500) / 1000
-      if (audioData && typeof (audioData as any).duration === 'number')
-        durationSec = (audioData as any).duration
+      const audioDuration = getAudioDuration(audioData)
+      if (audioDuration !== undefined)
+        durationSec = audioDuration
       const durationMs = durationSec * 1000
       const maxDurationMs = this.coordinator.policy.maxFillerDurationMs ?? 3000
       if (!Number.isFinite(durationSec) || durationSec <= 0 || durationMs > maxDurationMs) {
@@ -232,7 +248,9 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
     const itemId = `pacing-filler-${this.coordinator.turnId}-${now}`
     this.activeFillerItemId = itemId
 
-    const currentTimeSec = this.playback.getCurrentTime ? this.playback.getCurrentTime() : now / 1000
+    const currentTimeSec = this.playback.getCurrentTime
+      ? this.playback.getCurrentTime()
+      : now / 1000
     this.fillerScheduledEndTime = currentTimeSec + durationSec
 
     const meta: PacingPlaybackMeta = {
@@ -320,7 +338,7 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
     const startSynthesizeAt = this.clock.now()
 
     let rawBuffer: ArrayBuffer
-    let timerHandle: any = null
+    let timerHandle: unknown = null
     let timedOut = false
     let onAbort!: () => void
 
@@ -333,13 +351,16 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
           abortController.abort(new Error(`Dynamic aside synthesis timed out after ${budgetMs}ms`))
         }, budgetMs)
       })
-      rawBuffer = await Promise.race([this.synthesizeAudio(candidate.text, abortController.signal), aborted])
+      rawBuffer = await Promise.race([
+        this.synthesizeAudio(candidate.text, abortController.signal),
+        aborted,
+      ])
     }
     catch (err) {
       if (isCurrent()) {
         this.coordinator.notifyCacheMiss({
           reason: timedOut ? 'synthesis_timeout' : 'synthesis_failed',
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessageFrom(err) ?? (String(err)),
           elapsedMs: this.clock.now() - startSynthesizeAt,
         })
       }
@@ -382,19 +403,19 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
       try {
         audioData = await this.decodeAudio(rawBuffer)
       }
-      catch (err: any) {
+      catch (err: unknown) {
         if (!isCurrent())
           return false
         this.coordinator.notifyCacheMiss({
           reason: 'decode_failed',
-          error: err?.message || 'AudioContext decode error',
+          error: errorMessageFrom(err) ?? 'AudioContext decode error',
           elapsedMs: this.clock.now() - decodeStart,
         })
         return false
       }
     }
     else {
-      audioData = rawBuffer as unknown as TAudio
+      audioData = rawBuffer as TAudio
     }
 
     // Re-check after async decode
@@ -404,8 +425,9 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
 
     // Complete-clip duration & sanity validation
     let durationSec = 1.5
-    if (audioData && typeof (audioData as any).duration === 'number') {
-      durationSec = (audioData as any).duration
+    const audioDuration = getAudioDuration(audioData)
+    if (audioDuration !== undefined) {
+      durationSec = audioDuration
     }
 
     const durationMs = durationSec * 1000
@@ -426,7 +448,9 @@ export class PacingPlaybackBridge<TAudio = AudioBuffer> {
     const itemId = `pacing-aside-${this.coordinator.turnId}-${candidate.cueId}-${this.clock.now()}`
     this.activeFillerItemId = itemId
 
-    const currentTimeSec = this.playback.getCurrentTime ? this.playback.getCurrentTime() : this.clock.now() / 1000
+    const currentTimeSec = this.playback.getCurrentTime
+      ? this.playback.getCurrentTime()
+      : this.clock.now() / 1000
     this.fillerScheduledEndTime = currentTimeSec + durationSec
 
     const meta: PacingPlaybackMeta = {

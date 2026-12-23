@@ -27,7 +27,14 @@ export class AnswerHead {
     if (ledgerResult) {
       if (ledgerResult.type === 'pet_list') {
         if (qLower.includes('how many')) {
-          const numWords = ['', 'One', 'Two', 'Three', 'Four', 'Five']
+          const numWords = [
+            '',
+            'One',
+            'Two',
+            'Three',
+            'Four',
+            'Five',
+          ]
           const countStr = numWords[ledgerResult.count] || `${ledgerResult.count}`
           return `${countStr} dogs.`
         }

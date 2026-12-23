@@ -1,5 +1,18 @@
 /** Emotion labels shared by bundled artwork, imports, and the model catalog. */
-export const stickerEmotions = ['happy', 'sad', 'confused', 'surprised', 'thanks', 'celebrate', 'angry', 'tired', 'affectionate', 'awkward', 'agree', 'disagree'] as const
+export const stickerEmotions = [
+  'happy',
+  'sad',
+  'confused',
+  'surprised',
+  'thanks',
+  'celebrate',
+  'angry',
+  'tired',
+  'affectionate',
+  'awkward',
+  'agree',
+  'disagree',
+] as const
 
 export type StickerEmotion = typeof stickerEmotions[number]
 

@@ -3,7 +3,5 @@
  * `@proj-airi/stage-ui/components` barrel evaluates `pixi-live2d-display`, which throws at
  * import time without it, so this module is imported first in `main.ts`.
  */
-const scope = globalThis as unknown as Record<string, unknown>
-
-if (!scope.Live2DCubismCore)
-  scope.Live2DCubismCore = {}
+if (!('Live2DCubismCore' in globalThis))
+  Object.assign(globalThis, { Live2DCubismCore: {} })

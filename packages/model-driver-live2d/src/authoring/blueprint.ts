@@ -19,6 +19,8 @@ import type { HostStorageInterface, ModelId } from '@proj-airi/stage-renderer-sd
 
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { findArchiveEntry, isArchiveJunk } from '../archive'
 import { readModelBytes, readModelRecord } from '../storage'
 
@@ -73,15 +75,21 @@ export interface ReadBlueprintOptions {
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return value && typeof value === 'object'
+    ? value as Record<string, unknown>
+    : {}
 }
 
 function asArray(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : []
+  return Array.isArray(value)
+    ? value
+    : []
 }
 
 function asText(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined
+  return typeof value === 'string' && value.length > 0
+    ? value
+    : undefined
 }
 
 /** A path as the loader would resolve it: relative to the descriptor, forward-slashed, no leading `./`. */
@@ -117,7 +125,7 @@ export async function readBlueprint(options: ReadBlueprintOptions): Promise<Live
     zip = await JSZip.loadAsync(bytes)
   }
   catch (error) {
-    throw new Error(`The stored archive for \`${modelId}\` is not a readable zip: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`The stored archive for \`${modelId}\` is not a readable zip: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
   const settingsFile = record?.settingsFile
@@ -134,7 +142,9 @@ export async function readBlueprint(options: ReadBlueprintOptions): Promise<Live
   const directory = settingsFile.slice(0, settingsFile.lastIndexOf('/') + 1)
 
   const mocPath = asText(references.Moc)
-  const moc = mocPath ? declaredFile(zip, directory, mocPath) : undefined
+  const moc = mocPath
+    ? declaredFile(zip, directory, mocPath)
+    : undefined
 
   const textures = asArray(references.Textures)
     .map(asText)
@@ -142,16 +152,25 @@ export async function readBlueprint(options: ReadBlueprintOptions): Promise<Live
     .map(path => declaredFile(zip, directory, path))
 
   const physicsPath = asText(references.Physics)
-  const physics = physicsPath ? declaredFile(zip, directory, physicsPath) : undefined
+  const physics = physicsPath
+    ? declaredFile(zip, directory, physicsPath)
+    : undefined
   const posePath = asText(references.Pose)
-  const pose = posePath ? declaredFile(zip, directory, posePath) : undefined
+  const pose = posePath
+    ? declaredFile(zip, directory, posePath)
+    : undefined
 
   const expressions = asArray(references.Expressions).flatMap((entry) => {
     const expression = asRecord(entry)
     const file = asText(expression.File)
     if (!file)
       return []
-    return [{ name: asText(expression.Name) ?? file, ...declaredFile(zip, directory, file) }]
+    return [
+      {
+        name: asText(expression.Name) ?? file,
+        ...declaredFile(zip, directory, file),
+      },
+    ]
   })
 
   // Motions are an object of groups, and a group with no motions is a group a host can still name — so it is listed
@@ -170,7 +189,9 @@ export async function readBlueprint(options: ReadBlueprintOptions): Promise<Live
     const name = asText(group.Name)
     if (!name)
       return []
-    return [{ name, target: asText(group.Target) ?? 'Unknown', count: asArray(group.Ids).length }]
+    return [
+      { name, target: asText(group.Target) ?? 'Unknown', count: asArray(group.Ids).length },
+    ]
   })
 
   const hitAreas = asArray(descriptor.HitAreas).flatMap((entry) => {
@@ -178,7 +199,9 @@ export async function readBlueprint(options: ReadBlueprintOptions): Promise<Live
     const id = asText(area.Id)
     if (!id)
       return []
-    return [{ id, name: asText(area.Name) ?? id }]
+    return [
+      { id, name: asText(area.Name) ?? id },
+    ]
   })
 
   const version = typeof descriptor.Version === 'number' && Number.isFinite(descriptor.Version)
@@ -188,10 +211,16 @@ export async function readBlueprint(options: ReadBlueprintOptions): Promise<Live
   // Declared-and-absent, gathered in one place: this is the list a "why does this model render grey" question starts
   // from, and it is cheaper to read than four sections that each say `missing` beside themselves.
   const missing = [
-    ...(moc && !moc.present ? [moc.path] : []),
+    ...(moc && !moc.present
+      ? [moc.path]
+      : []),
     ...textures.filter(texture => !texture.present).map(texture => texture.path),
-    ...(physics && !physics.present ? [physics.path] : []),
-    ...(pose && !pose.present ? [pose.path] : []),
+    ...(physics && !physics.present
+      ? [physics.path]
+      : []),
+    ...(pose && !pose.present
+      ? [pose.path]
+      : []),
     ...expressions.filter(expression => !expression.present).map(expression => expression.path),
     ...Object.values(motionGroups).flatMap(entries => asArray(entries)
       .map(entry => asText(asRecord(entry).File))
@@ -202,11 +231,19 @@ export async function readBlueprint(options: ReadBlueprintOptions): Promise<Live
   return {
     settingsFile,
     directory,
-    ...(version === undefined ? {} : { version }),
-    ...(moc ? { moc } : {}),
+    ...(version === undefined
+      ? {}
+      : { version }),
+    ...(moc
+      ? { moc }
+      : {}),
     textures,
-    ...(physics ? { physics } : {}),
-    ...(pose ? { pose } : {}),
+    ...(physics
+      ? { physics }
+      : {}),
+    ...(pose
+      ? { pose }
+      : {}),
     expressions,
     motions,
     groups,

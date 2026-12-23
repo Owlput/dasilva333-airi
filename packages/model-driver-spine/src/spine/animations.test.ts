@@ -13,7 +13,13 @@ import {
   resolveAnimation,
 } from './animations'
 
-const anims = ['idle', 'walk', 'Jumping', 'celebrate', 'talk']
+const anims = [
+  'idle',
+  'walk',
+  'Jumping',
+  'celebrate',
+  'talk',
+]
 
 describe('resolveAnimation', () => {
   it('the four stages, in order', () => {
@@ -53,7 +59,12 @@ describe('pickIdleAnimation', () => {
 
 describe('idle cycle', () => {
   it('reads spine:-prefixed entries only', () => {
-    expect(parseSpineIdleCycleNames(['spine:wave', 'live2d:tap', 'spine:', 'spine:think'])).toEqual(['wave', 'think'])
+    expect(parseSpineIdleCycleNames([
+      'spine:wave',
+      'live2d:tap',
+      'spine:',
+      'spine:think',
+    ])).toEqual(['wave', 'think'])
   })
 
   it('random-next excluding current, single entry repeats, empty answers undefined', () => {

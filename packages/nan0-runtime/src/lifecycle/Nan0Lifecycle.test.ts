@@ -70,7 +70,15 @@ function longLivedAction(overrides: Partial<Nan0ActionIntentRecord> = {}): Nan0A
     executionMode: 'state-transition',
     requestedAt: 10,
     parameters: { expectedWakeAt: 86_400_000 },
-    timeoutPolicy: { schemaVersion: 1, policyId: 'sleep.state', kind: 'state-duration', durationMs: null, deadline: 86_400_000, condition: null, metadata: {} },
+    timeoutPolicy: {
+      schemaVersion: 1,
+      policyId: 'sleep.state',
+      kind: 'state-duration',
+      durationMs: null,
+      deadline: 86_400_000,
+      condition: null,
+      metadata: {},
+    },
     deadline: 86_400_000,
     resumePolicy: 'required',
     interruptPolicy: 'persist-state',
@@ -111,7 +119,9 @@ describe('bounded Nan0 computation lifecycle', () => {
       generate(request) {
         if (call++ === 0)
           return hangingClient().generate(request)
-        return Promise.resolve({ text: successThought() })
+        return Promise.resolve({
+          text: successThought(),
+        })
       },
     }
     const subject = kernel(client)
@@ -144,7 +154,11 @@ describe('bounded Nan0 computation lifecycle', () => {
 
     const restartStore = new InMemoryStateStore()
     await restartStore.save(snapshot!)
-    const restarted = kernel({ generate: async () => ({ text: successThought() }) }, restartStore)
+    const restarted = kernel({
+      generate: async () => ({
+        text: successThought(),
+      }),
+    }, restartStore)
     await restarted.boot()
     const once = restarted.getStateSnapshot()
     expect(once.turns[0].status).toBe('failed')
@@ -163,7 +177,15 @@ describe('bounded Nan0 computation lifecycle', () => {
       actionIntentId: 'action-art',
       capabilityId: 'art.generate',
       executionMode: 'durable-job',
-      timeoutPolicy: { schemaVersion: 1, policyId: 'art.job', kind: 'action-specific-timeout', durationMs: 1_800_000, deadline: null, condition: null, metadata: {} },
+      timeoutPolicy: {
+        schemaVersion: 1,
+        policyId: 'art.job',
+        kind: 'action-specific-timeout',
+        durationMs: 1_800_000,
+        deadline: null,
+        condition: null,
+        metadata: {},
+      },
       metadata: { jobReference: 'job-art' },
     })
     const merged = mergeActionIntents([sleep, art], [])
@@ -195,12 +217,14 @@ describe('bounded Nan0 computation lifecycle', () => {
       providerMetadata: {},
       metadata: {},
     }
-    expect(mergeComputationAttempts([timedOut], [timedOut])).toEqual([{
-      ...timedOut,
-      schemaVersion: 2,
-      cognitionPhase: 'complete',
-      partialNarrativeLength: 0,
-    }])
+    expect(mergeComputationAttempts([timedOut], [timedOut])).toEqual([
+      {
+        ...timedOut,
+        schemaVersion: 2,
+        cognitionPhase: 'complete',
+        partialNarrativeLength: 0,
+      },
+    ])
   })
 
   it('keeps streamed progress monotonic and never lets stale progress replace a terminal computation', () => {
@@ -222,7 +246,12 @@ describe('bounded Nan0 computation lifecycle', () => {
     }
     const streaming = { ...active, status: 'streaming' as const, partialNarrativeLength: 160 }
     const stale = { ...streaming, partialNarrativeLength: 80 }
-    const completed = { ...streaming, status: 'completed' as const, cognitionPhase: 'complete' as const, finishedAt: 5 }
+    const completed = {
+      ...streaming,
+      status: 'completed' as const,
+      cognitionPhase: 'complete' as const,
+      finishedAt: 5,
+    }
 
     expect(mergeComputationAttempts([active], [streaming])[0]).toMatchObject({ status: 'streaming', partialNarrativeLength: 160 })
     expect(mergeComputationAttempts([streaming], [stale])[0].partialNarrativeLength).toBe(160)
@@ -231,17 +260,41 @@ describe('bounded Nan0 computation lifecycle', () => {
 
   it('permits durable deadlines far beyond private computation timeout', () => {
     const now = 1_000
-    const intentionPolicy = { schemaVersion: 1 as const, policyId: 'future.deadline', kind: 'deadline' as const, durationMs: null, deadline: now + 86_400_000, condition: null, metadata: {} }
+    const intentionPolicy = {
+      schemaVersion: 1 as const,
+      policyId: 'future.deadline',
+      kind: 'deadline' as const,
+      durationMs: null,
+      deadline: now + 86_400_000,
+      condition: null,
+      metadata: {},
+    }
     expect(intentionPolicy.deadline! - now).toBeGreaterThan(privateThoughtTimeoutPolicy().durationMs!)
   })
 
   it('booting persisted long-lived state triggers no provider computation', async () => {
     const calls = vi.fn()
     const store = new InMemoryStateStore()
-    const seed = kernel({ generate: async () => ({ text: successThought() }) }, store)
+    const seed = kernel({
+      generate: async () => ({
+        text: successThought(),
+      }),
+    }, store)
     await seed.boot()
-    await store.save({ ...seed.getStateSnapshot(), actionIntents: [longLivedAction()] })
-    const restarted = kernel({ generate: async () => { calls(); return { text: successThought() } } }, store)
+    await store.save({
+      ...seed.getStateSnapshot(),
+      actionIntents: [
+        longLivedAction(),
+      ],
+    })
+    const restarted = kernel({
+      generate: async () => {
+        calls()
+        return {
+          text: successThought(),
+        }
+      },
+    }, store)
     await restarted.boot()
     expect(calls).not.toHaveBeenCalled()
     expect(restarted.getStateSnapshot().actionIntents[0].status).toBe('active')

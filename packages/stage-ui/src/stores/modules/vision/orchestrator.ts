@@ -12,12 +12,14 @@
  * promotion discipline (attention budget + hysteresis cooldown).
  */
 
-import type { AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
+import type { AttentionGuardProcessRequest, AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
+import type { ContractResult, ProviderActivationOptions, ProviderActivationReport, ProviderInvokeOptions, ProviderStream } from '@proj-airi/inference-sdk/provider-contract'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import type { ContractResult, ProviderActivationOptions, ProviderActivationReport } from '@proj-airi/inference-sdk/provider-contract'
 import type { LocalEngine } from '../../../libs/inference'
 import type { SentinelQuestionConfig } from '../airi-card'
 
+import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { ContextUpdateStrategy } from '@proj-airi/server-sdk'
 import { defineStore } from 'pinia'
@@ -25,14 +27,6 @@ import { ref } from 'vue'
 
 import { ATTENTION_GUARD_WORKLOAD_ID } from '../../../composables/vision/use-vision-workloads'
 import { resolveEngine, settle, unwrapContractResult } from '../../../libs/inference'
-
-/** Attention guard plus its own fields: `loaded.enableVlm` and an `enableVlm` activation switch. */
-interface AttentionGuardEngine extends LocalEngine {
-  readonly loaded?: { enableVlm?: boolean }
-  activate?: (
-    options?: ProviderActivationOptions & { enableVlm?: boolean },
-  ) => Promise<ContractResult<ProviderActivationReport>>
-}
 import { shouldDegradeBackgroundWork } from '../../../utils/memory-sentinel'
 import { useChatOrchestratorStore } from '../../chat'
 import { useEntityLedgerStore } from '../../entity-ledger'
@@ -42,6 +36,18 @@ import { useProvidersStore } from '../../providers'
 import { useLiveSessionStore } from '../live-session'
 import { useSystemOneStore } from '../system-one'
 import { useVisionStore } from '../vision'
+
+/** Attention guard plus its own fields: `loaded.enableVlm` and an `enableVlm` activation switch. */
+interface AttentionGuardEngine extends LocalEngine {
+  invoke: (
+    input: AttentionGuardProcessRequest,
+    options: ProviderInvokeOptions,
+  ) => ProviderStream<'label', AttentionGuardProcessResult>
+  readonly loaded?: { enableVlm?: boolean }
+  activate?: (
+    options?: ProviderActivationOptions & { enableVlm?: boolean },
+  ) => Promise<ContractResult<ProviderActivationReport>>
+}
 
 export { ATTENTION_GUARD_WORKLOAD_ID, useVisionWorkloads, VISION_WORKLOADS } from '../../../composables/vision/use-vision-workloads'
 
@@ -151,7 +157,9 @@ export async function enrichChronoLogWithEntities(
 
   const formattedHistory = chronoEntries.map((e) => {
     const elapsedSec = Math.max(0, Math.round((now - e.timestamp) / 1000))
-    const windowPrefix = e.activeWindow ? `[App: ${e.activeWindow}] ` : ''
+    const windowPrefix = e.activeWindow
+      ? `[App: ${e.activeWindow}] `
+      : ''
     return `[${elapsedSec}s ago] ${windowPrefix}${e.caption}`
   }).join('\n')
 
@@ -204,7 +212,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
   async function ensureGuardLoaded(options?: {
     enableVlm?: boolean
     forceReload?: boolean
-    onProgress?: (p: any) => void
+    onProgress?: (p: unknown) => void
     signal?: AbortSignal
   }): Promise<AttentionGuardEngine> {
     const engine = await ensureGuardEngine()
@@ -258,9 +266,9 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
           }
           provisioningPhase.value = 'ready'
         }
-        catch (err: any) {
+        catch (err: unknown) {
           provisioningPhase.value = 'error'
-          lastError.value = `guard load failed: ${err.message || String(err)}`
+          lastError.value = `guard load failed: ${errorMessageFrom(err) ?? String(err)}`
           throw err
         }
         finally {
@@ -295,9 +303,9 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
         ? 'Moondream2 VLM primed & ready for real-time commentary.'
         : 'Lightweight OCR & CLIP engine primed and ready.'
     }
-    catch (err: any) {
+    catch (err: unknown) {
       provisioningPhase.value = 'error'
-      provisioningMessage.value = `Provisioning failed: ${err.message || String(err)}`
+      provisioningMessage.value = `Provisioning failed: ${errorMessageFrom(err) ?? String(err)}`
       throw err
     }
     finally {
@@ -359,7 +367,9 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
       try {
         const isMoondream = payload.vlmTier === 'moondream' || (Boolean(payload.enableVlm) && payload.vlmTier !== 'external')
         const engine = await ensureGuardLoaded({ enableVlm: isMoondream })
-        const tags = Array.isArray(payload.interestTags) ? Array.from(payload.interestTags).map(t => String(t)) : []
+        const tags = Array.isArray(payload.interestTags)
+          ? Array.from(payload.interestTags).map(t => String(t))
+          : []
         const pngBytes = payload.pngBytes && payload.pngBytes.byteLength > 0
           ? payload.pngBytes
           : undefined
@@ -367,7 +377,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
         // (downscale-only, never upscale). Error-pattern/keyword matching
         // survives coarse glyphs; the WASM heap does not survive full-res OCR.
         const degraded = shouldDegradeBackgroundWork()
-        const result: AttentionGuardProcessResult = await settle(engine.invoke(
+        const result = await settle(engine.invoke(
           {
             dataUrl: payload.dataUrl,
             width: payload.width,
@@ -383,9 +393,15 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
         lastError.value = null
 
         let currentCaption = result.caption
-          || (result.summary ? result.summary.replace(/\[Visual Event\]\s*/g, '').trim() : '')
-          || (result.ocrErrorPatterns?.length ? `Terminal/code patterns: ${result.ocrErrorPatterns.join(', ')}` : '')
-          || (result.interestKeywords?.length ? `Keywords: ${result.interestKeywords.join(', ')}` : '')
+          || (result.summary
+            ? result.summary.replace(/\[Visual Event\]\s*/g, '').trim()
+            : '')
+          || (result.ocrErrorPatterns?.length
+            ? `Terminal/code patterns: ${result.ocrErrorPatterns.join(', ')}`
+            : '')
+          || (result.interestKeywords?.length
+            ? `Keywords: ${result.interestKeywords.join(', ')}`
+            : '')
 
         if (result.ocrSnippet && result.ocrSnippet !== currentCaption) {
           if (currentCaption) {
@@ -397,7 +413,9 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
         }
 
         if (!currentCaption) {
-          currentCaption = payload.activeWindow ? `Working in ${payload.activeWindow}` : 'Screen activity observed'
+          currentCaption = payload.activeWindow
+            ? `Working in ${payload.activeWindow}`
+            : 'Screen activity observed'
         }
 
         if (result.decision !== 'IGNORE') {
@@ -418,16 +436,22 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
               const { formattedHistory, attachedEvidence } = payload.sentinelEvidenceEnabled !== false
                 ? await enrichChronoLogWithEntities(chronoLogBuffer)
                 : {
-                    formattedHistory: chronoLogBuffer.map(e => `[${Math.max(0, Math.round((Date.now() - e.timestamp) / 1000))}s ago] ${e.activeWindow ? `[${e.activeWindow}] ` : ''}${e.caption}`).join('\n'),
+                    formattedHistory: chronoLogBuffer.map(e => `[${Math.max(0, Math.round((Date.now() - e.timestamp) / 1000))}s ago] ${e.activeWindow
+                      ? `[${e.activeWindow}] `
+                      : ''}${e.caption}`).join('\n'),
                     attachedEvidence: [],
                   }
 
               const stateText = [
                 `CURRENT SCREEN OBSERVATION:`,
-                payload.activeWindow ? `[Active Window: ${payload.activeWindow}] ${currentCaption}` : currentCaption,
+                payload.activeWindow
+                  ? `[Active Window: ${payload.activeWindow}] ${currentCaption}`
+                  : currentCaption,
                 `\nRECENT VISUAL CHRONO-LOG (LAST ${chronoLogBuffer.length} FRAMES):`,
                 formattedHistory || `[0s ago] ${currentCaption}`,
-                attachedEvidence.length > 0 ? `\nRELEVANT ENTITY & RELATIONAL EVIDENCE:\n${attachedEvidence.join('\n')}` : '',
+                attachedEvidence.length > 0
+                  ? `\nRELEVANT ENTITY & RELATIONAL EVIDENCE:\n${attachedEvidence.join('\n')}`
+                  : '',
               ].filter(Boolean).join('\n')
 
               const questionsMap: Record<string, { type: 'noul', instructions: string }> = {}
@@ -438,7 +462,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
                 }
               }
 
-              console.log(`[Vision Orchestrator] ⚡ Evaluating System-1 Sentinel (${activeQuestions.length} tripwires, provider=${payload.sentinelProvider || 'unconfigured'})...`)
+              console.info(`[Vision Orchestrator] ⚡ Evaluating System-1 Sentinel (${activeQuestions.length} tripwires, provider=${payload.sentinelProvider || 'unconfigured'})...`)
               const res = await systemOneStore.execute(
                 stateText,
                 questionsMap,
@@ -481,7 +505,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
               if (shouldPromote) {
                 result.decision = 'PROMOTE'
                 result.summary = `[System-1 Sentinel Alert: "${triggeringQuestionText}" (${Math.round(maxConfidence * 100)}%)]\n${currentCaption}`
-                console.log(`[Vision Orchestrator] 🚨 System-1 Sentinel TRIPWIRE TRIGGERED: "${triggeringQuestionText}" (${Math.round(maxConfidence * 100)}% >= threshold)`)
+                console.info(`[Vision Orchestrator] 🚨 System-1 Sentinel TRIPWIRE TRIGGERED: "${triggeringQuestionText}" (${Math.round(maxConfidence * 100)}% >= threshold)`)
               }
               else {
                 result.decision = 'NOTE'
@@ -502,8 +526,10 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
               const llmStore = useLLM()
 
               if (visionStore.activeProvider && visionStore.activeModel) {
-                const vlmProvider = await providersStore.getProviderInstance(visionStore.activeProvider) as any
-                const base64 = payload.dataUrl.includes(',') ? payload.dataUrl.split(',')[1] : payload.dataUrl
+                const vlmProvider = await providersStore.getProviderInstance<ChatProvider>(visionStore.activeProvider)
+                const base64 = payload.dataUrl.includes(',')
+                  ? payload.dataUrl.split(',')[1]
+                  : payload.dataUrl
                 const prompt = 'Observe this screenshot and describe what is happening in 1-2 concise, objective sentences. Mention any visible applications, active tasks, code, games, or errors. Do not use conversational filler or speak as a character.'
 
                 const vlmMessages = [
@@ -521,11 +547,11 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
                   },
                 ]
 
-                console.log(`[Vision Orchestrator] Requesting external VLM (${visionStore.activeProvider}/${visionStore.activeModel}) caption for promoted event...`)
+                console.info(`[Vision Orchestrator] Requesting external VLM (${visionStore.activeProvider}/${visionStore.activeModel}) caption for promoted event...`)
                 const vlmResponse = await llmStore.generate(
                   visionStore.activeModel,
                   vlmProvider,
-                  vlmMessages as any,
+                  vlmMessages as unknown,
                   { vision: true },
                 )
 
@@ -535,12 +561,18 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
                   if (result.summary && result.summary.includes('[Visual Event]')) {
                     const lines = result.summary.split('\n')
                     const matchIdx = lines.findIndex(l => l.startsWith('Matched Interests:'))
-                    const insertIdx = matchIdx >= 0 ? matchIdx + 1 : (lines.length > 1 ? 2 : lines.length)
+                    const insertIdx = matchIdx >= 0
+                      ? matchIdx + 1
+                      : (lines.length > 1
+                          ? 2
+                          : lines.length)
                     lines.splice(insertIdx, 0, `Screen Content Tags: ${caption}`)
                     result.summary = lines.join('\n')
                   }
                   else {
-                    result.summary = `[Visual Event]\nScreen Content Tags: ${caption}${result.summary ? `\n${result.summary}` : ''}`
+                    result.summary = `[Visual Event]\nScreen Content Tags: ${caption}${result.summary
+                      ? `\n${result.summary}`
+                      : ''}`
                   }
                   useLiveSessionStore().recordInferenceUsage(vlmResponse.usage)
                 }
@@ -549,7 +581,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
                 console.warn('[Vision Orchestrator] External VLM tier selected, but no global vision provider/model is configured in Vision Settings.')
               }
             }
-            catch (vlmErr: any) {
+            catch (vlmErr: unknown) {
               console.warn('[Vision Orchestrator] External VLM caption failed, keeping deterministic summary:', vlmErr)
             }
           }
@@ -574,8 +606,8 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
           interestKeywords: result.interestKeywords,
         }
       }
-      catch (err: any) {
-        lastError.value = err.message || String(err)
+      catch (err: unknown) {
+        lastError.value = errorMessageFrom(err) ?? String(err)
         throw err
       }
     }
@@ -588,8 +620,8 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
       lastError.value = null
       return { decision: 'NOTE' }
     }
-    catch (err: any) {
-      lastError.value = err.message || String(err)
+    catch (err: unknown) {
+      lastError.value = errorMessageFrom(err) ?? String(err)
       throw err
     }
   }

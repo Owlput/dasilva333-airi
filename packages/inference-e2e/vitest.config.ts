@@ -79,7 +79,9 @@ export default defineConfig({
   server: {
     // The worker entries live in another workspace package, so the dev server has
     // to be allowed to read the whole repo.
-    fs: { allow: [repo] },
+    fs: {
+      allow: [repo],
+    },
     // Cached model files are reached by redirecting a cross-origin `fetch` at an
     // `https://huggingface.co` URL onto this server. Chromium applies CORS to the
     // redirect's *target*, so every response here has to allow any origin — the
@@ -106,10 +108,10 @@ export default defineConfig({
   test: {
     include: ['src/**/*.browser.test.ts'],
     globalSetup: ['./global-setup.ts'],
-    // A first run downloads whatever the cache does not have yet, compiles wasm
-    // and loads a model; a warm run is seconds. The budget is set for the cold
-    // case, because a timeout on a cold run only teaches the reader to delete the
-    // cache. A genuine hang still fails, just later than a unit test would.
+    // A first run downloads whatever the cache lacks, compiles wasm and loads a
+    // model; a warm run is seconds. The budget targets cold runs: a timeout there
+    // only teaches the reader to delete the cache. A genuine hang still fails, just
+    // later than a unit test would.
     testTimeout: 900_000,
     hookTimeout: 900_000,
     // One file at a time. The engines are single-tenant by design, and the
@@ -120,21 +122,10 @@ export default defineConfig({
     browser: {
       enabled: true,
       provider: playwright({
-        // The full binary in both modes: it is the only one whose origin quota
-        // (with `--unlimited-storage`, ~2.4 GB here) fits a model like Moondream's
-        // 1.5 GB, and the only one that can expose a WebGPU adapter at all. The
-        // mode is a launch flag, not a different browser.
-        //
-        // `--disable-gpu` hides the adapter without hiding `navigator.gpu`, which
-        // is exactly how a machine without a usable GPU looks to the engines, so
-        // the CPU run exercises their real WASM fallback.
-        //
-        // NOTICE: on a hybrid-graphics machine Chromium asks the OS for its default
-        // adapter and gets the *integrated* one (`intel/gen-9` here), even though
-        // `requestAdapter({ powerPreference: 'high-performance' })` — which the
-        // engines do not pass — reports `nvidia/turing`. The preference is
-        // process-wide and set at launch, so it also covers the workers the engines
-        // spawn; without it a GPU run silently measures the iGPU.
+        // NOTICE: Chromium is the only binary whose quota fits Moondream (~1.5 GB)
+        // and exposes WebGPU. `--disable-gpu` exercises the real WASM fallback. On
+        // hybrid machines the default adapter is the integrated GPU, so
+        // `--force_high_performance_gpu` is set process-wide to cover spawned workers.
         launchOptions: {
           channel: 'chromium',
           args: useGpu
@@ -146,7 +137,9 @@ export default defineConfig({
       // One browser, one page per test file. The engines are heavy and
       // single-tenant by design, so files run one after another; a shared browser
       // is still worth it because Cache Storage and the disk cache survive.
-      instances: [{ browser: 'chromium' }],
+      instances: [
+        { browser: 'chromium' },
+      ],
       commands: { installModelCache, saveArtifact },
     },
   },

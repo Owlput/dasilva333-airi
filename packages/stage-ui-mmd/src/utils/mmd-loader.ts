@@ -100,7 +100,9 @@ function fixupMMDMaterials(mesh: SkinnedMesh): void {
     // camera pulls back (e.g. the offscreen preview renders blank). Disable
     // culling, as the VRM loader does.
     object.frustumCulled = false
-    const materials = Array.isArray(object.material) ? object.material : [object.material]
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material]
     for (const material of materials) {
       const mapped = material as ColorMappedMaterial
 
@@ -133,7 +135,9 @@ function fixupMMDMaterials(mesh: SkinnedMesh): void {
 }
 
 function formatFromUrl(url: string): MMDModelFormat {
-  return url.split(/[?#]/)[0].toLowerCase().endsWith('.pmd') ? 'pmd' : 'pmx'
+  return url.split(/[?#]/)[0].toLowerCase().endsWith('.pmd')
+    ? 'pmd'
+    : 'pmx'
 }
 
 /**

@@ -2,6 +2,7 @@
 import type { ProviderMetadata } from '../../../../stores/providers'
 import type { OnboardingStepNextHandler, OnboardingStepPrevHandler } from './types'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ProviderAccountIdInput } from '@proj-airi/inference-sdk/provider-settings'
 import { Button, Callout, FieldInput } from '@proj-airi/ui'
 import { computed, ref, watch } from 'vue'
@@ -32,7 +33,7 @@ const secretAccessKey = ref('')
 const region = ref('us-east-1')
 
 const validation = ref<'unchecked' | 'pending' | 'succeed' | 'failed'>('unchecked')
-const validationError = ref<any>()
+const validationError = ref<unknown>()
 
 /** Which variables the chosen provider's form declares; the step derives its inputs. */
 const declaredFields = computed(() =>
@@ -61,7 +62,7 @@ function initializeForm() {
     return
 
   const defaultOptions = provider.defaultOptions?.() || {}
-  baseUrl.value = (defaultOptions as any)?.baseUrl || ''
+  baseUrl.value = (defaultOptions as unknown)?.baseUrl || ''
   apiKey.value = ''
   accountId.value = ''
   accessKeyId.value = ''
@@ -148,9 +149,7 @@ async function validateConfiguration() {
   catch (error) {
     validation.value = 'failed'
     validationError.value = t('settings.dialogs.onboarding.validationError', {
-      error: error instanceof Error
-        ? error.message
-        : String(error),
+      error: errorMessageFrom(error) ?? (String(error)),
     })
   }
 }
@@ -193,7 +192,7 @@ function getApiKeyPlaceholder(providerId: string): string {
 
 function getBaseUrlPlaceholder(_providerId: string): string {
   const defaultOptions = props.selectedProvider?.defaultOptions?.() || {}
-  return (defaultOptions as any)?.baseUrl || 'https://api.example.com/v1/'
+  return (defaultOptions as unknown)?.baseUrl || 'https://api.example.com/v1/'
 }
 
 // Initialize on mount

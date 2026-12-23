@@ -1,19 +1,19 @@
+import fs from 'node:fs'
 /**
  * Phase 11: Frontier LLM Watercolor Shootout (12 Verified Models).
  *
  * Runs 12 verified frontier & coding flagships head-to-head on the
  * exact same p5.brush generative watercolor painting prompt.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { startStaticServer } from '../engine/server.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
+import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { startStaticServer } from '../engine/server'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
 
 const SHOOTOUT_PROMPT = 'A serene Japanese garden pond at twilight with blooming pink water lilies, smooth river stepping stones, and glowing lantern reflections on the dark water.'
 
@@ -49,21 +49,69 @@ interface ShootoutCandidate {
 }
 
 const CANDIDATES: ShootoutCandidate[] = [
-  { slug: '01-kimi-k3-max', name: 'Kimi K3 (max)', providerKey: 'opencode', modelId: 'kimi-k3', temperature: 1.0 },
-  { slug: '02-deepseek-v4-pro-0813', name: 'DeepSeek V4 Pro 0813', providerKey: 'alibaba', modelId: 'deepseek-v4-pro-0813', temperature: 0.7 },
-  { slug: '03-deepseek-v4-pro', name: 'DeepSeek V4 Pro', providerKey: 'iamhc', modelId: 'DeepSeek-V4-Pro', temperature: 0.7 },
-  { slug: '05-minimax-m3', name: 'MiniMax M3', providerKey: 'opencode', modelId: 'minimax-m3', temperature: 0.7 },
-  { slug: '06-gemini-flash-lite', name: 'Gemini Flash-Lite', providerKey: 'google', modelId: 'models/gemini-flash-lite-latest', temperature: 0.7 },
-  { slug: '08-qwen-3-8-27b', name: 'Qwen 3.8 27B', providerKey: 'alibaba', modelId: 'qwen3.8-27b', temperature: 0.7 },
-  { slug: '10-kat-coder-pro-v2-5', name: 'Kat Coder Pro v2.5', providerKey: 'iamhc', modelId: 'kat-coder-pro-v2.5', temperature: 0.7 },
-  { slug: '11-kimi-k2-7-code', name: 'Kimi K2.7 Code', providerKey: 'opencode', modelId: 'kimi-k2.7-code', temperature: 1.0 },
+  {
+    slug: '01-kimi-k3-max',
+    name: 'Kimi K3 (max)',
+    providerKey: 'opencode',
+    modelId: 'kimi-k3',
+    temperature: 1.0,
+  },
+  {
+    slug: '02-deepseek-v4-pro-0813',
+    name: 'DeepSeek V4 Pro 0813',
+    providerKey: 'alibaba',
+    modelId: 'deepseek-v4-pro-0813',
+    temperature: 0.7,
+  },
+  {
+    slug: '03-deepseek-v4-pro',
+    name: 'DeepSeek V4 Pro',
+    providerKey: 'iamhc',
+    modelId: 'DeepSeek-V4-Pro',
+    temperature: 0.7,
+  },
+  {
+    slug: '05-minimax-m3',
+    name: 'MiniMax M3',
+    providerKey: 'opencode',
+    modelId: 'minimax-m3',
+    temperature: 0.7,
+  },
+  {
+    slug: '06-gemini-flash-lite',
+    name: 'Gemini Flash-Lite',
+    providerKey: 'google',
+    modelId: 'models/gemini-flash-lite-latest',
+    temperature: 0.7,
+  },
+  {
+    slug: '08-qwen-3-8-27b',
+    name: 'Qwen 3.8 27B',
+    providerKey: 'alibaba',
+    modelId: 'qwen3.8-27b',
+    temperature: 0.7,
+  },
+  {
+    slug: '10-kat-coder-pro-v2-5',
+    name: 'Kat Coder Pro v2.5',
+    providerKey: 'iamhc',
+    modelId: 'kat-coder-pro-v2.5',
+    temperature: 0.7,
+  },
+  {
+    slug: '11-kimi-k2-7-code',
+    name: 'Kimi K2.7 Code',
+    providerKey: 'opencode',
+    modelId: 'kimi-k2.7-code',
+    temperature: 1.0,
+  },
 ]
 
-async function queryModel(p: any, modelId: string, prompt: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
+async function queryModel(p: unknown, modelId: string, prompt: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
   const url = `${p.baseUrl.replace(/\/+$/, '')}/chat/completions`
   const t0 = Date.now()
 
-  const bodyPayload: any = {
+  const bodyPayload: unknown = {
     model: modelId,
     messages: [
       { role: 'system', content: 'You are a master generative artist specialized in p5.js and p5.brush.' },
@@ -97,8 +145,8 @@ async function queryModel(p: any, modelId: string, prompt: string, temp = 0.7): 
 }
 
 async function main() {
-  console.log('=== Frontier LLM Generative Code-Painting Shootout ===\n')
-  console.log(`Prompt: "${SHOOTOUT_PROMPT}"\n`)
+  console.info('=== Frontier LLM Generative Code-Painting Shootout ===\n')
+  console.info(`Prompt: "${SHOOTOUT_PROMPT}"\n`)
 
   const credsPath = path.resolve(process.cwd(), 'credentials.json')
   const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'))
@@ -118,35 +166,35 @@ async function main() {
   const page = await browser.newPage()
   const renderer = new CanvasRenderer(page)
   await renderer.open(server.baseUrl)
-  console.log('✓ CanvasRenderer tab ready\n')
+  console.info('✓ CanvasRenderer tab ready\n')
 
   const results: Array<Record<string, unknown>> = []
 
   try {
     for (let i = 0; i < CANDIDATES.length; i++) {
       const c = CANDIDATES[i]
-      console.log(`\n======================================================`)
-      console.log(`[${i + 1}/${CANDIDATES.length}] Testing: ${c.name} (${c.slug})`)
-      console.log(`======================================================`)
+      console.info(`\n======================================================`)
+      console.info(`[${i + 1}/${CANDIDATES.length}] Testing: ${c.name} (${c.slug})`)
+      console.info(`======================================================`)
 
       const modelDir = path.join(shootoutDir, c.slug)
       fs.mkdirSync(modelDir, { recursive: true })
 
       const provider = creds[c.providerKey]
       if (!provider) {
-        console.log(`  ✗ Provider "${c.providerKey}" not found in credentials.json`)
+        console.info(`  ✗ Provider "${c.providerKey}" not found in credentials.json`)
         continue
       }
 
       const prompt = buildShootoutPrompt(SHOOTOUT_PROMPT)
       let genResult: { text: string, latencyMs: number }
       try {
-        console.log(`  Calling ${provider.name} (${c.modelId})...`)
+        console.info(`  Calling ${provider.name} (${c.modelId})...`)
         genResult = await queryModel(provider, c.modelId, prompt, c.temperature)
-        console.log(`  ✓ Received response in ${(genResult.latencyMs / 1000).toFixed(1)}s (${genResult.text.length} chars)`)
+        console.info(`  ✓ Received response in ${(genResult.latencyMs / 1000).toFixed(1)}s (${genResult.text.length} chars)`)
         fs.writeFileSync(path.join(modelDir, 'raw-output.txt'), genResult.text)
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.error(`  ✗ Generation failed: ${err.message}`)
         results.push({
           slug: c.slug,
@@ -175,7 +223,7 @@ async function main() {
       fs.writeFileSync(path.join(modelDir, 'sketch.js'), repairedSketch)
 
       // Render on WebGL canvas
-      console.log('  Rendering on WebGL canvas...')
+      console.info('  Rendering on WebGL canvas...')
       let outcome
       try {
         outcome = await renderer.render({
@@ -185,9 +233,15 @@ async function main() {
           timeoutMs: 30000,
         })
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.error(`  ✗ Render error: ${err.message}`)
-        outcome = { ok: false, blank: true, error: err.message, inkCoverage: 0, uniqueColors: 0 }
+        outcome = {
+          ok: false,
+          blank: true,
+          error: err.message,
+          inkCoverage: 0,
+          uniqueColors: 0,
+        }
       }
 
       fs.writeFileSync(path.join(modelDir, 'outcome.json'), JSON.stringify(outcome, null, 2))
@@ -196,11 +250,11 @@ async function main() {
       if (outcome.dataUrl) {
         const pngPath = path.join(modelDir, 'render.png')
         renderer.savePng(pngPath, outcome.dataUrl)
-        console.log(`  ✓ Rendered: ok=${outcome.ok}, blank=${outcome.blank}, ink=${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors=${outcome.uniqueColors}, structure=${outcome.structureScore?.toFixed(3) ?? 'N/A'}`)
-        console.log(`  → Saved PNG: ${pngPath}`)
+        console.info(`  ✓ Rendered: ok=${outcome.ok}, blank=${outcome.blank}, ink=${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors=${outcome.uniqueColors}, structure=${outcome.structureScore?.toFixed(3) ?? 'N/A'}`)
+        console.info(`  → Saved PNG: ${pngPath}`)
       }
       else {
-        console.log(`  ✗ Canvas blank or failed: ${outcome.error || outcome.sketchError}`)
+        console.info(`  ✗ Canvas blank or failed: ${outcome.error || outcome.sketchError}`)
       }
 
       results.push({
@@ -225,24 +279,31 @@ async function main() {
     md += `| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n`
 
     for (let i = 0; i < results.length; i++) {
-      const r = results[i] as any
-      const timeSec = r.latencyMs ? `${(r.latencyMs / 1000).toFixed(1)}s` : 'N/A'
+      const r = results[i] as unknown
+      const timeSec = r.latencyMs
+        ? `${(r.latencyMs / 1000).toFixed(1)}s`
+        : 'N/A'
       const ink = `${((r.inkCoverage || 0) * 100).toFixed(1)}%`
-      const status = r.ok && !r.blank ? '✓ Rendered' : '✗ Failed/Blank'
+      const status = r.ok && !r.blank
+        ? '✓ Rendered'
+        : '✗ Failed/Blank'
       md += `| **${i + 1}** | **${r.name}**<br>\`${r.modelId}\` | ${timeSec} | ${ink} | ${r.uniqueColors || 0} | ${status} | ![](${r.previewRelPath}) |\n`
     }
 
     const mdPath = path.join(shootoutDir, 'SHOOTOUT.md')
     fs.writeFileSync(mdPath, md)
-    console.log(`\n✓ Exported Shootout Markdown: ${mdPath}`)
+    console.info(`\n✓ Exported Shootout Markdown: ${mdPath}`)
 
     const reportPath = path.join(shootoutDir, 'shootout-report.json')
-    fs.writeFileSync(reportPath, JSON.stringify({ meta: { prompt: SHOOTOUT_PROMPT, total: results.length }, results }, null, 2))
-    console.log(`✓ Exported Shootout JSON Report: ${reportPath}`)
+    fs.writeFileSync(reportPath, JSON.stringify({
+      meta: { prompt: SHOOTOUT_PROMPT, total: results.length },
+      results,
+    }, null, 2))
+    console.info(`✓ Exported Shootout JSON Report: ${reportPath}`)
 
-    console.log('\n======================================================')
-    console.log(`✓ Frontier LLM Shootout Complete!`)
-    console.log('======================================================\n')
+    console.info('\n======================================================')
+    console.info(`✓ Frontier LLM Shootout Complete!`)
+    console.info('======================================================\n')
   }
   finally {
     await browser.close()

@@ -32,10 +32,22 @@ const PHRASES: Array<{
   facets: [number, number, number]
   depth: number
 }> = [
-  { facets: [0, 0, 0], depth: 0 }, // Phase 0: Origin Lock (North)
-  { facets: [1, 2, 0], depth: 1 }, // Phase 1: Outer to East, Middle strikes South
-  { facets: [2, 0, 3], depth: 2 }, // Phase 2: Middle to North, Core strikes West
-  { facets: [3, 1, 2], depth: 3 }, // Phase 3: 3-tier lock with rolling transfer
+  {
+    facets: [0, 0, 0],
+    depth: 0,
+  }, // Phase 0: Origin Lock (North)
+  {
+    facets: [1, 2, 0],
+    depth: 1,
+  }, // Phase 1: Outer to East, Middle strikes South
+  {
+    facets: [2, 0, 3],
+    depth: 2,
+  }, // Phase 2: Middle to North, Core strikes West
+  {
+    facets: [3, 1, 2],
+    depth: 3,
+  }, // Phase 3: 3-tier lock with rolling transfer
 ]
 
 const currentCycleIndex = ref(0)
@@ -122,7 +134,10 @@ function startLoop() {
 }
 
 watch(
-  [() => props.isPlaying, () => props.forceReducedMotion],
+  [
+    () => props.isPlaying,
+    () => props.forceReducedMotion,
+  ],
   () => {
     startLoop()
   },

@@ -17,7 +17,7 @@ export class VAD implements BaseVAD {
   private isRecording: boolean = false
   private postSpeechSamples: number = 0
   private prevBuffers: Float32Array[] = []
-  private eventListeners: Partial<Record<keyof VADEvents, VADEventCallback<any>[]>> = {}
+  private eventListeners: { [K in keyof VADEvents]?: VADEventCallback<K>[] } = {}
   private isReady: boolean = false
 
   constructor(userConfig: Partial<BaseVADConfig> = {}) {
@@ -33,7 +33,10 @@ export class VAD implements BaseVAD {
       newBufferSize: 512,
     }
 
-    this.config = { ...defaultConfig, ...userConfig }
+    this.config = {
+      ...defaultConfig,
+      ...userConfig,
+    }
     this.provider = createVADProvider()
 
     this.buffer = new Float32Array(this.config.maxBufferDuration * this.config.sampleRate)
@@ -72,16 +75,19 @@ export class VAD implements BaseVAD {
     if (!this.eventListeners[event]) {
       this.eventListeners[event] = []
     }
-    this.eventListeners[event]!.push(callback as any)
+    this.eventListeners[event]!.push(callback)
   }
 
   /**
    * Remove event listener
    */
   public off<K extends keyof VADEvents>(event: K, callback: VADEventCallback<K>): void {
-    if (!this.eventListeners[event])
+    const listeners = this.eventListeners[event]
+    if (!listeners)
       return
-    this.eventListeners[event] = this.eventListeners[event]!.filter(cb => cb !== callback)
+    const index = listeners.indexOf(callback)
+    if (index >= 0)
+      listeners.splice(index, 1)
   }
 
   /**
@@ -189,7 +195,10 @@ export class VAD implements BaseVAD {
       // produced none throws instead of reporting a fake silence.
       const speechProb = (await latest(this.provider.invoke({ buffer, sampleRate: this.config.sampleRate }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))).value
 
-      this.emit('debug', { message: 'VAD score', data: { probability: speechProb } })
+      this.emit('debug', {
+        message: 'VAD score',
+        data: { probability: speechProb },
+      })
 
       // Apply thresholds
       return (
@@ -258,7 +267,10 @@ export class VAD implements BaseVAD {
    * Update configuration
    */
   public updateConfig(newConfig: Partial<BaseVADConfig>): void {
-    this.config = { ...this.config, ...newConfig }
+    this.config = {
+      ...this.config,
+      ...newConfig,
+    }
 
     // If buffer size changed, create a new buffer
     if (newConfig.maxBufferDuration || newConfig.sampleRate) {

@@ -15,7 +15,10 @@ const toggleDark = useToggle(isDark)
 const isBrowserWindow = typeof window !== 'undefined' && typeof window.BroadcastChannel !== 'undefined'
 const { data, post } = isBrowserWindow
   ? useBroadcastChannel<boolean, boolean>({ name: 'airi-theme-sync' })
-  : { data: ref<boolean | undefined>(undefined), post: () => {} }
+  : {
+      data: ref<boolean | undefined>(undefined),
+      post: () => {},
+    }
 
 watch(isDark, (val) => {
   if (data.value !== val) {

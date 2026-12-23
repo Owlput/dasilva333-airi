@@ -1,7 +1,7 @@
 import type { Nan0Clock, Nan0LocalTime } from '../types'
 
 function systemTimezone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 }
 
 function systemOffsetMinutes(atUtcMs: number): number {
@@ -10,7 +10,9 @@ function systemOffsetMinutes(atUtcMs: number): number {
 
 function localIso(atUtcMs: number, offsetMinutes: number): string {
   const shifted = new Date(atUtcMs + offsetMinutes * 60_000).toISOString()
-  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const sign = offsetMinutes >= 0
+    ? '+'
+    : '-'
   const absolute = Math.abs(offsetMinutes)
   const hours = String(Math.floor(absolute / 60)).padStart(2, '0')
   const minutes = String(absolute % 60).padStart(2, '0')

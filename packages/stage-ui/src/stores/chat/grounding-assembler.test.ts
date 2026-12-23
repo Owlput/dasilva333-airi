@@ -158,7 +158,9 @@ describe('grounding-assembler pure formatters', () => {
     })
 
     it('handles single topic gracefully', () => {
-      const topics = [{ topic: 'Music', weight: 0.5 }]
+      const topics = [
+        { topic: 'Music', weight: 0.5 },
+      ]
       const result = formatRecentTopicsBlock(topics)
       expect(result.content).toContain('Music (weight: 0.50)')
     })
@@ -210,10 +212,27 @@ describe('grounding-assembler pure formatters', () => {
         { type: 'environmental', sensorPayload: 'Battery: 95%' },
         { type: 'shortTermMemory', context: 'STMM' },
         { type: 'lifetimeMemory', context: 'LTMM' },
-        { type: 'semanticMemories', memories: [{ content: 'Semantic' }] },
-        { type: 'recentTopics', topics: [{ topic: 'T', weight: 0.9 }] },
+        {
+          type: 'semanticMemories',
+          memories: [
+            { content: 'Semantic' },
+          ],
+        },
+        {
+          type: 'recentTopics',
+          topics: [
+            { topic: 'T', weight: 0.9 },
+          ],
+        },
         { type: 'directorScratchpad', scratchpad: 'Director' },
-        { type: 'salienceTelemetry', metrics: { lateLayerDeltas: [0.1, 0.2, 0.3], lateLayerMean: 0.2, hot: true } },
+        {
+          type: 'salienceTelemetry',
+          metrics: {
+            lateLayerDeltas: [0.1, 0.2, 0.3],
+            lateLayerMean: 0.2,
+            hot: true,
+          },
+        },
       ]
 
       const formatted = blocks.map(formatGroundingBlock)
@@ -238,10 +257,27 @@ describe('grounding-assembler pure formatters', () => {
         undefined,
         { type: 'shortTermMemory', context: 'STMM' },
         { type: 'lifetimeMemory', context: 'LTMM' },
-        { type: 'semanticMemories', memories: [{ content: 'Semantic' }] },
-        { type: 'recentTopics', topics: [{ topic: 'Topic', weight: 0.8 }] },
+        {
+          type: 'semanticMemories',
+          memories: [
+            { content: 'Semantic' },
+          ],
+        },
+        {
+          type: 'recentTopics',
+          topics: [
+            { topic: 'Topic', weight: 0.8 },
+          ],
+        },
         { type: 'directorScratchpad', scratchpad: 'Director' },
-        { type: 'salienceTelemetry', metrics: { lateLayerDeltas: [0.1, 0.2, 0.3], lateLayerMean: 0.2, hot: false } },
+        {
+          type: 'salienceTelemetry',
+          metrics: {
+            lateLayerDeltas: [0.1, 0.2, 0.3],
+            lateLayerMean: 0.2,
+            hot: false,
+          },
+        },
       ]
 
       const messages = buildGroundingMessages(blocks)

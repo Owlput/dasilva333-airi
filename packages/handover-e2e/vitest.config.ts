@@ -40,12 +40,11 @@ import { registerTS } from 'vue/compiler-sfc'
 import { sharedUnoConfig } from '../../uno.config'
 import { getFixtures, saveArtifact } from './src/support/commands'
 
-// NOTICE: same TS7 gap the app vite configs carry — TypeScript 7 no longer ships the JS
-// compiler API that compiler-sfc needs for imported-type resolution, so register the
-// full-API TypeScript 6 copy. Without it, any @proj-airi/ui SFC (`interface ButtonProps
-// extends PrimitiveProps`) fails the dev transform with
-// "[@vue/compiler-sfc] Failed to resolve extends base type".
-registerTS(() => ts6 as unknown as typeof import('typescript'))
+// NOTICE: same TS7 gap the app vite configs carry — TypeScript 7 no longer ships the
+// JS compiler API compiler-sfc needs for imported-type resolution, so register the
+// full-API TypeScript 6 copy. Without it, an @proj-airi/ui SFC (`interface ButtonProps
+// extends PrimitiveProps`) fails dev transform with the unresolved-base-type error.
+registerTS(() => ts6 as typeof import('typescript'))
 
 const repo = resolve(import.meta.dirname, '..', '..')
 const at = (...parts: string[]) => resolve(repo, 'packages', ...parts)
@@ -106,15 +105,12 @@ const alias = [
     find: '@proj-airi/stage-ui',
     replacement: at('stage-ui', 'src'),
   },
-  // The bundled provider lane (stage-web's `plugin-bundled-records.ts`, imported as the
-  // production file it is) evaluates the real inference plugin graph; these aliases are
-  // the inference-e2e list carried over verbatim — source resolution, optimizer kept
-  // out of every package whose module graph the tests must control.
-  // NOTICE: `@proj-airi/inference-kokoro` is deliberately NOT aliased: its exports map
-  // (`./models` → `./src/kokoro/models.ts`) does not follow the `src/<subpath>` shape a
-  // prefix alias reproduces, and `provider-local` imports that subpath by name. Left
-  // bare, pnpm's workspace link resolves it through the real exports map — to the same
-  // `src/*.ts` files (dev-server-served, optimizer-excluded via `workspaceIds`).
+  // The bundled provider lane (stage-web's `plugin-bundled-records.ts`) evaluates the
+  // inference plugin graph; these aliases match inference-e2e. NOTICE:
+  // `@proj-airi/inference-kokoro` is deliberately NOT aliased: its exports map
+  // (`./models` → `./src/kokoro/models.ts`) does not follow the `src/<subpath>` shape
+  // a prefix alias reproduces. Bare, pnpm resolves it through the exports map to
+  // the same `src/*.ts` files.
   {
     find: '@proj-airi/inference-needle',
     replacement: resolve(repo, 'plugins', 'inference-needle', 'src'),
@@ -196,12 +192,11 @@ export default defineConfig({
         : undefined),
     },
     vue(),
-    // The devtools-plugin-host finding, generalized: a bare `presetWind3()` silently serves
-    // almost nothing for this module graph — the chromatic primary palette, the variant-group
-    // transformer (`bg-(…)` groups collapse to NOTHING without it), the shortcuts, the keyframe
-    // theme and the content pipeline all live in the shared root config. The solar collection
-    // is pointed at the workspace copy FIRST, so `i-solar:*` rules answer even where the
-    // config's external package loaders cannot resolve from this directory.
+    // NOTICE: a bare `presetWind3()` serves almost nothing for this module graph —
+    // the chromatic palette, variant-group transformer, shortcuts, keyframe theme
+    // and content pipeline all live in the shared root config. Point the solar
+    // collection at the workspace copy FIRST, so `i-solar:*` rules answer where
+    // external package loaders cannot resolve here.
     UnoCSS(mergeConfigs([
       {
         content: {
@@ -312,11 +307,10 @@ export default defineConfig({
   test: {
     include: ['src/**/*.browser.test.ts'],
     globalSetup: ['./global-setup.ts'],
-    // The suite clock, now that the network clock lives elsewhere (`assets` script stages
-    // fixture downloads outside this run entirely, globalSetup only reads local bytes).
-    // Measured warm: slowest test is the VRoid-VRM render at ~1.4s, the live2d mount walk at
-    // ~0.4s; a cold run adds the first Vite transform of the driver graphs, still minutes
-    // away from these caps. An un-staged asset fails the boot instantly instead.
+    // The suite clock: network work lives elsewhere (`assets` stages fixture downloads;
+    // globalSetup only reads local bytes). Measured warm: slowest test is the VRoid-VRM
+    // render at ~1.4s, the live2d mount walk at ~0.4s; cold runs add first Vite transforms
+    // but stay far below these caps. An un-staged asset fails boot instead.
     testTimeout: 60_000,
     hookTimeout: 30_000,
     // One page at a time: the Live2D suite relies on the process-wide session singleton,

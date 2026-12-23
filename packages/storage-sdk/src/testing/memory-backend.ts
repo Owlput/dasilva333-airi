@@ -2,10 +2,10 @@ import type { BackendState, StorageBackend } from '../backend'
 import type { StorageLimits } from '../types'
 
 import {
-  StorageBackendError,
   applyBackendClear,
   applyBackendCommit,
   cloneBackendState,
+  StorageBackendError,
   validateBackendStateLimits,
 } from '../backend'
 

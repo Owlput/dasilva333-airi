@@ -12,7 +12,9 @@ import { STUB_PANEL_DECLARATIONS, StubMountComponent, StubPickerComponent } from
 export const stubMountModule: RendererMountComponentModule = { default: StubMountComponent }
 
 /** What `STUB_PANEL_SPECIFIER` resolves to. */
-export const stubPanelsModule: DriverPanelsModule = { declarations: () => STUB_PANEL_DECLARATIONS }
+export const stubPanelsModule: DriverPanelsModule = {
+  declarations: () => STUB_PANEL_DECLARATIONS,
+}
 
 /** What `STUB_PICKER_SPECIFIER` resolves to. */
 export const stubPickerModule: ModelPickerComponentModule = { default: StubPickerComponent }

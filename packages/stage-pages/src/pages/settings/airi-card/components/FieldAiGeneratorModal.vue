@@ -28,7 +28,7 @@ interface Props {
     personality?: string
     scenario?: string
     systemPrompt?: string
-    visualAssets?: Record<string, any>
+    visualAssets?: Record<string, unknown>
   }
   actingContext?: {
     isLive2d?: boolean
@@ -197,7 +197,7 @@ const guidanceConfig: Record<string, FieldGuidance> = {
 
 const configuredConcepts = computed(() => {
   const assets = props.cardContext.visualAssets || {}
-  return Object.entries(assets).filter(([_, asset]: [string, any]) => {
+  return Object.entries(assets).filter(([_, asset]: [string, unknown]) => {
     const hasManifestation = asset.manifestation && (asset.manifestation.modelId || asset.manifestation.mood)
     const hasSpeech = asset.speech && asset.speech.voice_id
     const hasBackground = asset.scene && asset.scene.backgroundId
@@ -214,7 +214,9 @@ const currentGuidance = computed<FieldGuidance>(() => {
     title: props.fieldLabel,
     prose: 'Optimize this field with AI suggestions.',
     systemInstruction: 'Generate optimization suggestions for the field.',
-    templates: [{ id: 'default', label: 'Default', prompt: 'Generate optimized text.' }],
+    templates: [
+      { id: 'default', label: 'Default', prompt: 'Generate optimized text.' },
+    ],
   }
 
   if (props.fieldId === 'systemPrompt' && showMultiRoleTemplate.value) {
@@ -255,10 +257,10 @@ async function runVisualExtractionAndGenerate() {
           providersStore.providerRuntimeState[providerId].isConfigured = true
         }
 
-        const providerInstance = await providersStore.getProviderInstance<any>(providerId)
+        const providerInstance = await providersStore.getProviderInstance<unknown>(providerId)
         if (providerInstance) {
           await providerInstance.loadModel({
-            onProgress: (progress: any) => {
+            onProgress: (progress: unknown) => {
               if (progress?.percent) {
                 modelLoadProgress.value = Math.round(progress.percent * 100)
               }
@@ -321,7 +323,7 @@ async function generateSuggestion(isRefining = false) {
   errorMessage.value = ''
 
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as any
+    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }
@@ -333,7 +335,7 @@ async function generateSuggestion(isRefining = false) {
       systemInstruction = 'You are an expert AI prompt engineer. Help the user write a structured system prompt in markdown detailing cognitive boundaries, demeanor, and relationship rules for multiple distinct character concepts. Your key directive is instructing the Actor (the dialogue scriptwriter) to prefix every turn of dialogue or action with the appropriate `<|ACTOR:id|>` tokens to switch identities. You MUST NOT include any Stable Diffusion or image generation prompt formatting instructions.'
     }
 
-    let cardContext: any = props.cardContext
+    let cardContext: unknown = props.cardContext
     if (props.fieldId === 'artistryPromptPrefix') {
       cardContext = {
         name: props.cardContext.name,
@@ -348,7 +350,7 @@ async function generateSuggestion(isRefining = false) {
     }
 
     if (selectedTemplate.value === 'multi_role') {
-      const actorTokens = configuredConcepts.value.map(([id, asset]: [string, any]) => {
+      const actorTokens = configuredConcepts.value.map(([id, asset]: [string, unknown]) => {
         const parts = []
         if (asset.manifestation?.modelId || asset.manifestation?.mood) {
           parts.push(`Model/Mood: ${asset.manifestation.modelId || ''} (${asset.manifestation.mood || ''})`)
@@ -415,7 +417,7 @@ async function generateSuggestion(isRefining = false) {
       throw new Error('Empty response received from LLM.')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     errorMessage.value = err.message || 'An error occurred during prompt generation.'
     console.error('[Sparkle AI] Generation failed:', err)
   }

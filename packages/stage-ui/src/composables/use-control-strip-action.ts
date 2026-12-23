@@ -74,11 +74,15 @@ export function useControlStripAction() {
         break
 
       case 'theme-mode':
-        colorMode.value = colorMode.value === 'dark' ? 'light' : 'dark'
+        colorMode.value = colorMode.value === 'dark'
+          ? 'light'
+          : 'dark'
         break
 
       case 'caption-theme-mode':
-        colorMode.value = colorMode.value === 'dark' ? 'light' : 'dark'
+        colorMode.value = colorMode.value === 'dark'
+          ? 'light'
+          : 'dark'
         break
 
       case 'caption-sync-position':
@@ -98,7 +102,9 @@ export function useControlStripAction() {
       }
 
       case 'caption-layout-mode':
-        settingsStore.captionLayoutMode = settingsStore.captionLayoutMode === 'single' ? 'multi' : 'single'
+        settingsStore.captionLayoutMode = settingsStore.captionLayoutMode === 'single'
+          ? 'multi'
+          : 'single'
         break
 
       case 'gemini-grounding':
@@ -160,7 +166,9 @@ export function useControlStripAction() {
     }
 
     if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('control-strip:action', { detail: { action: actionId } }))
+      window.dispatchEvent(new CustomEvent('control-strip:action', {
+        detail: { action: actionId },
+      }))
     }
   }
 

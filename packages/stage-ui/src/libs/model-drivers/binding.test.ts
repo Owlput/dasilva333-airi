@@ -23,20 +23,43 @@ const SNAPSHOT = {
 describe('reading a card', () => {
   it('treats an absent avatar and {} as the same state', () => {
     expect(readCardBinding({}).binding).toBeUndefined()
-    expect(readCardBinding({ extensions: { airi: { avatar: {} } } }).binding).toBeUndefined()
+    expect(readCardBinding({
+      extensions: {
+        airi: { avatar: {} },
+      },
+    }).binding).toBeUndefined()
   })
 
   it('reports a legacy card by the absence of avatar.modelId, not by the absence of the object', () => {
-    const legacy = readCardBinding({ extensions: { airi: { modules: { displayModelId: 'display-model-1' } } } })
+    const legacy = readCardBinding({
+      extensions: {
+        airi: {
+          modules: { displayModelId: 'display-model-1' },
+        },
+      },
+    })
     expect(legacy.legacy).toBe(true)
     expect(legacy.legacyDisplayModelId).toBe('display-model-1')
 
-    const emptyAvatar = readCardBinding({ extensions: { airi: { avatar: {}, modules: { displayModelId: 'display-model-1' } } } })
+    const emptyAvatar = readCardBinding({
+      extensions: {
+        airi: {
+          avatar: {},
+          modules: { displayModelId: 'display-model-1' },
+        },
+      },
+    })
     expect(emptyAvatar.legacy).toBe(true)
   })
 
   it('surfaces a partial binding as invalid rather than completing it', () => {
-    const read = readCardBinding({ extensions: { airi: { avatar: { driverId: 'd' } } } })
+    const read = readCardBinding({
+      extensions: {
+        airi: {
+          avatar: { driverId: 'd' },
+        },
+      },
+    })
     expect(read.binding).toBeUndefined()
     expect(read.invalid).toBeDefined()
   })
@@ -55,7 +78,13 @@ describe('writing a card', () => {
   })
 
   it('never writes the frozen legacy display model id', () => {
-    const card = { extensions: { airi: { modules: { displayModelId: 'display-model-1' } } } }
+    const card = {
+      extensions: {
+        airi: {
+          modules: { displayModelId: 'display-model-1' },
+        },
+      },
+    }
     const next = withCardBinding(card, BINDING)
     expect(next.extensions?.airi?.modules?.displayModelId).toBe('display-model-1')
 
@@ -65,7 +94,14 @@ describe('writing a card', () => {
   })
 
   it('leaves unrelated extension fields alone', () => {
-    const card = { extensions: { airi: { acting: { modelExpressionPrompt: 'legacy' }, outfits: [] } } }
+    const card = {
+      extensions: {
+        airi: {
+          acting: { modelExpressionPrompt: 'legacy' },
+          outfits: [],
+        },
+      },
+    }
     const next = withCardBinding(card, BINDING)
     expect(next.extensions?.airi?.acting).toEqual({ modelExpressionPrompt: 'legacy' })
     expect(next.extensions?.airi?.outfits).toEqual([])
@@ -81,8 +117,17 @@ describe('writing a card', () => {
 describe('resolving a card', () => {
   it('classifies a complete binding with every referent', () => {
     const state = resolveCardAvatarState(
-      { extensions: { airi: { avatar: BINDING } } },
-      { legacyRendererAvailable: true, driver: DriverStatus.ENABLED, modelRecordPresent: true, profileRecordPresent: true },
+      {
+        extensions: {
+          airi: { avatar: BINDING },
+        },
+      },
+      {
+        legacyRendererAvailable: true,
+        driver: DriverStatus.ENABLED,
+        modelRecordPresent: true,
+        profileRecordPresent: true,
+      },
     )
     expect(state.state).toBe('bound')
     expect(state.renders).toBe(true)
@@ -90,8 +135,19 @@ describe('resolving a card', () => {
 
   it('classifies an unbound card with a legacy id and no legacy renderer as unavailable, not as an error', () => {
     const state = resolveCardAvatarState(
-      { extensions: { airi: { modules: { displayModelId: 'display-model-1' } } } },
-      { legacyRendererAvailable: false, driver: DriverStatus.ENABLED, modelRecordPresent: false, profileRecordPresent: false },
+      {
+        extensions: {
+          airi: {
+            modules: { displayModelId: 'display-model-1' },
+          },
+        },
+      },
+      {
+        legacyRendererAvailable: false,
+        driver: DriverStatus.ENABLED,
+        modelRecordPresent: false,
+        profileRecordPresent: false,
+      },
     )
     expect(state.state).toBe('legacy-unavailable')
     expect(state.error).toBe(false)

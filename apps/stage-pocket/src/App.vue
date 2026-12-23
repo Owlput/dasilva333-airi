@@ -46,7 +46,9 @@ onMounted(async () => {
   registerSparkIngress(serverChannelStore)
 
   if (serverChannelStore.isSupported) {
-    await serverChannelStore.initialize({ possibleEvents: ['ui:configure'] }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
+    await serverChannelStore.initialize({
+      possibleEvents: ['ui:configure'],
+    }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
   }
   await contextBridgeStore.initialize()
 
@@ -57,15 +59,6 @@ onMounted(async () => {
 onUnmounted(() => {
   contextBridgeStore.dispose()
 })
-
-// Handle first-time setup events
-function handleSetupConfigured() {
-  onboardingStore.markSetupCompleted()
-}
-
-function handleSetupSkipped() {
-  onboardingStore.markSetupSkipped()
-}
 </script>
 
 <template>
@@ -88,8 +81,8 @@ function handleSetupSkipped() {
     style="-webkit-backdrop-filter: blur(30px);"
   >
     <OnboardingV3
-      @close="handleSetupSkipped"
-      @finish="handleSetupConfigured"
+      @close="onboardingStore.markSetupSkipped()"
+      @finish="onboardingStore.markSetupCompleted()"
     />
   </div>
 </template>

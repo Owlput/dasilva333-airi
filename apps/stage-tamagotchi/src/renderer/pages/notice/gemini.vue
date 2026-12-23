@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { Button, Checkbox } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -175,7 +175,6 @@ async function handleButtonClick() {
 
         <!-- Feature Grid (Bottom Section) -->
         <div
-          ref="descriptionContainerRef"
           v-motion
           :initial="{ opacity: 0, y: 30 }"
           :enter="{ opacity: 1, y: 0 }"

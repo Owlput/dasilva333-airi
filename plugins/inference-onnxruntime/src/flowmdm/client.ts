@@ -81,7 +81,10 @@ export function createFlowMdmProvider(): FlowMdmProvider {
 
           for await (const event of getClient().generate(request, { signal: options?.signal })) {
             if (event.type === 'log') {
-              emit({ type: 'progress', progress: { phase: 'inference', percent: -1, message: event.message } })
+              emit({
+                type: 'progress',
+                progress: { phase: 'inference', percent: -1, message: event.message },
+              })
             }
             else if (event.type === 'progress') {
               emit({

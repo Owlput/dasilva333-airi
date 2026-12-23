@@ -82,7 +82,9 @@ export async function fetchSpeakers(
 ): Promise<VoicevoxSpeaker[]> {
   const response = await request({ baseUrl, endpoint: 'speakers' }, options)
   const speakers = await decodeJson<VoicevoxSpeaker[]>(response, 'speakers')
-  return Array.isArray(speakers) ? speakers : []
+  return Array.isArray(speakers)
+    ? speakers
+    : []
 }
 
 export async function synthesizeSpeech(
@@ -98,7 +100,12 @@ export async function synthesizeSpeech(
   )
 
   const synthesisResponse = await request(
-    { baseUrl, body: audioQuery, endpoint: 'synthesis', query: { speaker: synthesis.styleId } },
+    {
+      baseUrl,
+      body: audioQuery,
+      endpoint: 'synthesis',
+      query: { speaker: synthesis.styleId },
+    },
     options,
   )
 
@@ -107,7 +114,9 @@ export async function synthesizeSpeech(
 
 function normalizeBaseUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim()
-  return trimmed.endsWith('/') ? trimmed : `${trimmed}/`
+  return trimmed.endsWith('/')
+    ? trimmed
+    : `${trimmed}/`
 }
 
 function buildUrl(engineRequest: VoicevoxEngineRequest): URL {
@@ -142,17 +151,24 @@ async function request(
 
   const doFetch = options?.fetch ?? globalThis.fetch
   const response = await doFetch(url, {
-    method: POST_ENDPOINTS.has(engineRequest.endpoint) ? 'POST' : 'GET',
+    method: POST_ENDPOINTS.has(engineRequest.endpoint)
+      ? 'POST'
+      : 'GET',
     redirect: 'error',
     signal: options?.signal,
     ...(engineRequest.body === undefined
       ? {}
-      : { body: JSON.stringify(engineRequest.body), headers: { 'Content-Type': 'application/json' } }),
+      : {
+          body: JSON.stringify(engineRequest.body),
+          headers: { 'Content-Type': 'application/json' },
+        }),
   })
 
   if (!response.ok) {
     const detail = (await response.text()).trim()
-    const suffix = detail ? `: ${detail.slice(0, 200)}` : ''
+    const suffix = detail
+      ? `: ${detail.slice(0, 200)}`
+      : ''
     throw new Error(`Speech engine answered ${response.status} ${response.statusText} for /${engineRequest.endpoint}${suffix}`)
   }
 

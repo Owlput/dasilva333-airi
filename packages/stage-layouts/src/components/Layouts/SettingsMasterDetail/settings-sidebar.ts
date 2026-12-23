@@ -79,12 +79,18 @@ export function resolveSettingsSidebar(spec: unknown): SettingsSidebarChoice {
   if (spec === false || spec === 'none')
     return { kind: 'none' }
 
-  if (isComponent(spec))
-    return { kind: 'component', component: markRaw(spec) }
+  if (isComponent(spec)) {
+    return {
+      kind: 'component',
+      component: markRaw(spec),
+    }
+  }
 
   if (typeof spec === 'string') {
     const component = registry.get(spec)
-    return component ? { kind: 'component', component } : { kind: 'default' }
+    return component
+      ? { kind: 'component', component }
+      : { kind: 'default' }
   }
 
   return { kind: 'default' }

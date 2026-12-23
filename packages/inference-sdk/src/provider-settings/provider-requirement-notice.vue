@@ -1,16 +1,17 @@
 <script setup lang="ts">
+import type { ProviderAvailabilityLike, ProviderCapability } from './host-types'
+
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout } from '@proj-airi/ui'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
-type ProviderCapability = 'chat' | 'speech' | 'transcription' | 'vision'
-
 const props = withDefaults(defineProps<{
   capability?: ProviderCapability
   /** Host-owned availability lookup; the app supplies its provider catalogue and faculty stores. */
-  useProviderAvailability: (capability: ProviderCapability) => any
+  useProviderAvailability: (capability: ProviderCapability) => ProviderAvailabilityLike
 }>(), {
   capability: 'chat',
 })
@@ -53,9 +54,7 @@ async function handleLoad() {
   }
   catch (error) {
     toast.error(t('stage.provider-availability.load-error', {
-      message: error instanceof Error
-        ? error.message
-        : String(error),
+      message: errorMessageFrom(error) ?? (String(error)),
     }))
   }
 }

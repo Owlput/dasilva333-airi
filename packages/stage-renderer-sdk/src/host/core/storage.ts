@@ -26,7 +26,9 @@ export function createMemoryStoragePort(initial: Record<string, unknown> = {}): 
     async getBytes(key: string): Promise<Uint8Array | undefined> {
       const value = map.get(key)
       // Copied for the same reason `get` clones: a caller must not mutate stored bytes.
-      return value instanceof Uint8Array ? new Uint8Array(value) : undefined
+      return value instanceof Uint8Array
+        ? new Uint8Array(value)
+        : undefined
     },
     async setBytes(key: string, bytes: Uint8Array): Promise<void> {
       map.set(key, new Uint8Array(bytes))
@@ -35,7 +37,9 @@ export function createMemoryStoragePort(initial: Record<string, unknown> = {}): 
       map.delete(key)
     },
     async keys(prefix = ''): Promise<string[]> {
-      return [...map.keys()].filter(key => key.startsWith(prefix)).sort()
+      return [
+        ...map.keys(),
+      ].filter(key => key.startsWith(prefix)).sort()
     },
   }
 }

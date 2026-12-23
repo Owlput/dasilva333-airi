@@ -3,7 +3,7 @@ import Alert from './alert.vue'
 
 defineProps<{
   title?: string
-  error?: any
+  error?: unknown
 }>()
 </script>
 

@@ -191,7 +191,9 @@ export function createMcpStdioManager(): McpStdioManager {
   }
 
   const stopAll = async () => {
-    const entries = [...sessions.entries()]
+    const entries = [
+      ...sessions.entries(),
+    ]
     for (const [name, session] of entries) {
       await closeSession(session)
       setRuntimeStatus({
@@ -386,7 +388,9 @@ export function createMcpStdioManager(): McpStdioManager {
   const getRuntimeStatus = (): ElectronMcpStdioRuntimeStatus => {
     return {
       path: getConfigPath(),
-      servers: [...runtimeStatuses.values()].sort((left, right) => left.name.localeCompare(right.name)),
+      servers: [
+        ...runtimeStatuses.values(),
+      ].sort((left, right) => left.name.localeCompare(right.name)),
       updatedAt,
     }
   }

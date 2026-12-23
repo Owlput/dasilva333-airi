@@ -20,7 +20,7 @@
  * a WASM lib URL; an unverified repo without a published WASM lib 404s at load.
  */
 
-import type { ModelRecord } from '@mlc-ai/web-llm'
+import type { MLCEngineInterface, ModelRecord } from '@mlc-ai/web-llm'
 import type { LoadStreamItem } from '@proj-airi/inference-sdk/contract'
 import type {
   WebLlmGenerateChunk,
@@ -43,7 +43,7 @@ async function getMlc() {
   return await import('@mlc-ai/web-llm')
 }
 
-type Provider = any
+type Provider = MLCEngineInterface
 
 let provider: Provider | null = null
 /** The model id the provider currently has loaded, or null when bare. */
@@ -56,7 +56,9 @@ let loadedModelId: string | null = null
  * ("Fetching param cache", "Loading model", etc.) that doubles as the message.
  */
 function toProgress(report: { progress: number, text: string }): LoadStreamItem {
-  const percent = Number.isFinite(report.progress) ? Math.round(report.progress * 100) : -1
+  const percent = Number.isFinite(report.progress)
+    ? Math.round(report.progress * 100)
+    : -1
   return {
     kind: 'progress',
     payload: { phase: 'download', percent, message: report.text },
@@ -96,7 +98,9 @@ async function buildAppConfig(request: WebLlmLoadRequest) {
       model_id: request.modelId,
       model_lib: request.modelLib,
       overrides: { sliding_window_size: -1 },
-      ...(request.vramMB != null ? { vram_required_MB: request.vramMB } : {}),
+      ...(request.vramMB != null
+        ? { vram_required_MB: request.vramMB }
+        : {}),
     })
   }
 
@@ -111,7 +115,13 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
   // alone can't distinguish that), but the common case is a repeated load of the
   // same curated model, which this short-circuits.
   if (provider && loadedModelId === payload.modelId) {
-    emit({ kind: 'ready', info: { device: 'webgpu', metadata: { model: payload.modelId } } })
+    emit({
+      kind: 'ready',
+      info: {
+        device: 'webgpu',
+        metadata: { model: payload.modelId },
+      },
+    })
     return
   }
 
@@ -170,7 +180,13 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
         provider = created
         loadedModelId = payload.modelId
         console.info('[web-llm:worker] provider creation succeeded on retry after clearing corrupted IndexedDB', { modelId: payload.modelId })
-        emit({ kind: 'ready', info: { device: 'webgpu', metadata: { model: payload.modelId } } })
+        emit({
+          kind: 'ready',
+          info: {
+            device: 'webgpu',
+            metadata: { model: payload.modelId },
+          },
+        })
         return
       }
       catch (retryErr) {
@@ -187,7 +203,13 @@ defineStreamInvokeHandler(context, webLlmLoadEvent, toStreamHandler<WebLlmLoadRe
   }
 
   console.info('[web-llm:worker] model ready', { modelId: payload.modelId })
-  emit({ kind: 'ready', info: { device: 'webgpu', metadata: { model: payload.modelId } } })
+  emit({
+    kind: 'ready',
+    info: {
+      device: 'webgpu',
+      metadata: { model: payload.modelId },
+    },
+  })
 }))
 
 defineStreamInvokeHandler(context, webLlmGenerateEvent, toStreamHandler<WebLlmGenerateRequest, WebLlmGenerateChunk>(async ({ payload, emit, options }) => {
@@ -204,16 +226,24 @@ defineStreamInvokeHandler(context, webLlmGenerateEvent, toStreamHandler<WebLlmGe
       model: payload.modelId,
       messages: payload.messages.map(m => ({ role: m.role as never, content: m.content })),
       stream: true,
-      ...(payload.temperature != null ? { temperature: payload.temperature } : {}),
-      ...(payload.topP != null ? { top_p: payload.topP } : {}),
-      ...(payload.maxTokens != null ? { max_tokens: payload.maxTokens } : {}),
+      ...(payload.temperature != null
+        ? { temperature: payload.temperature }
+        : {}),
+      ...(payload.topP != null
+        ? { top_p: payload.topP }
+        : {}),
+      ...(payload.maxTokens != null
+        ? { max_tokens: payload.maxTokens }
+        : {}),
     })
 
     for await (const chunk of stream) {
       if (signal?.aborted)
         return
       const delta = chunk.choices?.[0]?.delta
-      const text = delta && 'content' in delta ? (delta.content ?? '') : ''
+      const text = delta && 'content' in delta
+        ? (delta.content ?? '')
+        : ''
       if (text)
         emit({ text })
     }

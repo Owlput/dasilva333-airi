@@ -21,7 +21,9 @@ function prefixFor(providerId: string): string {
 }
 
 function backing(): Storage | undefined {
-  return typeof localStorage === 'undefined' ? undefined : localStorage
+  return typeof localStorage === 'undefined'
+    ? undefined
+    : localStorage
 }
 
 /**

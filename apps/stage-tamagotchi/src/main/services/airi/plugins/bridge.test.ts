@@ -24,9 +24,13 @@ function hubEvent(type: string, data: Record<string, unknown>): HubEvent {
     data,
     metadata: {
       event: { id: 'wire-test' },
-      source: { id: 'peer', kind: 'plugin', plugin: { id: 'test-peer' } },
+      source: {
+        id: 'peer',
+        kind: 'plugin',
+        plugin: { id: 'test-peer' },
+      },
     },
-  } as unknown as HubEvent
+  } as HubEvent
 }
 
 async function settle() {
@@ -58,7 +62,12 @@ function createFakeHubConn(id: string, { authenticated = false } = {}): FakeHubC
       return authed
     },
     send: (event) => {
-      sent.push(typeof event === 'string' ? JSON.parse(event) : event as unknown as Record<string, unknown>)
+      if (typeof event === 'string') {
+        sent.push(JSON.parse(event))
+        return
+      }
+      const message: unknown = event
+      sent.push(message as Record<string, unknown>)
     },
     close: () => {
       fake.closeCalls += 1
@@ -119,11 +128,15 @@ function createFakeChannel() {
     connect: (conn: HubPeerConn) => observer?.(conn),
     /** First non-void middleware decision for an event from connId, else undefined (relay passes). */
     routeFrom: (connId: string) => {
-      const ctx = {
+      const ctx: RouteContext = {
         event: hubEvent('output:text', { text: 'relay me' }),
-        fromPeer: { peer: { id: connId }, authenticated: true, name: connId },
+        fromPeer: {
+          peer: { id: connId, send: () => {} },
+          authenticated: true,
+          name: connId,
+        },
         peers: new Map(),
-      } as unknown as RouteContext
+      }
       for (const mw of middlewares) {
         const decision = mw(ctx)
         if (decision) {
@@ -204,12 +217,20 @@ describe('hub bridge adapter (§9 wire side)', () => {
     await s.ready
     const conn = createFakeHubConn('p1') // unauthenticated
     s.fake.connect(conn)
-    conn.emitMessage(hubEvent('module:announce', { name: 'wire-bridge', possibleEvents: [], manifest: announceManifest() }))
+    conn.emitMessage(hubEvent('module:announce', {
+      name: 'wire-bridge',
+      possibleEvents: [],
+      manifest: announceManifest(),
+    }))
     await settle()
     expect(s.platform.view()).toHaveLength(0)
 
     conn.markAuthenticated() // hub reports its own establishment
-    conn.emitMessage(hubEvent('module:announce', { name: 'wire-bridge', possibleEvents: [], manifest: announceManifest() }))
+    conn.emitMessage(hubEvent('module:announce', {
+      name: 'wire-bridge',
+      possibleEvents: [],
+      manifest: announceManifest(),
+    }))
     await settle()
 
     const record = s.platform.view().find(entry => entry.address === 'ai.moeru.wire-bridge')
@@ -229,12 +250,23 @@ describe('hub bridge adapter (§9 wire side)', () => {
     // Outbound: the SDK's session view send surfaces as a typed wire event.
     s.handedOff[0].session.send({ hello: 'peer' })
     const outbound = conn.sent.find(frame => frame.type === 'plugin:sdk')
-    expect(outbound?.data).toEqual({ key: 'providers', msg: { hello: 'peer' } })
+    expect(outbound?.data).toEqual({
+      key: 'providers',
+      msg: { hello: 'peer' },
+    })
 
     // Inbound: a wire event reaches the same hook channel, not the registry.
-    conn.emitMessage(hubEvent('plugin:sdk', { key: 'providers', msg: { ping: 1 } }))
+    conn.emitMessage(hubEvent('plugin:sdk', {
+      key: 'providers',
+      msg: { ping: 1 },
+    }))
     await settle()
-    expect(s.received).toEqual([{ address: 'ai.moeru.wire-bridge', msg: { ping: 1 } }])
+    expect(s.received).toEqual([
+      {
+        address: 'ai.moeru.wire-bridge',
+        msg: { ping: 1 },
+      },
+    ])
   })
 
   it('disable cuts relay delivery and the gate drops the peer\'s events (§7.2)', async () => {
@@ -249,7 +281,10 @@ describe('hub bridge adapter (§9 wire side)', () => {
     expect(s.platform.bridgeDeliveryAllowed('p1')).toBe(false)
     expect(s.fake.routeFrom('p1')).toEqual({ type: 'drop' })
 
-    conn.emitMessage(hubEvent('plugin:sdk', { key: 'providers', msg: { sneaky: true } }))
+    conn.emitMessage(hubEvent('plugin:sdk', {
+      key: 'providers',
+      msg: { sneaky: true },
+    }))
     await settle()
     expect(s.received.filter(entry => (entry.msg as { sneaky?: boolean }).sneaky)).toHaveLength(0)
     // The socket itself is NOT closed by a disable (§7.2: cut delivery, keep the link).
@@ -278,7 +313,11 @@ describe('hub bridge adapter (§9 wire side)', () => {
     const squatter = createFakeHubConn('p2')
     s.fake.connect(squatter)
     squatter.markAuthenticated()
-    squatter.emitMessage(hubEvent('module:announce', { name: 'wire-bridge-clone', possibleEvents: [], manifest: announceManifest() }))
+    squatter.emitMessage(hubEvent('module:announce', {
+      name: 'wire-bridge-clone',
+      possibleEvents: [],
+      manifest: announceManifest(),
+    }))
     await settle()
 
     const fail = squatter.sent.find(frame => frame.type === 'plugin:announce:fail')
@@ -287,7 +326,10 @@ describe('hub bridge adapter (§9 wire side)', () => {
     // Incumbent unaffected; squatter is transport-only afterwards (null = not platform traffic).
     expect(s.platform.view().filter(entry => entry.address === 'ai.moeru.wire-bridge')).toHaveLength(1)
     expect(s.platform.bridgeDeliveryAllowed('p2')).toBeNull()
-    squatter.emitMessage(hubEvent('plugin:sdk', { key: 'providers', msg: { hijack: true } }))
+    squatter.emitMessage(hubEvent('plugin:sdk', {
+      key: 'providers',
+      msg: { hijack: true },
+    }))
     await settle()
     expect(s.received.filter(entry => (entry.msg as { hijack?: boolean }).hijack)).toHaveLength(0)
   })
@@ -319,7 +361,11 @@ describe('hub bridge adapter (§9 wire side)', () => {
     const late = createFakeHubConn('p9')
     s.fake.connect(late) // observer is gone — the adapter never sees this peer
     late.markAuthenticated()
-    late.emitMessage(hubEvent('module:announce', { name: 'ignored', possibleEvents: [], manifest: announceManifest({ id: 'ai.moeru.ignored' }) }))
+    late.emitMessage(hubEvent('module:announce', {
+      name: 'ignored',
+      possibleEvents: [],
+      manifest: announceManifest({ id: 'ai.moeru.ignored' }),
+    }))
     await settle()
     expect(s.platform.view().find(entry => entry.address === 'ai.moeru.ignored')).toBeUndefined()
     expect(s.fake.routeFrom('p9')).toBeUndefined()

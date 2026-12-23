@@ -14,12 +14,28 @@ const STT = ['speech-to-text', 'asr']
  * fixtures for this test, and the resolver is expected to work off declarations alone.
  */
 const CATALOG = [
-  { id: 'vendor-chat', tasks: ['chat'], vendorAliases: ['vendorchat'] },
-  { id: 'vendor-stt', tasks: STT, vendorAliases: ['vendor'] },
-  { id: 'generic-chat', tasks: ['chat'], provides: [PROVIDER_SERVICES.genericOpenAiEndpoint] },
-  { id: 'generic-stt', tasks: STT, provides: [PROVIDER_SERVICES.genericOpenAiEndpoint] },
+  {
+    id: 'vendor-chat',
+    tasks: ['chat'],
+    vendorAliases: ['vendorchat'],
+  },
+  {
+    id: 'vendor-stt',
+    tasks: STT,
+    vendorAliases: ['vendor'],
+  },
+  {
+    id: 'generic-chat',
+    tasks: ['chat'],
+    provides: [PROVIDER_SERVICES.genericOpenAiEndpoint],
+  },
+  {
+    id: 'generic-stt',
+    tasks: STT,
+    provides: [PROVIDER_SERVICES.genericOpenAiEndpoint],
+  },
   { id: 'vendor-tts', tasks: TTS },
-] as unknown as ProviderDefinition[]
+] as ProviderDefinition[]
 
 describe('free AI Hub provider resolution', () => {
   beforeEach(() => {
@@ -55,7 +71,7 @@ describe('free AI Hub provider resolution', () => {
   it('answers empty when nothing claims the platform, instead of guessing', () => {
     setProviderDefinitionSource(() => [
       { id: 'vendor-tts', tasks: TTS },
-    ] as unknown as ProviderDefinition[])
+    ] as ProviderDefinition[])
     expect(resolveProviderId('vendor-tts')).toBe('vendor-tts')
     expect(resolveProviderId('gemini-flash')).toBe('')
     expect(resolveProviderId('gemini-flash', 'transcription')).toBe('')

@@ -5,6 +5,7 @@ import process from 'node:process'
 
 import { resolve } from 'node:path'
 
+import { errorMessageFrom } from '@moeru/std'
 import { x } from 'tinyexec'
 
 import { parseCapacitorPlatform, pickServerUrl, resolveCapRunArgs, shouldRestartForNativeChange } from './native'
@@ -112,9 +113,7 @@ export function capVitePlugin(options: CapVitePluginOptions): Plugin {
           start()
         }
         catch (error) {
-          logger.error(`[cap-vite] ${error instanceof Error
-            ? error.message
-            : String(error)}`)
+          logger.error(`[cap-vite] ${errorMessageFrom(error) ?? (String(error))}`)
           shutdown()
         }
       })

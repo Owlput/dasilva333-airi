@@ -5,8 +5,6 @@ import type { AnnounceV1 } from '@proj-airi/server-sdk'
 
 import { argv, exit, stdin } from 'node:process'
 
-import debug from 'debug'
-
 import { Format, LogLevel, LogLevelString, useLogg } from '@guiiai/logg'
 import { Client } from '@proj-airi/server-sdk'
 import { cac } from 'cac'
@@ -47,7 +45,7 @@ cli
       logger = logger.withLogLevel(-1 as LogLevel)
     }
     else {
-      logger = logger.withLogLevelString(flags?.logLevel ?? LogLevelString.Log)
+      logger = logger.withLogLevelString(flags?.logLevel ?? (flags?.debug ? LogLevelString.Debug : LogLevelString.Log))
     }
 
     async function readStdin(): Promise<string> {
@@ -80,7 +78,10 @@ cli
       })
       await channelServer.connect()
 
-      channelServer.send({ type: 'input:text', data: { text: hookEvent.prompt } })
+      channelServer.send({
+        type: 'input:text',
+        data: { text: hookEvent.prompt },
+      })
     }
   })
 
@@ -88,23 +89,11 @@ export async function runCLI(): Promise<void> {
   cli.parse(argv, { run: false })
 
   if (cli.options.debug) {
-    let namespace: string
-    if (cli.options.debug === true) {
-      namespace = `${name}:*`
-    }
-    else {
-      // support debugging multiple flags with comma-separated list
-      namespace = resolveComma(toArray(cli.options.debug))
-        .map(v => `${name}:${v}`)
-        .join(',')
-    }
-
-    const enabled = debug.disable()
-    if (enabled)
-      namespace += `,${enabled}`
-
-    debug.enable(namespace)
-    debug(`${name}:debug`)('Debugging enabled', namespace)
+    logger = logger.withLogLevel(LogLevel.Debug)
+    const features = cli.options.debug === true
+      ? '*'
+      : resolveComma(toArray(cli.options.debug)).join(',')
+    logger.debug('Debugging enabled', features)
   }
 
   try {

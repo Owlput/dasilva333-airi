@@ -1,4 +1,4 @@
-import type { InvokeEventa } from '@moeru/eventa'
+import type { InvokeEventa, InvokeFunction } from '@moeru/eventa'
 
 import { defineInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
@@ -34,14 +34,15 @@ export function useElectronEventaContext(ipcRenderer?: IpcRendererLike) {
   return shallowRef(getElectronEventaContext(ipcRenderer))
 }
 
-export function useElectronEventaInvoke<Res, Req = undefined, ResErr = Error, ReqErr = Error>(invoke: InvokeEventa<Res, Req, ResErr, ReqErr>, context?: EventaContext) {
+export function useElectronEventaInvoke<Res, Req = undefined, ResErr = Error, ReqErr = Error>(invoke: InvokeEventa<Res, Req, ResErr, ReqErr>, context?: EventaContext): InvokeFunction<Res, Req, EventaContext> {
   const ctx = context ?? getElectronEventaContext()
 
   if (!ctx) {
-    return (async () => {
+    const unavailableInvoke: InvokeFunction<Res, Req, EventaContext> = async () => {
       console.warn('Electron IPC is not available in this environment. This invoke will do nothing.')
       throw new Error('Electron IPC not available')
-    }) as any
+    }
+    return unavailableInvoke
   }
 
   return defineInvoke(ctx, invoke)

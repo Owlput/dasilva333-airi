@@ -14,13 +14,18 @@ const ENTRIES = {
   [ModelDriverEntryKind.PROVIDER]: { specifier: STUB_PROVIDER_SPECIFIER },
 }
 
-const TABLE = [{
-  driverId: STUB_DRIVER_ID,
-  manifestSpecifier: STUB_MANIFEST_SPECIFIER,
-  managerSpecifier: STUB_MANAGER_SPECIFIER,
-  loadManifest: async () => STUB_MANIFEST,
-  loadManager: async () => createStubManagerFactory({ state: state(), entries: ENTRIES }),
-}]
+const TABLE = [
+  {
+    driverId: STUB_DRIVER_ID,
+    manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+    managerSpecifier: STUB_MANAGER_SPECIFIER,
+    loadManifest: async () => STUB_MANIFEST,
+    loadManager: async () => createStubManagerFactory({
+      state: state(),
+      entries: ENTRIES,
+    }),
+  },
+]
 
 let lifecycleState = createStubDriverState()
 function state() {
@@ -83,7 +88,9 @@ function createFixture(options: FixtureOptions = {}): Fixture {
     scheduler,
     windows: {
       liveWindows: () => live,
-      ensureBackgroundWindow: async () => (options.backgroundAvailable === false ? null : 'background'),
+      ensureBackgroundWindow: async () => (options.backgroundAvailable === false
+        ? null
+        : 'background'),
       backgroundStarted: () => true,
       closeBackgroundWindow: async () => {
         fixture.closedBackground += 1
@@ -102,7 +109,10 @@ function createFixture(options: FixtureOptions = {}): Fixture {
         if (message.kind === 'open-entry' && !options.silent) {
           queueMicrotask(() => {
             void fixture.service.entryResult(windowId, options.refuseEntry
-              ? { requestId: message.requestId, error: { message: 'the window could not load the entry' } }
+              ? {
+                  requestId: message.requestId,
+                  error: { message: 'the window could not load the entry' },
+                }
               : { requestId: message.requestId })
           })
         }

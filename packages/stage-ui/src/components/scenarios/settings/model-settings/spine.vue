@@ -84,7 +84,10 @@ const positionY = computed({
 // canExtractColors removed as it is unused in Phase 1
 
 const fpsOptions = computed(() => [
-  { value: 0, label: t('settings.spine.fps.options.unlimited') },
+  {
+    value: 0,
+    label: t('settings.spine.fps.options.unlimited'),
+  },
   { value: 60, label: '60' },
   { value: 30, label: '30' },
 ])

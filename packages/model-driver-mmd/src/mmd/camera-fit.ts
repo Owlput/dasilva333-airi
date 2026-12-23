@@ -27,8 +27,12 @@ export function computeCameraFit(input: CameraFitInput): { x: number, y: number,
   const margin = input.margin ?? 1.2
   const vFov = (input.fovDeg * Math.PI) / 180
   const halfTan = Math.tan(vFov / 2)
-  const fitHeight = halfTan > 0 ? (input.size.y / 2) / halfTan : Number.MAX_SAFE_INTEGER
-  const fitWidth = halfTan > 0 && input.aspect > 0 ? (input.size.x / 2) / (halfTan * input.aspect) : Number.MAX_SAFE_INTEGER
+  const fitHeight = halfTan > 0
+    ? (input.size.y / 2) / halfTan
+    : Number.MAX_SAFE_INTEGER
+  const fitWidth = halfTan > 0 && input.aspect > 0
+    ? (input.size.x / 2) / (halfTan * input.aspect)
+    : Number.MAX_SAFE_INTEGER
   const distance = margin * Math.max(fitHeight, fitWidth, 0.1)
   return {
     x: input.center.x,

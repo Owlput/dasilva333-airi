@@ -14,8 +14,7 @@
  *     is not called at all;
  *   - the five invokes that are not window-scoped work with no sender, because they address a driver or the host.
  */
-import type { HostLogger } from '@proj-airi/stage-renderer-sdk'
-import type { CueEnvelopeInput } from '@proj-airi/stage-renderer-sdk'
+import type { CueEnvelopeInput, HostLogger } from '@proj-airi/stage-renderer-sdk'
 
 import type { ModelDriverHandlerControl } from './handlers'
 
@@ -108,15 +107,24 @@ function createControl() {
     },
     submitCue: async (windowId, envelope, options) => {
       record('submitCue', [windowId, envelope, options])
-      return { ok: true, value: { nonce: 9 } }
+      return {
+        ok: true,
+        value: { nonce: 9 },
+      }
     },
     withdraw: async (request) => {
       record('withdraw', [request])
-      return { ok: true, value: { kind: request.kind, results: [], count: 0 } }
+      return {
+        ok: true,
+        value: { kind: request.kind, results: [], count: 0 },
+      }
     },
     resolveEntrypoint: async (request) => {
       record('resolveEntrypoint', [request])
-      return { ok: true, value: { specifier: '@proj-airi/x#mount' } }
+      return {
+        ok: true,
+        value: { specifier: '@proj-airi/x#mount' },
+      }
     },
     snapshot: () => {
       record('snapshot', [])
@@ -140,7 +148,10 @@ function createControl() {
     },
     deliverPromptResolution: async (windowId, payload) => {
       record('deliverPromptResolution', [windowId, payload])
-      return { ok: true, value: { delivered: 2 } }
+      return {
+        ok: true,
+        value: { delivered: 2 },
+      }
     },
   }
 
@@ -173,7 +184,9 @@ afterEach(() => {
 /** Typed as the contract's input so `kind` narrows to the load cue instead of widening to the whole enum. */
 function envelope(): CueEnvelopeInput {
   return {
-    cues: [{ kind: CueKind.LOAD, modelId: 'model_a', profileId: 'profile_a' }],
+    cues: [
+      { kind: CueKind.LOAD, modelId: 'model_a', profileId: 'profile_a' },
+    ],
     source: CueSource.USER,
     override: true,
     target: { modelDriverId: DRIVER, surface: SURFACE, purpose: PURPOSE },
@@ -182,9 +195,16 @@ function envelope(): CueEnvelopeInput {
 
 describe('reading the sender', () => {
   it('takes it from eventa\'s raw metadata, and reports nothing when there is none', () => {
-    const sender = { id: 7, isDestroyed: () => false }
+    const sender = {
+      id: 7,
+      isDestroyed: () => false,
+    }
 
-    expect(resolveIpcSender({ raw: { ipcMainEvent: { sender } } })).toBe(sender)
+    expect(resolveIpcSender({
+      raw: {
+        ipcMainEvent: { sender },
+      },
+    })).toBe(sender)
     expect(resolveIpcSender({ raw: {} })).toBeUndefined()
     expect(resolveIpcSender({})).toBeUndefined()
     expect(resolveIpcSender(undefined)).toBeUndefined()
@@ -210,59 +230,137 @@ describe('the invoke table', () => {
 
     expect(await defineInvoke(renderer, modelDriverRegisterMountInvokeEventa)({ driverId: DRIVER, surface: SURFACE, purpose: PURPOSE }))
       .toEqual({ ok: true, mountId: 'mount_1' })
-    expect(calls.at(-1)).toEqual({ method: 'registerMount', args: ['w7', { driverId: DRIVER, surface: SURFACE, purpose: PURPOSE }] })
+    expect(calls.at(-1)).toEqual({
+      method: 'registerMount',
+      args: [
+        'w7',
+        { driverId: DRIVER, surface: SURFACE, purpose: PURPOSE },
+      ],
+    })
 
     await defineInvoke(renderer, modelDriverMountReadinessInvokeEventa)({ mountId: 'mount_1', readiness: RendererMountReadinessState.READY_FOR_MODEL })
     expect(calls.at(-1)).toEqual({
       method: 'reportReadiness',
-      args: ['w7', { mountId: 'mount_1', readiness: RendererMountReadinessState.READY_FOR_MODEL }],
+      args: [
+        'w7',
+        { mountId: 'mount_1', readiness: RendererMountReadinessState.READY_FOR_MODEL },
+      ],
     })
 
     await defineInvoke(renderer, modelDriverUnregisterMountInvokeEventa)({ mountId: 'mount_1' })
-    expect(calls.at(-1)).toEqual({ method: 'unregisterMount', args: ['w7', 'mount_1'] })
+    expect(calls.at(-1)).toEqual({
+      method: 'unregisterMount',
+      args: ['w7', 'mount_1'],
+    })
 
-    await defineInvoke(renderer, modelDriverSubmitCueInvokeEventa)({ envelope: envelope() })
-    expect(calls.at(-1)).toEqual({ method: 'submitCue', args: ['w7', envelope(), undefined] })
+    await defineInvoke(renderer, modelDriverSubmitCueInvokeEventa)({
+      envelope: envelope(),
+    })
+    expect(calls.at(-1)).toEqual({
+      method: 'submitCue',
+      args: [
+        'w7',
+        envelope(),
+        undefined,
+      ],
+    })
 
-    await defineInvoke(renderer, modelDriverManagerMessageInvokeEventa)({ driverId: DRIVER, message: { type: 'models' } })
-    expect(calls.at(-1)).toEqual({ method: 'managerMessage', args: ['w7', { driverId: DRIVER, message: { type: 'models' } }] })
+    await defineInvoke(renderer, modelDriverManagerMessageInvokeEventa)({
+      driverId: DRIVER,
+      message: { type: 'models' },
+    })
+    expect(calls.at(-1)).toEqual({
+      method: 'managerMessage',
+      args: [
+        'w7',
+        {
+          driverId: DRIVER,
+          message: { type: 'models' },
+        },
+      ],
+    })
 
     await defineInvoke(renderer, modelDriverEntryResultInvokeEventa)({ requestId: 'entry_1' })
-    expect(calls.at(-1)).toEqual({ method: 'entryResult', args: ['w7', { requestId: 'entry_1' }] })
+    expect(calls.at(-1)).toEqual({
+      method: 'entryResult',
+      args: [
+        'w7',
+        { requestId: 'entry_1' },
+      ],
+    })
 
     const delivered = await defineInvoke(renderer, modelDriverDeliverPromptResolutionInvokeEventa)({ driverId: DRIVER, publication: PUBLICATION })
-    expect(delivered).toEqual({ ok: true, value: { delivered: 2 } })
+    expect(delivered).toEqual({
+      ok: true,
+      value: { delivered: 2 },
+    })
     // The window that ran the arbitration is the one the service is told about; the driver and the pair are untouched.
-    expect(calls.at(-1)).toEqual({ method: 'deliverPromptResolution', args: ['w7', { driverId: DRIVER, publication: PUBLICATION }] })
+    expect(calls.at(-1)).toEqual({
+      method: 'deliverPromptResolution',
+      args: [
+        'w7',
+        { driverId: DRIVER, publication: PUBLICATION },
+      ],
+    })
   })
 
   it('serves the invokes that are not window-scoped without a sender', async () => {
     const { main, renderer } = createPair()
     const { control, calls } = createControl()
 
-    registerModelDriverHandlers({ context: main, control, resolveSender: () => undefined, logger: SILENT })
+    registerModelDriverHandlers({
+      context: main,
+      control,
+      resolveSender: () => undefined,
+      logger: SILENT,
+    })
 
     expect(await defineInvoke(renderer, modelDriverStateInvokeEventa)()).toEqual(HOST_STATE)
     expect(calls.at(-1)).toEqual({ method: 'snapshot', args: [] })
 
     await defineInvoke(renderer, modelDriverPullRowsInvokeEventa)({ driverId: DRIVER })
-    expect(calls.at(-1)).toEqual({ method: 'pullRows', args: [{ driverId: DRIVER }] })
+    expect(calls.at(-1)).toEqual({
+      method: 'pullRows',
+      args: [
+        { driverId: DRIVER },
+      ],
+    })
 
     await defineInvoke(renderer, modelDriverSetEnabledInvokeEventa)({ driverId: DRIVER, enabled: true })
-    expect(calls.at(-1)).toEqual({ method: 'setEnabled', args: [{ driverId: DRIVER, enabled: true }] })
+    expect(calls.at(-1)).toEqual({
+      method: 'setEnabled',
+      args: [
+        { driverId: DRIVER, enabled: true },
+      ],
+    })
 
     await defineInvoke(renderer, modelDriverWithdrawCuesInvokeEventa)({ kind: CueWithdrawalKind.CANCEL, modelDriverId: DRIVER })
-    expect(calls.at(-1)).toEqual({ method: 'withdraw', args: [{ kind: CueWithdrawalKind.CANCEL, modelDriverId: DRIVER }] })
+    expect(calls.at(-1)).toEqual({
+      method: 'withdraw',
+      args: [
+        { kind: CueWithdrawalKind.CANCEL, modelDriverId: DRIVER },
+      ],
+    })
 
     await defineInvoke(renderer, modelDriverResolveEntrypointInvokeEventa)({ driverId: DRIVER, kind: ModelDriverEntryKind.MOUNT })
-    expect(calls.at(-1)).toEqual({ method: 'resolveEntrypoint', args: [{ driverId: DRIVER, kind: ModelDriverEntryKind.MOUNT }] })
+    expect(calls.at(-1)).toEqual({
+      method: 'resolveEntrypoint',
+      args: [
+        { driverId: DRIVER, kind: ModelDriverEntryKind.MOUNT },
+      ],
+    })
   })
 
   it('refuses every window-scoped invoke when the transport cannot attribute a sender', async () => {
     const { main, renderer } = createPair()
     const { control, calls } = createControl()
 
-    registerModelDriverHandlers({ context: main, control, resolveSender: () => undefined, logger: SILENT })
+    registerModelDriverHandlers({
+      context: main,
+      control,
+      resolveSender: () => undefined,
+      logger: SILENT,
+    })
 
     const refusal = (what: string) => ({
       ok: false,
@@ -277,7 +375,9 @@ describe('the invoke table', () => {
       .toEqual(refusal('readiness report'))
     expect(await defineInvoke(renderer, modelDriverUnregisterMountInvokeEventa)({ mountId: 'mount_1' }))
       .toEqual(refusal('unregistration'))
-    expect(await defineInvoke(renderer, modelDriverSubmitCueInvokeEventa)({ envelope: envelope() }))
+    expect(await defineInvoke(renderer, modelDriverSubmitCueInvokeEventa)({
+      envelope: envelope(),
+    }))
       .toEqual(refusal('transaction'))
     expect(await defineInvoke(renderer, modelDriverEntryResultInvokeEventa)({ requestId: 'entry_1' }))
       .toEqual(refusal('entry result'))

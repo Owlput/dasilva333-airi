@@ -51,7 +51,9 @@ async function loadAnalytics() {
       for (const m of record.messages) {
         if (m.role === 'user' || m.role === 'assistant') {
           totalRaw++
-          const text = typeof m.content === 'string' ? m.content : JSON.stringify(m.content)
+          const text = typeof m.content === 'string'
+            ? m.content
+            : JSON.stringify(m.content)
           uniqueContents.add(text.trim())
         }
       }

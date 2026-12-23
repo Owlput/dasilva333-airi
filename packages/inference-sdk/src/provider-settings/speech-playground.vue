@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { FieldCheckbox, FieldSelect } from '@proj-airi/ui'
 import { computed, onUnmounted, ref, watch } from 'vue'
@@ -87,7 +88,7 @@ async function handleGenerateTestSpeech() {
 
     // Decode audio duration and compute RTF
     try {
-      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
+      const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
       if (AudioContextClass) {
         const ctx = new AudioContextClass()
         const decoded = await ctx.decodeAudioData(response.slice(0))
@@ -112,9 +113,7 @@ async function handleGenerateTestSpeech() {
   }
   catch (error) {
     console.error('Error generating speech:', error)
-    errorMessage.value = error instanceof Error
-      ? error.message
-      : 'An unknown error occurred'
+    errorMessage.value = errorMessageFrom(error) ?? ('An unknown error occurred')
   }
   finally {
     isGenerating.value = false

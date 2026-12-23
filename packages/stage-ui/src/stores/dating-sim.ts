@@ -1,3 +1,5 @@
+import type { StorylinePreset } from '../constants/dating-sim/storylines'
+
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
 import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
@@ -70,17 +72,18 @@ export const useDatingSimStore = defineStore('dating-sim', () => {
 
   const choices = ref<Choice[]>([])
   const currentSubtitle = ref<string>('')
-  const activeStoryline = ref<any | null>(null)
+  const activeStoryline = ref<StorylinePreset | null>(null)
   const customPremise = ref<string>('')
 
   // --- Live2D DSL bridge (Phase 3) ---------------------------------------------
-  // The Live2D model layer (`stage-ui-live2d`) runs the headless DSL VM and publishes
-  // choice menus + intimacy deltas on `live2d-dsl-bridge`. This store subscribes, projects
-  // them into the same `Choice[]` shape DatingSimOverlay already renders, and posts the
-  // user's selection back so the VM can resume. DSL-driven choices carry a `dsl:`-prefixed
-  // id so the overlay can distinguish them from LLM-generated ones without schema changes.
+  // The Live2D DSL VM publishes choice menus plus intimacy deltas on
+  // `live2d-dsl-bridge`. This store maps them to `Choice[]` for DatingSimOverlay
+  // and posts selections back so the VM resumes. DSL choice ids use a `dsl:` prefix
+  // to distinguish them from LLM choices.
   const DSL_BRIDGE_CHANNEL = 'live2d-dsl-bridge'
-  const dslBridge = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(DSL_BRIDGE_CHANNEL) : null
+  const dslBridge = typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel(DSL_BRIDGE_CHANNEL)
+    : null
   const dslRequestId = ref<string | null>(null)
 
   function postDslChoiceSelected(choiceIndex: number) {
@@ -119,7 +122,9 @@ export const useDatingSimStore = defineStore('dating-sim', () => {
     if (route === 'inherit') {
       const cardStore = useAiriCardStore()
       const cardRoute = cardStore.activeCard?.extensions?.airi?.artistry?.spawnMode || 'bg_widget'
-      return cardRoute === 'bg' ? 'background' : cardRoute
+      return cardRoute === 'bg'
+        ? 'background'
+        : cardRoute
     }
     // If bg_widget is selected but AA is off, no new images will arrive per-turn —
     // spawning a widget on every turn would just stack duplicate cover images.
@@ -133,12 +138,12 @@ export const useDatingSimStore = defineStore('dating-sim', () => {
     return route
   })
 
-  let addWidget: any = null
-  let applySizePresetEventa: any = null
-  if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-    const win = window as any
-    const { context } = createContext(win.electron.ipcRenderer as any)
-    const widgetsAdd = defineInvokeEventa<string | undefined, any>('eventa:invoke:electron:windows:widgets:add')
+  let addWidget: unknown = null
+  let applySizePresetEventa: unknown = null
+  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+    const win = window as unknown
+    const { context } = createContext(win.electron.ipcRenderer as unknown)
+    const widgetsAdd = defineInvokeEventa<string | undefined, unknown>('eventa:invoke:electron:windows:widgets:add')
     addWidget = defineInvoke(context, widgetsAdd)
 
     const applySizePresetContract = defineInvokeEventa<void, { target: 'actor' | 'chat', preset?: string }>('eventa:invoke:electron:windows:apply-size-preset')
@@ -294,26 +299,32 @@ Your output MUST be EXACTLY in this JSON format and nothing else:
 
       const result = await llm.generate(
         consciousness.activeModel,
-        provider as any,
+        provider as unknown,
         [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
       )
 
-      const rawText = result.text || (result as any).reasoning || ''
+      const rawText = result.text || (result as unknown).reasoning || ''
       const match = rawText.match(/\{[\s\S]*\}/)
       if (!match)
         throw new Error('No JSON object found in response')
       const object = JSON.parse(match[0])
 
-      const liveChoices = object.topics.slice(0, 4).map((t: any, i: number) => ({
+      const liveChoices = object.topics.slice(0, 4).map((t: unknown, i: number) => ({
         id: `t${i}`,
-        text: typeof t === 'string' ? t : (t.text || ''),
+        text: typeof t === 'string'
+          ? t
+          : (t.text || ''),
         icon: 'i-solar:chat-round-dots-bold-duotone',
         action: 'llm_topic',
-        positiveScoreChange: typeof t === 'object' ? (t.positive ?? 0) : 0,
-        negativeScoreChange: typeof t === 'object' ? (t.negative ?? 0) : 0,
+        positiveScoreChange: typeof t === 'object'
+          ? (t.positive ?? 0)
+          : 0,
+        negativeScoreChange: typeof t === 'object'
+          ? (t.negative ?? 0)
+          : 0,
       }))
 
       triggerTestSyncCustom(liveChoices, object.subtitle || '')
@@ -334,7 +345,7 @@ Your output MUST be EXACTLY in this JSON format and nothing else:
       const cardStore = useAiriCardStore()
       const aaEnabled = cardStore.activeCard?.extensions?.airi?.artistry?.autonomousEnabled ?? false
       if (aaEnabled) {
-        console.log('[DatingSim] Skipping generateLiveChoices: Autonomous Artistry is enabled.')
+        console.info('[DatingSim] Skipping generateLiveChoices: Autonomous Artistry is enabled.')
         return
       }
     }
@@ -363,13 +374,17 @@ Your output MUST be EXACTLY in this JSON format and nothing else:
       const characterName = cardStore.activeCard?.name || 'Companion'
       const rawMessages = chatSession.messages || []
       const relevantMessages = rawMessages
-        .filter((m: any) => m.role === 'user' || m.role === 'assistant')
+        .filter((m: unknown) => m.role === 'user' || m.role === 'assistant')
         .slice(-settings.value.contextDepth)
 
       const chatHistoryText = relevantMessages
-        .map((m: any) => {
-          const speaker = m.role === 'user' ? 'User' : characterName
-          const content = typeof m.content === 'string' ? m.content : ''
+        .map((m: unknown) => {
+          const speaker = m.role === 'user'
+            ? 'User'
+            : characterName
+          const content = typeof m.content === 'string'
+            ? m.content
+            : ''
           return `${speaker}: ${content}`
         })
         .join('\n')
@@ -420,28 +435,34 @@ Generate 4 options for what the User could say next and the subtitle.`
 
       const result = await llm.generate(
         consciousness.activeModel,
-        provider as any,
+        provider as unknown,
         [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
       )
 
-      const rawText = result.text || (result as any).reasoning || ''
+      const rawText = result.text || (result as unknown).reasoning || ''
       const match = rawText.match(/\{[\s\S]*\}/)
       if (!match)
         throw new Error('No JSON object found in response')
       const object = JSON.parse(match[0])
 
-      const liveChoices = object.topics.slice(0, 4).map((t: any, i: number) => {
+      const liveChoices = object.topics.slice(0, 4).map((t: unknown, i: number) => {
         const hasWeights = typeof t === 'object' && t !== null
         return {
           id: `t${i}`,
-          text: hasWeights ? (t.text || '') : t,
+          text: hasWeights
+            ? (t.text || '')
+            : t,
           icon: 'i-solar:chat-round-dots-bold-duotone',
           action: 'llm_topic',
-          positiveScoreChange: hasWeights ? (t.positive ?? 0) : 0,
-          negativeScoreChange: hasWeights ? (t.negative ?? 0) : 0,
+          positiveScoreChange: hasWeights
+            ? (t.positive ?? 0)
+            : 0,
+          negativeScoreChange: hasWeights
+            ? (t.negative ?? 0)
+            : 0,
         }
       })
 
@@ -473,14 +494,14 @@ Generate 4 options for what the User could say next and the subtitle.`
 
       const result = await llm.generate(
         consciousness.activeModel,
-        provider as any,
+        provider as unknown,
         [
           { role: 'system', content: `You are a Dating Sim engine evaluating a user's prompt. The user said: "${userPrompt}". How does this affect Intimacy and Tension? (Range -20 to +20). Your output MUST be EXACTLY in this JSON format: {"intimacyChange": 2, "tensionChange": -5, "mood": "happy"}` },
           { role: 'user', content: 'Output raw JSON only. Do not include markdown backticks or any preamble/postamble.' },
         ],
       )
 
-      const rawText = result.text || (result as any).reasoning || ''
+      const rawText = result.text || (result as unknown).reasoning || ''
       const match = rawText.match(/\{[\s\S]*\}/)
       if (!match)
         throw new Error('No JSON object found in response')
@@ -630,12 +651,23 @@ Generate 4 options for what the User could say next and the subtitle.`
   }
 
   // Cross-Window Sync for testing and runtime state propagation
-  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dating-sim-sync') : null
+  const bc = typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('dating-sim-sync')
+    : null
+  const isBroadcasting = ref(true)
 
   // Watch state changes in main window to broadcast updates automatically
   if (bc && typeof window !== 'undefined') {
     watch(
-      [enabled, variables, settings, activeStoryline, customPremise, choices, currentSubtitle],
+      [
+        enabled,
+        variables,
+        settings,
+        activeStoryline,
+        customPremise,
+        choices,
+        currentSubtitle,
+      ],
       () => {
         // Only broadcast if we are acting as the coordinator/main instance
         // (to prevent recursive loops, the receiver updates values without re-broadcasting)
@@ -658,8 +690,6 @@ Generate 4 options for what the User could say next and the subtitle.`
     )
   }
 
-  const isBroadcasting = ref(true)
-
   if (bc) {
     bc.onmessage = (event) => {
       if (event.data.type === 'sync') {
@@ -675,7 +705,7 @@ Generate 4 options for what the User could say next and the subtitle.`
         // If the coordinator overrode the visible menu (e.g. re-rendered with new choices
         // or cleared), the outstanding DSL selection context no longer maps to what's on
         // screen — drop the pending reply id to avoid resuming the VM against stale state.
-        if (!((payload.choices || []).some((c: any) => typeof c?.id === 'string' && c.id.startsWith('dsl:'))))
+        if (!((payload.choices || []).some((c: unknown) => typeof c?.id === 'string' && c.id.startsWith('dsl:'))))
           dslRequestId.value = null
         // Re-enable broadcasting after DOM tick
         setTimeout(() => {
@@ -738,7 +768,9 @@ Generate 4 options for what the User could say next and the subtitle.`
     if (!binding)
       return
     void cueAdapter.cues.send({
-      cues: [{ kind: CueKind.ACT, actToken: `<|ACT:emotion="${newMood.toLowerCase()}"|>` }],
+      cues: [
+        { kind: CueKind.ACT, actToken: `<|ACT:emotion="${newMood.toLowerCase()}"|>` },
+      ],
       source: CueSource.HOST,
       override: true,
       target: {
@@ -757,10 +789,36 @@ Generate 4 options for what the User could say next and the subtitle.`
 
   function triggerTestSync() {
     const testChoices = [
-      { id: '1', text: 'Give a Present', icon: 'i-solar:gift-bold-duotone', action: 'give_gift', cost: 1 },
-      { id: '2', text: 'Ask about hobbies', icon: 'i-solar:gamepad-bold-duotone', action: 'chat', cost: 1 },
-      { id: '3', text: 'Stare quietly', icon: 'i-solar:eye-bold-duotone', action: 'stare', condition: 'Intimacy greater 50', cost: 2 },
-      { id: '4', text: 'Hold Hands', icon: 'i-solar:hand-heart-bold-duotone', action: 'hold_hands', condition: 'Intimacy greater 70', cost: 3 },
+      {
+        id: '1',
+        text: 'Give a Present',
+        icon: 'i-solar:gift-bold-duotone',
+        action: 'give_gift',
+        cost: 1,
+      },
+      {
+        id: '2',
+        text: 'Ask about hobbies',
+        icon: 'i-solar:gamepad-bold-duotone',
+        action: 'chat',
+        cost: 1,
+      },
+      {
+        id: '3',
+        text: 'Stare quietly',
+        icon: 'i-solar:eye-bold-duotone',
+        action: 'stare',
+        condition: 'Intimacy greater 50',
+        cost: 2,
+      },
+      {
+        id: '4',
+        text: 'Hold Hands',
+        icon: 'i-solar:hand-heart-bold-duotone',
+        action: 'hold_hands',
+        condition: 'Intimacy greater 70',
+        cost: 3,
+      },
     ]
     const testSubtitle = 'They seem to be waiting for your response...'
 
@@ -801,11 +859,13 @@ Generate 4 options for what the User could say next and the subtitle.`
       bc.postMessage({ type: 'clear' })
   }
 
-  if (typeof window !== 'undefined' && (window as any).electron) {
-    const ipcRenderer = (window as any).electron.ipcRenderer
+  if (typeof window !== 'undefined' && (window as unknown).electron) {
+    const ipcRenderer = (window as unknown).electron.ipcRenderer
     if (typeof ipcRenderer.removeAllListeners === 'function') {
-      try { ipcRenderer.removeAllListeners('dating-sim-toggle') }
-      catch (e) {}
+      try {
+        ipcRenderer.removeAllListeners('dating-sim-toggle')
+      }
+      catch {}
     }
     ipcRenderer.on('dating-sim-toggle', () => {
       toggleDatingSim()

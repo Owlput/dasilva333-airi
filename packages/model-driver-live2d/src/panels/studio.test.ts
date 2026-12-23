@@ -49,7 +49,8 @@ function memoryStorage(): HostStorageInterface {
 
 function fakeServices(storage: HostStorageInterface): { services: HostServices, published: ModelPromptPublication[] } {
   const published: ModelPromptPublication[] = []
-  const services = {
+  // These panel paths use only storage and prompt; the rest of the host is intentionally absent.
+  const services: Partial<HostServices> = {
     modelDriverId: 'live2d',
     storage,
     prompt: {
@@ -58,8 +59,8 @@ function fakeServices(storage: HostStorageInterface): { services: HostServices, 
       },
       onResolution: () => () => {},
     },
-  } as unknown as HostServices
-  return { services, published }
+  }
+  return { services: services as HostServices, published }
 }
 
 const RECORD: StoredLive2DModel = {

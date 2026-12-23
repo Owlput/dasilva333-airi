@@ -22,7 +22,9 @@ const minimaxSpeechFields = {
 } satisfies ProviderFormFields<MinimaxSpeechConfig>
 
 function resolveBaseUrl(config: MinimaxSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
+  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
   return raw.replace(/\/+$/, '')
 }
 
@@ -46,7 +48,9 @@ export const providerMinimaxSpeech = defineProvider<MinimaxSpeechConfig>({
   fields: minimaxSpeechFields,
 
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     const baseUrl = resolveBaseUrl(config)
 
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
@@ -89,7 +93,9 @@ export const providerMinimaxSpeech = defineProvider<MinimaxSpeechConfig>({
           return await readSSEAudioStream(
             response,
             // `status: 2` is MiniMax's final summary event, which repeats the audio.
-            event => (event.data?.audio && event.data.status !== 2 ? hexToBytes(event.data.audio as string) : null),
+            event => (event.data?.audio && event.data.status !== 2
+              ? hexToBytes(event.data.audio)
+              : null),
             'audio/mpeg',
           )
         },
@@ -101,43 +107,140 @@ export const providerMinimaxSpeech = defineProvider<MinimaxSpeechConfig>({
 
   extraMethods: {
     listModels: async (): Promise<ModelInfo[]> => [
-      { id: 'speech-2.8-hd', name: 'Speech 2.8 HD', provider: 'minimax-speech', description: 'High-definition TTS model with natural prosody' },
-      { id: 'speech-2.8-turbo', name: 'Speech 2.8 Turbo', provider: 'minimax-speech', description: 'Fast TTS model for low-latency scenarios' },
+      {
+        id: 'speech-2.8-hd',
+        name: 'Speech 2.8 HD',
+        provider: 'minimax-speech',
+        description: 'High-definition TTS model with natural prosody',
+      },
+      {
+        id: 'speech-2.8-turbo',
+        name: 'Speech 2.8 Turbo',
+        provider: 'minimax-speech',
+        description: 'Fast TTS model for low-latency scenarios',
+      },
     ],
     listVoices: async (): Promise<VoiceInfo[]> => [
-      { id: 'English_Graceful_Lady', name: 'Graceful Lady', provider: 'minimax-speech', gender: 'female', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'English_Insightful_Speaker', name: 'Insightful Speaker', provider: 'minimax-speech', gender: 'male', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'English_radiant_girl', name: 'Radiant Girl', provider: 'minimax-speech', gender: 'female', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'English_Persuasive_Man', name: 'Persuasive Man', provider: 'minimax-speech', gender: 'male', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'English_Lucky_Robot', name: 'Lucky Robot', provider: 'minimax-speech', gender: 'neutral', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'English_expressive_narrator', name: 'Expressive Narrator', provider: 'minimax-speech', gender: 'neutral', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'Mandarin_Gentle_Woman', name: 'Gentle Woman', provider: 'minimax-speech', gender: 'female', languages: [{ code: 'zh', title: 'Chinese' }] },
-      { id: 'Mandarin_Steadfast_Man', name: 'Steadfast Man', provider: 'minimax-speech', gender: 'male', languages: [{ code: 'zh', title: 'Chinese' }] },
-      { id: 'Mandarin_Sweet_Girl', name: 'Sweet Girl', provider: 'minimax-speech', gender: 'female', languages: [{ code: 'zh', title: 'Chinese' }] },
-      { id: 'Mandarin_Magnetic_Gentleman', name: 'Magnetic Gentleman', provider: 'minimax-speech', gender: 'male', languages: [{ code: 'zh', title: 'Chinese' }] },
+      {
+        id: 'English_Graceful_Lady',
+        name: 'Graceful Lady',
+        provider: 'minimax-speech',
+        gender: 'female',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'English_Insightful_Speaker',
+        name: 'Insightful Speaker',
+        provider: 'minimax-speech',
+        gender: 'male',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'English_radiant_girl',
+        name: 'Radiant Girl',
+        provider: 'minimax-speech',
+        gender: 'female',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'English_Persuasive_Man',
+        name: 'Persuasive Man',
+        provider: 'minimax-speech',
+        gender: 'male',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'English_Lucky_Robot',
+        name: 'Lucky Robot',
+        provider: 'minimax-speech',
+        gender: 'neutral',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'English_expressive_narrator',
+        name: 'Expressive Narrator',
+        provider: 'minimax-speech',
+        gender: 'neutral',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'Mandarin_Gentle_Woman',
+        name: 'Gentle Woman',
+        provider: 'minimax-speech',
+        gender: 'female',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: 'Mandarin_Steadfast_Man',
+        name: 'Steadfast Man',
+        provider: 'minimax-speech',
+        gender: 'male',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: 'Mandarin_Sweet_Girl',
+        name: 'Sweet Girl',
+        provider: 'minimax-speech',
+        gender: 'female',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: 'Mandarin_Magnetic_Gentleman',
+        name: 'Magnetic Gentleman',
+        provider: 'minimax-speech',
+        gender: 'male',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
     ],
   },
 
   validationRequiredWhen: config => !!config.apiKey?.trim(),
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'minimax-speech:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: (config) => {
-        const resolved = config as MinimaxSpeechConfig
-        const errors: Array<{ error: unknown }> = []
+    validateConfig: [
+      ({ t }) => ({
+        id: 'minimax-speech:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: (config) => {
+          const resolved = config as MinimaxSpeechConfig
+          const errors: Array<{ error: unknown }> = []
 
-        if (typeof resolved.apiKey !== 'string' || !resolved.apiKey.trim())
-          errors.push({ error: new Error('API Key is required.') })
+          if (typeof resolved.apiKey !== 'string' || !resolved.apiKey.trim()) {
+            errors.push({
+              error: new Error('API Key is required.'),
+            })
+          }
 
-        return {
-          errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
-          reasonKey: '',
-          valid: errors.length === 0,
-        }
-      },
-    })],
+          return {
+            errors,
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
+            reasonKey: '',
+            valid: errors.length === 0,
+          }
+        },
+      }),
+    ],
   },
   capabilities: {
     speech: {

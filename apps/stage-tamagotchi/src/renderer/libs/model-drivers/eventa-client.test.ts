@@ -64,7 +64,12 @@ const PUBLICATION: ModelPromptPublication = {
 
 /** The smallest ack the contract accepts: one settled outcome per cue, and none here. */
 function ack(nonce: number): CueAck {
-  return { nonce, modelDriverId: DRIVER, results: [], handled: true }
+  return {
+    nonce,
+    modelDriverId: DRIVER,
+    results: [],
+    handled: true,
+  }
 }
 
 /** Every pair opened by a test, torn down afterwards so one test's channel cannot leak into the next. */
@@ -88,7 +93,10 @@ function createPair() {
     renderer.dispose()
   })
 
-  return { main: main.context, client: createEventaHostClient(renderer.context) }
+  return {
+    main: main.context,
+    client: createEventaHostClient(renderer.context),
+  }
 }
 
 afterEach(() => {
@@ -131,21 +139,37 @@ describe('the eventa host client', () => {
     defineInvokeHandler(main, modelDriverSubmitCueInvokeEventa, async (request) => {
       calls.push('submit-cue')
       seen = request
-      return { ok: true as const, value: { nonce: 42 } }
+      return {
+        ok: true as const,
+        value: { nonce: 42 },
+      }
     })
     defineInvokeHandler(main, modelDriverWithdrawCuesInvokeEventa, async (request) => {
       calls.push('withdraw')
       seen = request
-      return { ok: true as const, value: { kind: request.kind, results: [], count: 0 } }
+      return {
+        ok: true as const,
+        value: { kind: request.kind, results: [], count: 0 },
+      }
     })
     defineInvokeHandler(main, modelDriverResolveEntrypointInvokeEventa, async (request) => {
       calls.push('resolve-entrypoint')
       seen = request
-      return { ok: true as const, value: { specifier: '@proj-airi/x#mount' } }
+      return {
+        ok: true as const,
+        value: { specifier: '@proj-airi/x#mount' },
+      }
     })
     defineInvokeHandler(main, modelDriverStateInvokeEventa, async () => {
       calls.push('state')
-      return { drivers: [], rows: {}, rowsUpdatedAt: {}, rejections: [], legacyRetention: {}, backgroundWindowStarted: false }
+      return {
+        drivers: [],
+        rows: {},
+        rowsUpdatedAt: {},
+        rejections: [],
+        legacyRetention: {},
+        backgroundWindowStarted: false,
+      }
     })
     defineInvokeHandler(main, modelDriverPullRowsInvokeEventa, async (request) => {
       calls.push('pull-rows')
@@ -170,7 +194,10 @@ describe('the eventa host client', () => {
     defineInvokeHandler(main, modelDriverDeliverPromptResolutionInvokeEventa, async (request) => {
       calls.push('deliver-prompt-resolution')
       seen = request
-      return { ok: true as const, value: { delivered: 1 } }
+      return {
+        ok: true as const,
+        value: { delivered: 1 },
+      }
     })
 
     expect(await client.identify()).toEqual({ windowId: 'w7' })
@@ -186,12 +213,17 @@ describe('the eventa host client', () => {
     expect(seen).toEqual({ mountId: 'mount_1', readiness: RendererMountReadinessState.READY_FOR_MODEL })
 
     const envelope: CueEnvelopeInput = {
-      cues: [{ kind: CueKind.LOAD, modelId: 'model_a', profileId: 'profile_a' }],
+      cues: [
+        { kind: CueKind.LOAD, modelId: 'model_a', profileId: 'profile_a' },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: DRIVER, surface: SURFACE, purpose: PURPOSE },
     }
-    expect(await client.submitCue({ envelope })).toEqual({ ok: true, value: { nonce: 42 } })
+    expect(await client.submitCue({ envelope })).toEqual({
+      ok: true,
+      value: { nonce: 42 },
+    })
     // The envelope crosses as the request body; `options` is only present when the caller had any.
     expect((seen as { envelope: CueEnvelopeInput }).envelope).toEqual(envelope)
 
@@ -214,14 +246,23 @@ describe('the eventa host client', () => {
     await client.setEnabled({ driverId: DRIVER, enabled: true })
     expect(seen).toEqual({ driverId: DRIVER, enabled: true })
 
-    await client.sendManagerMessage({ driverId: DRIVER, message: { type: 'list-models' } })
-    expect(seen).toEqual({ driverId: DRIVER, message: { type: 'list-models' } })
+    await client.sendManagerMessage({
+      driverId: DRIVER,
+      message: { type: 'list-models' },
+    })
+    expect(seen).toEqual({
+      driverId: DRIVER,
+      message: { type: 'list-models' },
+    })
 
     await client.sendEntryResult({ requestId: 'entry_1' })
     expect(seen).toEqual({ requestId: 'entry_1' })
 
     const delivered = await client.deliverPromptResolution({ driverId: DRIVER, publication: PUBLICATION })
-    expect(delivered).toEqual({ ok: true, value: { delivered: 1 } })
+    expect(delivered).toEqual({
+      ok: true,
+      value: { delivered: 1 },
+    })
     // The pair travels whole: `delivered: 0` is only meaningful if the publication arrived untouched.
     expect(seen).toEqual({ driverId: DRIVER, publication: PUBLICATION })
 
@@ -246,7 +287,13 @@ describe('the eventa host client', () => {
     const { main, client } = createPair()
 
     const settlement = nextValue<{ nonce: number }>(handler => client.onCueSettled(handler))
-    main.emit(modelDriverCueSettledEventa, { nonce: 3, result: { ok: true, value: ack(3) } })
+    main.emit(modelDriverCueSettledEventa, {
+      nonce: 3,
+      result: {
+        ok: true,
+        value: ack(3),
+      },
+    })
     expect((await settlement).nonce).toBe(3)
 
     const entry = nextValue<{ requestId: string }>(handler => client.onOpenEntry(handler))
@@ -254,7 +301,10 @@ describe('the eventa host client', () => {
     expect((await entry).requestId).toBe('entry_1')
 
     const manager = nextValue<{ driverId: string, message: unknown }>(handler => client.onManagerMessage(handler))
-    main.emit(modelDriverManagerMessageEventa, { driverId: DRIVER, message: { type: 'models' } })
+    main.emit(modelDriverManagerMessageEventa, {
+      driverId: DRIVER,
+      message: { type: 'models' },
+    })
     expect((await manager).message).toEqual({ type: 'models' })
 
     const resolution = nextValue<{ driverId: string, publication: ModelPromptPublication }>(handler => client.onPromptResolution(handler))
@@ -277,10 +327,18 @@ describe('the eventa host client', () => {
         value: {
           nonce: 9,
           modelDriverId: DRIVER,
-          results: [{
-            status: 'resolved',
-            value: { kind: CueKind.CAPTURE, mime: 'image/png', data: bytes.buffer, width: 2, height: 1 },
-          }],
+          results: [
+            {
+              status: 'resolved',
+              value: {
+                kind: CueKind.CAPTURE,
+                mime: 'image/png',
+                data: bytes.buffer,
+                width: 2,
+                height: 1,
+              },
+            },
+          ],
           handled: true,
         },
       },
@@ -313,7 +371,13 @@ describe('the eventa host client', () => {
     main.emit(modelDriverPromptResolutionEventa, undefined as never)
     // A round trip that is known to complete, so "not called" is an assertion rather than a guess about timing.
     const settlement = nextValue(handler => client.onCueSettled(handler))
-    main.emit(modelDriverCueSettledEventa, { nonce: 1, result: { ok: true, value: ack(1) } })
+    main.emit(modelDriverCueSettledEventa, {
+      nonce: 1,
+      result: {
+        ok: true,
+        value: ack(1),
+      },
+    })
     await settlement
 
     expect(called).toBe(0)
@@ -326,16 +390,30 @@ describe('the eventa host client', () => {
 
     main.emit(modelDriverManagerMessageEventa, { driverId: DRIVER, message: 'first' })
     const firstSettlement = nextValue(handler => client.onCueSettled(handler))
-    main.emit(modelDriverCueSettledEventa, { nonce: 1, result: { ok: true, value: ack(1) } })
+    main.emit(modelDriverCueSettledEventa, {
+      nonce: 1,
+      result: {
+        ok: true,
+        value: ack(1),
+      },
+    })
     await firstSettlement
 
     stop()
     main.emit(modelDriverManagerMessageEventa, { driverId: DRIVER, message: 'second' })
     const secondSettlement = nextValue(handler => client.onCueSettled(handler))
-    main.emit(modelDriverCueSettledEventa, { nonce: 2, result: { ok: true, value: ack(2) } })
+    main.emit(modelDriverCueSettledEventa, {
+      nonce: 2,
+      result: {
+        ok: true,
+        value: ack(2),
+      },
+    })
     await secondSettlement
 
-    expect(messages).toEqual([{ driverId: DRIVER, message: 'first' }])
+    expect(messages).toEqual([
+      { driverId: DRIVER, message: 'first' },
+    ])
   })
 
   it('passes a narrowed failure through unchanged rather than throwing', async () => {

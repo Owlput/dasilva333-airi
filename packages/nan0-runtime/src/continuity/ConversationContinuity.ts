@@ -103,7 +103,9 @@ const TERMINAL_STATUSES = new Set<Nan0ContinuityThreadStatus>([
 ])
 
 function unique<T>(values: T[]): T[] {
-  return [...new Set(values)]
+  return [
+    ...new Set(values),
+  ]
 }
 
 function clamp(value: number, min = 0, max = 1): number {
@@ -112,7 +114,9 @@ function clamp(value: number, min = 0, max = 1): number {
 
 function boundedText(value: string, limit: number): string {
   const normalized = value.replace(/\s+/g, ' ').trim()
-  return normalized.length <= limit ? normalized : `${normalized.slice(0, limit - 1).trimEnd()}…`
+  return normalized.length <= limit
+    ? normalized
+    : `${normalized.slice(0, limit - 1).trimEnd()}…`
 }
 
 export function continuityTopicLabels(text: string, limit = 10): string[] {
@@ -123,18 +127,20 @@ export function continuityTopicLabels(text: string, limit = 10): string[] {
 function unresolvedFromInput(turn: Nan0ConversationTurn, text: string): Nan0ContinuityUnresolvedItem[] {
   const questions = text.match(/[^?]{1,280}\?/g)
   const items: Nan0ContinuityUnresolvedItem[] = questions?.length
-    ? [{
-        itemId: `unresolved:${turn.turnId}:question`,
-        kind: 'question',
-        text: boundedText(questions.at(-1)!, 300),
-        actorId: turn.inputActorId,
-        createdAt: turn.startedAt,
-        sourceTurnId: turn.turnId,
-        resolvedAt: null,
-        metadata: { deterministicExtraction: true },
-      }]
+    ? [
+        {
+          itemId: `unresolved:${turn.turnId}:question`,
+          kind: 'question',
+          text: boundedText(questions.at(-1)!, 300),
+          actorId: turn.inputActorId,
+          createdAt: turn.startedAt,
+          sourceTurnId: turn.turnId,
+          resolvedAt: null,
+          metadata: { deterministicExtraction: true },
+        },
+      ]
     : []
-  if (/\b(let'?s|we should|we need to|i need to|remember to)\b/i.test(text)) {
+  if (/\b(?:let'?s|we should|we need to|i need to|remember to)\b/i.test(text)) {
     items.push({
       itemId: `unresolved:${turn.turnId}:intention`,
       kind: 'intention',
@@ -165,10 +171,16 @@ function normalizeUnresolvedItems(items: Nan0ContinuityUnresolvedItem[]): Nan0Co
     if (!item?.itemId)
       continue
     const current = byId.get(item.itemId)
-    if (!current || (item.resolvedAt ?? 0) > (current.resolvedAt ?? 0))
-      byId.set(item.itemId, { ...item, metadata: { ...item.metadata } })
+    if (!current || (item.resolvedAt ?? 0) > (current.resolvedAt ?? 0)) {
+      byId.set(item.itemId, {
+        ...item,
+        metadata: { ...item.metadata },
+      })
+    }
   }
-  return [...byId.values()].sort((a, b) => a.createdAt - b.createdAt || a.itemId.localeCompare(b.itemId))
+  return [
+    ...byId.values(),
+  ].sort((a, b) => a.createdAt - b.createdAt || a.itemId.localeCompare(b.itemId))
 }
 
 function normalizeThread(thread: Nan0ConversationThread): Nan0ConversationThread {
@@ -221,7 +233,9 @@ export function normalizeContinuityState(value: Partial<Nan0ContinuityState> | u
     }
   }
 
-  const threads = [...byId.values()]
+  const threads = [
+    ...byId.values(),
+  ]
     .sort((a, b) => a.createdAt - b.createdAt || a.threadId.localeCompare(b.threadId))
   return {
     schemaVersion: 1,
@@ -235,19 +249,39 @@ function mergeThread(left: Nan0ConversationThread, right: Nan0ConversationThread
     ? right
     : right.updatedAt < left.updatedAt
       ? left
-      : statusRank(right.status) > statusRank(left.status) ? right : left
+      : statusRank(right.status) > statusRank(left.status)
+        ? right
+        : left
   return normalizeThread({
     ...newer,
     createdAt: Math.min(left.createdAt, right.createdAt),
     updatedAt: Math.max(left.updatedAt, right.updatedAt),
     lastActiveAt: Math.max(left.lastActiveAt, right.lastActiveAt),
-    participantActorIds: [...left.participantActorIds, ...right.participantActorIds],
-    topicLabels: [...left.topicLabels, ...right.topicLabels],
-    turnIds: [...left.turnIds, ...right.turnIds],
-    timelineEventIds: [...left.timelineEventIds, ...right.timelineEventIds],
-    unresolvedItems: [...left.unresolvedItems, ...right.unresolvedItems],
+    participantActorIds: [
+      ...left.participantActorIds,
+      ...right.participantActorIds,
+    ],
+    topicLabels: [
+      ...left.topicLabels,
+      ...right.topicLabels,
+    ],
+    turnIds: [
+      ...left.turnIds,
+      ...right.turnIds,
+    ],
+    timelineEventIds: [
+      ...left.timelineEventIds,
+      ...right.timelineEventIds,
+    ],
+    unresolvedItems: [
+      ...left.unresolvedItems,
+      ...right.unresolvedItems,
+    ],
     importance: Math.max(left.importance, right.importance),
-    metadata: { ...left.metadata, ...right.metadata },
+    metadata: {
+      ...left.metadata,
+      ...right.metadata,
+    },
   })
 }
 
@@ -260,9 +294,16 @@ export function mergeContinuityStates(
   const byId = new Map(left.threads.map(thread => [thread.threadId, thread]))
   for (const thread of right.threads) {
     const current = byId.get(thread.threadId)
-    byId.set(thread.threadId, current ? mergeThread(current, thread) : thread)
+    byId.set(thread.threadId, current
+      ? mergeThread(current, thread)
+      : thread)
   }
-  return normalizeContinuityState({ schemaVersion: 1, threads: [...byId.values()] })
+  return normalizeContinuityState({
+    schemaVersion: 1,
+    threads: [
+      ...byId.values(),
+    ],
+  })
 }
 
 export function decayContinuityState(state: Nan0ContinuityState, at: number): Nan0ContinuityState {
@@ -312,7 +353,9 @@ function selectThread(
 
   // 2. Continuation or anaphoric follow-up: prioritize active current thread
   const currentId = state.activeThreadByActorId[actorId]
-  const current = currentId ? candidates.find(thread => thread.threadId === currentId) : undefined
+  const current = currentId
+    ? candidates.find(thread => thread.threadId === currentId)
+    : undefined
   if (continuityChoice === 'continuation_or_followup') {
     if (current)
       return current
@@ -321,7 +364,10 @@ function selectThread(
   // 3. Resumed topic: Jev recognized the user is referencing or resuming an earlier thread
   if (continuityChoice === 'resumed_topic') {
     const scored = candidates
-      .map(thread => ({ thread, score: overlapScore(thread.topicLabels, terms) }))
+      .map(thread => ({
+        thread,
+        score: overlapScore(thread.topicLabels, terms),
+      }))
       .filter(item => item.score > 0)
       .sort((a, b) => b.score - a.score
         || b.thread.activation - a.thread.activation
@@ -350,7 +396,10 @@ function selectThread(
 
   if (!continuityChoice) {
     const scored = candidates
-      .map(thread => ({ thread, score: overlapScore(thread.topicLabels, terms) }))
+      .map(thread => ({
+        thread,
+        score: overlapScore(thread.topicLabels, terms),
+      }))
       .filter(item => item.score > 0)
       .sort((a, b) => b.score - a.score
         || b.thread.activation - a.thread.activation
@@ -369,7 +418,9 @@ function selectThread(
 function replaceThread(state: Nan0ContinuityState, replacement: Nan0ConversationThread): Nan0ContinuityState {
   return normalizeContinuityState({
     schemaVersion: 1,
-    threads: state.threads.map(thread => thread.threadId === replacement.threadId ? replacement : thread),
+    threads: state.threads.map(thread => thread.threadId === replacement.threadId
+      ? replacement
+      : thread),
   })
 }
 
@@ -456,10 +507,16 @@ export function attachPreparedTurnToContinuity(
     lastActiveAt: input.at,
     participantActorIds: [...matched.participantActorIds, input.turn.inputActorId, 'nan0'],
     // New observations are retrieval evidence; retain them ahead of older saturated labels.
-    topicLabels: [...continuityTopicLabels(input.text), ...matched.topicLabels],
+    topicLabels: [
+      ...continuityTopicLabels(input.text),
+      ...matched.topicLabels,
+    ],
     turnIds: [...matched.turnIds, input.turn.turnId],
     timelineEventIds: [...matched.timelineEventIds, input.inputEvent.eventId],
-    unresolvedItems: [...matched.unresolvedItems, ...unresolvedItems],
+    unresolvedItems: [
+      ...matched.unresolvedItems,
+      ...unresolvedItems,
+    ],
     importance: clamp(matched.importance + (unresolvedItems.length ? 0.05 : 0)),
     activation: 1,
     metadata: {
@@ -487,17 +544,19 @@ export function attachTerminalEventToContinuity(
   if (!thread || thread.timelineEventIds.includes(input.event.eventId))
     return state
   const promise = input.actorId === 'nan0' && input.content
-    && /\b(i'?ll|i will|i promise|we should)\b/i.test(input.content)
-    ? [{
-        itemId: `unresolved:${input.turn.turnId}:promise`,
-        kind: 'promise' as const,
-        text: boundedText(input.content, 300),
-        actorId: 'nan0',
-        createdAt: input.event.observedAt,
-        sourceTurnId: input.turn.turnId,
-        resolvedAt: null,
-        metadata: { deterministicExtraction: true },
-      }]
+    && /\b(?:i'?ll|i will|i promise|we should)\b/i.test(input.content)
+    ? [
+        {
+          itemId: `unresolved:${input.turn.turnId}:promise`,
+          kind: 'promise' as const,
+          text: boundedText(input.content, 300),
+          actorId: 'nan0',
+          createdAt: input.event.observedAt,
+          sourceTurnId: input.turn.turnId,
+          resolvedAt: null,
+          metadata: { deterministicExtraction: true },
+        },
+      ]
     : []
   return replaceThread(state, normalizeThread({
     ...thread,
@@ -508,9 +567,15 @@ export function attachTerminalEventToContinuity(
       : thread.participantActorIds,
     timelineEventIds: [...thread.timelineEventIds, input.event.eventId],
     topicLabels: input.content
-      ? [...continuityTopicLabels(input.content), ...thread.topicLabels]
+      ? [
+          ...continuityTopicLabels(input.content),
+          ...thread.topicLabels,
+        ]
       : thread.topicLabels,
-    unresolvedItems: [...thread.unresolvedItems, ...promise],
+    unresolvedItems: [
+      ...thread.unresolvedItems,
+      ...promise,
+    ],
     activation: 1,
   }))
 }
@@ -591,14 +656,19 @@ export function continuityContextForTurn(input: {
   const current = continuity.threads.find(thread => thread.threadId === input.currentThreadId)
   const related = continuity.threads
     .filter(thread => thread.threadId !== input.currentThreadId && !TERMINAL_STATUSES.has(thread.status))
-    .map(thread => ({ thread, score: overlapScore(thread.topicLabels, terms) }))
+    .map(thread => ({
+      thread,
+      score: overlapScore(thread.topicLabels, terms),
+    }))
     .filter(item => item.score > 0 && item.thread.activation >= 0.05)
     .sort((a, b) => b.score - a.score || b.thread.activation - a.thread.activation)
     .map(item => item.thread)
   const selected = [current, ...related].filter(Boolean).slice(0, CONTINUITY_MAX_CONTEXT_THREADS) as Nan0ConversationThread[]
   const emittedSummaries = new Set<string>()
   const threads = selected.map((thread) => {
-    const summary = emittedSummaries.has(thread.summary) ? '' : thread.summary
+    const summary = emittedSummaries.has(thread.summary)
+      ? ''
+      : thread.summary
     if (summary)
       emittedSummaries.add(summary)
     return {

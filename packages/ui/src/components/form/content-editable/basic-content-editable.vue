@@ -36,9 +36,11 @@ let resizeFrame: number | undefined
 function readEditableText(element: HTMLDivElement) {
   // innerText preserves native line breaks, including break-only WebKit drafts.
   // A lone <br> is an empty editor's caret filler; additional breaks are text.
-  // eslint-disable-next-line unicorn/prefer-dom-node-text-content
-  const text = element.innerText.replaceAll('\r\n', '\n')
-  return text.endsWith('\n') ? text.slice(0, -1) : text
+
+  const text = element.textContent.replaceAll('\r\n', '\n')
+  return text.endsWith('\n')
+    ? text.slice(0, -1)
+    : text
 }
 
 function getSelectionOffsets(editable: HTMLDivElement, previousValue: string) {
@@ -50,11 +52,11 @@ function getSelectionOffsets(editable: HTMLDivElement, previousValue: string) {
   if (!anchorNode || !focusNode || !editable.contains(anchorNode) || !editable.contains(focusNode))
     return
 
-  // Native plaintext editing produces text, br, and div nodes, not rich HTML.
-  // Selection serializes their rendered breaks, like innerText. Range.toString only
-  // counts text nodes. Sample each prefix without changing the editing DOM,
-  // then restore both endpoints before the queued selectionchange is delivered.
-  // Clamp the final caret filler to the end of the model's text.
+  // Native plaintext editing yields text, br, and div nodes, not rich HTML.
+  // Selection serializes rendered breaks like innerText, while Range.toString
+  // counts only text nodes. Sample each prefix without changing the DOM, then
+  // restore both endpoints before the queued selectionchange fires. Clamp the
+  // caret filler to the model's text length.
   try {
     selection.setBaseAndExtent(editable, 0, anchorNode, anchorOffset)
     const anchor = Math.min(selection.toString().replaceAll('\r\n', '\n').length, previousValue.length)
@@ -76,8 +78,12 @@ function restoreSelection(editable: HTMLDivElement, previousValue: string, offse
     return
 
   const followsPreviousEnd = offsets.anchor === previousValue.length && offsets.focus === previousValue.length
-  const anchor = followsPreviousEnd ? input.value.length : Math.min(offsets.anchor, input.value.length)
-  const focus = followsPreviousEnd ? input.value.length : Math.min(offsets.focus, input.value.length)
+  const anchor = followsPreviousEnd
+    ? input.value.length
+    : Math.min(offsets.anchor, input.value.length)
+  const focus = followsPreviousEnd
+    ? input.value.length
+    : Math.min(offsets.focus, input.value.length)
   const textNode = editable.firstChild
   if (textNode?.nodeType === Node.TEXT_NODE)
     selection.setBaseAndExtent(textNode, anchor, textNode, focus)
@@ -97,7 +103,9 @@ function syncEditableValue() {
   const selectionOffsets = getSelectionOffsets(editable, previousValue)
   // A trailing line needs one more newline for the caret. Use the same
   // representation as native editing so readEditableText can omit that filler.
-  editable.textContent = input.value.endsWith('\n') ? `${input.value}\n` : input.value
+  editable.textContent = input.value.endsWith('\n')
+    ? `${input.value}\n`
+    : input.value
   restoreSelection(editable, previousValue, selectionOffsets)
 }
 
@@ -174,7 +182,9 @@ function onKeyDown(event: KeyboardEvent) {
  * `paste` / `drop` -> {@link onTransfer} -> `pasteFile`
  */
 function onTransfer(event: ClipboardEvent | DragEvent) {
-  const transfer = event instanceof ClipboardEvent ? event.clipboardData : event.dataTransfer
+  const transfer = event instanceof ClipboardEvent
+    ? event.clipboardData
+    : event.dataTransfer
   if (!transfer || transfer.files.length === 0)
     return
 
@@ -182,7 +192,11 @@ function onTransfer(event: ClipboardEvent | DragEvent) {
   events('pasteFile', Array.from(transfer.files))
 }
 
-watch([input, () => props.defaultHeight, isComposing], () => {
+watch([
+  input,
+  () => props.defaultHeight,
+  isComposing,
+], () => {
   void nextTick(() => {
     syncEditableValue()
     resizeEditable()

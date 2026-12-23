@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
@@ -46,7 +47,7 @@ const resolvedPersona = computed(() => {
   const persona = draftStore.state.persona
 
   if (persona.importedCardDraft) {
-    const rawData = persona.importedCardDraft as any
+    const rawData = persona.importedCardDraft as unknown
     const data = rawData.data || rawData
     return {
       name: data.nickname || data.name || 'AI Companion',
@@ -55,7 +56,12 @@ const resolvedPersona = computed(() => {
       scenario: data.scenario || '',
       systemPrompt: data.system_prompt || data.systemPrompt || '',
       postHistoryInstructions: data.post_history_instructions || data.postHistoryInstructions || DEFAULT_POST_HISTORY_INSTRUCTIONS,
-      greetings: (data.greetings || (data.first_mes ? [data.first_mes, ...(data.alternate_greetings || [])] : [])) as string[],
+      greetings: (data.greetings || (data.first_mes
+        ? [
+            data.first_mes,
+            ...(data.alternate_greetings || []),
+          ]
+        : [])) as string[],
       messageExample: (data.message_example || data.messageExample || []) as [string, string][],
     }
   }
@@ -78,7 +84,7 @@ const resolvedPersona = computed(() => {
     }
   }
 
-  const installedCard = cardStore.getCard(cardId) as any
+  const installedCard = cardStore.getCard(cardId) as unknown
   if (installedCard) {
     const data = installedCard.data || installedCard
     return {
@@ -88,7 +94,12 @@ const resolvedPersona = computed(() => {
       scenario: data.scenario || '',
       systemPrompt: data.system_prompt || data.systemPrompt || '',
       postHistoryInstructions: data.post_history_instructions || data.postHistoryInstructions || DEFAULT_POST_HISTORY_INSTRUCTIONS,
-      greetings: (data.greetings || (data.first_mes ? [data.first_mes, ...(data.alternate_greetings || [])] : [])) as string[],
+      greetings: (data.greetings || (data.first_mes
+        ? [
+            data.first_mes,
+            ...(data.alternate_greetings || []),
+          ]
+        : [])) as string[],
       messageExample: (data.message_example || data.messageExample || []) as [string, string][],
     }
   }
@@ -181,7 +192,9 @@ const compiledCardPayload = computed(() => {
   if (draft.persona.importedCardDraft) {
     const card = JSON.parse(JSON.stringify(draft.persona.importedCardDraft))
     const isV3 = 'data' in card
-    const extTarget = isV3 ? (card.data.extensions = card.data.extensions || {}) : (card.extensions = card.extensions || {})
+    const extTarget = isV3
+      ? (card.data.extensions = card.data.extensions || {})
+      : (card.extensions = card.extensions || {})
     extTarget.airi = extTarget.airi || {}
     extTarget.airi.modules = extTarget.airi.modules || {}
     if (draft.vessel.displayModelId) {
@@ -308,7 +321,7 @@ async function handleFinish() {
           },
           ust: {
             enabled: true,
-            mode: 'mute' as any,
+            mode: 'mute' as unknown,
             customStripChars: '*_[]()<>"\'',
             stripEmojis: true,
             tildeReplacement: '',
@@ -319,7 +332,7 @@ async function handleFinish() {
           },
         }
 
-        speechStore.saveVoiceProfile(newProfile as any)
+        speechStore.saveVoiceProfile(newProfile as unknown)
         userProfileStore.voiceProfileId = profileId
       }
       catch (err) {
@@ -355,7 +368,7 @@ async function handleFinish() {
         },
         ust: {
           enabled: true,
-          mode: 'mute' as any,
+          mode: 'mute' as unknown,
           customStripChars: '*_[]()<>"\'',
           stripEmojis: true,
           tildeReplacement: '',
@@ -366,7 +379,7 @@ async function handleFinish() {
         },
       }
 
-      speechStore.saveVoiceProfile(charVoiceProfile as any)
+      speechStore.saveVoiceProfile(charVoiceProfile as unknown)
       speechStore.activeSpeechProvider = charBaseProvider
       speechStore.activeSpeechModel = charBaseModel
       speechStore.activeSpeechVoiceId = charProfileId
@@ -386,7 +399,7 @@ async function handleFinish() {
     }
     catch (err) {
       console.error('[Onboarding:Step7] Failed to create companion card:', err)
-      const errorMsg = err instanceof Error ? err.message : String(err)
+      const errorMsg = errorMessageFrom(err) ?? (String(err))
       toast.error(`Failed to create companion card: ${errorMsg}`, {
         description: 'Please review your persona selection in Step 4.',
       })

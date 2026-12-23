@@ -41,7 +41,10 @@ export function createChatDataStore(access: ChatDataAccess): ChatDataStore {
 
   function bumpSessionGeneration(sessionId: string) {
     const nextGeneration = getSessionGeneration(sessionId) + 1
-    access.setGenerations({ ...access.getGenerations(), [sessionId]: nextGeneration })
+    access.setGenerations({
+      ...access.getGenerations(),
+      [sessionId]: nextGeneration,
+    })
     return nextGeneration
   }
 
@@ -52,7 +55,9 @@ export function createChatDataStore(access: ChatDataAccess): ChatDataStore {
     if (!sessions[sessionId] || sessions[sessionId].length === 0) {
       access.setSessions({
         ...sessions,
-        [sessionId]: [createInitialMessage()],
+        [sessionId]: [
+          createInitialMessage(),
+        ],
       })
     }
   }
@@ -80,7 +85,9 @@ export function createChatDataStore(access: ChatDataAccess): ChatDataStore {
 
   function resetSession(sessionId: string, createInitialMessage: () => SystemMessage) {
     bumpSessionGeneration(sessionId)
-    setSessionMessages(sessionId, [createInitialMessage()])
+    setSessionMessages(sessionId, [
+      createInitialMessage(),
+    ])
   }
 
   function refreshSystemMessages(createInitialMessage: () => SystemMessage) {
@@ -89,7 +96,10 @@ export function createChatDataStore(access: ChatDataAccess): ChatDataStore {
 
     for (const [sessionId, history] of Object.entries(sessions)) {
       if (history.length > 0 && history[0].role === 'system') {
-        nextSessions[sessionId] = [createInitialMessage(), ...history.slice(1)]
+        nextSessions[sessionId] = [
+          createInitialMessage(),
+          ...history.slice(1),
+        ]
       }
       else {
         nextSessions[sessionId] = history

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { CustomCharacterEntry } from '@proj-airi/stage-ui/stores/custom-characters'
 
-import { useCustomCharactersStore } from '@proj-airi/stage-ui/stores/custom-characters'
 import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
+import { useCustomCharactersStore } from '@proj-airi/stage-ui/stores/custom-characters'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button } from '@proj-airi/ui'
 import {
@@ -85,7 +85,7 @@ async function runTagExtraction() {
       providersStore.providerRuntimeState[providerId].isConfigured = true
     }
 
-    const providerInstance = await providersStore.getProviderInstance<any>(providerId)
+    const providerInstance = await providersStore.getProviderInstance<unknown>(providerId)
     if (!providerInstance) {
       throw new Error('Waifu Diffusion local vision provider unavailable')
     }
@@ -106,7 +106,7 @@ async function runTagExtraction() {
       toast.warning('No visual tags detected in image')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CustomCharacterModal] Vision tagging error:', err)
     toast.error(`Tag extraction failed: ${err.message || err}`)
   }
@@ -170,7 +170,9 @@ function handleNameBlur() {
   if (!trigger.value.trim() && name.value.trim()) {
     const cleanName = name.value.trim().toLowerCase()
     const cleanCp = copyright.value.trim().toLowerCase()
-    trigger.value = cleanCp ? `${cleanName}, ${cleanCp}` : cleanName
+    trigger.value = cleanCp
+      ? `${cleanName}, ${cleanCp}`
+      : cleanName
   }
 }
 

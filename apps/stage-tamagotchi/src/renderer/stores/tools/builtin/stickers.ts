@@ -35,13 +35,15 @@ export function stickersTools(): Tool[] {
           required: ['stickerId'],
         },
       },
-      async execute({ stickerId, x, y, duration }: any) {
+      async execute({ stickerId, x, y, duration }: unknown) {
         const stickersStore = useStickersStore()
         const placement = stickersStore.spawnSticker(stickerId, { x, y, duration })
 
         if (placement && typeof placement === 'object') {
-          const expirationInfo = duration ? ` for ${duration}s` : ''
-          return `Successfully spawned sticker "${stickerId}"${expirationInfo} at (${Math.round((placement as any).x)}%, ${Math.round((placement as any).y)}%).`
+          const expirationInfo = duration
+            ? ` for ${duration}s`
+            : ''
+          return `Successfully spawned sticker "${stickerId}"${expirationInfo} at (${Math.round((placement as unknown).x)}%, ${Math.round((placement as unknown).y)}%).`
         }
         else if (typeof placement === 'string') {
           // Store already provides a helpful message with available labels:

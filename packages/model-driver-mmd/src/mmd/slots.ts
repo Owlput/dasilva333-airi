@@ -30,13 +30,30 @@ export type MorphSlot
     | 'serious'
 
 export const MORPH_SLOTS: readonly MorphSlot[] = [
-  'vowelA', 'vowelI', 'vowelU', 'vowelE', 'vowelO',
-  'blink', 'blinkLeft', 'blinkRight',
-  'smile', 'anger', 'sad', 'surprise', 'troubled', 'serious',
+  'vowelA',
+  'vowelI',
+  'vowelU',
+  'vowelE',
+  'vowelO',
+  'blink',
+  'blinkLeft',
+  'blinkRight',
+  'smile',
+  'anger',
+  'sad',
+  'surprise',
+  'troubled',
+  'serious',
 ]
 
 /** Vowel slots in the order a lip stage would use them (kept for the panel; the view does not lip-sync yet). */
-export const VOWEL_SLOTS: readonly MorphSlot[] = ['vowelA', 'vowelI', 'vowelU', 'vowelE', 'vowelO']
+export const VOWEL_SLOTS: readonly MorphSlot[] = [
+  'vowelA',
+  'vowelI',
+  'vowelU',
+  'vowelE',
+  'vowelO',
+]
 
 /**
  * Ordered candidate morph names per logical slot — legacy table verbatim.
@@ -52,7 +69,13 @@ export const MORPH_CANDIDATES: Record<MorphSlot, readonly string[]> = {
   vowelO: ['お', 'o', 'O'],
   blink: ['まばたき', 'blink', 'Blink'],
   blinkLeft: ['ウィンク', 'ウインク', 'wink', 'Wink'],
-  blinkRight: ['ウィンク右', 'ウインク右', 'ウィンク2', 'wink_r', 'Wink_R'],
+  blinkRight: [
+    'ウィンク右',
+    'ウインク右',
+    'ウィンク2',
+    'wink_r',
+    'Wink_R',
+  ],
   smile: ['笑い', 'にこり', 'わらい', 'smile', 'Smile'],
   anger: ['怒り', 'いかり', 'anger', 'Anger'],
   sad: ['悲しい', '悲しむ', 'sad', 'Sad'],
@@ -110,14 +133,61 @@ export interface EmotionMorphState {
  * from VRM), and a few emotions add a small mouth accent so the face does not read flat.
  */
 export const EMOTION_MORPHS: Record<string, EmotionMorphState> = {
-  happy: { influences: [{ slot: 'smile', value: 0.8 }, { slot: 'vowelA', value: 0.2 }], blendDuration: 0.4 },
-  sad: { influences: [{ slot: 'sad', value: 0.75 }, { slot: 'troubled', value: 0.3 }], blendDuration: 0.4 },
-  angry: { influences: [{ slot: 'anger', value: 0.8 }], blendDuration: 0.3 },
-  surprised: { influences: [{ slot: 'surprise', value: 0.8 }, { slot: 'vowelO', value: 0.4 }], blendDuration: 0.15 },
-  think: { influences: [{ slot: 'troubled', value: 0.5 }, { slot: 'serious', value: 0.4 }], blendDuration: 0.5 },
-  awkward: { influences: [{ slot: 'troubled', value: 0.6 }, { slot: 'smile', value: 0.2 }], blendDuration: 0.4 },
-  question: { influences: [{ slot: 'troubled', value: 0.4 }, { slot: 'surprise', value: 0.2 }], blendDuration: 0.4 },
-  curious: { influences: [{ slot: 'surprise', value: 0.35 }, { slot: 'smile', value: 0.25 }], blendDuration: 0.4 },
+  happy: {
+    influences: [
+      { slot: 'smile', value: 0.8 },
+      { slot: 'vowelA', value: 0.2 },
+    ],
+    blendDuration: 0.4,
+  },
+  sad: {
+    influences: [
+      { slot: 'sad', value: 0.75 },
+      { slot: 'troubled', value: 0.3 },
+    ],
+    blendDuration: 0.4,
+  },
+  angry: {
+    influences: [
+      { slot: 'anger', value: 0.8 },
+    ],
+    blendDuration: 0.3,
+  },
+  surprised: {
+    influences: [
+      { slot: 'surprise', value: 0.8 },
+      { slot: 'vowelO', value: 0.4 },
+    ],
+    blendDuration: 0.15,
+  },
+  think: {
+    influences: [
+      { slot: 'troubled', value: 0.5 },
+      { slot: 'serious', value: 0.4 },
+    ],
+    blendDuration: 0.5,
+  },
+  awkward: {
+    influences: [
+      { slot: 'troubled', value: 0.6 },
+      { slot: 'smile', value: 0.2 },
+    ],
+    blendDuration: 0.4,
+  },
+  question: {
+    influences: [
+      { slot: 'troubled', value: 0.4 },
+      { slot: 'surprise', value: 0.2 },
+    ],
+    blendDuration: 0.4,
+  },
+  curious: {
+    influences: [
+      { slot: 'surprise', value: 0.35 },
+      { slot: 'smile', value: 0.25 },
+    ],
+    blendDuration: 0.4,
+  },
   neutral: { influences: [], blendDuration: 0.6 },
 }
 
@@ -125,4 +195,11 @@ export const EMOTION_MORPHS: Record<string, EmotionMorphState> = {
 export const EMOTION_NAMES: readonly string[] = Object.keys(EMOTION_MORPHS)
 
 /** The expression slots an emotion transition may touch; others are zeroed by the same transition. */
-export const EXPRESSION_SLOTS: readonly MorphSlot[] = ['smile', 'anger', 'sad', 'surprise', 'troubled', 'serious']
+export const EXPRESSION_SLOTS: readonly MorphSlot[] = [
+  'smile',
+  'anger',
+  'sad',
+  'surprise',
+  'troubled',
+  'serious',
+]

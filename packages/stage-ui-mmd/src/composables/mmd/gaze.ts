@@ -66,16 +66,28 @@ export function createGazeController(mesh: SkinnedMesh): GazeController {
   const eyeBones: GazeBone[] = []
   const left = findBone(mesh, LEFT_EYE_NAMES)
   const right = findBone(mesh, RIGHT_EYE_NAMES)
-  if (left)
-    eyeBones.push({ bone: left, rest: left.quaternion.clone() })
-  if (right)
-    eyeBones.push({ bone: right, rest: right.quaternion.clone() })
+  if (left) {
+    eyeBones.push({
+      bone: left,
+      rest: left.quaternion.clone(),
+    })
+  }
+  if (right) {
+    eyeBones.push({
+      bone: right,
+      rest: right.quaternion.clone(),
+    })
+  }
 
   // Fallback: a single both-eyes bone the eyeballs are skinned to directly.
   if (eyeBones.length === 0) {
     const both = findBone(mesh, BOTH_EYES_NAMES)
-    if (both)
-      eyeBones.push({ bone: both, rest: both.quaternion.clone() })
+    if (both) {
+      eyeBones.push({
+        bone: both,
+        rest: both.quaternion.clone(),
+      })
+    }
   }
 
   if (eyeBones.length === 0) {
@@ -88,7 +100,10 @@ export function createGazeController(mesh: SkinnedMesh): GazeController {
 
   const headBoneRaw = findBone(mesh, HEAD_NAMES)
   const headBone: GazeBone | undefined = headBoneRaw
-    ? { bone: headBoneRaw, rest: headBoneRaw.quaternion.clone() }
+    ? {
+        bone: headBoneRaw,
+        rest: headBoneRaw.quaternion.clone(),
+      }
     : undefined
 
   // Smoothed current aim, lerped toward the target each frame.

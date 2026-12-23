@@ -144,7 +144,9 @@ const BUDGET_SAFETY_FACTOR = 0.70
 export function createGPUResourceCoordinator(
   estimatedVRAM: number,
 ): GPUResourceCoordinator {
-  const budget = estimatedVRAM > 0 ? estimatedVRAM * BUDGET_SAFETY_FACTOR : Number.POSITIVE_INFINITY
+  const budget = estimatedVRAM > 0
+    ? estimatedVRAM * BUDGET_SAFETY_FACTOR
+    : Number.POSITIVE_INFINITY
   const allocations = new Map<string, AllocationToken>()
   const evictables = new Map<string, EvictionHandler>()
   const pressureHandlers = new Set<(level: MemoryPressureLevel) => void>()
@@ -177,10 +179,10 @@ export function createGPUResourceCoordinator(
   }
 
   // NOTICE: Active OOM mitigation. Telemetry alone never reclaimed VRAM —
-  // Chromium holds WebGPU buffers until the worker unloads the model — so a
-  // critical event also evicts the oldest registered inactive model. One per
-  // event: repeated allocations re-trigger pressure and evict progressively.
-  // Models without a handler (or reporting live work) are skipped.
+  // Chromium retains WebGPU buffers until the worker unloads the model — so a
+  // critical event evicts the oldest inactive model. One eviction per event lets
+  // repeated allocations trigger further relief. Models without a handler (or
+  // reporting live work) are skipped.
   function evictLeastRecentlyUsedInactive(): void {
     const ordered = Array.from(allocations.values()).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
     for (const token of ordered) {
@@ -237,7 +239,9 @@ export function createGPUResourceCoordinator(
   function getUsage(): GPUResourceUsage {
     return {
       allocated: getAllocated(),
-      budget: budget === Number.POSITIVE_INFINITY ? 0 : budget,
+      budget: budget === Number.POSITIVE_INFINITY
+        ? 0
+        : budget,
       models: Array.from(allocations.keys()),
     }
   }

@@ -9,7 +9,9 @@ describe('providerGoogleGeminiAudioSpeech', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     // The runtime hooks are process-wide, so each test leaves the seam as it found it.
-    configureProviderOnline({ sharedCredential: () => undefined })
+    configureProviderOnline({
+      sharedCredential: () => undefined,
+    })
   })
 
   it('lists the Gemini TTS models', async () => {
@@ -39,14 +41,28 @@ describe('providerGoogleGeminiAudioSpeech', () => {
   })
 
   it('inherits the chat provider key through the runtime seam and synthesises with it', async () => {
-    configureProviderOnline({ sharedCredential: async providerId => providerId === 'google-generative-ai' ? 'shared-gemini-key' : undefined })
+    configureProviderOnline({
+      sharedCredential: async providerId => providerId === 'google-generative-ai'
+        ? 'shared-gemini-key'
+        : undefined,
+    })
 
     const validator = providerGoogleGeminiAudioSpeech.validators!.validateConfig![0]({ t: mockT })
     expect(await validator.validator({ apiKey: '' } as any, { t: mockT })).toMatchObject({ valid: true, reason: '' })
 
     // 'AAAA' is four base64 bytes of PCM, enough to prove the WAV wrap.
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      candidates: [{ content: { parts: [{ inlineData: { data: 'AAAA' } }] } }],
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                inlineData: { data: 'AAAA' },
+              },
+            ],
+          },
+        },
+      ],
     }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -73,9 +89,21 @@ describe('providerGoogleGeminiAudioSpeech', () => {
   })
 
   it('prefers the dedicated key over the inherited one', async () => {
-    configureProviderOnline({ sharedCredential: async () => 'shared-gemini-key' })
+    configureProviderOnline({
+      sharedCredential: async () => 'shared-gemini-key',
+    })
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      candidates: [{ content: { parts: [{ inlineData: { data: 'AAAA' } }] } }],
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                inlineData: { data: 'AAAA' },
+              },
+            ],
+          },
+        },
+      ],
     }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 

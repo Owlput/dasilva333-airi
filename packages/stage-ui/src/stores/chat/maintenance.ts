@@ -26,11 +26,10 @@ export const useChatMaintenanceStore = defineStore('chat-maintenance', () => {
   }
 })
 
-// Pinia HMR accept boundary. Deliberately NO dispose ledger: this module owns
-// no timers, channels, or workers (verified — no setInterval/BroadcastChannel;
-// the only timeout in chat/ is input-bridge's self-clearing ack timer), so
-// there is no prune interval to drain despite the briefing. Pure delegation
-// transfers cleanly. No-op in production (import.meta.hot is undefined).
+// Pinia HMR boundary. No dispose ledger is needed: this module owns no timers,
+// channels, or workers (the only chat timeout is input-bridge's self-clearing ack),
+// so there is no prune interval to drain. Pure delegation transfers cleanly.
+// Hidden in production where import.meta.hot is undefined.
 if (import.meta.hot) {
   import.meta.hot.accept(acceptHMRUpdate(useChatMaintenanceStore, import.meta.hot))
 }

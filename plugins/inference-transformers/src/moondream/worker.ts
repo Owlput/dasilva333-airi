@@ -8,7 +8,7 @@
  * - unload frees model sessions and tensors.
  */
 
-import type { InferenceDevice } from '@proj-airi/inference-sdk/contract'
+import type { InferenceDevice, LoadStreamItem, MoondreamLoadRequest } from '@proj-airi/inference-sdk/contract'
 
 import { AutoProcessor, AutoTokenizer, env, Moondream1ForConditionalGeneration, RawImage } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
@@ -26,26 +26,34 @@ const { context } = createContext()
 export const VLM_MODEL_ID = 'Xenova/moondream2'
 
 let resolvedDevice: InferenceDevice = 'webgpu'
-let model: any = null
-let processor: any = null
-let tokenizer: any = null
+type MoondreamModel = Awaited<ReturnType<typeof Moondream1ForConditionalGeneration.from_pretrained>>
+type MoondreamProcessor = Awaited<ReturnType<typeof AutoProcessor.from_pretrained>>
+type MoondreamTokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>
+
+let model: MoondreamModel | null = null
+let processor: MoondreamProcessor | null = null
+let tokenizer: MoondreamTokenizer | null = null
 let numImageTokens: number | null = null
 
-function disposeTensors(...objs: any[]) {
+function hasDispose(value: unknown): value is { dispose: () => void } {
+  return !!value && typeof value === 'object' && 'dispose' in value && typeof value.dispose === 'function'
+}
+
+function disposeTensors(...objs: unknown[]) {
   for (const obj of objs) {
     if (!obj)
       continue
-    if (typeof obj.dispose === 'function') {
+    if (hasDispose(obj)) {
       try {
         obj.dispose()
       }
       catch {}
     }
     else if (typeof obj === 'object') {
-      for (const key of Object.keys(obj)) {
-        if (obj[key] && typeof obj[key].dispose === 'function') {
+      for (const value of Object.values(obj)) {
+        if (hasDispose(value)) {
           try {
-            obj[key].dispose()
+            value.dispose()
           }
           catch {}
         }
@@ -54,7 +62,7 @@ function disposeTensors(...objs: any[]) {
   }
 }
 
-defineStreamInvokeHandler(context, moondreamLoadEvent, toStreamHandler<any, any>(async ({ payload, emit }) => {
+defineStreamInvokeHandler(context, moondreamLoadEvent, toStreamHandler<MoondreamLoadRequest, LoadStreamItem>(async ({ payload, emit }) => {
   // Determine device
   const negotiated = await resolveInferenceDevice(payload?.device ?? 'webgpu')
   if (negotiated.downgraded)
@@ -68,21 +76,33 @@ defineStreamInvokeHandler(context, moondreamLoadEvent, toStreamHandler<any, any>
 
   const hfToken = payload?.hfToken
   if (hfToken) {
-    (env as any).customHeaders = {
+    (env as typeof env & { customHeaders?: Record<string, string> }).customHeaders = {
       Authorization: `Bearer ${hfToken}`,
     }
   }
 
-  const progressCallback = (progress: any) => {
+  const progressCallback = (progress: unknown) => {
+    const p = progress as {
+      progress?: number
+      file?: string
+      status?: string
+      name?: string
+      loaded?: number
+      total?: number
+    }
     emit({
       kind: 'progress',
       payload: {
         phase: 'download',
-        percent: typeof progress?.progress === 'number' ? Math.round(progress.progress) : -1,
-        message: progress?.file ? `Downloading ${progress.file}` : (progress?.status || 'Downloading Moondream2 model weights...'),
-        file: progress?.file || progress?.name,
-        loaded: progress?.loaded,
-        total: progress?.total,
+        percent: typeof p?.progress === 'number'
+          ? Math.round(p.progress)
+          : -1,
+        message: p?.file
+          ? `Downloading ${p.file}`
+          : (p?.status || 'Downloading Moondream2 model weights...'),
+        file: p?.file || p?.name,
+        loaded: p?.loaded,
+        total: p?.total,
       },
     })
   }
@@ -113,7 +133,10 @@ defineStreamInvokeHandler(context, moondreamLoadEvent, toStreamHandler<any, any>
       message: 'Compiling WebGPU shaders and preparing model sessions...',
     },
   })
-  emit({ kind: 'ready', info: { device: resolvedDevice } })
+  emit({
+    kind: 'ready',
+    info: { device: resolvedDevice },
+  })
 }))
 
 defineInvokeHandler(context, moondreamProcessEvent, async ({ imageUrl, prompt }) => {
@@ -122,18 +145,19 @@ defineInvokeHandler(context, moondreamProcessEvent, async ({ imageUrl, prompt })
   }
 
   let image: RawImage | null = null
-  let visionInputs: any = null
-  let textInputs: any = null
-  let feat: any = null
-  let output: any = null
+  let visionInputs: Awaited<ReturnType<MoondreamProcessor>> | null = null
+  let textInputs: Awaited<ReturnType<MoondreamTokenizer>> | null = null
+  let feat: { image_features: { dims: number[] } } | null = null
+  let output: Awaited<ReturnType<MoondreamModel['generate']>> | null = null
 
   try {
     image = await RawImage.fromURL(imageUrl)
     visionInputs = await processor(image)
 
     const imageTokens: number = numImageTokens ?? await (async () => {
-      feat = await model.sessions.vision_encoder.run({ pixel_values: visionInputs.pixel_values })
-      const count = feat.image_features.dims[1] as number
+      const featureOutput = await model.sessions.vision_encoder.run({ pixel_values: visionInputs.pixel_values })
+      feat = featureOutput
+      const count = featureOutput.image_features.dims[1] as number
       numImageTokens = count
       return count
     })()
@@ -152,10 +176,12 @@ defineInvokeHandler(context, moondreamProcessEvent, async ({ imageUrl, prompt })
       do_sample: false,
     })
 
-    const decoded = tokenizer.batch_decode(output, { skip_special_tokens: false }) as string[]
+    const decoded = tokenizer.batch_decode(output as Parameters<MoondreamTokenizer['batch_decode']>[0], { skip_special_tokens: false }) as string[]
     const raw = decoded[0] ?? ''
     const answerIdx = raw.lastIndexOf('Answer:')
-    let text = (answerIdx >= 0 ? raw.slice(answerIdx + 'Answer:'.length) : raw)
+    let text = (answerIdx >= 0
+      ? raw.slice(answerIdx + 'Answer:'.length)
+      : raw)
       .replace(/<\|endoftext\|>/g, '')
       .trim()
 

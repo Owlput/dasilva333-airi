@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ElectronMcpStdioConfigFile, ElectronMcpStdioRuntimeStatus, ElectronMcpToolDescriptor } from '../../../../shared/eventa'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { tryGetMcpToolBridge } from '@proj-airi/stage-ui/stores/mcp-tool-bridge'
 import { Button } from '@proj-airi/ui'
@@ -16,7 +17,7 @@ import {
   electronSelectDirectories,
 } from '../../../../shared/eventa'
 
-console.log('[MCP] Settings module loaded')
+console.info('[MCP] Settings module loaded')
 
 const openConfigFile = useElectronEventaInvoke(electronMcpOpenConfigFile)
 const applyAndRestart = useElectronEventaInvoke(electronMcpApplyAndRestart)
@@ -144,7 +145,7 @@ async function handleAddDirectory(serverName: string) {
     lastActionMessage.value = `Added ${selected.length} directory path(s) to ${serverName}`
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
   }
   finally {
     isBusy.value = false
@@ -174,7 +175,7 @@ async function handleRemoveDirectory(serverName: string, pathToRemove: string) {
     lastActionMessage.value = `Removed directory from ${serverName}`
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
   }
   finally {
     isBusy.value = false
@@ -190,7 +191,9 @@ async function handleAddPresetDirectory(serverName: string, presetSuffix: string
       return
 
     // Resolve sensible home directory path prefix
-    const home = typeof process !== 'undefined' && process.env?.HOME ? process.env.HOME : '/Users'
+    const home = typeof process !== 'undefined' && process.env?.HOME
+      ? process.env.HOME
+      : '/Users'
     const fullPath = `${home}/${presetSuffix}`
 
     const existingArgs = currentConfig.args || ['-y', '@modelcontextprotocol/server-filesystem']
@@ -214,7 +217,7 @@ async function handleAddPresetDirectory(serverName: string, presetSuffix: string
     lastActionMessage.value = `Added preset path "${fullPath}" to ${serverName}`
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
   }
   finally {
     isBusy.value = false
@@ -238,7 +241,7 @@ async function handleDeleteServer(serverName: string) {
     lastActionMessage.value = `Deleted server "${serverName}"`
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
   }
   finally {
     isBusy.value = false
@@ -258,7 +261,7 @@ async function refreshStatus() {
   isBusy.value = true
   errorMessage.value = ''
 
-  console.log('[MCP] Refreshing status via Bridge...')
+  console.info('[MCP] Refreshing status via Bridge...')
 
   try {
     const bridge = tryGetMcpToolBridge()
@@ -266,7 +269,7 @@ async function refreshStatus() {
       throw new Error('MCP tool bridge is not available in this runtime.')
     }
 
-    console.log('[MCP] Bridge found:', bridge)
+    console.info('[MCP] Bridge found:', bridge)
 
     // Use Bridge for runtime data
     const [resStatus, resTools, resConfig] = await Promise.allSettled([
@@ -276,7 +279,7 @@ async function refreshStatus() {
     ])
 
     if (resStatus.status === 'fulfilled' && resStatus.value) {
-      console.log('[MCP] Bridge Runtime status loaded:', resStatus.value)
+      console.info('[MCP] Bridge Runtime status loaded:', resStatus.value)
       status.value = resStatus.value
     }
     else if (resStatus.status === 'rejected') {
@@ -285,7 +288,7 @@ async function refreshStatus() {
     }
 
     if (resTools.status === 'fulfilled' && resTools.value) {
-      console.log(`[MCP] Bridge Tools loaded: ${resTools.value.length} tools`)
+      console.info(`[MCP] Bridge Tools loaded: ${resTools.value.length} tools`)
       tools.value = resTools.value
     }
 
@@ -295,7 +298,7 @@ async function refreshStatus() {
 
     // Fallback Mock Data ONLY if IPC totally failed or returned nothing
     if (!status.value?.servers?.length) {
-      console.log('[MCP] No servers found from bridge, loading mock data...')
+      console.info('[MCP] No servers found from bridge, loading mock data...')
       status.value = {
         path: status.value?.path || 'mcp.json (Fallback)',
         updatedAt: Date.now(),
@@ -311,7 +314,7 @@ async function refreshStatus() {
       }
     }
   }
-  catch (error) {
+  catch {
     console.warn('[MCP] Bridge is not yet available, falling back to IPC or mock.')
     // Fallback to direct IPC if bridge is missing
     try {
@@ -327,7 +330,15 @@ async function refreshStatus() {
       status.value = {
         path: 'mcp.json (Bridge Missing)',
         updatedAt: Date.now(),
-        servers: [{ name: 'Bridge Sync Failure', state: 'error', command: '', args: [], pid: null }],
+        servers: [
+          {
+            name: 'Bridge Sync Failure',
+            state: 'error',
+            command: '',
+            args: [],
+            pid: null,
+          },
+        ],
       }
     }
   }
@@ -344,7 +355,7 @@ async function handleOpenConfigFile() {
     lastActionMessage.value = `Configuration file opened at: ${result.path}`
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
   }
   finally {
     isBusy.value = false
@@ -361,7 +372,7 @@ async function handleApplyAndRestart() {
     return result
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
     throw error
   }
   finally {
@@ -392,8 +403,8 @@ const fetchRegistry = useDebounceFn(async (query: string) => {
     if (currentSeq !== latestSearchSeq)
       return
 
-    const rawServers: any[] = data.servers || []
-    let servers: RegistryServer[] = rawServers.map((entry: any) => {
+    const rawServers: unknown[] = data.servers || []
+    let servers: RegistryServer[] = rawServers.map((entry: unknown) => {
       const s = entry.server || entry
       const pkg = s.packages?.[0]
       return {
@@ -514,7 +525,10 @@ function getInstallState(server: RegistryServer): {
   const requiredArgs = primaryPkg.packageArguments?.filter(a => a.isRequired && !a.default).map(a => a.name) || []
 
   if (requiredEnv.length > 0 || requiredArgs.length > 0) {
-    const missing = [...requiredEnv, ...requiredArgs].join(', ')
+    const missing = [
+      ...requiredEnv,
+      ...requiredArgs,
+    ].join(', ')
     return {
       canInstall: false,
       label: 'Config Required',
@@ -558,7 +572,9 @@ async function handleInstall(server: RegistryServer) {
     // Specialized Official Filesystem MCP preset
     else if (isOfficialFilesystemPreset(server)) {
       slug = 'filesystem'
-      const home = typeof process !== 'undefined' && process.env?.HOME ? process.env.HOME : '/Users'
+      const home = typeof process !== 'undefined' && process.env?.HOME
+        ? process.env.HOME
+        : '/Users'
       args = [
         '-y',
         '@modelcontextprotocol/server-filesystem',
@@ -569,7 +585,9 @@ async function handleInstall(server: RegistryServer) {
     }
     else if (primaryPkg) {
       const pkgId = primaryPkg.identifier || server.package_name || slug
-      const pkgSpec = primaryPkg.version ? `${pkgId}@${primaryPkg.version}` : pkgId
+      const pkgSpec = primaryPkg.version
+        ? `${pkgId}@${primaryPkg.version}`
+        : pkgId
       args.push(pkgSpec)
 
       // Append fixed/default package arguments if specified
@@ -610,7 +628,9 @@ async function handleInstall(server: RegistryServer) {
         [slug]: {
           command,
           args,
-          ...(env ? { env } : {}),
+          ...(env
+            ? { env }
+            : {}),
           enabled: true,
         },
       },
@@ -632,7 +652,7 @@ async function handleInstall(server: RegistryServer) {
     }
   }
   catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : String(error)
+    errorMessage.value = errorMessageFrom(error) ?? (String(error))
   }
   finally {
     isBusy.value = false
@@ -640,10 +660,16 @@ async function handleInstall(server: RegistryServer) {
 }
 
 function isInstalled(serverOrName: RegistryServer | string) {
-  const name = typeof serverOrName === 'string' ? serverOrName : serverOrName.name
-  const pkg = typeof serverOrName === 'string' ? '' : serverOrName.package_name || ''
+  const name = typeof serverOrName === 'string'
+    ? serverOrName
+    : serverOrName.name
+  const pkg = typeof serverOrName === 'string'
+    ? ''
+    : serverOrName.package_name || ''
   const slug = name.toLowerCase().replace(/\s+/g, '-')
-  const pkgSlug = pkg ? pkg.toLowerCase().replace(/\s+/g, '-') : ''
+  const pkgSlug = pkg
+    ? pkg.toLowerCase().replace(/\s+/g, '-')
+    : ''
 
   return !!config.value?.mcpServers?.[slug]
     || (!!pkgSlug && !!config.value?.mcpServers?.[pkgSlug])

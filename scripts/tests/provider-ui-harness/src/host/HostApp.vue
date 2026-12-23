@@ -37,7 +37,7 @@ const harness = createHarness({
   translate: key => t(key),
 })
 
-;(window as unknown as { __harness: typeof harness }).__harness = harness
+Object.assign(window, { __harness: harness })
 console.info(`[host] setup: harness installed with ${harness.providers.length} providers`)
 
 onMounted(() => {

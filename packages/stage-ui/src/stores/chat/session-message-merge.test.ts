@@ -9,11 +9,28 @@ import { mergeLoadedSessionMessages } from './session-message-merge'
 describe('mergeLoadedSessionMessages', () => {
   it('keeps stored history when the in-memory session only has the placeholder system message', () => {
     const storedMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 1, id: 'system-stored' },
-      { role: 'assistant', content: 'saved reply', createdAt: 2, id: 'assistant-1', slices: [], tool_results: [] },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 1,
+        id: 'system-stored',
+      },
+      {
+        role: 'assistant',
+        content: 'saved reply',
+        createdAt: 2,
+        id: 'assistant-1',
+        slices: [],
+        tool_results: [],
+      },
     ]
     const currentMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 3, id: 'system-current' },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 3,
+        id: 'system-current',
+      },
     ]
 
     assert.equal(mergeLoadedSessionMessages(storedMessages, currentMessages), storedMessages)
@@ -21,12 +38,34 @@ describe('mergeLoadedSessionMessages', () => {
 
   it('appends in-flight messages when IndexedDB finishes loading after a new send starts', () => {
     const storedMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 1, id: 'system-stored' },
-      { role: 'assistant', content: 'older reply', createdAt: 2, id: 'assistant-1', slices: [], tool_results: [] },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 1,
+        id: 'system-stored',
+      },
+      {
+        role: 'assistant',
+        content: 'older reply',
+        createdAt: 2,
+        id: 'assistant-1',
+        slices: [],
+        tool_results: [],
+      },
     ]
     const currentMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 3, id: 'system-current' },
-      { role: 'user', content: 'latest prompt', createdAt: 4, id: 'user-2' },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 3,
+        id: 'system-current',
+      },
+      {
+        role: 'user',
+        content: 'latest prompt',
+        createdAt: 4,
+        id: 'user-2',
+      },
     ]
 
     assert.deepEqual(mergeLoadedSessionMessages(storedMessages, currentMessages), [
@@ -37,11 +76,21 @@ describe('mergeLoadedSessionMessages', () => {
 
   it('does not duplicate messages that are already present in storage', () => {
     const storedMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 1, id: 'system-stored' },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 1,
+        id: 'system-stored',
+      },
       { role: 'user', content: 'latest prompt', createdAt: 4 },
     ]
     const currentMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 3, id: 'system-current' },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 3,
+        id: 'system-current',
+      },
       { role: 'user', content: 'latest prompt', createdAt: 4 },
     ]
 
@@ -50,12 +99,36 @@ describe('mergeLoadedSessionMessages', () => {
 
   it('does not duplicate messages when IDs differ or are missing across windows', () => {
     const storedMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 1, id: 'system-stored' },
-      { role: 'assistant', content: 'proactive quote', createdAt: 1000, id: 'nanoid-A', slices: [], tool_results: [] },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 1,
+        id: 'system-stored',
+      },
+      {
+        role: 'assistant',
+        content: 'proactive quote',
+        createdAt: 1000,
+        id: 'nanoid-A',
+        slices: [],
+        tool_results: [],
+      },
     ]
     const currentMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 3, id: 'system-current' },
-      { role: 'assistant', content: 'proactive quote', createdAt: 1000, id: 'nanoid-B', slices: [], tool_results: [] },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 3,
+        id: 'system-current',
+      },
+      {
+        role: 'assistant',
+        content: 'proactive quote',
+        createdAt: 1000,
+        id: 'nanoid-B',
+        slices: [],
+        tool_results: [],
+      },
     ]
 
     assert.equal(mergeLoadedSessionMessages(storedMessages, currentMessages), storedMessages)
@@ -63,12 +136,36 @@ describe('mergeLoadedSessionMessages', () => {
 
   it('does not duplicate messages with identical content within 2s timestamp jitter', () => {
     const storedMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 1, id: 'system-stored' },
-      { role: 'assistant', content: 'proactive quote', createdAt: 1000, id: 'nanoid-A', slices: [], tool_results: [] },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 1,
+        id: 'system-stored',
+      },
+      {
+        role: 'assistant',
+        content: 'proactive quote',
+        createdAt: 1000,
+        id: 'nanoid-A',
+        slices: [],
+        tool_results: [],
+      },
     ]
     const currentMessages: ChatHistoryItem[] = [
-      { role: 'system', content: 'system', createdAt: 3, id: 'system-current' },
-      { role: 'assistant', content: 'proactive quote', createdAt: 1050, id: 'nanoid-C', slices: [], tool_results: [] },
+      {
+        role: 'system',
+        content: 'system',
+        createdAt: 3,
+        id: 'system-current',
+      },
+      {
+        role: 'assistant',
+        content: 'proactive quote',
+        createdAt: 1050,
+        id: 'nanoid-C',
+        slices: [],
+        tool_results: [],
+      },
     ]
 
     assert.equal(mergeLoadedSessionMessages(storedMessages, currentMessages), storedMessages)

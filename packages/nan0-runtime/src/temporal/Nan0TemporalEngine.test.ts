@@ -78,7 +78,13 @@ function intention(overrides: Partial<Nan0PendingIntention> = {}): Nan0PendingIn
     turnId: null,
     continuityThreadIds: [],
     relationshipIds: [],
-    trigger: { schemaVersion: 1, triggerId: 'trigger-1', type: 'at-time', at: minute, metadata: {} },
+    trigger: {
+      schemaVersion: 1,
+      triggerId: 'trigger-1',
+      type: 'at-time',
+      at: minute,
+      metadata: {},
+    },
     earliestAt: 0,
     dueAt: minute,
     expiresAt: null,
@@ -143,16 +149,18 @@ function thread(overrides: Partial<Nan0ConversationThread> = {}): Nan0Conversati
     turnIds: ['turn-1'],
     timelineEventIds: ['event-1'],
     summary: 'An unfinished factual thread.',
-    unresolvedItems: [{
-      itemId: 'item-1',
-      kind: 'question',
-      text: 'Unfinished?',
-      actorId: 'kyo',
-      createdAt: 0,
-      sourceTurnId: 'turn-1',
-      resolvedAt: null,
-      metadata: {},
-    }],
+    unresolvedItems: [
+      {
+        itemId: 'item-1',
+        kind: 'question',
+        text: 'Unfinished?',
+        actorId: 'kyo',
+        createdAt: 0,
+        sourceTurnId: 'turn-1',
+        resolvedAt: null,
+        metadata: {},
+      },
+    ],
     importance: 0.9,
     activation: 0.5,
     metadata: {},
@@ -267,16 +275,61 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
     const evaluate = evaluator()
     let temporal = createEmptyTemporalState(clock)
     temporal.lastKyoInteractionAt = 0
-    temporal = evaluate(temporal, clock, { configuration: { absenceThresholds: [{ thresholdId: 'short', durationMs: minute, severity: 'significant', minimumSignificance: 0 }] } }).temporal
+    temporal = evaluate(temporal, clock, {
+      configuration: {
+        absenceThresholds: [
+          {
+            thresholdId: 'short',
+            durationMs: minute,
+            severity: 'significant',
+            minimumSignificance: 0,
+          },
+        ],
+      },
+    }).temporal
     clock.advance({ wallMs: minute })
-    const crossed = evaluate(temporal, clock, { configuration: { absenceThresholds: [{ thresholdId: 'short', durationMs: minute, severity: 'significant', minimumSignificance: 0 }] }, context: context({ relationships: [relationship()] }) })
+    const crossed = evaluate(temporal, clock, {
+      configuration: {
+        absenceThresholds: [
+          {
+            thresholdId: 'short',
+            durationMs: minute,
+            severity: 'significant',
+            minimumSignificance: 0,
+          },
+        ],
+      },
+      context: context({
+        relationships: [
+          relationship(),
+        ],
+      }),
+    })
     expect(crossed.created).toHaveLength(1)
     expect(crossed.created[0]).toMatchObject({ eventType: 'absence-threshold', subjectActorId: 'kyo' })
-    expect(evaluate(crossed.temporal, clock, { configuration: { absenceThresholds: [{ thresholdId: 'short', durationMs: minute, severity: 'significant', minimumSignificance: 0 }] } }).created).toEqual([])
+    expect(evaluate(crossed.temporal, clock, {
+      configuration: {
+        absenceThresholds: [
+          {
+            thresholdId: 'short',
+            durationMs: minute,
+            severity: 'significant',
+            minimumSignificance: 0,
+          },
+        ],
+      },
+    }).created).toEqual([])
   })
 
   it('resets absence evidence after a new Kyo interaction', () => {
-    const engine = resetTemporalAbsenceInterval({ ...createEmptyTemporalEngineState(), absence: { intervalId: 'old', startedAt: 0, crossedThresholdIds: ['short'] } }, { at: minute, intervalId: 'new' })
+    const engine = resetTemporalAbsenceInterval({
+      ...createEmptyTemporalEngineState(),
+      absence: {
+        intervalId: 'old',
+        startedAt: 0,
+        crossedThresholdIds: ['short'],
+      },
+    }, { at: minute, intervalId: 'new' })
     expect(engine.absence).toEqual({ intervalId: 'new', startedAt: minute, crossedThresholdIds: [] })
   })
 
@@ -284,9 +337,25 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
     const clock = new ControllableNan0Clock({ wallTime: 2 * minute })
     const evaluate = evaluator()
     const temporal = createEmptyTemporalState(clock)
-    temporal.engine = { ...createEmptyTemporalEngineState(), initializedAt: 0, localPhase: 'late-night', absence: { intervalId: 'second', startedAt: minute, crossedThresholdIds: [] } }
+    temporal.engine = {
+      ...createEmptyTemporalEngineState(),
+      initializedAt: 0,
+      localPhase: 'late-night',
+      absence: { intervalId: 'second', startedAt: minute, crossedThresholdIds: [] },
+    }
     temporal.lastKyoInteractionAt = minute
-    const result = evaluate(temporal, clock, { configuration: { absenceThresholds: [{ thresholdId: 'short', durationMs: minute, severity: 'significant', minimumSignificance: 0 }] } })
+    const result = evaluate(temporal, clock, {
+      configuration: {
+        absenceThresholds: [
+          {
+            thresholdId: 'short',
+            durationMs: minute,
+            severity: 'significant',
+            minimumSignificance: 0,
+          },
+        ],
+      },
+    })
     expect(result.created[0].evidenceKey).toBe('absence:second:short')
   })
 
@@ -296,25 +365,44 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
     const temporal = createEmptyTemporalState(clock)
     temporal.lastShutdownAt = minute
     temporal.lastResumeAt = 10 * minute
-    const once = evaluate(temporal, clock, { reason: 'session-resume', configuration: { meaningfulShutdownGapMs: minute } })
+    const once = evaluate(temporal, clock, {
+      reason: 'session-resume',
+      configuration: { meaningfulShutdownGapMs: minute },
+    })
     expect(once.created.some(item => item.eventType === 'shutdown-gap')).toBe(true)
-    expect(evaluate(once.temporal, clock, { reason: 'session-resume', configuration: { meaningfulShutdownGapMs: minute } }).created).toEqual([])
+    expect(evaluate(once.temporal, clock, {
+      reason: 'session-resume',
+      configuration: { meaningfulShutdownGapMs: minute },
+    }).created).toEqual([])
   })
 
   it('links an overdue intention without mutating its lifecycle', () => {
     const clock = new ControllableNan0Clock({ wallTime: 3 * minute })
     const source = intention()
     const snapshot = structuredClone(source)
-    const result = evaluator()(createEmptyTemporalState(clock), clock, { configuration: { intentionOverdueMs: minute }, context: context({ intentions: [source] }) })
+    const result = evaluator()(createEmptyTemporalState(clock), clock, {
+      configuration: { intentionOverdueMs: minute },
+      context: context({
+        intentions: [source],
+      }),
+    })
     const overdue = result.created.find(item => item.eventType === 'intention-overdue')
-    expect(overdue).toMatchObject({ relatedIntentionIds: ['intention-1'], status: 'recorded' })
+    expect(overdue).toMatchObject({
+      relatedIntentionIds: ['intention-1'],
+      status: 'recorded',
+    })
     expect(source).toEqual(snapshot)
   })
 
   it('detects a stalled goal without changing its status or progress', () => {
     const clock = new ControllableNan0Clock({ wallTime: 2 * day })
     const source = goal()
-    const result = evaluator()(createEmptyTemporalState(clock), clock, { configuration: { goalStalledMs: day, minimumObservationSignificance: 0 }, context: context({ goals: [source] }) })
+    const result = evaluator()(createEmptyTemporalState(clock), clock, {
+      configuration: { goalStalledMs: day, minimumObservationSignificance: 0 },
+      context: context({
+        goals: [source],
+      }),
+    })
     expect(result.created.find(item => item.eventType === 'goal-stalled')?.relatedGoalIds).toEqual(['goal-1'])
     expect(source).toMatchObject({ status: 'active', progress: 0.2 })
   })
@@ -322,8 +410,15 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
   it('detects lingering continuity without changing thread membership', () => {
     const clock = new ControllableNan0Clock({ wallTime: 2 * day })
     const source = thread()
-    const result = evaluator()(createEmptyTemporalState(clock), clock, { configuration: { continuityLingeringMs: day, minimumObservationSignificance: 0 }, context: context({ continuityThreads: [source] }) })
-    expect(result.created.find(item => item.eventType === 'continuity-lingering')).toMatchObject({ relatedTurnIds: ['turn-1'] })
+    const result = evaluator()(createEmptyTemporalState(clock), clock, {
+      configuration: { continuityLingeringMs: day, minimumObservationSignificance: 0 },
+      context: context({
+        continuityThreads: [source],
+      }),
+    })
+    expect(result.created.find(item => item.eventType === 'continuity-lingering')).toMatchObject({
+      relatedTurnIds: ['turn-1'],
+    })
     expect(source.turnIds).toEqual(['turn-1'])
   })
 
@@ -331,18 +426,47 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
     const clock = new ControllableNan0Clock({ wallTime: 2 * minute })
     const source = relationship({ importance: 1 })
     const temporal = createEmptyTemporalState(clock)
-    temporal.engine = { ...createEmptyTemporalEngineState(), initializedAt: 0, localPhase: 'late-night', absence: { intervalId: 'absence', startedAt: 0, crossedThresholdIds: [] } }
+    temporal.engine = {
+      ...createEmptyTemporalEngineState(),
+      initializedAt: 0,
+      localPhase: 'late-night',
+      absence: { intervalId: 'absence', startedAt: 0, crossedThresholdIds: [] },
+    }
     temporal.lastKyoInteractionAt = 0
-    const result = evaluator()(temporal, clock, { configuration: { absenceThresholds: [{ thresholdId: 'short', durationMs: minute, severity: 'notable', minimumSignificance: 0 }] }, context: context({ relationships: [source] }) })
+    const result = evaluator()(temporal, clock, {
+      configuration: {
+        absenceThresholds: [
+          {
+            thresholdId: 'short',
+            durationMs: minute,
+            severity: 'notable',
+            minimumSignificance: 0,
+          },
+        ],
+      },
+      context: context({
+        relationships: [source],
+      }),
+    })
     expect(result.created[0].significance).toBeGreaterThan(0)
     expect(source.importance).toBe(1)
   })
 
   it('records a low-confidence backward jump and blocks time eligibility', () => {
     const clock = new ControllableNan0Clock({ wallTime: 10 * minute, monotonicTime: 100, confidence: 0.4 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'p', createAdjustmentId: () => 'boot' })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'p',
+      createAdjustmentId: () => 'boot',
+    })
     clock.advance({ wallMs: -2 * minute, monotonicMs: minute })
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'p', createAdjustmentId: () => 'backward' })
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'p',
+      createAdjustmentId: () => 'backward',
+    })
     const result = evaluator()(temporal, clock)
     expect(result.clockTrusted).toBe(false)
     expect(result.created.find(item => item.eventType === 'clock-adjusted')?.metadata.adjustmentId).toBe('backward')
@@ -350,22 +474,63 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
 
   it('records a low-confidence forward jump and blocks overdue intention evidence', () => {
     const clock = new ControllableNan0Clock({ wallTime: 0, monotonicTime: 0, confidence: 0.4 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'p', createAdjustmentId: () => 'boot' })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'p',
+      createAdjustmentId: () => 'boot',
+    })
     clock.advance({ wallMs: 10 * minute, monotonicMs: minute })
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'p', createAdjustmentId: () => 'forward' })
-    const result = evaluator()(temporal, clock, { configuration: { intentionOverdueMs: 0 }, context: context({ intentions: [intention()] }) })
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'p',
+      createAdjustmentId: () => 'forward',
+    })
+    const result = evaluator()(temporal, clock, {
+      configuration: { intentionOverdueMs: 0 },
+      context: context({
+        intentions: [
+          intention(),
+        ],
+      }),
+    })
     expect(result.clockTrusted).toBe(false)
     expect(result.created.some(item => item.eventType === 'intention-overdue')).toBe(false)
   })
 
   it('keeps a low-confidence clock anomaly blocked across later evaluations', () => {
     const clock = new ControllableNan0Clock({ wallTime: 0, monotonicTime: 0, confidence: 0.4 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'p', createAdjustmentId: () => 'boot' })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'p',
+      createAdjustmentId: () => 'boot',
+    })
     clock.advance({ wallMs: 10 * minute, monotonicMs: minute })
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'p', createAdjustmentId: () => 'forward' })
-    const first = evaluator()(temporal, clock, { configuration: { intentionOverdueMs: 0 }, context: context({ intentions: [intention()] }) })
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'p',
+      createAdjustmentId: () => 'forward',
+    })
+    const first = evaluator()(temporal, clock, {
+      configuration: { intentionOverdueMs: 0 },
+      context: context({
+        intentions: [
+          intention(),
+        ],
+      }),
+    })
     clock.advance({ wallMs: minute, monotonicMs: minute })
-    const second = evaluator()(first.temporal, clock, { configuration: { intentionOverdueMs: 0 }, context: context({ intentions: [intention()] }) })
+    const second = evaluator()(first.temporal, clock, {
+      configuration: { intentionOverdueMs: 0 },
+      context: context({
+        intentions: [
+          intention(),
+        ],
+      }),
+    })
 
     expect(first.clockTrusted).toBe(false)
     expect(second.clockTrusted).toBe(false)
@@ -375,10 +540,20 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
 
   it('records timezone and daylight-offset changes without duration reinterpretation', () => {
     const clock = new ControllableNan0Clock({ wallTime: hour, timezone: 'Zone/A', timezoneOffsetMinutes: -360 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'p', createAdjustmentId: () => 'boot' })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'p',
+      createAdjustmentId: () => 'boot',
+    })
     clock.setTimezone('Zone/B', -300)
     let adjustmentId = 0
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'p', createAdjustmentId: () => `adjust-${++adjustmentId}` })
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'p',
+      createAdjustmentId: () => `adjust-${++adjustmentId}`,
+    })
     const result = evaluator()(temporal, clock)
     expect(result.created.filter(item => item.eventType === 'clock-adjusted')).toHaveLength(2)
     expect(clock.elapsedWall(0)).toBe(hour)
@@ -387,8 +562,21 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
   it('bounds multiple eligible temporal events to two observations', () => {
     const clock = new ControllableNan0Clock({ wallTime: 2 * day })
     const result = evaluator()(createEmptyTemporalState(clock), clock, {
-      configuration: { goalStalledMs: day, continuityLingeringMs: day, minimumObservationSignificance: 0, maxObservationsPerEvaluation: 2 },
-      context: context({ goals: [goal(), goal({ goalId: 'goal-2' })], continuityThreads: [thread()] }),
+      configuration: {
+        goalStalledMs: day,
+        continuityLingeringMs: day,
+        minimumObservationSignificance: 0,
+        maxObservationsPerEvaluation: 2,
+      },
+      context: context({
+        goals: [
+          goal(),
+          goal({ goalId: 'goal-2' }),
+        ],
+        continuityThreads: [
+          thread(),
+        ],
+      }),
     })
     expect(result.created.length).toBeGreaterThan(2)
     expect(result.eligible).toHaveLength(2)
@@ -397,31 +585,91 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
   it('persists factual duration and threshold without emotional interpretation', () => {
     const clock = new ControllableNan0Clock({ wallTime: 2 * minute })
     const temporal = createEmptyTemporalState(clock)
-    temporal.engine = { ...createEmptyTemporalEngineState(), initializedAt: 0, localPhase: 'late-night', absence: { intervalId: 'absence', startedAt: 0, crossedThresholdIds: [] } }
+    temporal.engine = {
+      ...createEmptyTemporalEngineState(),
+      initializedAt: 0,
+      localPhase: 'late-night',
+      absence: { intervalId: 'absence', startedAt: 0, crossedThresholdIds: [] },
+    }
     temporal.lastKyoInteractionAt = 0
-    const result = evaluator()(temporal, clock, { configuration: { absenceThresholds: [{ thresholdId: 'short', durationMs: minute, severity: 'significant', minimumSignificance: 0 }] } })
+    const result = evaluator()(temporal, clock, {
+      configuration: {
+        absenceThresholds: [
+          {
+            thresholdId: 'short',
+            durationMs: minute,
+            severity: 'significant',
+            minimumSignificance: 0,
+          },
+        ],
+      },
+    })
     expect(result.created[0]).toMatchObject({ observedDurationMs: 2 * minute, thresholdMs: minute })
     expect(JSON.stringify(result.created[0])).not.toMatch(/abandon|lonely|unbearable/i)
   })
 
   it('begins and settles one event without reopening it', () => {
-    const base = { ...createEmptyTemporalEngineState(), events: [event({ status: 'eligible' })] }
+    const base = {
+      ...createEmptyTemporalEngineState(),
+      events: [
+        event({ status: 'eligible' }),
+      ],
+    }
     const begun = beginTemporalEventEvaluation(base, { temporalEventId: 'temporal-1', observationId: 'observation-1', at: 2 })
-    const handled = settleTemporalEventEvaluation(begun, { temporalEventId: 'temporal-1', at: 3, thoughtId: 'thought-1', decisionId: 'decision-1', resolution: 'SILENCE' })
-    expect(handled.events[0]).toMatchObject({ status: 'handled', evaluationCount: 1, observationId: 'observation-1', thoughtId: 'thought-1' })
+    const handled = settleTemporalEventEvaluation(begun, {
+      temporalEventId: 'temporal-1',
+      at: 3,
+      thoughtId: 'thought-1',
+      decisionId: 'decision-1',
+      resolution: 'SILENCE',
+    })
+    expect(handled.events[0]).toMatchObject({
+      status: 'handled',
+      evaluationCount: 1,
+      observationId: 'observation-1',
+      thoughtId: 'thought-1',
+    })
     expect(beginTemporalEventEvaluation(handled, { temporalEventId: 'temporal-1', observationId: 'observation-2', at: 4 }).events[0].evaluationCount).toBe(1)
   })
 
   it('prevents a stale writer from deleting or reopening handled events', () => {
-    const handled = { ...createEmptyTemporalEngineState(), revision: 5, events: [event({ status: 'handled', evaluationCount: 1, handledAt: 5 })] }
-    const stale = { ...createEmptyTemporalEngineState(), revision: 4, events: [event({ status: 'eligible' })] }
+    const handled = {
+      ...createEmptyTemporalEngineState(),
+      revision: 5,
+      events: [
+        event({ status: 'handled', evaluationCount: 1, handledAt: 5 }),
+      ],
+    }
+    const stale = {
+      ...createEmptyTemporalEngineState(),
+      revision: 4,
+      events: [
+        event({ status: 'eligible' }),
+      ],
+    }
     expect(mergeTemporalEngineStates(handled, stale).events[0]).toMatchObject({ status: 'handled', evaluationCount: 1 })
     expect(mergeTemporalEngineStates(handled, createEmptyTemporalEngineState()).events).toHaveLength(1)
   })
 
   it('union-preserves event references during merge', () => {
-    const left = { ...createEmptyTemporalEngineState(), revision: 1, events: [event({ relatedGoalIds: ['goal-1'] })] }
-    const right = { ...createEmptyTemporalEngineState(), revision: 2, events: [event({ relatedGoalIds: ['goal-2'] })] }
+    const left = {
+      ...createEmptyTemporalEngineState(),
+      revision: 1,
+      events: [
+        event({
+          relatedGoalIds: ['goal-1'],
+        }),
+      ],
+    }
+    const right = {
+      ...createEmptyTemporalEngineState(),
+      revision: 2,
+      events: [
+        event({
+          relatedGoalIds: ['goal-2'],
+        }),
+      ],
+    }
     expect(mergeTemporalEngineStates(left, right).events[0].relatedGoalIds).toEqual(['goal-1', 'goal-2'])
   })
 
@@ -432,7 +680,15 @@ describe('nan0TemporalEngine pure evidence and eligibility', () => {
       ...createEmptyTemporalEngineState(),
       initializedAt: 0,
       localPhase: 'late-night',
-      sleep: { status: 'sleeping', sleepId: 'sleep-1', startedAt: 0, expectedWakeAt: minute, maximumWakeAt: hour, wakeConditionId: 'wake-1', metadata: {} },
+      sleep: {
+        status: 'sleeping',
+        sleepId: 'sleep-1',
+        startedAt: 0,
+        expectedWakeAt: minute,
+        maximumWakeAt: hour,
+        wakeConditionId: 'wake-1',
+        metadata: {},
+      },
     }
     const result = evaluator()(temporal, clock)
     expect(result.temporal.engine.sleep).toMatchObject({ status: 'sleeping', sleepId: 'sleep-1' })

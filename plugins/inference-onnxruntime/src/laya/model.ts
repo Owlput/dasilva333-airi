@@ -7,6 +7,8 @@
 
 import type { LayaDecideRequest, LoadStreamItem } from '@proj-airi/inference-sdk/contract'
 
+import type { LayaQuestion } from './prep'
+
 import { AutoTokenizer } from '@huggingface/transformers'
 
 import * as ort from '@proj-airi/onnx-runner'
@@ -17,6 +19,10 @@ import { LAYA_CACHE_NAME } from './store'
 export type LayaPrecision = 'int8' | 'fp16'
 export type LayaBackend = 'wasm' | 'webgpu'
 
+type LayaTokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>> & {
+  cls_token_id?: number
+}
+
 export const LAYA_HF_REPO = 'tozp/laya-onnx'
 export const LAYA_INT8_MODEL_FILE = 'model_int8.onnx'
 export const LAYA_FP16_MODEL_FILE = 'model_fp16.onnx'
@@ -24,7 +30,7 @@ export const LAYA_FP16_MODEL_FILE = 'model_fp16.onnx'
 /** What a loaded model stage is: the two things every decision needs. */
 export interface LayaModelStage {
   session: ort.InferenceSession
-  tokenizer: any
+  tokenizer: LayaTokenizer
   precision: LayaPrecision
   backend: LayaBackend
 }
@@ -50,7 +56,7 @@ export interface LayaDecideResponse {
 
 let activeSession: ort.InferenceSession | null = null
 let activeBackend: LayaBackend | null = null
-let activeTokenizer: any = null
+let activeTokenizer: LayaTokenizer | null = null
 let activePrecision: LayaPrecision | null = null
 let runLock: Promise<unknown> = Promise.resolve()
 
@@ -93,7 +99,10 @@ async function downloadFile(fileName: string, onProgress?: (loaded: number, tota
   // with `--unlimited-storage`; caching is best-effort, so the session is built from these bytes and only the next run re-downloads.
   try {
     await cache?.put(fileUrl, new Response(bytes, {
-      headers: { 'content-length': String(received), 'content-type': 'application/octet-stream' },
+      headers: {
+        'content-length': String(received),
+        'content-type': 'application/octet-stream',
+      },
     }))
   }
   catch (error) {
@@ -118,10 +127,14 @@ async function ensureSession(
     return activeSession
 
   ort.configureOrt()
-  const targetFile = precision === 'fp16' ? LAYA_FP16_MODEL_FILE : LAYA_INT8_MODEL_FILE
+  const targetFile = precision === 'fp16'
+    ? LAYA_FP16_MODEL_FILE
+    : LAYA_INT8_MODEL_FILE
   const fileUrl = `https://huggingface.co/${LAYA_HF_REPO}/resolve/main/${targetFile}`
   const cache = await openCache()
-  const cached = cache ? await cache.match(fileUrl) : undefined
+  const cached = cache
+    ? await cache.match(fileUrl)
+    : undefined
   let bytes: Uint8Array
   if (cached) {
     bytes = new Uint8Array(await cached.arrayBuffer())
@@ -129,7 +142,16 @@ async function ensureSession(
   else if (cache) {
     bytes = await downloadFile(targetFile, (loaded, total) => emit?.({
       kind: 'progress',
-      payload: { phase: 'download', percent: total > 0 ? Math.round((loaded / total) * 100) : -1, message: targetFile, file: targetFile, loaded, total },
+      payload: {
+        phase: 'download',
+        percent: total > 0
+          ? Math.round((loaded / total) * 100)
+          : -1,
+        message: targetFile,
+        file: targetFile,
+        loaded,
+        total,
+      },
     }))
   }
   else {
@@ -142,11 +164,18 @@ async function ensureSession(
     throw new Error(`Laya model is truncated (${bytes.byteLength} bytes). Evicted; retry load.`)
   }
 
-  emit?.({ kind: 'progress', payload: { phase: 'compile', percent: -1, message: `Compiling ${targetFile} (${targetEp})...` } })
-  const executionProviders: string[] = targetEp === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm']
+  emit?.({
+    kind: 'progress',
+    payload: { phase: 'compile', percent: -1, message: `Compiling ${targetFile} (${targetEp})...` },
+  })
+  const executionProviders: string[] = targetEp === 'webgpu'
+    ? ['webgpu', 'wasm']
+    : ['wasm']
   // NOTICE: fp16 ModernBERT trips SimplifiedLayerNormFusion at level 'all'
   // (GetIndexFromName: InsertedPrecisionFreeCast not found); 'basic' skips it.
-  const optLevel: 'basic' | 'all' = precision === 'fp16' ? 'basic' : 'all'
+  const optLevel: 'basic' | 'all' = precision === 'fp16'
+    ? 'basic'
+    : 'all'
   try {
     activeSession = await ort.InferenceSession.create(bytes, { executionProviders, graphOptimizationLevel: optLevel })
   }
@@ -158,10 +187,13 @@ async function ensureSession(
   return activeSession
 }
 
-async function ensureTokenizer(emit?: (item: LoadStreamItem) => void): Promise<any> {
+async function ensureTokenizer(emit?: (item: LoadStreamItem) => void): Promise<LayaTokenizer> {
   if (activeTokenizer)
     return activeTokenizer
-  emit?.({ kind: 'progress', payload: { phase: 'download', percent: -1, message: 'Loading Laya tokenizer...' } })
+  emit?.({
+    kind: 'progress',
+    payload: { phase: 'download', percent: -1, message: 'Loading Laya tokenizer...' },
+  })
   activeTokenizer = await AutoTokenizer.from_pretrained(LAYA_HF_REPO)
   return activeTokenizer
 }
@@ -192,7 +224,12 @@ export async function loadLayaModel(options: LoadLayaModelOptions): Promise<Laya
     ensureSession(options.precision, options.backend, options.emit),
     ensureTokenizer(options.emit),
   ])
-  return { session, tokenizer, precision: options.precision, backend: options.backend }
+  return {
+    session,
+    tokenizer,
+    precision: options.precision,
+    backend: options.backend,
+  }
 }
 
 /** Drop the resident stage. The host reclaims the runtime's memory. */
@@ -231,16 +268,19 @@ export async function decideWithLayaModel(
 
   const encodeText = (txt: string): number[] => {
     const out = tokenizer(txt, { add_special_tokens: false })
-    const data = out.input_ids.ort_tensor?.cpuData || out.input_ids.data
-    return Array.from(data, (v: any) => Number(v))
+    const data = out.input_ids.data
+    return Array.from(data, (v: unknown) => Number(v))
   }
 
   const items = qids.map((qid) => {
-    const q = toInternal((req.questions as any)[qid])
+    const q = toInternal(req.questions[qid] as LayaQuestion)
     const opts = renderOptions(q)
     const scrub = (s: string) => s.split('[MASK]').join(' ')
     let headIds = encodeText(`${q.t} question: ${scrub(q.ins)}`)
-    let optIds = opts.map(o => [maskId, ...encodeText(` ${scrub(o)}`).slice(0, 48)])
+    let optIds = opts.map(o => [
+      maskId,
+      ...encodeText(` ${scrub(o)}`).slice(0, 48),
+    ])
     const total = (xs: number[][]) => xs.reduce((s, o) => s + o.length, 0)
     let optBudget = headMaxLen - total(optIds)
     if (optBudget < 16) {
@@ -259,7 +299,12 @@ export async function decideWithLayaModel(
     const room = Math.max(0, maxLen - seq.length - 1)
     const st = encodeText(scrub(serializeState(req.state))).slice(0, room)
     seq.push(...st, sepId)
-    return { q, ids: seq.slice(0, maxLen), markers: markers.filter(m => m < maxLen), qtype: QTYPES[q.t] ?? 0 }
+    return {
+      q,
+      ids: seq.slice(0, maxLen),
+      markers: markers.filter(m => m < maxLen),
+      qtype: QTYPES[q.t] ?? 0,
+    }
   })
 
   const n = items.length
@@ -319,13 +364,15 @@ export async function decideWithLayaModel(
   }
 
   try {
-    const logitsTensor = out!.logits || (out as any).output
+    const logitsTensor = out!.logits || out!.output
     const logits = logitsTensor?.data
     if (!(logits instanceof Float32Array))
-      throw new Error('Laya worker: unexpected logits dtype')
+      throw new TypeError('Laya worker: unexpected logits dtype')
     const answers = decodeAnswers(logits, items, K, qids)
     return {
-      model: `laya-${model.precision}${model.backend === 'webgpu' ? '-webgpu' : ''}`,
+      model: `laya-${model.precision}${model.backend === 'webgpu'
+        ? '-webgpu'
+        : ''}`,
       answers,
       usage: { input_tokens: nTokens, output_tokens: 0 },
       latency_ms: Math.round(performance.now() - start),
@@ -334,7 +381,7 @@ export async function decideWithLayaModel(
   finally {
     if (out) {
       for (const t of Object.values(out))
-        (t as any)?.dispose?.()
+        t.dispose?.()
     }
   }
 }

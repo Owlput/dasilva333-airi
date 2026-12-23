@@ -36,8 +36,12 @@ function buildVideoContext(site: VideoSite, video: HTMLVideoElement, includeProg
   const channel = normalizeText(findChannelName(site))
   const url = location.href
   const videoId = extractVideoId(site, url)
-  const durationSec = Number.isFinite(video.duration) ? Math.floor(video.duration) : undefined
-  const currentTimeSec = includeProgress && Number.isFinite(video.currentTime) ? Math.floor(video.currentTime) : undefined
+  const durationSec = Number.isFinite(video.duration)
+    ? Math.floor(video.duration)
+    : undefined
+  const currentTimeSec = includeProgress && Number.isFinite(video.currentTime)
+    ? Math.floor(video.currentTime)
+    : undefined
   const rect = video.getBoundingClientRect()
 
   return {
@@ -50,9 +54,18 @@ function buildVideoContext(site: VideoSite, video: HTMLVideoElement, includeProg
     currentTimeSec,
     isPlaying: !video.paused && !video.ended,
     isMuted: video.muted,
-    volume: Number.isFinite(video.volume) ? Number(video.volume.toFixed(2)) : undefined,
-    playbackRate: Number.isFinite(video.playbackRate) ? Number(video.playbackRate.toFixed(2)) : undefined,
-    playerSize: rect.width && rect.height ? { width: Math.round(rect.width), height: Math.round(rect.height) } : undefined,
+    volume: Number.isFinite(video.volume)
+      ? Number(video.volume.toFixed(2))
+      : undefined,
+    playbackRate: Number.isFinite(video.playbackRate)
+      ? Number(video.playbackRate.toFixed(2))
+      : undefined,
+    playerSize: rect.width && rect.height
+      ? {
+          width: Math.round(rect.width),
+          height: Math.round(rect.height),
+        }
+      : undefined,
   }
 }
 
@@ -228,11 +241,17 @@ function observeVideo(site: VideoSite) {
     if (!video)
       return
 
-    safeSend({ type: 'content:video', payload: buildVideoContext(site, video, includeProgress) })
+    safeSend({
+      type: 'content:video',
+      payload: buildVideoContext(site, video, includeProgress),
+    })
   }
 
   const sendPage = () => {
-    safeSend({ type: 'content:page', payload: buildPageContext(site) })
+    safeSend({
+      type: 'content:page',
+      payload: buildPageContext(site),
+    })
   }
 
   const onPlayback = () => sendVideo(true)
@@ -317,7 +336,10 @@ function observeVideo(site: VideoSite) {
 
 export function startContentObserver() {
   const site = detectSiteFromUrl(location.href)
-  safeSend({ type: 'content:page', payload: buildPageContext(site) })
+  safeSend({
+    type: 'content:page',
+    payload: buildPageContext(site),
+  })
   const stopVideo = observeVideo(site)
 
   browser.runtime.onMessage.addListener((message: BackgroundToContentMessage) => {

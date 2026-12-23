@@ -1,14 +1,13 @@
 #!/usr/bin/env node
-
+import fs from 'node:fs'
 /**
  * Project Fork Explorer — Automated Upstream R&D Reconnaissance & API Fingerprinting
  *
  * Scans GitHub forks of moeru-ai/airi for structural innovations, API method calls,
  * and package additions across curated fingerprint profiles.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -24,31 +23,65 @@ const PROFILES = {
   'telegram-modern': {
     name: 'Modern Telegram Integration',
     description: 'In-app Telegram bot engine or Eventa SDK ingestion (excluding legacy sidecar)',
-    signatures: ['grammy', 'telegraf', '@proj-airi/plugin-telegram', 'telegram-bot-api', 'TelegramBot', 'TelegramClient'],
+    signatures: [
+      'grammy',
+      'telegraf',
+      '@proj-airi/plugin-telegram',
+      'telegram-bot-api',
+      'TelegramBot',
+      'TelegramClient',
+    ],
     excludePaths: ['services/telegram/'],
   },
   'browser-ml': {
     name: 'In-Browser Machine Learning & WebGPU',
     description: 'Local WebGPU / WASM ML models and pipeline execution',
-    signatures: ['@huggingface/transformers', '@xenova/transformers', 'tesseract.js', 'onnxruntime-web', '@mlc-ai/web-llm'],
+    signatures: [
+      '@huggingface/transformers',
+      '@xenova/transformers',
+      'tesseract.js',
+      'onnxruntime-web',
+      '@mlc-ai/web-llm',
+    ],
     excludePaths: [],
   },
   'live2d-dsl': {
     name: 'Live2D DSL & State Machine Runtime',
     description: 'VarFloats, intimacy sandbox, and Live2D manifest VM',
-    signatures: ['varfloats', 'VarFloats', 'intimacy', 'dslActive', 'motion3.json', 'cubism-sdk', 'expression_map'],
+    signatures: [
+      'varfloats',
+      'VarFloats',
+      'intimacy',
+      'dslActive',
+      'motion3.json',
+      'cubism-sdk',
+      'expression_map',
+    ],
     excludePaths: [],
   },
   'vrm-touch-ik': {
     name: 'VRM 3D Touch, Raycasting & Kinematics',
     description: 'Direct 3D VRM mouse dragging, body part raycasting, and IK solvers',
-    signatures: ['Raycaster.intersectObject', 'getNormalizedBoneNode', 'setFromNormalAndCoplanarPoint', 'ikTarget', 'draggedPart'],
+    signatures: [
+      'Raycaster.intersectObject',
+      'getNormalizedBoneNode',
+      'setFromNormalAndCoplanarPoint',
+      'ikTarget',
+      'draggedPart',
+    ],
     excludePaths: [],
   },
   'rwkv-vector-rag': {
     name: 'WebGPU RWKV & Vector RAG Engine',
     description: 'State delta salience, safetensors loading, or local vector indexing',
-    signatures: ['web-rwkv', 'safetensors', 'perLayerCosine', 'voy-search', 'duckdb-wasm', 'hnswlib'],
+    signatures: [
+      'web-rwkv',
+      'safetensors',
+      'perLayerCosine',
+      'voy-search',
+      'duckdb-wasm',
+      'hnswlib',
+    ],
     excludePaths: [],
   },
 }
@@ -61,14 +94,12 @@ function getArg(flag, defaultValue = null) {
     return args[idx + 1]
   return defaultValue
 }
-const hasFlag = flag => args.includes(flag)
-
 const profileArg = getArg('--profile', 'all')
 const limitArg = Number.parseInt(getArg('--limit', '15'), 10)
 const daysArg = Number.parseInt(getArg('--days', '30'), 10)
 const outputFile = getArg('--output', DEFAULT_REPORT_FILE)
-const isDryRun = hasFlag('--dry-run')
-const skipValidate = hasFlag('--skip-validate')
+const isDryRun = args.includes('--dry-run')
+const skipValidate = args.includes('--skip-validate')
 
 // GitHub Token / Auth Helper
 function getGitHubToken() {
@@ -88,14 +119,14 @@ function ghApi(endpoint) {
     const raw = execSync(`gh api "${endpoint}"`, { encoding: 'utf-8', maxBuffer: 10 * 1024 * 1024 })
     return JSON.parse(raw)
   }
-  catch (err) {
+  catch {
     return null
   }
 }
 
 // ── Pre-Flight Upstream Baseline Validation Pass ──
 function validateSignaturesAgainstBaseline(activeProfiles) {
-  console.log('\n⚡ Executing Pre-Flight Upstream Baseline Validation Pass...')
+  console.info('\n⚡ Executing Pre-Flight Upstream Baseline Validation Pass...')
   const suppressed = new Map()
 
   for (const [profileKey, profile] of Object.entries(activeProfiles)) {
@@ -142,12 +173,12 @@ function saveCache(cache) {
 
 // Main Execution
 async function main() {
-  console.log('====================================================')
-  console.log('🛰️  PROJECT FORK EXPLORER — ECOSYSTEM RECONNAISSANCE')
-  console.log('====================================================')
+  console.info('====================================================')
+  console.info('🛰️  PROJECT FORK EXPLORER — ECOSYSTEM RECONNAISSANCE')
+  console.info('====================================================')
 
-  const token = getGitHubToken()
-  console.log(`✓ GitHub Token verified via gh CLI`)
+  getGitHubToken()
+  console.info(`✓ GitHub Token verified via gh CLI`)
 
   // Active profiles selection
   let selectedProfiles = {}
@@ -176,9 +207,7 @@ async function main() {
   }
 
   const cache = loadCache()
-  const cutoffDate = new Date(Date.now() - daysArg * 24 * 60 * 60 * 1000)
-
-  console.log(`\n🔍 Fetching top-starred forks from moeru-ai/airi via REST API (Limit: ${limitArg}, Cutoff: ${daysArg} days)...`)
+  console.info(`\n🔍 Fetching top-starred forks from moeru-ai/airi via REST API (Limit: ${limitArg}, Cutoff: ${daysArg} days)...`)
 
   // Use REST API to list forks sorted by stargazers
   const forksRes = ghApi(`repos/moeru-ai/airi/forks?sort=stargazers&per_page=${Math.min(limitArg, 100)}`) || []
@@ -189,7 +218,7 @@ async function main() {
     defaultBranch: f.default_branch || 'main',
   }))
 
-  console.log(`✓ Found ${forkNodes.length} candidate forks to inspect.`)
+  console.info(`✓ Found ${forkNodes.length} candidate forks to inspect.`)
 
   const matchesByProfile = {}
   for (const pKey of Object.keys(selectedProfiles)) {
@@ -199,19 +228,17 @@ async function main() {
   let inspectedCount = 0
   for (const fork of forkNodes) {
     const fullName = fork.nameWithOwner
-    const pushedAt = new Date(fork.pushedAt)
-
     inspectedCount++
-    console.log(`\n[${inspectedCount}/${forkNodes.length}] Inspecting ${fullName} (Stars: ${fork.stargazerCount}, Pushed: ${fork.pushedAt})...`)
+    console.info(`\n[${inspectedCount}/${forkNodes.length}] Inspecting ${fullName} (Stars: ${fork.stargazerCount}, Pushed: ${fork.pushedAt})...`)
 
     // Check compare diff against moeru-ai:main
     const compareRes = ghApi(`repos/moeru-ai/airi/compare/main...${fullName.replace('/', ':')}:${fork.defaultBranch}`)
     if (!compareRes || !compareRes.commits || compareRes.commits.length === 0) {
-      console.log(`  └─ No commits ahead of upstream main.`)
+      console.info(`  └─ No commits ahead of upstream main.`)
       continue
     }
 
-    console.log(`  └─ Ahead by ${compareRes.commits.length} commits (${compareRes.files?.length || 0} modified files).`)
+    console.info(`  └─ Ahead by ${compareRes.commits.length} commits (${compareRes.files?.length || 0} modified files).`)
 
     const matchedForFork = []
 
@@ -261,17 +288,17 @@ async function main() {
         }
         matchesByProfile[pKey].push(resultItem)
         matchedForFork.push(pKey)
-        console.log(`  🎯 MATCHED PROFILE [${pKey}]! (${matchesInFork.length} hits)`)
+        console.info(`  🎯 MATCHED PROFILE [${pKey}]! (${matchesInFork.length} hits)`)
       }
     }
   }
 
   // ── Global Signature Code Search ──
-  console.log('\n🔎 Executing Global Signature Code Search across AIRI forks...')
+  console.info('\n🔎 Executing Global Signature Code Search across AIRI forks...')
   for (const [pKey, profile] of Object.entries(selectedProfiles)) {
     const activeSigs = profile.activeSignatures || profile.signatures
     for (const sig of activeSigs) {
-      console.log(`  └─ Querying GitHub Code Search for signature "${sig}" in AIRI forks...`)
+      console.info(`  └─ Querying GitHub Code Search for signature "${sig}" in AIRI forks...`)
       const searchRes = ghApi(`search/code?q=${encodeURIComponent(sig)}+fork:only+airi`)
       if (searchRes && searchRes.items && searchRes.items.length > 0) {
         for (const item of searchRes.items.slice(0, 10)) {
@@ -288,13 +315,15 @@ async function main() {
             stars: item.repository?.stargazers_count || 0,
             commitsAhead: 1,
             compareUrl: `https://github.com/moeru-ai/airi/compare/main...${repoName.replace('/', ':')}:main`,
-            matches: [{ type: 'code_search', sig, detail: item.path }],
+            matches: [
+              { type: 'code_search', sig, detail: item.path },
+            ],
           }
 
           const existing = matchesByProfile[pKey].find(m => m.repo === repoName)
           if (!existing) {
             matchesByProfile[pKey].push(resultItem)
-            console.log(`    🎯 FOUND IN AIRI FORK [${repoName}] -> ${item.path}`)
+            console.info(`    🎯 FOUND IN AIRI FORK [${repoName}] -> ${item.path}`)
           }
         }
       }
@@ -305,9 +334,9 @@ async function main() {
   saveCache(cache)
 
   // Generate Markdown Report
-  console.log('\n====================================================')
-  console.log('📊 GENERATING RECONNAISSANCE HARVEST REPORT')
-  console.log('====================================================')
+  console.info('\n====================================================')
+  console.info('📊 GENERATING RECONNAISSANCE HARVEST REPORT')
+  console.info('====================================================')
 
   let markdown = `# AIRI Ecosystem R&D Harvest Report\n\n`
   markdown += `* **Generated At**: ${new Date().toLocaleString()}\n`
@@ -349,13 +378,13 @@ async function main() {
   if (!isDryRun) {
     fs.mkdirSync(path.dirname(outputFile), { recursive: true })
     fs.writeFileSync(outputFile, markdown, 'utf-8')
-    console.log(`\n✅ Harvest Report successfully saved to: ${outputFile}`)
+    console.info(`\n✅ Harvest Report successfully saved to: ${outputFile}`)
   }
   else {
-    console.log(`\n[Dry Run] Report generated in-memory (${totalHits} total candidate hits).`)
+    console.info(`\n[Dry Run] Report generated in-memory (${totalHits} total candidate hits).`)
   }
 
-  console.log(`✓ Fork Explorer scan completed cleanly.\n`)
+  console.info(`✓ Fork Explorer scan completed cleanly.\n`)
 }
 
 main().catch((err) => {

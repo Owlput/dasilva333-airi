@@ -53,6 +53,7 @@
     "harness:nan0": "tsx packages/nan0-runtime/scripts/nan0-cli.ts",
     "lint": "moeru-lint .",
     "lint:fix": "moeru-lint --fix .",
+    "lint:prune-suppressions": "eslint . --prune-suppressions",
     "lint:rust": "cargo fmt --check && cargo clippy --workspace",
     "lint:swift": "pnpm -rF @proj-airi/stage-pocket run lint:swift",
     "open:ios": "pnpm -rF @proj-airi/stage-pocket run open:ios",
@@ -80,7 +81,7 @@
     "ws": "catalog:"
   },
   "devDependencies": {
-    "@antfu/eslint-config": "^10.0.0",
+    "@antfu/eslint-config": "8.2.0",
     "@arethetypeswrong/core": "^0.18.5",
     "@electron-toolkit/eslint-config-ts": "^4.0.0",
     "@grpc/grpc-js": "catalog:",
@@ -99,6 +100,7 @@
     "eslint": "^10.17.0",
     "eslint-plugin-oxlint": "^1.98.0",
     "eslint-plugin-perfectionist": "^5.14.0",
+    "eslint-plugin-slop": "0.1.3",
     "knip": "catalog:",
     "nano-staged": "catalog:",
     "oxlint": "^1.98.0",

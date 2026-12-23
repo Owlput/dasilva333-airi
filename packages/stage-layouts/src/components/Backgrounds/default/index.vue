@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isStageCapacitor } from '@proj-airi/stage-shared'
+import { isElectronWindow, isStageCapacitor } from '@proj-airi/stage-shared'
 import { useTheme } from '@proj-airi/ui'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed } from 'vue'
@@ -11,7 +11,7 @@ const breakpoints = useBreakpoints(breakpointsTailwind)
 const isMobile = computed(() => {
   if (isStageCapacitor())
     return true
-  if (typeof window !== 'undefined' && !(window as any).electron)
+  if (typeof window !== 'undefined' && !isElectronWindow(window))
     return true
   return breakpoints.smaller('md').value
 })

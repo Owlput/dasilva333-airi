@@ -50,7 +50,7 @@ const totalProgress = computed(() => {
                 <div i-solar:microphone-3-bold-duotone text="neutral-500 dark:neutral-400" />
                 <span decoration-underline decoration-dashed>{{ t(`settings.pages.modules.${moduleName}.title`) }}</span>
               </div>
-              <div v-if="module.value.reason" text="neutral-500 dark:neutral-400 nowrap">
+              <div v-if="module.value.reason" text="nowrap neutral-500 dark:neutral-400">
                 {{ module.value.reason }}
               </div>
             </div>

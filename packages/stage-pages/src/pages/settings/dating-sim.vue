@@ -21,10 +21,6 @@ function toggleDatingSim(event: Event) {
   }
 }
 
-function testDatingSim() {
-  datingSimStore.triggerTestSync()
-}
-
 async function testLiveGeneration() {
   isGenerating.value = true
   try {
@@ -41,7 +37,7 @@ async function testLiveGeneration() {
     const v = await import('valibot')
     const generated = await llm.generateObject(
       consciousness.activeModel,
-      provider as any,
+      provider as unknown,
       {
         messages: [
           { role: 'system', content: 'You are a Dating Sim engine. Generate 4 conversation topics and 2 gift items. Keep them under 4 words.' },
@@ -52,11 +48,22 @@ async function testLiveGeneration() {
         }),
       },
     )
-    const object = generated as any
+    const object = generated as unknown
 
     const liveChoices = [
-      ...object.topics.map((t: string, i: number) => ({ id: `t${i}`, text: t, icon: 'i-solar:chat-round-dots-bold-duotone', action: 'llm_topic' })),
-      ...object.items.map((t: string, i: number) => ({ id: `i${i}`, text: t, icon: 'i-solar:gift-bold-duotone', action: 'llm_item', cost: 1 })),
+      ...object.topics.map((t: string, i: number) => ({
+        id: `t${i}`,
+        text: t,
+        icon: 'i-solar:chat-round-dots-bold-duotone',
+        action: 'llm_topic',
+      })),
+      ...object.items.map((t: string, i: number) => ({
+        id: `i${i}`,
+        text: t,
+        icon: 'i-solar:gift-bold-duotone',
+        action: 'llm_item',
+        cost: 1,
+      })),
     ]
 
     datingSimStore.triggerTestSyncCustom(liveChoices, 'Which topic or item would you like to choose?')
@@ -67,10 +74,6 @@ async function testLiveGeneration() {
   finally {
     isGenerating.value = false
   }
-}
-
-function clearTest() {
-  datingSimStore.clearTestSync()
 }
 </script>
 
@@ -107,14 +110,14 @@ function clearTest() {
             </p>
           </div>
           <div class="flex gap-2">
-            <Button variant="secondary" @click="clearTest">
+            <Button variant="secondary" @click="datingSimStore.clearTestSync()">
               Clear
             </Button>
             <Button variant="secondary" :disabled="isGenerating" @click="testLiveGeneration">
               <span v-if="isGenerating">Generating...</span>
               <span v-else>Live Generate AI Topics</span>
             </Button>
-            <Button variant="primary" @click="testDatingSim">
+            <Button variant="primary" @click="datingSimStore.triggerTestSync()">
               Inject Test
             </Button>
           </div>

@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 /**
  * Tensor disk caching + corpus windowing helpers for the RWKV-7 cleanroom harness.
  *
@@ -17,10 +19,9 @@
  * (1) disk caching of the base model and (2) replicating the production Echo
  * Chips windowing/sanitization so the eval matches `echo-chips.ts` semantics.
  */
+import process from 'node:process'
 
-import fs from 'node:fs'
-import path from 'node:path'
-
+import { Buffer } from 'node:buffer'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
@@ -92,7 +93,7 @@ export async function ensureModelCached(url: string): Promise<string> {
     throw new Error(`Failed to fetch tensor asset ${url} -> HTTP ${response.status}`)
 
   const tmpPath = `${cachedFilePath}.part`
-  await pipeline(Readable.fromWeb(response.body as any), fs.createWriteStream(tmpPath))
+  await pipeline(Readable.fromWeb(response.body as unknown), fs.createWriteStream(tmpPath))
   fs.renameSync(tmpPath, cachedFilePath)
   console.info(`[RWKV-Cache] Saved tensor binary to local disk cache: ${cachedFilePath} (${(fs.statSync(cachedFilePath).size / 1024 / 1024).toFixed(2)} MB)`)
   return cachedFilePath
@@ -203,7 +204,9 @@ export function buildEvidenceWindow(windowMessages: WindowMessage[], charName: s
   for (let i = windowMessages.length - 1; i >= 0; i--) {
     const m = windowMessages[i]
     const iso = new Date(m.createdAt).toISOString()
-    const speaker = m.role === 'user' ? 'User' : charName
+    const speaker = m.role === 'user'
+      ? 'User'
+      : charName
     const line = `${i}: [${iso}] ${speaker}: ${m.content}`
     if (used + line.length + 1 > charBudget)
       break
@@ -214,7 +217,7 @@ export function buildEvidenceWindow(windowMessages: WindowMessage[], charName: s
 }
 
 /** Production instruction block (echo-chips.ts lines 256–271), verbatim. */
-export function buildEchoChipsPrompt(evidenceWindow: string, charName: string): string {
+export function buildEchoChipsPrompt(evidenceWindow: string, _charName: string): string {
   return `
 Extract 3-5 semantic Echo Chips from the following raw conversation evidence window.
 These are for a character memory-stream; avoid clinical labels and generic chatter.
@@ -240,7 +243,7 @@ Output a JSON object with a "pills" array.
  * `{"pills":[{"content":"` (Lever A) before completion-mode generation.
  * NOT the production prompt — a deliberate, labeled relaxation for the 0.1B.
  */
-export function buildEchoChipsPromptADB(evidenceWindow: string, charName: string): string {
+export function buildEchoChipsPromptADB(evidenceWindow: string, _charName: string): string {
   return `
 Extract 3-5 semantic Echo Chips from the following raw conversation evidence window.
 These are for a character memory-stream; avoid clinical labels and generic chatter.

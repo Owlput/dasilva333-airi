@@ -1,4 +1,5 @@
 #!/usr/bin/env npx tsx
+import fs from 'node:fs'
 /**
  * KV Inspection & Dissection Tool for @proj-airi/stage-edge.
  *
@@ -9,9 +10,8 @@
  * Usage (from monorepo root):
  *   npx tsx apps/stage-edge/scripts/inspect-kv.ts [scriptName]
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import { Cloudflare } from 'cloudflare'
 
@@ -64,7 +64,7 @@ async function refreshAccessToken(refreshToken: string, envPath: string): Promis
     throw new Error(`Token refresh failed: ${await res.text()}`)
   }
 
-  const tokenData: any = await res.json()
+  const tokenData: unknown = await res.json()
   const newAccessToken = tokenData.access_token
   const newRefreshToken = tokenData.refresh_token || refreshToken
 
@@ -108,20 +108,20 @@ async function main() {
   let accountId = env.CLOUDFLARE_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID
   if (!accountId) {
     try {
-      for await (const account of client.accounts.list()) {
+      const [account] = (await client.accounts.list()).result
+      if (account) {
         accountId = account.id
         console.info(`✓ Resolved Cloudflare Account: "${account.name}" (${accountId})`)
-        break
       }
     }
-    catch (err: any) {
+    catch (err: unknown) {
       if ((err?.status === 401 || err?.status === 403 || String(err).includes('Invalid access token')) && refreshToken) {
         apiToken = await refreshAccessToken(refreshToken, envPath)
         client = new Cloudflare({ apiToken })
-        for await (const account of client.accounts.list()) {
+        const [account] = (await client.accounts.list()).result
+        if (account) {
           accountId = account.id
           console.info(`✓ Resolved Cloudflare Account: "${account.name}" (${accountId})`)
-          break
         }
       }
       else {
@@ -151,14 +151,14 @@ async function main() {
     process.exit(1)
   }
 
-  const dump: Record<string, any> = {}
+  const dump: Record<string, unknown> = {}
 
   for (const ns of namespaces) {
     console.info(`------------------------------------------------------`)
     console.info(`📦 Namespace: "${ns.title}" (ID: ${ns.id})`)
     console.info(`------------------------------------------------------`)
 
-    const nsDump: Record<string, any> = {}
+    const nsDump: Record<string, unknown> = {}
 
     // List all keys in this namespace
     const keys: string[] = []
@@ -183,7 +183,7 @@ async function main() {
         }
 
         const rawText = await res.text()
-        let parsedValue: any = rawText
+        let parsedValue: unknown = rawText
 
         try {
           parsedValue = JSON.parse(rawText)
@@ -197,9 +197,13 @@ async function main() {
           console.info(`     Type: Array (${parsedValue.length} items)`)
           console.info(`     Dialogue Breakdown:`)
           parsedValue.forEach((item, idx) => {
-            const roleStr = item.role ? `[${item.role.toUpperCase()}]` : '[UNKNOWN]'
+            const roleStr = item.role
+              ? `[${item.role.toUpperCase()}]`
+              : '[UNKNOWN]'
             const contentPreview = typeof item.content === 'string'
-              ? (item.content.length > 90 ? `${item.content.slice(0, 90)}...` : item.content)
+              ? (item.content.length > 90
+                  ? `${item.content.slice(0, 90)}...`
+                  : item.content)
               : JSON.stringify(item.content)
             console.info(`       ${idx + 1}. ${roleStr.padEnd(12)}: ${contentPreview}`)
           })
@@ -213,7 +217,7 @@ async function main() {
         }
         console.info('')
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.warn(`  ❌ Error reading key "${key}":`, err.message)
       }
     }

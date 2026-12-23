@@ -96,14 +96,14 @@ function runMigration() {
     process.exit(1)
   }
 
-  console.log('========================================================')
-  console.log(' AIRI Fork - User Data Instant Migration Tool')
-  console.log('========================================================')
-  console.log(`Target Isolated Directory: ${targetDir}`)
+  console.info('========================================================')
+  console.info(' AIRI Fork - User Data Instant Migration Tool')
+  console.info('========================================================')
+  console.info(`Target Isolated Directory: ${targetDir}`)
 
   if (fs.existsSync(targetDir) && directoryContainsUserData(targetDir)) {
-    console.log(`\n✓ Target directory already exists and contains active user data.`)
-    console.log(`  No migration needed. Your fork profile is already isolated!`)
+    console.info(`\n✓ Target directory already exists and contains active user data.`)
+    console.info(`  No migration needed. Your fork profile is already isolated!`)
     return
   }
 
@@ -121,17 +121,17 @@ function runMigration() {
     .sort((a, b) => b.mtime - a.mtime)
 
   if (validCandidates.length === 0) {
-    console.log('\nNotice: No existing legacy AIRI data directory found to migrate.')
-    console.log('A fresh isolated profile will be created automatically on first launch.')
+    console.info('\nNotice: No existing legacy AIRI data directory found to migrate.')
+    console.info('A fresh isolated profile will be created automatically on first launch.')
     return
   }
 
   const selectedSource = validCandidates[0].path
   const profileSize = calculateDirectorySize(selectedSource)
 
-  console.log(`\nDetected active profile: ${selectedSource}`)
-  console.log(`Profile Size:           ${formatBytes(profileSize)}`)
-  console.log(`Operation:              Atomic Move (0 bytes extra disk space, 0 ms copy time)`)
+  console.info(`\nDetected active profile: ${selectedSource}`)
+  console.info(`Profile Size:           ${formatBytes(profileSize)}`)
+  console.info(`Operation:              Atomic Move (0 bytes extra disk space, 0 ms copy time)`)
 
   try {
     // If target directory exists but is empty, remove it before renaming
@@ -162,13 +162,13 @@ function runMigration() {
       ),
     )
 
-    console.log('\n========================================================')
-    console.log(' Migration Successful!')
-    console.log(` - Source: ${selectedSource} -> [MOVED]`)
-    console.log(` - Target: ${targetDir}`)
-    console.log(` - Data:   ${formatBytes(profileSize)} preserved without duplication`)
-    console.log(' - Status: Isolated and ready for AIRI (dasilva333)!')
-    console.log('========================================================')
+    console.info('\n========================================================')
+    console.info(' Migration Successful!')
+    console.info(` - Source: ${selectedSource} -> [MOVED]`)
+    console.info(` - Target: ${targetDir}`)
+    console.info(` - Data:   ${formatBytes(profileSize)} preserved without duplication`)
+    console.info(' - Status: Isolated and ready for AIRI (dasilva333)!')
+    console.info('========================================================')
   }
   catch (err) {
     console.error('\n[Error] Failed to atomically move directory:', err)

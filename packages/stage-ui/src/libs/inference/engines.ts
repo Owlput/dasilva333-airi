@@ -105,7 +105,10 @@ export function ensureEnginesLoaded(): Promise<void> {
       )
     }
 
-    settled = { loaded: true, failed: result.failed.map(entry => entry.path) }
+    settled = {
+      loaded: true,
+      failed: result.failed.map(entry => entry.path),
+    }
     inFlight = undefined
   })()
 

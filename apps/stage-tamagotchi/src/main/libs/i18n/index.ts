@@ -15,9 +15,9 @@ import { isString } from 'es-toolkit'
 
 type ResolveResourceKeys<
   // eslint-disable-next-line ts/no-empty-object-type
-  Schema extends Record<string, any> = {},
+  Schema extends Record<string, unknown> = {},
   // eslint-disable-next-line ts/no-empty-object-type
-  DefineLocaleMessageSchema extends Record<string, any> = {},
+  DefineLocaleMessageSchema extends Record<string, unknown> = {},
   DefinedLocaleMessage extends
   RemovedIndexResources<DefineLocaleMessageSchema> = RemovedIndexResources<DefineLocaleMessageSchema>,
   SchemaPaths = IsEmptyObject<Schema> extends false
@@ -32,9 +32,9 @@ type ResolveResourceKeys<
 
 interface TranslationFunction<
   // eslint-disable-next-line ts/no-empty-object-type
-  Schema extends Record<string, any> = {},
+  Schema extends Record<string, unknown> = {},
   // eslint-disable-next-line ts/no-empty-object-type
-  DefineLocaleMessageSchema extends Record<string, any> = {},
+  DefineLocaleMessageSchema extends Record<string, unknown> = {},
   ResourceKeys = ResolveResourceKeys<Schema, DefineLocaleMessageSchema>,
 > {
   /**
@@ -132,13 +132,13 @@ interface TranslationFunction<
   ): string
 }
 
-export interface I18n<Schema extends Record<string, any> = Record<string, any>> {
+export interface I18n<Schema extends Record<string, unknown> = Record<string, unknown>> {
   t: TranslationFunction<Schema>
   locale:
-    (() => (string | LocaleDetector<any[]> | undefined)) | ((value: string | LocaleDetector<any[]> | undefined) => void)
+    (() => (string | LocaleDetector<unknown[]> | undefined)) | ((value: string | LocaleDetector<unknown[]> | undefined) => void)
 }
 
-export function createI18n<Schema extends Record<string, any> = Record<string, any>>(options: CoreOptions): I18n<Schema> {
+export function createI18n<Schema extends Record<string, unknown> = Record<string, unknown>>(options: CoreOptions): I18n<Schema> {
   const log = useLogg('i18n').useGlobalConfig()
 
   const locale = signal(options.locale)
@@ -149,7 +149,7 @@ export function createI18n<Schema extends Record<string, any> = Record<string, a
     missingWarn: false,
     warnHtmlMessage: false,
     fallbackFormat: true,
-    messageCompiler: compile as any,
+    messageCompiler: compile as unknown,
     ...options,
   })
 
@@ -168,7 +168,7 @@ export function createI18n<Schema extends Record<string, any> = Record<string, a
     // Fallback if translate returns the key itself (meaning it failed to resolve)
     if (ret === key) {
       const parts = key.split('.')
-      let current = (context as any).messages?.[(context as any).locale]
+      let current = (context as unknown).messages?.[(context as unknown).locale]
       for (const part of parts) {
         if (current == null || typeof current !== 'object') {
           current = undefined
@@ -181,7 +181,9 @@ export function createI18n<Schema extends Record<string, any> = Record<string, a
       }
     }
 
-    return isString(ret) ? ret : key
+    return isString(ret)
+      ? ret
+      : key
   }
 
   effect(() => {

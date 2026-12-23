@@ -2,6 +2,7 @@ import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { BracketAction, VoiceInfo, VoiceProfile } from '../providers'
 
+import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { refManualReset } from '@vueuse/core'
@@ -92,12 +93,16 @@ export const useSpeechStore = defineStore('speech', () => {
   const supportsSSML = computed(() => {
     const capability = providersStore.getProviderMetadata(activeSpeechProvider.value)?.capabilities.supportsSSML
     // A vendor whose models differ answers per model; an absent flag reads as unsupported.
-    return typeof capability === 'function' ? capability(activeSpeechModel.value) : capability ?? false
+    return typeof capability === 'function'
+      ? capability(activeSpeechModel.value)
+      : capability ?? false
   })
 
   const supportsPitch = computed(() => {
     const capability = providersStore.getProviderMetadata(activeSpeechProvider.value)?.capabilities.supportsPitch
-    return typeof capability === 'function' ? capability(activeSpeechModel.value) : capability ?? false
+    return typeof capability === 'function'
+      ? capability(activeSpeechModel.value)
+      : capability ?? false
   })
 
   async function loadVoicesForProvider(provider: string) {
@@ -137,7 +142,7 @@ export const useSpeechStore = defineStore('speech', () => {
     }
     catch (error) {
       console.error(`Error fetching voices for ${provider}:`, error)
-      speechProviderError.value = error instanceof Error ? error.message : 'Unknown error'
+      speechProviderError.value = errorMessageFrom(error) ?? ('Unknown error')
       return []
     }
     finally {
@@ -175,7 +180,9 @@ export const useSpeechStore = defineStore('speech', () => {
     const metadataLoaded = Object.keys(providersStore.providerMetadata).length > 0
 
     // Only reset if metadata is loaded and the provider actually doesn't exist in metadata
-    const baseId = providerId.includes(':') ? providerId.split(':')[0] : providerId
+    const baseId = providerId.includes(':')
+      ? providerId.split(':')[0]
+      : providerId
     if (metadataLoaded && !providersStore.providerMetadata[baseId]) {
       activeSpeechProvider.value = ''
       activeSpeechModel.value = ''
@@ -187,11 +194,10 @@ export const useSpeechStore = defineStore('speech', () => {
   watch(activeSpeechProvider, selfHealProvider, { immediate: true })
   watch(() => providersStore.providerMetadata, selfHealProvider, { deep: true })
 
-  // NOTICE: Voices are not listed here at startup. The listing runs a provider validation and, for a remote provider,
-  // an HTTP round-trip — work that only the voice picker consumes, and that the Control Strip (which instantiates this
-  // store on boot) has no use for until the popover opens. Synthesis does not depend on it either: a missing voice
-  // object is rebuilt from `activeSpeechVoiceId` (`ControlStripHost`'s playback path). The picker calls
-  // `loadVoicesForProvider()` when it opens, and provider switches already reload it in the watcher above.
+  // NOTICE: voices are not listed at startup because provider validation can make an
+  // HTTP round trip, which the Control Strip does not need until its picker opens.
+  // Synthesis does not depend on the list: a missing voice is rebuilt from
+  // `activeSpeechVoiceId`. The picker calls `loadVoicesForProvider()` when opened.
 
   const updateActiveVoice = () => {
     const voiceId = activeSpeechVoiceId.value
@@ -210,7 +216,9 @@ export const useSpeechStore = defineStore('speech', () => {
           name: voiceId,
           description: voiceId,
           previewURL: '',
-          languages: [{ code: 'en', title: 'English' }],
+          languages: [
+            { code: 'en', title: 'English' },
+          ],
           provider: activeSpeechProvider.value,
           gender: 'neutral',
         }
@@ -235,7 +243,9 @@ export const useSpeechStore = defineStore('speech', () => {
 
     const isVirtual = providerProvides(providerId, PROVIDER_SERVICES.virtualVoiceProfiles) || !!voiceProfileId
     const targetVoiceId = voiceProfileId || activeSpeechVoiceId.value
-    const profile = isVirtual ? savedVoiceProfiles.value.find(p => p.id === targetVoiceId || p.name === targetVoiceId) : null
+    const profile = isVirtual
+      ? savedVoiceProfiles.value.find(p => p.id === targetVoiceId || p.name === targetVoiceId)
+      : null
 
     if (!profile || !profile.ust.enabled) {
       return text
@@ -366,7 +376,9 @@ export const useSpeechStore = defineStore('speech', () => {
           else {
             const escPattern = rule.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
             const flags = rule.caseSensitive ? 'g' : 'gi'
-            const regexStr = rule.wholeWord ? `\\b${escPattern}\\b` : escPattern
+            const regexStr = rule.wholeWord
+              ? `\\b${escPattern}\\b`
+              : escPattern
             const regex = new RegExp(regexStr, flags)
             transformed = transformed.replace(regex, rule.replacement)
           }
@@ -391,11 +403,11 @@ export const useSpeechStore = defineStore('speech', () => {
    * @returns ArrayBuffer containing the audio data
    */
   async function speech(
-    provider: SpeechProviderWithExtraOptions<string, any>,
+    provider: SpeechProviderWithExtraOptions<string, unknown>,
     model: string,
     input: string,
     voice: string,
-    providerConfig: Record<string, any> = {},
+    providerConfig: Record<string, unknown> = {},
   ): Promise<ArrayBuffer> {
     const profile = savedVoiceProfiles.value.find(p => p.id === voice || p.name === voice)
 
@@ -408,7 +420,7 @@ export const useSpeechStore = defineStore('speech', () => {
     if (profile) {
       const rawProvider = await providersStore.getProviderInstance(profile.baseProvider)
       if (rawProvider) {
-        targetProvider = rawProvider as any
+        targetProvider = rawProvider as unknown
         targetModel = profile.baseModel || (providersStore.getProviderConfig(profile.baseProvider)?.model as string) || ''
         targetVoice = profile.baseVoice
         targetConfig = profile.effects
@@ -431,7 +443,7 @@ export const useSpeechStore = defineStore('speech', () => {
         }
         const rawFallback = await providersStore.getProviderInstance(activeProviderId)
         if (rawFallback) {
-          targetProvider = rawFallback as any
+          targetProvider = rawFallback as unknown
           targetModel = activeSpeechModel.value || (providersStore.getProviderConfig(activeProviderId)?.model as string) || ''
         }
       }
@@ -460,7 +472,7 @@ export const useSpeechStore = defineStore('speech', () => {
   function generateSSML(
     text: string,
     voice: VoiceInfo,
-    providerConfig?: Record<string, any>,
+    providerConfig?: Record<string, unknown>,
   ): string {
     const pitch = providerConfig?.pitch
     const speed = providerConfig?.speed

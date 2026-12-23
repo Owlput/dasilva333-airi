@@ -28,13 +28,15 @@ import {
 
 /** A table whose declaration is replaced, for the refusal cases. */
 function tableWith(declaration: unknown, managerSpecifier = STUB_MANAGER_SPECIFIER): (state: StubDriverState) => DriverTableEntry[] {
-  return state => [{
-    driverId: STUB_DRIVER_ID,
-    manifestSpecifier: STUB_MANIFEST_SPECIFIER,
-    managerSpecifier,
-    loadManifest: async () => declaration,
-    loadManager: async () => createStubManagerFactory({ state }),
-  }]
+  return state => [
+    {
+      driverId: STUB_DRIVER_ID,
+      manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+      managerSpecifier,
+      loadManifest: async () => declaration,
+      loadManager: async () => createStubManagerFactory({ state }),
+    },
+  ]
 }
 
 describe('driver registry', () => {
@@ -58,16 +60,18 @@ describe('driver registry', () => {
     const host = await createTestHost({
       table: (state) => {
         const factory = createStubManagerFactory({ state })
-        return [{
-          driverId: STUB_DRIVER_ID,
-          manifestSpecifier: STUB_MANIFEST_SPECIFIER,
-          managerSpecifier: STUB_MANAGER_SPECIFIER,
-          loadManifest: async () => STUB_MANIFEST,
-          loadManager: async () => (handle) => {
-            captured = handle
-            return factory(handle)
+        return [
+          {
+            driverId: STUB_DRIVER_ID,
+            manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+            managerSpecifier: STUB_MANAGER_SPECIFIER,
+            loadManifest: async () => STUB_MANIFEST,
+            loadManager: async () => (handle) => {
+              captured = handle
+              return factory(handle)
+            },
           },
-        }]
+        ]
       },
     })
 
@@ -83,7 +87,10 @@ describe('driver registry', () => {
 
   it('refuses a declaration built against another contract revision', async () => {
     const host = await createTestHost({
-      table: tableWith({ ...STUB_MANIFEST, contractVersion: { major: 0, minor: 0, patch: 0 } }),
+      table: tableWith({
+        ...STUB_MANIFEST,
+        contractVersion: { major: 0, minor: 0, patch: 0 },
+      }),
     })
 
     const [driver] = host.core.registry.listDrivers()
@@ -115,7 +122,10 @@ describe('driver registry', () => {
 
   it('refuses a declaration that names an entry other than the manager', async () => {
     const host = await createTestHost({
-      table: tableWith({ ...STUB_MANIFEST, entry: { manager: STUB_MANAGER_SPECIFIER, mount: STUB_MOUNT_SPECIFIER } }),
+      table: tableWith({
+        ...STUB_MANIFEST,
+        entry: { manager: STUB_MANAGER_SPECIFIER, mount: STUB_MOUNT_SPECIFIER },
+      }),
     })
     const [rejection] = host.core.registry.rejections()
     expect(rejection.error.code).toBe(ContractFailureCode.INVALID_PACKAGE)
@@ -143,7 +153,10 @@ describe('driver registry', () => {
           loadManifest: async () => ({ ...STUB_MANIFEST, id: driverId }),
           loadManager: async () => createStubManagerFactory({ state }),
         })
-        return [entry(STUB_DRIVER_ID), entry(nested)]
+        return [
+          entry(STUB_DRIVER_ID),
+          entry(nested),
+        ]
       },
     })
 
@@ -285,7 +298,14 @@ describe('driver registry', () => {
 
   describe('entry resolution', () => {
     it('answers the specifier the driver named, and null for a kind it does not ship', async () => {
-      const host = await createTestHost({ entries: { provider: { specifier: 'x/provider' }, mount: { specifier: 'x/mount' }, panels: null, picker: null } })
+      const host = await createTestHost({
+        entries: {
+          provider: { specifier: 'x/provider' },
+          mount: { specifier: 'x/mount' },
+          panels: null,
+          picker: null,
+        },
+      })
 
       const mount = unwrap(await host.core.registry.resolveEntrypoint({
         driverId: STUB_DRIVER_ID,
@@ -338,16 +358,20 @@ describe('driver registry', () => {
 
     it('carries the cause of a declaration that could not be loaded, because a renderer only sees the message', async () => {
       const host = await createTestHost({
-        table: () => [{
-          driverId: STUB_DRIVER_ID,
-          manifestSpecifier: STUB_MANIFEST_SPECIFIER,
-          managerSpecifier: STUB_MANAGER_SPECIFIER,
-          loadManifest: async () => {
+        table: () => [
+          {
+            driverId: STUB_DRIVER_ID,
+            manifestSpecifier: STUB_MANIFEST_SPECIFIER,
+            managerSpecifier: STUB_MANAGER_SPECIFIER,
+            loadManifest: async () => {
             // What a main process sees when a source-only package is externalized instead of bundled.
-            throw new Error('ERR_MODULE_NOT_FOUND: Cannot find module \'./compatibility\'')
+              throw new Error('ERR_MODULE_NOT_FOUND: Cannot find module \'./compatibility\'')
+            },
+            loadManager: async () => createStubManagerFactory({
+              state: createStubDriverState(),
+            }),
           },
-          loadManager: async () => createStubManagerFactory({ state: createStubDriverState() }),
-        }],
+        ],
       })
 
       const result = await host.core.registry.resolveEntrypoint({ driverId: STUB_DRIVER_ID, kind: ModelDriverEntryKind.PROVIDER })
@@ -466,7 +490,9 @@ describe('driver registry', () => {
       await first.close()
 
       // The registry owns the channel, so it reports which address was lost.
-      expect(closed).toEqual([{ kind: 'channel-closed', driverId: STUB_DRIVER_ID, windowId: 'one' }])
+      expect(closed).toEqual([
+        { kind: 'channel-closed', driverId: STUB_DRIVER_ID, windowId: 'one' },
+      ])
     })
   })
 })

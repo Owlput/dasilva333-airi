@@ -13,7 +13,7 @@
  */
 import type { Browser, BrowserContext, Page, Route } from 'playwright'
 
-import type { HarnessApi, HarnessProvider } from './src/host/main'
+import type { HarnessApi, HarnessProvider } from './src/host/harness'
 
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -25,6 +25,12 @@ import { chromium } from 'playwright'
 import { createServer as createViteServer } from 'vite'
 
 import { cachePathFor, isModelUrl } from '../../../packages/inference-e2e/src/support/model-cache'
+
+declare global {
+  interface Window {
+    __harness: HarnessApi
+  }
+}
 
 const harnessDir = fileURLToPath(new URL('.', import.meta.url))
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
@@ -49,7 +55,9 @@ const NETWORK_NOISE = /ERR_INTERNET_DISCONNECTED|ERR_FAILED|ERR_BLOCKED|Failed t
 function check(scenario: string, name: string, ok: boolean, detail?: string): boolean {
   checks.push({ scenario, name, ok, detail })
   const marker = ok ? 'PASS' : 'FAIL'
-  console.log(`  ${marker} ${name}${detail ? ` 鈥?${detail}` : ''}`)
+  console.log(`  ${marker} ${name}${detail
+    ? ` 鈥?${detail}`
+    : ''}`)
   return ok
 }
 
@@ -97,7 +105,14 @@ async function startLocalModelServer(): Promise<LocalModelServer> {
       response.writeHead(200, { ...cors, 'content-type': 'application/json' })
       response.end(JSON.stringify({
         object: 'list',
-        data: [{ id: LOCAL_MODEL_ID, object: 'model', created: 0, owned_by: 'harness' }],
+        data: [
+          {
+            id: LOCAL_MODEL_ID,
+            object: 'model',
+            created: 0,
+            owned_by: 'harness',
+          },
+        ],
       }))
       return
     }
@@ -108,7 +123,9 @@ async function startLocalModelServer(): Promise<LocalModelServer> {
         raw += chunk
       })
       request.on('end', () => {
-        const body = raw ? JSON.parse(raw) as Record<string, unknown> : {}
+        const body = raw
+          ? JSON.parse(raw) as Record<string, unknown>
+          : {}
         chats.push(body)
 
         if (body.stream) {
@@ -123,7 +140,13 @@ async function startLocalModelServer(): Promise<LocalModelServer> {
             object: 'chat.completion.chunk',
             created: 0,
             model: body.model ?? LOCAL_MODEL_ID,
-            choices: [{ index: 0, delta: { role: 'assistant', content: LOCAL_MODEL_REPLY }, finish_reason: null }],
+            choices: [
+              {
+                index: 0,
+                delta: { role: 'assistant', content: LOCAL_MODEL_REPLY },
+                finish_reason: null,
+              },
+            ],
           })}\n\n`)
           response.write('data: [DONE]\n\n')
           response.end()
@@ -136,7 +159,13 @@ async function startLocalModelServer(): Promise<LocalModelServer> {
           object: 'chat.completion',
           created: 0,
           model: body.model ?? LOCAL_MODEL_ID,
-          choices: [{ index: 0, message: { role: 'assistant', content: LOCAL_MODEL_REPLY }, finish_reason: 'stop' }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: LOCAL_MODEL_REPLY },
+              finish_reason: 'stop',
+            },
+          ],
         }))
       })
       return
@@ -148,7 +177,9 @@ async function startLocalModelServer(): Promise<LocalModelServer> {
 
   await new Promise<void>(resolveListen => server.listen(0, '127.0.0.1', resolveListen))
   const address = server.address()
-  const port = typeof address === 'object' && address ? address.port : 0
+  const port = typeof address === 'object' && address
+    ? address.port
+    : 0
 
   return {
     origin: `http://127.0.0.1:${port}`,
@@ -247,7 +278,9 @@ async function startHost(): Promise<Host> {
       '--autoplay-policy=no-user-gesture-required',
     ],
   })
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+  })
 
   return {
     origin,
@@ -294,16 +327,18 @@ async function navigate(page: Page, host: Host, options: OpenOptions): Promise<H
       console.log(`  [navigate] ${options.providerId} (attempt ${attempt})`)
       await page.goto(url, { waitUntil: 'domcontentloaded' })
       await page.waitForFunction(
-        () => Boolean((window as unknown as { __harness?: { ready?: boolean } }).__harness?.ready),
+        () => Boolean(window.__harness?.ready),
         null,
         { timeout: 45_000 },
       )
       console.log(`  [navigate] ${options.providerId} ready`)
-      return await page.evaluate(() => (window as unknown as { __harness: HarnessApi }).__harness)
+      return await page.evaluate(() => window.__harness)
     }
     catch (error) {
       lastError = error
-      console.log(`  [navigate] ${options.providerId} attempt ${attempt} failed: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`)
+      console.log(`  [navigate] ${options.providerId} attempt ${attempt} failed: ${error instanceof Error
+        ? error.message.split('\n')[0]
+        : String(error)}`)
       await page.waitForTimeout(500)
     }
   }
@@ -332,11 +367,18 @@ async function openProviderPage(host: Host, options: OpenOptions): Promise<{ pag
   const page = await host.context.newPage()
   watchPage(page)
   const harness = await navigate(page, host, options)
-  return { page, harness, close: () => page.close() }
+  return {
+    page,
+    harness,
+    close: () => page.close(),
+  }
 }
 
 function screenshot(page: Page, name: string): Promise<Buffer> {
-  return page.screenshot({ path: resolve(outputDir, `${name}.png`), fullPage: true })
+  return page.screenshot({
+    path: resolve(outputDir, `${name}.png`),
+    fullPage: true,
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -363,7 +405,9 @@ async function formScenario(host: Host, offline: { blocked: string[] }): Promise
 
   // `HARNESS_ONLY=elevenlabs,voicevox` narrows the sweep to the listed provider ids.
   const only = process.env.HARNESS_ONLY?.split(',').map(entry => entry.trim()).filter(Boolean)
-  const selected = only?.length ? providers.filter(provider => only.includes(provider.id)) : providers
+  const selected = only?.length
+    ? providers.filter(provider => only.includes(provider.id))
+    : providers
 
   try {
     for (const provider of selected) {
@@ -374,7 +418,7 @@ async function formScenario(host: Host, offline: { blocked: string[] }): Promise
 
       const visible = provider.fields.filter(field => !field.hidden)
       const labels = await page.evaluate(
-        keys => keys.map(key => (window as unknown as { __harness: HarnessApi }).__harness.translate(key)),
+        keys => keys.map(key => window.__harness.translate(key)),
         visible.map(field => field.labelKey),
       )
       const pageText = await page.evaluate(() => document.body.innerText)
@@ -454,8 +498,11 @@ async function chatScenario(host: Host, model: LocalModelServer): Promise<void> 
     const declared = harness.providers.find(provider => provider.id === providerId)
     const keyOf = (field: string) => declared?.fields.find(entry => entry.key === field)?.labelKey ?? ''
     const [baseUrlLabel, apiKeyLabel] = await page.evaluate(
-      keys => keys.map(key => (window as unknown as { __harness: HarnessApi }).__harness.translate(key)),
-      [keyOf('baseUrl'), keyOf('apiKey')],
+      keys => keys.map(key => window.__harness.translate(key)),
+      [
+        keyOf('baseUrl'),
+        keyOf('apiKey'),
+      ],
     )
 
     const baseUrl = page.getByLabel(baseUrlLabel).first()
@@ -472,7 +519,7 @@ async function chatScenario(host: Host, model: LocalModelServer): Promise<void> 
     await page.getByRole('button', { name: /refresh/i }).first().click()
 
     const sawModel = await page.waitForFunction(
-      () => (window as unknown as { __harness: HarnessApi }).__harness.modelsOf('openai-compatible').some(entry => entry.id === 'local-tiny'),
+      () => window.__harness.modelsOf('openai-compatible').some(entry => entry.id === 'local-tiny'),
       null,
       { timeout: 30_000 },
     ).then(() => true).catch(() => false)
@@ -486,7 +533,7 @@ async function chatScenario(host: Host, model: LocalModelServer): Promise<void> 
     if (optionVisible)
       await option.click()
 
-    const saved = await page.evaluate(() => (window as unknown as { __harness: HarnessApi }).__harness.optionsOf('openai-compatible'))
+    const saved = await page.evaluate(() => window.__harness.optionsOf('openai-compatible'))
     check('chat', 'typed values were persisted under the declared field names', saved.baseUrl === `${model.origin}/v1` && saved.apiKey === 'harness-key', JSON.stringify(saved))
 
     await screenshot(page, 'chat-openai-compatible')
@@ -510,11 +557,17 @@ async function speechScenario(host: Host, misses: string[]): Promise<void> {
   const providerId = 'kokoro-local'
   // `q8` is the quantization the on-disk cache holds; this run has no GPU and the
   // scenario tests the playground, not device quantization choice.
-  const opened = await openProviderPage(host, { providerId, category: 'speech', seed: { [providerId]: { model: 'q8' } } })
+  const opened = await openProviderPage(host, {
+    providerId,
+    category: 'speech',
+    seed: {
+      [providerId]: { model: 'q8' },
+    },
+  })
   const { page } = opened
 
   try {
-    const configured = await page.evaluate(() => (window as unknown as { __harness: HarnessApi }).__harness.isConfigured('kokoro-local'))
+    const configured = await page.evaluate(() => window.__harness.isConfigured('kokoro-local'))
     check('speech', 'local engine reports itself configured without a key', configured)
 
     const textarea = page.locator('textarea').first()
@@ -561,7 +614,9 @@ async function speechScenario(host: Host, misses: string[]): Promise<void> {
         'speech',
         'the provider page reports which of its models are cached',
         cacheReported,
-        cacheReported ? '' : cacheText.slice(0, 400),
+        cacheReported
+          ? ''
+          : cacheText.slice(0, 400),
       )
 
       await screenshot(page, 'speech-kokoro-local')
@@ -587,7 +642,7 @@ async function cacheScenario(host: Host): Promise<void> {
   const { page } = opened
 
   try {
-    const stores = await page.evaluate(() => (window as unknown as { __harness: HarnessApi }).__harness.cacheStores())
+    const stores = await page.evaluate(() => window.__harness.cacheStores())
     check('cache', 'this build registered at least one model store', stores.length > 0, stores.join(', '))
 
     const bodyText = await page.evaluate(() => document.body.innerText)
@@ -600,7 +655,7 @@ async function cacheScenario(host: Host): Promise<void> {
       .from(document.querySelectorAll('a[href^="/settings/providers/"]'))
       .map(link => link.getAttribute('href') ?? ''))
     const declared = await page.evaluate(() => {
-      const harness = (window as unknown as { __harness: HarnessApi }).__harness
+      const harness = window.__harness
       return {
         known: harness.providers.map(provider => provider.id),
         byStore: harness.cacheProviders(),
@@ -657,7 +712,9 @@ async function cacheScenario(host: Host): Promise<void> {
 // ---------------------------------------------------------------------------
 
 const requested = process.argv.slice(2).filter(arg => !arg.startsWith('-'))
-const scenarios = requested.length ? requested : ['form', 'chat', 'speech', 'cache']
+const scenarios = requested.length
+  ? requested
+  : ['form', 'chat', 'speech', 'cache']
 
 await mkdir(outputDir, { recursive: true })
 
@@ -684,7 +741,9 @@ try {
 }
 catch (error) {
   // Write the summary even when a scenario throws.
-  console.error(`\n[harness] scenario failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`)
+  console.error(`\n[harness] scenario failed: ${error instanceof Error
+    ? error.stack ?? error.message
+    : String(error)}`)
   process.exitCode = 1
 }
 finally {
@@ -708,7 +767,10 @@ await writeFile(resolve(outputDir, 'summary.json'), JSON.stringify(summary, null
 console.log(`\n${summary.passed}/${checks.length} checks passed`)
 if (failed.length) {
   console.log(`\n${failed.length} failed:`)
-  for (const entry of failed)
-    console.log(`  [${entry.scenario}] ${entry.name}${entry.detail ? ` 鈥?${entry.detail}` : ''}`)
+  for (const entry of failed) {
+    console.log(`  [${entry.scenario}] ${entry.name}${entry.detail
+      ? ` 鈥?${entry.detail}`
+      : ''}`)
+  }
   process.exitCode = 1
 }

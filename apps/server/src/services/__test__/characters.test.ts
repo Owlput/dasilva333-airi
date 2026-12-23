@@ -35,7 +35,14 @@ describe('characterService', () => {
 
     const result = await service.create({
       character: characterData,
-      i18n: [{ language: 'en', name: 'Aster', description: 'desc', tags: [] }],
+      i18n: [
+        {
+          language: 'en',
+          name: 'Aster',
+          description: 'desc',
+          tags: [],
+        },
+      ],
       cover: { foregroundUrl: 'fg', backgroundUrl: 'bg' },
     })
 

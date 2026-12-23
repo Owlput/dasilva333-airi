@@ -21,7 +21,7 @@ import type { HostServices, ModelId } from '@proj-airi/stage-renderer-sdk'
 import type { AnnotationKind } from '../annotations'
 import type { StoredLive2DModel } from '../storage'
 
-import { findAnnotationConflict, NOTE_MAX, normalizeAnnotationText, normalizeTokenName } from '../annotations'
+import { findAnnotationConflict, normalizeAnnotationText, normalizeTokenName, NOTE_MAX } from '../annotations'
 import { buildLive2DPrompt, publishLive2DPrompt, readStoredPrompt } from '../prompt'
 import { readModelRecord, writeModelRecord } from '../storage'
 
@@ -133,10 +133,10 @@ export function applyStudioAnnotation(record: StoredLive2DModel, patch: StudioAn
   if (callName !== false)
     fields.push(['callName', callName])
 
-  const next: Record<string, unknown> = { ...item }
+  const next: Partial<StoredLive2DModel['expressions'][number] & StoredLive2DModel['motions'][number]> = { ...item }
   let changed = false
   for (const [field, value] of fields) {
-    if ((item as unknown as Record<string, unknown>)[field] === value)
+    if (item[field] === value)
       continue
     changed = true
     if (value === undefined)
@@ -149,7 +149,7 @@ export function applyStudioAnnotation(record: StoredLive2DModel, patch: StudioAn
 
   if (isExpression) {
     const expressions = [...record.expressions]
-    expressions[index] = next as unknown as StoredLive2DModel['expressions'][number]
+    expressions[index] = next as StoredLive2DModel['expressions'][number]
     return {
       found: true,
       changed: true,
@@ -157,7 +157,7 @@ export function applyStudioAnnotation(record: StoredLive2DModel, patch: StudioAn
     }
   }
   const motions = [...record.motions]
-  motions[index] = next as unknown as StoredLive2DModel['motions'][number]
+  motions[index] = next as StoredLive2DModel['motions'][number]
   return {
     found: true,
     changed: true,

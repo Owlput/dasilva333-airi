@@ -18,7 +18,9 @@ export function createHeaderTrackScene(
   const activeId = activePath[activePath.length - 1] || topology.rootId
   const activeNode = topology.nodesById[activeId] || topology.nodesById[topology.rootId]
   const hasChildTrack = !!(activeNode && activeNode.children && activeNode.children.length > 0)
-  const childCount = hasChildTrack && activeNode?.children ? activeNode.children.length : 0
+  const childCount = hasChildTrack && activeNode?.children
+    ? activeNode.children.length
+    : 0
 
   const activeDepth = activePath.length - 1
   const siblings = getSiblings(topology, activeId)
@@ -27,7 +29,9 @@ export function createHeaderTrackScene(
   // Ensure healthy minimum spacing per sibling / child item (at least 60px per item)
   const requiredCount = Math.max(siblingTotal, childCount, 9)
   const minTrackWidth = requiredCount * 62 + 48
-  const width = options.width ? Math.max(options.width, minTrackWidth) : minTrackWidth
+  const width = options.width
+    ? Math.max(options.width, minTrackWidth)
+    : minTrackWidth
 
   const height = options.height ?? (hasChildTrack ? 74 : 40)
   const showInactiveSiblings = options.showInactiveSiblings ?? true
@@ -93,12 +97,18 @@ export function createHeaderTrackScene(
   }
 
   // 2. Active sibling track (spans the remaining width)
-  const siblingStartX = activeDepth > 0 ? ancestorStartX + activeDepth * ancestorSpacing + 24 : paddingX
+  const siblingStartX = activeDepth > 0
+    ? ancestorStartX + activeDepth * ancestorSpacing + 24
+    : paddingX
   const siblingAvailableWidth = width - siblingStartX - paddingX
-  const siblingStep = siblingTotal > 1 ? siblingAvailableWidth / (siblingTotal - 1) : 0
+  const siblingStep = siblingTotal > 1
+    ? siblingAvailableWidth / (siblingTotal - 1)
+    : 0
 
   // Active track baseline path
-  const siblingEndX = siblingTotal > 1 ? siblingStartX + siblingAvailableWidth : siblingStartX + 40
+  const siblingEndX = siblingTotal > 1
+    ? siblingStartX + siblingAvailableWidth
+    : siblingStartX + 40
   tracks.push({
     id: `track-depth-${activeDepth}`,
     depth: activeDepth,
@@ -118,7 +128,9 @@ export function createHeaderTrackScene(
       continue
 
     const isCurrentActive = sibId === activeId
-    const sibX = siblingTotal > 1 ? siblingStartX + i * siblingStep : (siblingStartX + siblingEndX) / 2
+    const sibX = siblingTotal > 1
+      ? siblingStartX + i * siblingStep
+      : (siblingStartX + siblingEndX) / 2
     const sibY = trackY
 
     if (isCurrentActive || showInactiveSiblings) {
@@ -151,7 +163,9 @@ export function createHeaderTrackScene(
       const childCount = activeNode.children.length
       const childStartX = paddingX
       const childWidth = width - paddingX * 2
-      const childStep = childCount > 1 ? childWidth / (childCount - 1) : 0
+      const childStep = childCount > 1
+        ? childWidth / (childCount - 1)
+        : 0
 
       // Stem connector from active node to child rail
       connectors.push({
@@ -179,7 +193,9 @@ export function createHeaderTrackScene(
         if (!childNode)
           continue
 
-        const childX = childCount > 1 ? childStartX + c * childStep : childStartX + childWidth / 2
+        const childX = childCount > 1
+          ? childStartX + c * childStep
+          : childStartX + childWidth / 2
         markers.push({
           nodeId: childId,
           label: childNode.label,

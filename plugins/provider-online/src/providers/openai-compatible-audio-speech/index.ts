@@ -46,7 +46,9 @@ const openAICompatibleAudioSpeechFields = {
 } satisfies ProviderFormFields<OpenAICompatibleAudioSpeechConfig>
 
 function resolveBaseUrl(config: OpenAICompatibleAudioSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
+  const raw = typeof config.baseUrl === 'string'
+    ? config.baseUrl.trim()
+    : ''
   if (!raw || raw.endsWith('/'))
     return raw
 
@@ -54,7 +56,9 @@ function resolveBaseUrl(config: OpenAICompatibleAudioSpeechConfig): string {
 }
 
 function resolveVoicesPath(config: OpenAICompatibleAudioSpeechConfig): string {
-  return typeof config.voicesPath === 'string' ? config.voicesPath.trim() : ''
+  return typeof config.voicesPath === 'string'
+    ? config.voicesPath.trim()
+    : ''
 }
 
 /**
@@ -84,11 +88,15 @@ function normalizeVoices(voices: Array<string | CompatibleVoice>): VoiceInfo[] {
 async function fetchVoices(url: string, apiKey: string): Promise<VoiceInfo[] | null> {
   try {
     const response = await fetch(url, {
-      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      headers: apiKey
+        ? { Authorization: `Bearer ${apiKey}` }
+        : {},
     })
     if (response.ok) {
       const payload = await response.json() as { voices?: Array<string | CompatibleVoice>, data?: Array<string | CompatibleVoice> } | Array<string | CompatibleVoice>
-      const voices = Array.isArray(payload) ? payload : (payload.voices || payload.data || null)
+      const voices = Array.isArray(payload)
+        ? payload
+        : (payload.voices || payload.data || null)
       if (Array.isArray(voices) && voices.length > 0)
         return normalizeVoices(voices)
     }
@@ -120,7 +128,14 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
 
   /** The voice ids the OpenAI speech surface defines, offered as a starting point. */
   taskVoices: {
-    speech: ['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map(id => ({
+    speech: [
+      'alloy',
+      'echo',
+      'fable',
+      'onyx',
+      'nova',
+      'shimmer',
+    ].map(id => ({
       id,
       name: id.charAt(0).toUpperCase() + id.slice(1),
       group: 'OpenAI Voices',
@@ -128,13 +143,17 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
   },
 
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     return createOpenAI(apiKey, resolveBaseUrl(config))
   },
 
   extraMethods: {
     listVoices: async (config): Promise<VoiceInfo[]> => {
-      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+      const apiKey = typeof config.apiKey === 'string'
+        ? config.apiKey.trim()
+        : ''
       const baseUrl = resolveBaseUrl(config)
       const voicesPath = resolveVoicesPath(config)
 
@@ -143,7 +162,9 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
 
       // A pinned path skips the probe waterfall entirely.
       if (voicesPath) {
-        const pinnedPath = voicesPath.startsWith('/') ? voicesPath.slice(1) : voicesPath
+        const pinnedPath = voicesPath.startsWith('/')
+          ? voicesPath.slice(1)
+          : voicesPath
         return await fetchVoices(`${baseUrl}${pinnedPath}`, apiKey) || []
       }
 
@@ -158,7 +179,9 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
       return voices || []
     },
     listModels: async (config): Promise<ModelInfo[]> => {
-      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+      const apiKey = typeof config.apiKey === 'string'
+        ? config.apiKey.trim()
+        : ''
       const baseUrl = resolveBaseUrl(config)
 
       if (!apiKey || !baseUrl)

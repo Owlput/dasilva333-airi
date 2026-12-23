@@ -1,4 +1,3 @@
-import type { VRM } from '@pixiv/three-vrm'
 import type { WebGLRenderer } from 'three'
 
 import {
@@ -73,8 +72,10 @@ describe('stage three runtime snapshots', () => {
     scene.add(skinnedMesh)
 
     const summary = createVrmSceneSummarySnapshot({
-      mixer: { _actions: [1, 2, 3] } as any,
-      vrm: { scene } as unknown as VRM,
+      mixer: {
+        _actions: [1, 2, 3],
+      } as any,
+      vrm: { scene },
     })
 
     expect(summary.sceneChildCount).toBe(2)

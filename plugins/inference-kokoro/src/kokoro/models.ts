@@ -167,7 +167,9 @@ export function kokoroModelsToModelInfo(caps: WebGPUCapabilities | null, t?: (ke
       id: model.id,
       name: model.name,
       provider: 'kokoro-local',
-      description: t ? t(model.descriptionKey) : model.descriptionKey,
+      description: t
+        ? t(model.descriptionKey)
+        : model.descriptionKey,
     }))
 }
 
@@ -179,7 +181,7 @@ export function kokoroModelsToModelInfo(caps: WebGPUCapabilities | null, t?: (ke
  */
 export function getDefaultKokoroModel(caps: WebGPUCapabilities | null): KokoroQuantization {
   // On WebGPU prefer fp16 when the `shader-f16` feature is present, else fp32 —
-  // the precise/robust path kokoro-js recommends for webgpu. The lighter q4/q8
+  // the precise path kokoro-js recommends for webgpu. The lighter q4/q8
   // webgpu variants are offered as opt-in options, not the default.
   if (hasWebGPUFrom(caps))
     return caps?.fp16Supported ? 'fp16-webgpu' : 'fp32-webgpu'

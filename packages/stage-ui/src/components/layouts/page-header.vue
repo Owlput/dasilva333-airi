@@ -26,6 +26,7 @@ const emit = defineEmits<{
 }>()
 const route = useRoute()
 const attrs = useAttrs()
+const finalizedDisableBackButton = ref(props.disableBackButton)
 
 const isRootOfSettings = computed(() => {
   return route.path === '/settings' || route.path === '/settings/' || Boolean(route.meta?.rootOfSettings)
@@ -42,7 +43,7 @@ const shouldShowBackButton = computed(() => {
 })
 
 function handleBack() {
-  console.log('[PageHeader] handleBack clicked. attrs.onBack:', Boolean(attrs.onBack), 'history.state:', window.history.state)
+  console.info('[PageHeader] handleBack clicked. attrs.onBack:', Boolean(attrs.onBack), 'history.state:', window.history.state)
   if (!shouldShowBackButton.value)
     return
 
@@ -52,12 +53,23 @@ function handleBack() {
 const pageHeaderRef = ref<HTMLElement>()
 const title = ref(props.title)
 const subtitle = ref(props.subtitle)
-const finalizedDisableBackButton = ref(props.disableBackButton)
 
 const { apply } = useMotion(pageHeaderRef, {
-  initial: { opacity: 0, x: 10, transition: { duration: 50 } },
-  enter: { opacity: 1, x: 0, transition: { duration: 250 } },
-  leave: { opacity: 0, x: -5, transition: { duration: 25 } },
+  initial: {
+    opacity: 0,
+    x: 10,
+    transition: { duration: 50 },
+  },
+  enter: {
+    opacity: 1,
+    x: 0,
+    transition: { duration: 250 },
+  },
+  leave: {
+    opacity: 0,
+    x: -5,
+    transition: { duration: 25 },
+  },
 })
 
 onMounted(async () => {
@@ -70,7 +82,12 @@ onUnmounted(async () => {
   finalizedDisableBackButton.value = true
 })
 
-watch([() => props.title, () => props.subtitle, () => props.disableBackButton, route], async () => {
+watch([
+  () => props.title,
+  () => props.subtitle,
+  () => props.disableBackButton,
+  route,
+], async () => {
   await apply('leave')
   await nextTick()
 
@@ -93,10 +110,10 @@ watch([() => props.title, () => props.subtitle, () => props.disableBackButton, r
       left: 'env(safe-area-inset-left, 0px)',
     }"
     sticky inset-x-0 top-0 z-99 w-full pb-6 pt-10
-    flex="~ row items-center justify-between gap-2"
+    flex="~ row gap-2 justify-between items-center"
     bg="$bg-color"
   >
-    <div flex="~ row items-center gap-2" min-w-0 shrink-0>
+    <div flex="~ row gap-2 items-center" min-w-0 shrink-0>
       <button
         v-if="shouldShowBackButton"
         type="button"
@@ -118,7 +135,7 @@ watch([() => props.title, () => props.subtitle, () => props.disableBackButton, r
     </div>
 
     <!-- Actions / Search & Theme Controls -->
-    <div flex="~ row items-center gap-2.5 sm:gap-3" min-w-0 flex-1 justify-end>
+    <div flex="~ row gap-2.5 items-center sm:gap-3" min-w-0 flex-1 justify-end>
       <slot name="actions">
         <SettingsSearchBar v-if="showSearch" />
         <SettingsThemeHeaderWidget v-if="showThemeControls" shrink-0 />

@@ -6,7 +6,7 @@ import { Button, Progress } from '@proj-airi/ui'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     characterId?: string
     showWorkspaceButton?: boolean
@@ -52,7 +52,9 @@ function navigateToWorkspaceMindMap() {
 
 const filteredEntities = computed(() => {
   return entityLedgerStore.activeLedger.queryEntities(
-    entityTypeFilter.value === 'all' ? undefined : entityTypeFilter.value,
+    entityTypeFilter.value === 'all'
+      ? undefined
+      : entityTypeFilter.value,
     entitySearchTerm.value,
   )
 })

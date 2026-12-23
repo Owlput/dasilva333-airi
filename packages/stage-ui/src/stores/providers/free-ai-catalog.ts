@@ -59,13 +59,13 @@ export interface FreeAICatalogModel extends RemoteCatalogModel {
   platformBaseUrl: string
 }
 
-const KNOWN_PLATFORM_META: Record<string, FreeAIPlatformMeta> = bundledPlatforms as unknown as Record<string, FreeAIPlatformMeta>
+const KNOWN_PLATFORM_META: Record<string, FreeAIPlatformMeta> = bundledPlatforms as Record<string, FreeAIPlatformMeta>
 
 export { bundledPlatforms }
 
 export const useFreeAICatalogStore = defineStore('free-ai-catalog', () => {
   // Raw parsed baseline catalog
-  const rawCatalog = baselineCatalog as unknown as {
+  const rawCatalog = baselineCatalog as {
     version: string
     generatedAt: string
     tier: string
@@ -254,7 +254,9 @@ export const useFreeAICatalogStore = defineStore('free-ai-catalog', () => {
         comparison = (b.limits?.rpm || 0) - (a.limits?.rpm || 0)
       }
 
-      return sortDirection.value === 'asc' ? comparison : -comparison
+      return sortDirection.value === 'asc'
+        ? comparison
+        : -comparison
     })
   })
 

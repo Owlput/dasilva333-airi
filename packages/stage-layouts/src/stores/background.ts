@@ -56,7 +56,10 @@ export const useBackgroundStore = defineStore('stage-layouts:background', () => 
     set: value => galleryId.value = value,
   })
   const options = computed(() => {
-    const merged = [...presets, ...storedOptions.value].map((option) => {
+    const merged = [
+      ...presets,
+      ...storedOptions.value,
+    ].map((option) => {
       const stored = galleryOptions.value[option.id]
       if (!stored || stored.blur === undefined || option.blur === stored.blur)
         return option
@@ -180,8 +183,12 @@ export const useBackgroundStore = defineStore('stage-layouts:background', () => 
       for (const key of bgKeys) {
         const val = await localforage.getItem<PersistedBackgroundItem>(key)
         if (val) {
-          const storedBlob = val.file instanceof Blob ? val.file : undefined
-          const storedSrc = typeof val.src === 'string' && val.src.length > 0 ? val.src : undefined
+          const storedBlob = val.file instanceof Blob
+            ? val.file
+            : undefined
+          const storedSrc = typeof val.src === 'string' && val.src.length > 0
+            ? val.src
+            : undefined
 
           if (storedBlob) {
             const objectUrl = ensureObjectUrl(key, storedBlob)
@@ -228,7 +235,11 @@ export const useBackgroundStore = defineStore('stage-layouts:background', () => 
   void loadFromIndexedDb()
 
   async function addOption(option: BackgroundItem): Promise<BackgroundItem> {
-    const normalizedId = option.file ? (option.id.startsWith(STORAGE_PREFIX) ? option.id : `${STORAGE_PREFIX}${option.id}`) : option.id
+    const normalizedId = option.file
+      ? (option.id.startsWith(STORAGE_PREFIX)
+          ? option.id
+          : `${STORAGE_PREFIX}${option.id}`)
+      : option.id
 
     const hasUploadedFile = option.file instanceof Blob
     const storedBlob = hasUploadedFile ? option.file : undefined
@@ -241,7 +252,9 @@ export const useBackgroundStore = defineStore('stage-layouts:background', () => 
       ...option,
       id: normalizedId,
       kind: option.kind ?? BackgroundKind.Image,
-      component: option.component ? markRaw(option.component) : option.component,
+      component: option.component
+        ? markRaw(option.component)
+        : option.component,
       src,
       importedAt: option.importedAt ?? Date.now(),
       blur: option.blur,
@@ -263,7 +276,9 @@ export const useBackgroundStore = defineStore('stage-layouts:background', () => 
       const payload: PersistedBackgroundItem = {
         ...normalizedOption,
         // ensure we store under prefix for consistency
-        id: normalizedId.startsWith(STORAGE_PREFIX) ? normalizedId : `${STORAGE_PREFIX}${normalizedId}`,
+        id: normalizedId.startsWith(STORAGE_PREFIX)
+          ? normalizedId
+          : `${STORAGE_PREFIX}${normalizedId}`,
         src: undefined,
         file: storedBlob,
         removable: true,

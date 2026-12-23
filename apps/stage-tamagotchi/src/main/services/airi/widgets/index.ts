@@ -53,17 +53,23 @@ export function createWidgetsService(params: { context: ReturnType<typeof create
     widgetsAdd: async (payload, options) => {
       if (!isFromWindow(options as InvokeOptions, params.window))
         return undefined
-      return payload ? params.widgetsManager!.pushWidget(payload) : undefined
+      return payload
+        ? params.widgetsManager!.pushWidget(payload)
+        : undefined
     },
     widgetsUpdate: async (payload, options) => {
       if (!isFromWindow(options as InvokeOptions, params.window))
         return undefined
-      return payload ? params.widgetsManager!.updateWidget(payload) : undefined
+      return payload
+        ? params.widgetsManager!.updateWidget(payload)
+        : undefined
     },
     widgetsRemove: async (payload, options) => {
       if (!isFromWindow(options as InvokeOptions, params.window))
         return undefined
-      return payload?.id ? params.widgetsManager!.removeWidget(payload.id) : undefined
+      return payload?.id
+        ? params.widgetsManager!.removeWidget(payload.id)
+        : undefined
     },
     widgetsClear: async (_payload, options) => {
       if (!isFromWindow(options as InvokeOptions, params.window))
@@ -73,7 +79,9 @@ export function createWidgetsService(params: { context: ReturnType<typeof create
     widgetsFetch: async (payload, options) => {
       if (!isFromWindow(options as InvokeOptions, params.window))
         return undefined
-      return payload?.id ? params.widgetsManager!.getWidgetSnapshot(payload.id) : undefined
+      return payload?.id
+        ? params.widgetsManager!.getWidgetSnapshot(payload.id)
+        : undefined
     },
     widgetsHideWindow: async (payload, options) => {
       if (!isFromWindow(options as InvokeOptions, params.window))
@@ -88,7 +96,7 @@ export function createWidgetsService(params: { context: ReturnType<typeof create
       try {
         return await generateHeadless(payload)
       }
-      catch (error: any) {
+      catch (error: unknown) {
         return { error: error.message }
       }
     },
@@ -103,12 +111,14 @@ export function createWidgetsService(params: { context: ReturnType<typeof create
         if (!resp.ok)
           throw new Error(`HTTP ${resp.status}`)
         const data = await resp.json()
-        const gpus = data.devices?.map((d: any) => d.name).join(', ') || 'Unknown GPU'
+        const gpus = data.devices?.map((d: unknown) => d.name).join(', ') || 'Unknown GPU'
         const vram = data.devices?.[0]?.vram_total
-        const vramStr = vram ? `${(vram / 1024 / 1024 / 1024).toFixed(1)} GB` : ''
+        const vramStr = vram
+          ? `${(vram / 1024 / 1024 / 1024).toFixed(1)} GB`
+          : ''
         return { gpus, vramStr }
       }
-      catch (e: any) {
+      catch (e: unknown) {
         if (e.message.includes('fetch') || e.message.includes('CORS') || e.message.includes('Forbidden') || e.message.includes('fetch failed')) {
           throw new Error('CORS')
         }

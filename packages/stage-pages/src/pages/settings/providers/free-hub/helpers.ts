@@ -3,7 +3,12 @@ import { listProviderDefinitions } from '@proj-airi/stage-ui/stores/providers/ca
 
 /** The tasks a modality in the Free AI Catalog corresponds to. */
 const MODALITY_TASKS: Record<string, string[]> = {
-  transcription: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  transcription: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
 }
 
 function normalize(name: string): string {

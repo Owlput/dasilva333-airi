@@ -73,7 +73,9 @@ function meanOver(region: (x: number, y: number) => boolean): number {
       count++
     }
   }
-  return count ? sum / count : 0
+  return count
+    ? sum / count
+    : 0
 }
 
 beforeAll(async () => {

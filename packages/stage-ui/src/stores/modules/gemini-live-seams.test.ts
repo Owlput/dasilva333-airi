@@ -1,5 +1,7 @@
 import type { Tool } from '@xsai/shared-chat'
 
+import { Buffer } from 'node:buffer'
+
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -98,7 +100,10 @@ describe('gemini-live-seams', () => {
             query: { type: 'string' },
             limit: {
               description: 'Optional limit',
-              anyOf: [{ type: 'integer' }, { type: 'null' }],
+              anyOf: [
+                { type: 'integer' },
+                { type: 'null' },
+              ],
             },
           },
           required: ['query', 'limit'],
@@ -121,7 +126,10 @@ describe('gemini-live-seams', () => {
           properties: {
             category: {
               description: 'Category filter',
-              oneOf: [{ type: 'string' }, { type: 'null' }],
+              oneOf: [
+                { type: 'string' },
+                { type: 'null' },
+              ],
             },
           },
           required: ['category'],
@@ -352,11 +360,15 @@ describe('gemini-live-seams', () => {
         description: 'Get current weather',
         parameters: {
           type: 'object',
-          properties: { city: { type: 'string' } },
+          properties: {
+            city: { type: 'string' },
+          },
         },
       })
 
-      const msg = buildLiveSetupMessage({ resolvedTools: [tool] }) as any
+      const msg = buildLiveSetupMessage({
+        resolvedTools: [tool],
+      }) as any
       expect(msg.setup.tools).toHaveLength(1)
       expect(msg.setup.tools[0].functionDeclarations).toHaveLength(1)
       expect(msg.setup.tools[0].functionDeclarations[0].name).toBe('get_weather')
@@ -479,11 +491,13 @@ describe('gemini-live-seams', () => {
       const payload = formatToolResponsePayload('call-1', 'get_weather', 'Sunny, 22°C')
       expect(payload).toEqual({
         toolResponse: {
-          functionResponses: [{
-            id: 'call-1',
-            name: 'get_weather',
-            response: { output: 'Sunny, 22°C' },
-          }],
+          functionResponses: [
+            {
+              id: 'call-1',
+              name: 'get_weather',
+              response: { output: 'Sunny, 22°C' },
+            },
+          ],
         },
       })
     })
@@ -492,11 +506,13 @@ describe('gemini-live-seams', () => {
       const payload = formatToolResponsePayload('call-2', 'calc', { result: 42, unit: 'px' })
       expect(payload).toEqual({
         toolResponse: {
-          functionResponses: [{
-            id: 'call-2',
-            name: 'calc',
-            response: { result: 42, unit: 'px' },
-          }],
+          functionResponses: [
+            {
+              id: 'call-2',
+              name: 'calc',
+              response: { result: 42, unit: 'px' },
+            },
+          ],
         },
       })
     })
@@ -505,11 +521,13 @@ describe('gemini-live-seams', () => {
       const payload = formatToolResponsePayload('call-3', 'fail_tool', new Error('Permission denied'))
       expect(payload).toEqual({
         toolResponse: {
-          functionResponses: [{
-            id: 'call-3',
-            name: 'fail_tool',
-            response: { error: 'Permission denied' },
-          }],
+          functionResponses: [
+            {
+              id: 'call-3',
+              name: 'fail_tool',
+              response: { error: 'Permission denied' },
+            },
+          ],
         },
       })
     })
@@ -518,11 +536,13 @@ describe('gemini-live-seams', () => {
       const payload = formatToolResponsePayload('call-4', 'num_tool', 12345)
       expect(payload).toEqual({
         toolResponse: {
-          functionResponses: [{
-            id: 'call-4',
-            name: 'num_tool',
-            response: { output: '12345' },
-          }],
+          functionResponses: [
+            {
+              id: 'call-4',
+              name: 'num_tool',
+              response: { output: '12345' },
+            },
+          ],
         },
       })
     })

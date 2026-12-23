@@ -1,11 +1,11 @@
 import type { PlatformTransport, PlatformWireReply, PlatformWireRequest } from '@proj-airi/platform'
 
+import { errorMessageFrom } from '@moeru/std'
+
 type PlatformEndpointHandler = (fromInstanceId: string, request: PlatformWireRequest) => Promise<PlatformWireReply>
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : String(error)
+  return errorMessageFrom(error) ?? (String(error))
 }
 
 /**

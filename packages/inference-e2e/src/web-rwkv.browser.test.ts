@@ -30,7 +30,9 @@ const skip = gpuSkipReason(gpu, 'adapter')
 /** The catalog id is the safetensors URL; nf4 resolves it to the `.prefab`. */
 const MODEL_ID = 'https://huggingface.co/DanielClough/rwkv7-g1-safetensors/resolve/main/rwkv7-g1d-0.4b-20260210-ctx8192.safetensors'
 
-describe.skipIf(!gpu.available)(`web-rwkv${skip ? ` (skipped: ${skip})` : ''}`, () => {
+describe.skipIf(!gpu.available)(`web-rwkv${skip
+  ? ` (skipped: ${skip})`
+  : ''}`, () => {
   const provider = createWebRwkvProvider()
   let run: Awaited<ReturnType<typeof collect>>
 

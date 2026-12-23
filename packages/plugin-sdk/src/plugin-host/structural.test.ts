@@ -28,7 +28,14 @@ const ALLOWED_BARE = new Set(['@proj-airi/plugin-protocol/types', 'valibot'])
 // Any real SDK vocabulary or fixture name must never appear in core code —
 // only in comments, which are stripped before the check (§3: the core stores
 // and routes, never interprets).
-const BANNED_WORDS = ['chat', 'telemetry', 'registerChat', 'greeter', 'home-automation', 'spark']
+const BANNED_WORDS = [
+  'chat',
+  'telemetry',
+  'registerChat',
+  'greeter',
+  'home-automation',
+  'spark',
+]
 
 function stripComments(source: string): string {
   return source.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -42,7 +49,9 @@ describe('§5.5 platform-agnostic core', () => {
 
   it.each(CORE_FILES)('%s imports only relative paths and the allow-listed bare specifiers', (file) => {
     const source = readFileSync(join(here, file), 'utf-8')
-    const specifiers = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(match => match[1])
+    const specifiers = [
+      ...source.matchAll(/from\s+['"]([^'"]+)['"]/g),
+    ].map(match => match[1])
     for (const specifier of specifiers) {
       expect(
         specifier.startsWith('.') || ALLOWED_BARE.has(specifier),

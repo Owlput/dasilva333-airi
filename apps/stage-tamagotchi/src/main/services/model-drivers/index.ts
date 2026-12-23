@@ -125,14 +125,21 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
    */
   const resolveSender = (handlerOptions: unknown): InvokeSender | undefined => {
     const sender = resolveIpcSender(handlerOptions)
-    return sender && !sender.isDestroyed() ? { windowId: windowIdOf(sender.id), tag: sender.id } : undefined
+    return sender && !sender.isDestroyed()
+      ? {
+          windowId: windowIdOf(sender.id),
+          tag: sender.id,
+        }
+      : undefined
   }
 
   const windowOf = (windowId: string): BrowserWindow | undefined => {
     const id = registered.get(windowId)
     if (id !== undefined) {
       const contents = webContents.fromId(id)
-      const window = contents ? BrowserWindow.fromWebContents(contents) : null
+      const window = contents
+        ? BrowserWindow.fromWebContents(contents)
+        : null
       if (window && !window.isDestroyed())
         return window
     }
@@ -172,12 +179,16 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
 
   const emitToWindow = (windowId: string, deliver: (context: MainEventContext) => void): boolean => {
     const window = windowOf(windowId)
-    return window ? emitTo(window, deliver) : false
+    return window
+      ? emitTo(window, deliver)
+      : false
   }
 
   const backgroundWindowId = (): string | undefined => {
     const background = options.background.get()
-    return background ? windowIdOf(background.webContents.id) : undefined
+    return background
+      ? windowIdOf(background.webContents.id)
+      : undefined
   }
 
   /** One push per message kind. This switch is the whole of the host's transport knowledge. */
@@ -193,8 +204,12 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
           requestId: message.requestId,
           driverId: message.driverId,
           specifier: message.specifier,
-          ...(message.surface !== undefined ? { surface: message.surface } : {}),
-          ...(message.purpose !== undefined ? { purpose: message.purpose } : {}),
+          ...(message.surface !== undefined
+            ? { surface: message.surface }
+            : {}),
+          ...(message.purpose !== undefined
+            ? { purpose: message.purpose }
+            : {}),
         }))
       case 'manager-message':
         return emitToWindow(windowId, context => context.emit(modelDriverManagerMessageEventa, {
@@ -216,7 +231,9 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
     windows: {
       liveWindows: () => {
         const background = backgroundWindowId()
-        return [...registered.keys()].filter(windowId => windowId !== background)
+        return [
+          ...registered.keys(),
+        ].filter(windowId => windowId !== background)
       },
       ensureBackgroundWindow: async () => {
         const window = await options.background.ensure()

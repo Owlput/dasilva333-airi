@@ -24,12 +24,15 @@ import { toWorkerFault } from '../faults'
 import { eventaInvokeEvent } from './eventa-events'
 import { linkSignals } from './signal'
 
+/** The worker members the Eventa Web Worker adapter touches. */
+export type EventaWorker = Pick<Worker, 'onmessage' | 'onerror' | 'onmessageerror' | 'postMessage' | 'terminate'>
+
 export interface EventaClientTransportOptions {
   /**
    * Spawn one worker. Called once per connection, so a respawn after a crash is
    * just another call.
    */
-  createWorker: () => Worker
+  createWorker: () => EventaWorker
 }
 
 /**
@@ -47,7 +50,7 @@ export function createEventaClientTransport(options: EventaClientTransportOption
   return {
     connect(): ClientConnection {
       const worker = options.createWorker()
-      const { context } = createContext(worker)
+      const { context } = createContext(worker as Worker)
 
       let terminated = false
       let reportedFault: WorkerFault | null = null
@@ -82,7 +85,10 @@ export function createEventaClientTransport(options: EventaClientTransportOption
           controller.abort(new DOMException('worker-sdk: worker connection faulted', 'AbortError'))
         else
           inFlight.add(controller)
-        return { controller, signal: linkSignals(options?.signal, controller.signal) }
+        return {
+          controller,
+          signal: linkSignals(options?.signal, controller.signal),
+        }
       }
 
       return {

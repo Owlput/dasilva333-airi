@@ -15,7 +15,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div flex="~ items-center justify-center" h-64>
+  <div flex="~ justify-center items-center" h-64>
     <div i-svg-spinners:90-ring-with-bg text-3xl text="$text-secondary-color" />
   </div>
 </template>

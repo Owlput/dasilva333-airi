@@ -26,21 +26,20 @@ export function createMMDLoaderContext(urlModifier?: UrlModifier): MMDLoaderCont
   const manager = new LoadingManager()
   if (urlModifier) {
     manager.setURLModifier((url) => {
-      // NOTICE:
-      // MMDLoader resolves textures by prepending the model URL's base, so for
-      // ZIP imports the texture requests arrive blob-prefixed
-      // (e.g. "blob:http://host/uuid/tex/face.png"). We must still run those
-      // through the resolver — an earlier `blob:` short-circuit here silently
-      // broke all ZIP textures. Only data: URIs (embedded toon textures) are
-      // passed through untouched. The resolver falls back to the original URL
-      // for the model file and any unmatched path, so this is safe.
+      // NOTICE: MMDLoader prepends the model URL's base to texture requests, so ZIP
+      // imports arrive blob-prefixed and must still go through the resolver; an earlier
+      // `blob:` short-circuit silently broke all ZIP textures. Only `data:` URIs pass
+      // through untouched. The resolver falls back to the original URL when unmatched.
       if (url.startsWith('data:'))
         return url
       return urlModifier(url)
     })
   }
 
-  return { loader: new MMDLoader(manager), manager }
+  return {
+    loader: new MMDLoader(manager),
+    manager,
+  }
 }
 
 /** Loads a PMX/PMD model URL into a {@link SkinnedMesh}. */

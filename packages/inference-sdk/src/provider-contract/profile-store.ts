@@ -74,13 +74,18 @@ export function createProfileStore(
             continue
           profiles.push({
             id: key.slice(KEY_PREFIX.length),
-            ...(stored.displayName ? { displayName: stored.displayName } : {}),
+            ...(stored.displayName
+              ? { displayName: stored.displayName }
+              : {}),
           })
         }
         return { ok: true, value: profiles }
       }
       catch (error) {
-        return { ok: false, error: toContractFailure(error, 'inference') }
+        return {
+          ok: false,
+          error: toContractFailure(error, 'inference'),
+        }
       }
     },
 
@@ -104,7 +109,10 @@ export function createProfileStore(
         return { ok: true, value: visible }
       }
       catch (error) {
-        return { ok: false, error: toContractFailure(error, 'inference') }
+        return {
+          ok: false,
+          error: toContractFailure(error, 'inference'),
+        }
       }
     },
 
@@ -122,7 +130,10 @@ export function createProfileStore(
         }
 
         const { values: normalized, issues } = readConfigValues(declaration, candidate)
-        const rejected = [...issues, ...await (declaration.validate?.(normalized) ?? [])]
+        const rejected = [
+          ...issues,
+          ...await (declaration.validate?.(normalized) ?? []),
+        ]
         if (rejected.length > 0) {
           return {
             ok: false,
@@ -137,17 +148,27 @@ export function createProfileStore(
 
         const displayName = options?.displayName ?? existing?.displayName
         await storage.set<StoredProfile>(keyFor(id), {
-          ...(displayName ? { displayName } : {}),
+          ...(displayName
+            ? { displayName }
+            : {}),
           values: normalized,
         })
 
         return {
           ok: true,
-          value: { id, ...(displayName ? { displayName } : {}) },
+          value: {
+            id,
+            ...(displayName
+              ? { displayName }
+              : {}),
+          },
         }
       }
       catch (error) {
-        return { ok: false, error: toContractFailure(error, 'inference') }
+        return {
+          ok: false,
+          error: toContractFailure(error, 'inference'),
+        }
       }
     },
 
@@ -157,7 +178,10 @@ export function createProfileStore(
         return { ok: true, value: undefined }
       }
       catch (error) {
-        return { ok: false, error: toContractFailure(error, 'inference') }
+        return {
+          ok: false,
+          error: toContractFailure(error, 'inference'),
+        }
       }
     },
   }

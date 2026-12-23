@@ -57,7 +57,13 @@ function computeDisplayMatrixHash(): string {
   const signature = displays
     .slice()
     .sort((a, b) => (a.bounds.x - b.bounds.x) || (a.bounds.y - b.bounds.y))
-    .map(d => [d.bounds.x, d.bounds.y, d.bounds.width, d.bounds.height, d.scaleFactor ?? 1].join(','))
+    .map(d => [
+      d.bounds.x,
+      d.bounds.y,
+      d.bounds.width,
+      d.bounds.height,
+      d.scaleFactor ?? 1,
+    ].join(','))
     .join('|')
 
   return createHash('sha256').update(signature).digest('hex').slice(0, 16)
@@ -66,7 +72,12 @@ function computeDisplayMatrixHash(): string {
 function clampBoundsWithinRect(bounds: Rectangle, rect: Rectangle): Rectangle {
   const x = Math.min(Math.max(bounds.x, rect.x), rect.x + rect.width - bounds.width)
   const y = Math.min(Math.max(bounds.y, rect.y), rect.y + rect.height - bounds.height)
-  return { x, y, width: bounds.width, height: bounds.height }
+  return {
+    x,
+    y,
+    width: bounds.width,
+    height: bounds.height,
+  }
 }
 
 // NOTICE: The stage window may be lazily created after boot (text-only
@@ -90,22 +101,27 @@ function computeInitialCaptionBounds(params: { stageWindow?: BrowserWindow | Act
   let mainY = mainBounds.y
   let mainWidth = mainBounds.width
   let mainHeight = mainBounds.height
-  if (mainX === undefined || isNaN(mainX))
+  if (mainX === undefined || Number.isNaN(mainX))
     mainX = 0
-  if (mainY === undefined || isNaN(mainY))
+  if (mainY === undefined || Number.isNaN(mainY))
     mainY = 0
-  if (!mainWidth || isNaN(mainWidth) || mainWidth <= 0)
+  if (!mainWidth || Number.isNaN(mainWidth) || mainWidth <= 0)
     mainWidth = 450
-  if (!mainHeight || isNaN(mainHeight) || mainHeight <= 0)
+  if (!mainHeight || Number.isNaN(mainHeight) || mainHeight <= 0)
     mainHeight = 600
 
-  const sanitizedMain = { x: mainX, y: mainY, width: mainWidth, height: mainHeight }
+  const sanitizedMain = {
+    x: mainX,
+    y: mainY,
+    width: mainWidth,
+    height: mainHeight,
+  }
 
   let targetDisplay: Electron.Display | undefined
   try {
     targetDisplay = screen.getDisplayMatching(sanitizedMain)
   }
-  catch (e) {
+  catch {
     targetDisplay = screen.getPrimaryDisplay()
   }
   if (!targetDisplay) {
@@ -117,10 +133,26 @@ function computeInitialCaptionBounds(params: { stageWindow?: BrowserWindow | Act
   const width = mapForBreakpoints(
     displayWorkArea.width,
     {
-      '720p': widthFrom(displayWorkArea, { percentage: 0.9, max: { actual: 560 }, min: { actual: 280 } }),
-      '1080p': widthFrom(displayWorkArea, { percentage: 0.5, max: { actual: 640 }, min: { actual: 320 } }),
-      '2k': widthFrom(displayWorkArea, { percentage: 0.4, max: { actual: 720 }, min: { actual: 360 } }),
-      '4k': widthFrom(displayWorkArea, { percentage: 0.33, max: { actual: 768 }, min: { actual: 420 } }),
+      '720p': widthFrom(displayWorkArea, {
+        percentage: 0.9,
+        max: { actual: 560 },
+        min: { actual: 280 },
+      }),
+      '1080p': widthFrom(displayWorkArea, {
+        percentage: 0.5,
+        max: { actual: 640 },
+        min: { actual: 320 },
+      }),
+      '2k': widthFrom(displayWorkArea, {
+        percentage: 0.4,
+        max: { actual: 720 },
+        min: { actual: 360 },
+      }),
+      '4k': widthFrom(displayWorkArea, {
+        percentage: 0.33,
+        max: { actual: 768 },
+        min: { actual: 420 },
+      }),
     },
     { breakpoints: resolutionBreakpoints },
   )
@@ -151,7 +183,10 @@ function computeInitialCaptionBounds(params: { stageWindow?: BrowserWindow | Act
 
   const initial = clampBoundsWithinRect({ x, y, width, height }, displayWorkArea)
 
-  return { ...initial, ...params.captionOptions }
+  return {
+    ...initial,
+    ...params.captionOptions,
+  }
 }
 
 function createCaptionWindow(options?: BrowserWindowConstructorOptions) {
@@ -243,7 +278,7 @@ export function setupCaptionWindowManager(params: {
       : { x: 0, y: 0, width: 450, height: 600 }
     let dx = caption.x - main.x
     let dy = caption.y - main.y
-    if (isNaN(dx) || isNaN(dy)) {
+    if (Number.isNaN(dx) || Number.isNaN(dy)) {
       dx = 466
       dy = 420
     }
@@ -261,27 +296,27 @@ export function setupCaptionWindowManager(params: {
     let mainY = main.y
     let mainWidth = main.width
     let mainHeight = main.height
-    if (mainX === undefined || isNaN(mainX))
+    if (mainX === undefined || Number.isNaN(mainX))
       mainX = 0
-    if (mainY === undefined || isNaN(mainY))
+    if (mainY === undefined || Number.isNaN(mainY))
       mainY = 0
-    if (!mainWidth || isNaN(mainWidth) || mainWidth <= 0)
+    if (!mainWidth || Number.isNaN(mainWidth) || mainWidth <= 0)
       mainWidth = 450
-    if (!mainHeight || isNaN(mainHeight) || mainHeight <= 0)
+    if (!mainHeight || Number.isNaN(mainHeight) || mainHeight <= 0)
       mainHeight = 600
 
     let winWidth = b.width
     let winHeight = b.height
-    if (!winWidth || isNaN(winWidth) || winWidth <= 0)
+    if (!winWidth || Number.isNaN(winWidth) || winWidth <= 0)
       winWidth = 480
-    if (!winHeight || isNaN(winHeight) || winHeight <= 0)
+    if (!winHeight || Number.isNaN(winHeight) || winHeight <= 0)
       winHeight = 180
 
     let targetDisplay: Electron.Display | undefined
     try {
       targetDisplay = screen.getDisplayMatching(main)
     }
-    catch (e) {
+    catch {
       targetDisplay = screen.getPrimaryDisplay()
     }
     const workArea = (targetDisplay || screen.getPrimaryDisplay()).workArea
@@ -360,7 +395,7 @@ export function setupCaptionWindowManager(params: {
     const currentEnabled = isVisible()
     const appConfig = params.appConfig.get()
     const windows = appConfig?.windows ?? []
-    const index = windows.findIndex((w: any) => w.tag === 'caption')
+    const index = windows.findIndex((w: unknown) => w.tag === 'caption')
 
     const captionEntry = {
       tag: 'caption',
@@ -368,7 +403,10 @@ export function setupCaptionWindowManager(params: {
     }
 
     if (index !== -1) {
-      windows[index] = { ...windows[index], ...captionEntry }
+      windows[index] = {
+        ...windows[index],
+        ...captionEntry,
+      }
     }
     else {
       windows.push(captionEntry)
@@ -404,7 +442,7 @@ export function setupCaptionWindowManager(params: {
         height: Math.round(bounds.height),
       })
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.error('[@proj-airi/stage-tamagotchi] [CaptionManager] applyBounds failed:', err.message)
     }
     finally {
@@ -419,8 +457,15 @@ export function setupCaptionWindowManager(params: {
     }
   }
 
+  let triggerMoveInternal: (() => void) | undefined
+  let eventaContext: ReturnType<typeof createContext>['context'] | undefined
+  let currentWindow: BrowserWindow | undefined
+  const visibilityListeners = new Set<() => void>()
+
   function followStageWindow(win: BrowserWindow) {
     detachFromMain()
+
+    let lastTarget: Rectangle | undefined
 
     const cfg = getConfig() ?? { followStagePosition, followStageVisibility, matrices: {} }
     const initialOffset = cfg?.matrices?.[matrixHash]?.relativeToMain ?? computeRelativeOffset(win)
@@ -435,7 +480,7 @@ export function setupCaptionWindowManager(params: {
         return
 
       const config = params.appConfig.get()
-      const dock = config?.windows?.find((w: any) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
+      const dock = config?.windows?.find((w: unknown) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
 
       let target: Rectangle
       if (dock) {
@@ -453,22 +498,22 @@ export function setupCaptionWindowManager(params: {
 
         let mainWidth = main.width
         let mainHeight = main.height
-        if (!mainWidth || isNaN(mainWidth) || mainWidth <= 0)
+        if (!mainWidth || Number.isNaN(mainWidth) || mainWidth <= 0)
           mainWidth = 450
-        if (!mainHeight || isNaN(mainHeight) || mainHeight <= 0)
+        if (!mainHeight || Number.isNaN(mainHeight) || mainHeight <= 0)
           mainHeight = 600
 
         let winWidth = b.width
         let winHeight = b.height
-        if (!winWidth || isNaN(winWidth) || winWidth <= 0)
+        if (!winWidth || Number.isNaN(winWidth) || winWidth <= 0)
           winWidth = 480
-        if (!winHeight || isNaN(winHeight) || winHeight <= 0)
+        if (!winHeight || Number.isNaN(winHeight) || winHeight <= 0)
           winHeight = 180
 
-        if (dx === undefined || dy === undefined || isNaN(dx) || isNaN(dy)) {
+        if (dx === undefined || dy === undefined || Number.isNaN(dx) || Number.isNaN(dy)) {
           dx = initialOffset?.dx
           dy = initialOffset?.dy
-          if (dx === undefined || dy === undefined || isNaN(dx) || isNaN(dy)) {
+          if (dx === undefined || dy === undefined || Number.isNaN(dx) || Number.isNaN(dy)) {
             dx = mainWidth + 16
             dy = mainHeight - winHeight
           }
@@ -476,9 +521,9 @@ export function setupCaptionWindowManager(params: {
 
         let mainX = main.x
         let mainY = main.y
-        if (mainX === undefined || isNaN(mainX))
+        if (mainX === undefined || Number.isNaN(mainX))
           mainX = 0
-        if (mainY === undefined || isNaN(mainY))
+        if (mainY === undefined || Number.isNaN(mainY))
           mainY = 0
 
         target = {
@@ -493,7 +538,7 @@ export function setupCaptionWindowManager(params: {
       try {
         targetDisplay = screen.getDisplayMatching(target)
       }
-      catch (e) {
+      catch {
         targetDisplay = screen.getPrimaryDisplay()
       }
       if (!targetDisplay) {
@@ -509,7 +554,6 @@ export function setupCaptionWindowManager(params: {
       applyBounds(win, clamped, { programmatic: true, resizable: !dock })
     }
 
-    let lastTarget: Rectangle | undefined
     const moveThrottled = throttle(syncNow, 1000 / 60)
     const settleDebounced = debounce(() => {
       if (lastTarget)
@@ -555,11 +599,6 @@ export function setupCaptionWindowManager(params: {
     }
   }
 
-  let triggerMoveInternal: (() => void) | undefined
-  let eventaContext: ReturnType<typeof createContext>['context'] | undefined
-  let currentWindow: BrowserWindow | undefined
-  const visibilityListeners = new Set<() => void>()
-
   const emitVisibilityChanged = () => {
     for (const listener of visibilityListeners) {
       try {
@@ -586,7 +625,12 @@ export function setupCaptionWindowManager(params: {
     const { context } = createContext(ipcMain, window)
     eventaContext = context
 
-    await setupBaseWindowElectronInvokes({ context, window, serverChannel: params.serverChannel, i18n: params.i18n })
+    await setupBaseWindowElectronInvokes({
+      context,
+      window,
+      serverChannel: params.serverChannel,
+      i18n: params.i18n,
+    })
 
     const cfg = getConfig()
     const saved = cfg?.matrices?.[matrixHash]?.bounds
@@ -604,9 +648,9 @@ export function setupCaptionWindowManager(params: {
     // NOTICE: macOS 'panel' type windows default to non-resizable.
     // We must explicitly set resizable state after creation.
     // Rule: locked only when dock=top or dock=bottom; all other modes are freely resizable.
-    const initDock = params.appConfig.get()?.windows?.find((w: any) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
+    const initDock = params.appConfig.get()?.windows?.find((w: unknown) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined
     window.setResizable(!initDock)
-    console.log(`[@proj-airi/stage-tamagotchi] [Main] Caption window initial resizable=${!initDock} (dock=${initDock ?? 'none'})`)
+    console.info(`[@proj-airi/stage-tamagotchi] [Main] Caption window initial resizable=${!initDock} (dock=${initDock ?? 'none'})`)
 
     const persistBounds = () => {
       if (window.isDestroyed())
@@ -630,10 +674,10 @@ export function setupCaptionWindowManager(params: {
       isCaptionVisible = true
       emitVisibilityChanged()
       syncGlobalConfig()
-      console.log('[@proj-airi/stage-tamagotchi] [Main] Caption window shown, broadcasting state')
+      console.info('[@proj-airi/stage-tamagotchi] [Main] Caption window shown, broadcasting state')
       const mainWin = (params.mainWindow && !params.mainWindow.isDestroyed())
         ? params.mainWindow
-        : ElectronBrowserWindow.getAllWindows().find(w => (w as any).__is_main_window === true)
+        : ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         mainWin.webContents.send('caption-window-state', true)
       }
@@ -642,10 +686,10 @@ export function setupCaptionWindowManager(params: {
       isCaptionVisible = false
       emitVisibilityChanged()
       syncGlobalConfig()
-      console.log('[@proj-airi/stage-tamagotchi] [Main] Caption window hidden, broadcasting state')
+      console.info('[@proj-airi/stage-tamagotchi] [Main] Caption window hidden, broadcasting state')
       const mainWin = (params.mainWindow && !params.mainWindow.isDestroyed())
         ? params.mainWindow
-        : ElectronBrowserWindow.getAllWindows().find(w => (w as any).__is_main_window === true)
+        : ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         mainWin.webContents.send('caption-window-state', false)
       }
@@ -678,10 +722,10 @@ export function setupCaptionWindowManager(params: {
       }
       eventaContext = undefined
       emitVisibilityChanged()
-      console.log('[@proj-airi/stage-tamagotchi] [Main] Caption window closed, broadcasting state')
+      console.info('[@proj-airi/stage-tamagotchi] [Main] Caption window closed, broadcasting state')
       const mainWin = (params.mainWindow && !params.mainWindow.isDestroyed())
         ? params.mainWindow
-        : ElectronBrowserWindow.getAllWindows().find(w => (w as any).__is_main_window === true)
+        : ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         mainWin.webContents.send('caption-window-state', false)
       }
@@ -824,7 +868,7 @@ export function setupCaptionWindowManager(params: {
     }
 
     const config = params.appConfig.get()
-    const dock = forcedDock || (config?.windows?.find((w: any) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined)
+    const dock = forcedDock || (config?.windows?.find((w: unknown) => w.tag === 'caption')?.dock as 'top' | 'bottom' | undefined)
 
     if (dock) {
       const target = calculateDockingBounds(window, dock)

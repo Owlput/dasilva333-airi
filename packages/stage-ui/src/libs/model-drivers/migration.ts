@@ -29,6 +29,8 @@ import type {
   ModelProfileId,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { errorMessageFrom } from '@moeru/std'
+
 /** Which deletion policy the user chose for this run. Never assumed; progressive is only a *recommendation*. */
 export type MigrationMode = 'normal' | 'progressive'
 
@@ -97,10 +99,16 @@ export function assessMigrationStorage(input: {
   const largest = input.rows.reduce<LegacyModelRow | undefined>((worst, row) => {
     if (!worst)
       return row
-    return importSizeOf(row) > importSizeOf(worst) ? row : worst
+    return importSizeOf(row) > importSizeOf(worst)
+      ? row
+      : worst
   }, undefined)
-  const progressiveRequired = largest ? importSizeOf(largest) : 0
-  const required = input.mode === 'normal' ? normalRequired : progressiveRequired
+  const progressiveRequired = largest
+    ? importSizeOf(largest)
+    : 0
+  const required = input.mode === 'normal'
+    ? normalRequired
+    : progressiveRequired
 
   if (free >= required) {
     return {
@@ -109,7 +117,15 @@ export function assessMigrationStorage(input: {
       measurable: true,
       free,
       required,
-      ...(largest ? { largest: { legacyModelId: largest.legacyModelId, name: largest.name, required: importSizeOf(largest) } } : {}),
+      ...(largest
+        ? {
+            largest: {
+              legacyModelId: largest.legacyModelId,
+              name: largest.name,
+              required: importSizeOf(largest),
+            },
+          }
+        : {}),
       message: input.mode === 'normal'
         ? `${formatBytes(required)} of free space is needed; this device has ${formatBytes(free)}.`
         : `The largest model needs ${formatBytes(required)} of free space; this device has ${formatBytes(free)}.`,
@@ -123,9 +139,19 @@ export function assessMigrationStorage(input: {
     measurable: true,
     free,
     required,
-    ...(largest ? { largest: { legacyModelId: largest.legacyModelId, name: largest.name, required: importSizeOf(largest) } } : {}),
+    ...(largest
+      ? {
+          largest: {
+            legacyModelId: largest.legacyModelId,
+            name: largest.name,
+            required: importSizeOf(largest),
+          },
+        }
+      : {}),
     reason: 'insufficient-space',
-    recommendation: progressiveWouldFit && input.mode === 'normal' ? 'progressive' : undefined,
+    recommendation: progressiveWouldFit && input.mode === 'normal'
+      ? 'progressive'
+      : undefined,
     message: input.mode === 'normal'
       ? `${formatBytes(required)} of free space is needed and only ${formatBytes(free)} is available.${progressiveWouldFit ? ' Enabling progressive deletion would fit.' : ''}`
       : `The largest model needs ${formatBytes(required)} and only ${formatBytes(free)} is available, so it can never be migrated on this device until space is freed.`,
@@ -234,8 +260,11 @@ export interface MigrationRunInput {
 /** Order the queue: character-bound models first, then the rest, both stable by name. */
 export function orderMigrationQueue(rows: readonly LegacyModelRow[]): LegacyModelRow[] {
   return [...rows].sort((left, right) => {
-    if (left.characterBound !== right.characterBound)
-      return left.characterBound ? -1 : 1
+    if (left.characterBound !== right.characterBound) {
+      return left.characterBound
+        ? -1
+        : 1
+    }
     return left.name.localeCompare(right.name)
   })
 }
@@ -287,7 +316,14 @@ export async function runDriverMigration(input: MigrationRunInput): Promise<Migr
       break
 
     results.push(await migrateOne({ ports, row, driverId, mode }))
-    input.onProgress?.(buildReport({ driverId, mode, gate, total: rows.length, results, driverMarkerWritten: false }))
+    input.onProgress?.(buildReport({
+      driverId,
+      mode,
+      gate,
+      total: rows.length,
+      results,
+      driverMarkerWritten: false,
+    }))
   }
 
   const complete = results.length === rows.length && results.every(result => result.status !== 'parked')
@@ -328,7 +364,15 @@ async function migrateOne(input: {
       return parked(row, 'commit-failed', commit.error.message, existing.modelId)
 
     const warning = await maybeDeleteLegacy({ ports, row, mode })
-    return { legacyModelId: row.legacyModelId, name: row.name, status: 'resumed', modelId: existing.modelId, ...(warning ? { warning } : {}) }
+    return {
+      legacyModelId: row.legacyModelId,
+      name: row.name,
+      status: 'resumed',
+      modelId: existing.modelId,
+      ...(warning
+        ? { warning }
+        : {}),
+    }
   }
 
   const modelId = ports.mintModelId()
@@ -360,12 +404,25 @@ async function migrateOne(input: {
     return parked(row, quota ? 'quota' : 'import-failed', imported.error.message, modelId)
   }
 
-  const commit = await ports.commit({ modelId, profileId, row, meta: metaOf(row) })
+  const commit = await ports.commit({
+    modelId,
+    profileId,
+    row,
+    meta: metaOf(row),
+  })
   if (!commit.ok)
     return parked(row, 'commit-failed', commit.error.message, modelId)
 
   const warning = await maybeDeleteLegacy({ ports, row, mode })
-  return { legacyModelId: row.legacyModelId, name: row.name, status: 'migrated', modelId, ...(warning ? { warning } : {}) }
+  return {
+    legacyModelId: row.legacyModelId,
+    name: row.name,
+    status: 'migrated',
+    modelId,
+    ...(warning
+      ? { warning }
+      : {}),
+  }
 }
 
 /**
@@ -388,7 +445,7 @@ async function maybeDeleteLegacy(input: {
       return `The legacy copy could not be deleted: ${result.error.message}`
   }
   catch (error) {
-    return `The legacy copy could not be deleted: ${error instanceof Error ? error.message : String(error)}`
+    return `The legacy copy could not be deleted: ${errorMessageFrom(error) ?? (String(error))}`
   }
   return undefined
 }
@@ -396,19 +453,39 @@ async function maybeDeleteLegacy(input: {
 function metaOf(row: LegacyModelRow): LegacyHandoverMeta {
   return {
     name: row.name,
-    ...(row.nsfw !== undefined ? { nsfw: row.nsfw } : {}),
-    ...(row.groups ? { groups: row.groups } : {}),
-    ...(row.tags ? { tags: row.tags } : {}),
-    ...(row.searchKeyInputs ? { searchKeyInputs: row.searchKeyInputs } : {}),
+    ...(row.nsfw !== undefined
+      ? { nsfw: row.nsfw }
+      : {}),
+    ...(row.groups
+      ? { groups: row.groups }
+      : {}),
+    ...(row.tags
+      ? { tags: row.tags }
+      : {}),
+    ...(row.searchKeyInputs
+      ? { searchKeyInputs: row.searchKeyInputs }
+      : {}),
   }
 }
 
 function parked(row: LegacyModelRow, reason: NonNullable<MigrationModelOutcome['reason']>, message: string, modelId: ModelId): MigrationModelOutcome {
-  return { legacyModelId: row.legacyModelId, name: row.name, status: 'parked', modelId, reason, message }
+  return {
+    legacyModelId: row.legacyModelId,
+    name: row.name,
+    status: 'parked',
+    modelId,
+    reason,
+    message,
+  }
 }
 
 function idleGate(mode: MigrationMode, message: string): StorageGateVerdict {
-  return { ok: true, mode, measurable: true, message }
+  return {
+    ok: true,
+    mode,
+    measurable: true,
+    message,
+  }
 }
 
 function buildReport(input: {
@@ -478,5 +555,7 @@ export function formatBytes(bytes: number): string {
     value /= 1024
     unit += 1
   }
-  return `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`
+  return `${value.toFixed(value >= 10 || unit === 0
+    ? 0
+    : 1)} ${units[unit]}`
 }

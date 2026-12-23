@@ -173,17 +173,23 @@ interface ArchetypeCard {
 
 function getArchetypeTitle(arch: ArchetypeCard): string {
   const key = `onboarding.steps.experience.archetypes.${arch.id}.title`
-  return te(key) ? t(key) : arch.title
+  return te(key)
+    ? t(key)
+    : arch.title
 }
 
 function getArchetypeSubtitle(arch: ArchetypeCard): string {
   const key = `onboarding.steps.experience.archetypes.${arch.id}.subtitle`
-  return te(key) ? t(key) : arch.subtitle
+  return te(key)
+    ? t(key)
+    : arch.subtitle
 }
 
 function getArchetypeDescription(arch: ArchetypeCard): string {
   const key = `onboarding.steps.experience.archetypes.${arch.id}.description`
-  return te(key) ? t(key) : arch.description
+  return te(key)
+    ? t(key)
+    : arch.description
 }
 
 const archetypes: ArchetypeCard[] = [
@@ -335,7 +341,9 @@ const archetypes: ArchetypeCard[] = [
 const selectedArchetypeId = computed<ExperienceArchetypeId>({
   get: () => {
     const current = draftStore.state.experienceArchetype || 'casual'
-    return current === 'performer' ? 'swiss-army' : current
+    return current === 'performer'
+      ? 'swiss-army'
+      : current
   },
   set: (val) => {
     draftStore.setExperienceArchetype(val)
@@ -443,10 +451,6 @@ const totalSteps = computed(() => {
     return Boolean(modules?.[step.moduleKey])
   }).length
 })
-
-function toggleModule(key: keyof ModuleBundleConfig) {
-  draftStore.toggleModule(key)
-}
 
 function resetToPresetDefaults() {
   draftStore.setExperienceArchetype(selectedArchetypeId.value)
@@ -672,7 +676,7 @@ function resetToPresetDefaults() {
                 ? 'border-primary-500/50 bg-primary-500/10 dark:bg-primary-950/30 text-neutral-900 dark:text-white ring-1 ring-primary-500/20'
                 : 'border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-950/40 text-neutral-500 hover:border-neutral-300 dark:hover:border-neutral-700',
             ]"
-            @click="toggleModule(mod.key)"
+            @click="draftStore.toggleModule(mod.key)"
           >
             <div
               :class="[

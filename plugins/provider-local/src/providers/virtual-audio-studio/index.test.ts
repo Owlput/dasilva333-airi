@@ -9,7 +9,7 @@ describe('providerVirtualAudioStudio', () => {
   })
 
   it('creates a provider whose speech surface names the virtual model', async () => {
-    const provider = await providerVirtualAudioStudio.createProvider({}) as unknown as {
+    const provider = await providerVirtualAudioStudio.createProvider({}) as {
       speech: () => { baseURL?: string, model?: string }
     }
     const speech = provider.speech()

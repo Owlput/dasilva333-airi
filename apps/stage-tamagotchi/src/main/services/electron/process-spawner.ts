@@ -1,6 +1,8 @@
 import type { createContext } from '@moeru/eventa/adapters/electron/main'
 import type { BrowserWindow } from 'electron'
 
+import process from 'node:process'
+
 import { exec } from 'node:child_process'
 
 import { useLogg } from '@guiiai/logg'
@@ -8,7 +10,10 @@ import { defineInvokeHandler } from '@moeru/eventa'
 import { electronExecuteShellCommand } from '@proj-airi/stage-shared'
 
 function getAugmentedEnv(customEnv?: Record<string, string>): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, ...customEnv }
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...customEnv,
+  }
 
   if (process.platform === 'darwin' || process.platform === 'linux') {
     const defaultPaths = [
@@ -75,8 +80,12 @@ export function createProcessSpawnerService(params: {
           maxBuffer: 10 * 1024 * 1024,
         },
         (error, stdout, stderr) => {
-          const stdoutStr = stdout ? stdout.toString() : ''
-          const stderrStr = stderr ? stderr.toString() : ''
+          const stdoutStr = stdout
+            ? stdout.toString()
+            : ''
+          const stderrStr = stderr
+            ? stderr.toString()
+            : ''
 
           if (error) {
             log.withFields({ command, error: error.message, exitCode: error.code }).warn('Shell command execution finished with error')
@@ -84,7 +93,9 @@ export function createProcessSpawnerService(params: {
               success: false,
               stdout: stdoutStr,
               stderr: stderrStr,
-              exitCode: typeof error.code === 'number' ? error.code : 1,
+              exitCode: typeof error.code === 'number'
+                ? error.code
+                : 1,
               error: error.message,
             })
           }

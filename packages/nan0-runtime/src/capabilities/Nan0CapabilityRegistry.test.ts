@@ -5,7 +5,17 @@ import { describe, expect, it } from 'vitest'
 import { Nan0CapabilityRegistry } from './Nan0CapabilityRegistry'
 
 function policy(kind: Nan0CapabilityDefinition['defaultTimeoutPolicy']['kind'] = 'action-specific-timeout') {
-  return { schemaVersion: 1 as const, policyId: `test.${kind}`, kind, durationMs: kind === 'no-active-timeout' ? null : 60_000, deadline: null, condition: null, metadata: {} }
+  return {
+    schemaVersion: 1 as const,
+    policyId: `test.${kind}`,
+    kind,
+    durationMs: kind === 'no-active-timeout'
+      ? null
+      : 60_000,
+    deadline: null,
+    condition: null,
+    metadata: {},
+  }
 }
 
 function capability(overrides: Partial<Nan0CapabilityDefinition> = {}): Nan0CapabilityDefinition {
@@ -49,7 +59,11 @@ function decision(overrides: Partial<Nan0DecisionRecord> = {}): Nan0DecisionReco
     reasonCodes: [],
     constraintResults: [],
     suppressionReason: null,
-    actionIntent: { type: 'test.noop', parameters: { safe: true }, executionMode: 'immediate' },
+    actionIntent: {
+      type: 'test.noop',
+      parameters: { safe: true },
+      executionMode: 'immediate',
+    },
     waitUntil: null,
     metadata: {},
     ...overrides,
@@ -79,25 +93,35 @@ function action(overrides: Partial<Nan0ActionIntentRecord> = {}): Nan0ActionInte
 
 describe('nan0 capability registry and action authority', () => {
   it('rejects unknown and unavailable capabilities', () => {
-    const registry = new Nan0CapabilityRegistry([capability({ capabilityId: 'test.off', availability: 'unavailable' })])
+    const registry = new Nan0CapabilityRegistry([
+      capability({ capabilityId: 'test.off', availability: 'unavailable' }),
+    ])
     expect(registry.validate('unknown.future', {}, 'immediate')).toBeNull()
     expect(registry.validate('test.off', { safe: true }, 'immediate')).toBeNull()
   })
 
   it('validates parameters before authorizing', () => {
-    const registry = new Nan0CapabilityRegistry([capability()])
+    const registry = new Nan0CapabilityRegistry([
+      capability(),
+    ])
     expect(registry.validate('test.noop', { safe: false }, 'immediate')).toBeNull()
     expect(registry.validate('test.noop', { safe: true }, 'immediate')?.capabilityId).toBe('test.noop')
   })
 
   it('supports multiple declared execution modes without Decision Engine branches', () => {
-    const registry = new Nan0CapabilityRegistry([capability({ supportedExecutionModes: ['immediate', 'durable-job', 'state-transition'] })])
+    const registry = new Nan0CapabilityRegistry([
+      capability({
+        supportedExecutionModes: ['immediate', 'durable-job', 'state-transition'],
+      }),
+    ])
     expect(registry.validate('test.noop', { safe: true }, 'durable-job')).not.toBeNull()
     expect(registry.validate('test.noop', { safe: true }, 'scheduled')).toBeNull()
   })
 
   it('produces bounded authority for one matching persisted ACT', () => {
-    const registry = new Nan0CapabilityRegistry([capability()])
+    const registry = new Nan0CapabilityRegistry([
+      capability(),
+    ])
     expect(registry.authorityFor(action(), decision())).toEqual({
       schemaVersion: 1,
       actionIntentId: 'action-1',
@@ -113,19 +137,38 @@ describe('nan0 capability registry and action authority', () => {
   })
 
   it('supports explicitly declared capability authority during SPEAK', () => {
-    const registry = new Nan0CapabilityRegistry([capability({ canRunDuringSpeak: true, requiresAct: false })])
+    const registry = new Nan0CapabilityRegistry([
+      capability({ canRunDuringSpeak: true, requiresAct: false }),
+    ])
     const speakDecision = decision({ finalDecision: 'SPEAK', proposedDecision: 'SPEAK' })
     expect(registry.authorityFor(action(), speakDecision)?.authorizedToolNames).toEqual(['test_noop'])
   })
 
   it.each([
-    { action: { thoughtId: 'thought-forged' }, decision: {} },
-    { action: { decisionId: 'decision-forged' }, decision: {} },
-    { action: { turnId: 'turn-forged' }, decision: {} },
-    { action: { capabilityId: 'unknown.future' }, decision: {} },
-    { action: {}, decision: { finalDecision: 'SPEAK' as const } },
+    {
+      action: { thoughtId: 'thought-forged' },
+      decision: {},
+    },
+    {
+      action: { decisionId: 'decision-forged' },
+      decision: {},
+    },
+    {
+      action: { turnId: 'turn-forged' },
+      decision: {},
+    },
+    {
+      action: { capabilityId: 'unknown.future' },
+      decision: {},
+    },
+    {
+      action: {},
+      decision: { finalDecision: 'SPEAK' as const },
+    },
   ])('blocks mismatched or forged provenance %#', ({ action: actionOverrides, decision: decisionOverrides }) => {
-    const registry = new Nan0CapabilityRegistry([capability()])
+    const registry = new Nan0CapabilityRegistry([
+      capability(),
+    ])
     expect(registry.authorityFor(action(actionOverrides), decision(decisionOverrides))).toBeNull()
   })
 
@@ -142,7 +185,10 @@ describe('nan0 capability registry and action authority', () => {
     const definition = capability({
       capabilityId: 'art.generate',
       supportedExecutionModes: ['durable-job'],
-      defaultTimeoutPolicy: { ...policy(), durationMs: 1_800_000 },
+      defaultTimeoutPolicy: {
+        ...policy(),
+        durationMs: 1_800_000,
+      },
       supportsResume: true,
       supportsProgress: true,
     })

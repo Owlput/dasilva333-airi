@@ -89,18 +89,20 @@ export const useCharacterStore = defineStore('characters', () => {
       },
       remote: async () => {
         const res = await client.api.characters.$get({
-          query: { all: String(all) },
+          query: {
+            all: String(all),
+          },
         })
         if (!res.ok) {
           throw new Error('Failed to fetch characters')
         }
-        const data = (await res.json()) as any[]
+        const data = (await res.json()) as unknown[]
 
         characters.value.clear()
         const parsedData: Character[] = []
         for (const char of data) {
           const parsed = parse(CharacterWithRelationsSchema, char)
-          characters.value.set(char.id, parsed)
+          characters.value.set(parsed.id, parsed)
           parsedData.push(parsed)
         }
         await charactersRepo.saveAll(parsedData)

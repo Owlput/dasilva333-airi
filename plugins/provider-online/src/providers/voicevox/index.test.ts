@@ -63,7 +63,8 @@ describe('providerVoicevox', () => {
   })
 
   it('rejects a synthesis request that carries no voice', async () => {
-    const provider = providerVoicevox.createProvider({}) as unknown as {
+    const providerObject: object = providerVoicevox.createProvider({})
+    const provider = providerObject as {
       speech: () => { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> }
     }
 
@@ -91,15 +92,32 @@ describe('providerVoicevox', () => {
       {
         name: '四国めたん',
         speaker_uuid: 'uuid-1',
-        styles: [{ id: 2, name: 'ノーマル' }, { id: 0, name: 'あまあま' }],
+        styles: [
+          { id: 2, name: 'ノーマル' },
+          { id: 0, name: 'あまあま' },
+        ],
       },
     ]), { status: 200 })))
 
     const voices = await providerVoicevox.extraMethods!.listVoices!({}, {} as never)
 
     expect(voices).toEqual([
-      { id: '2', name: '四国めたん / ノーマル', provider: 'voicevox', languages: [{ code: 'ja', title: 'Japanese' }] },
-      { id: '0', name: '四国めたん / あまあま', provider: 'voicevox', languages: [{ code: 'ja', title: 'Japanese' }] },
+      {
+        id: '2',
+        name: '四国めたん / ノーマル',
+        provider: 'voicevox',
+        languages: [
+          { code: 'ja', title: 'Japanese' },
+        ],
+      },
+      {
+        id: '0',
+        name: '四国めたん / あまあま',
+        provider: 'voicevox',
+        languages: [
+          { code: 'ja', title: 'Japanese' },
+        ],
+      },
     ])
   })
 
@@ -115,7 +133,12 @@ describe('providerVoicevox', () => {
     const validator = providerVoicevox.validators!.validateProvider![0]({ t: mockT })
     const result = await validator.validator({} as never, {} as never, undefined as never, { t: mockT })
 
-    expect(result).toEqual({ errors: [], reason: '', reasonKey: '', valid: true })
+    expect(result).toEqual({
+      errors: [],
+      reason: '',
+      reasonKey: '',
+      valid: true,
+    })
   })
 
   it('explains how to start the engine when the probe fails', async () => {

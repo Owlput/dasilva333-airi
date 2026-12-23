@@ -66,7 +66,9 @@ export function isCorsBypassTarget(url: string, customPatterns?: string[]): bool
     const parsed = new URL(url)
 
     // Check host list
-    const hostWithPort = parsed.port ? `${parsed.hostname}:${parsed.port}` : parsed.hostname
+    const hostWithPort = parsed.port
+      ? `${parsed.hostname}:${parsed.port}`
+      : parsed.hostname
     if (DEFAULT_SKIP_CORS_HOSTS.some(h => parsed.hostname === h || parsed.hostname.endsWith(`.${h}`)) || DEFAULT_SKIP_CORS_HOSTS.includes(hostWithPort))
       return true
 
@@ -130,10 +132,11 @@ export function setupWebCorsProxy(options?: {
   if (typeof window === 'undefined' || typeof window.fetch !== 'function')
     return
 
+  const proxyWindow = window as Window & { __AIRI_CORS_PROXY_INSTALLED__?: boolean }
   // Avoid multiple installations
-  if ((window as any).__AIRI_CORS_PROXY_INSTALLED__)
+  if (proxyWindow.__AIRI_CORS_PROXY_INSTALLED__)
     return
-  (window as any).__AIRI_CORS_PROXY_INSTALLED__ = true
+  proxyWindow.__AIRI_CORS_PROXY_INSTALLED__ = true
 
   const originalFetch = window.fetch.bind(window)
 
@@ -165,7 +168,11 @@ export function setupWebCorsProxy(options?: {
         const newRequest = new Request(proxiedUrl, {
           method: init?.method || input.method,
           headers: newHeaders,
-          body: init?.body !== undefined ? init.body : (input.method !== 'GET' && input.method !== 'HEAD' ? input.body : undefined),
+          body: init?.body !== undefined
+            ? init.body
+            : (input.method !== 'GET' && input.method !== 'HEAD'
+                ? input.body
+                : undefined),
           mode: 'cors',
           credentials: init?.credentials || input.credentials,
           signal: init?.signal || input.signal,

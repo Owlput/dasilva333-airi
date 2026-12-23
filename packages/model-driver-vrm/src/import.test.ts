@@ -25,8 +25,13 @@ function glb(gltf: Record<string, unknown>, binFirst = false): Uint8Array<ArrayB
   json.set(encoded)
   const bin = new Uint8Array([1, 2, 3, 4])
   const chunks = binFirst
-    ? [{ type: CHUNK_BIN, data: bin }, { type: CHUNK_JSON, data: json }]
-    : [{ type: CHUNK_JSON, data: json }]
+    ? [
+        { type: CHUNK_BIN, data: bin },
+        { type: CHUNK_JSON, data: json },
+      ]
+    : [
+        { type: CHUNK_JSON, data: json },
+      ]
   const byteLength = 12 + chunks.reduce((sum, chunk) => sum + 8 + chunk.data.byteLength, 0)
   const buffer = new ArrayBuffer(byteLength)
   const view = new DataView(buffer)
@@ -55,13 +60,17 @@ function fakeStorage(): HostStorageInterface & { rows: Map<string, unknown> } {
     },
     async getBytes(key: string) {
       const value = rows.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, value: Uint8Array) {
       rows.set(key, value)
     },
     async keys() {
-      return [...rows.keys()]
+      return [
+        ...rows.keys(),
+      ]
     },
     watch<T>(_key: string, _handler: (value: T | undefined) => void) {
       return () => {}
@@ -78,7 +87,13 @@ const VRM1: Record<string, unknown> = {
   extensions: {
     VRMC_vrm: {
       specVersion: '1.0',
-      expressions: { preset: { happy: { isBinary: false }, angry: null }, custom: { smirk: {} } },
+      expressions: {
+        preset: {
+          happy: { isBinary: false },
+          angry: null,
+        },
+        custom: { smirk: {} },
+      },
     },
   },
   nodes: [
@@ -89,11 +104,30 @@ const VRM1: Record<string, unknown> = {
     { name: 'Bone', mesh: undefined },
   ],
   meshes: [
-    { name: 'face', primitives: [{ extras: { targetNames: ['eyes_closed'] } }] },
-    { name: 'clothes', primitives: [{}] },
-    { name: 'collider', primitives: [{}] },
+    {
+      name: 'face',
+      primitives: [
+        {
+          extras: {
+            targetNames: ['eyes_closed'],
+          },
+        },
+      ],
+    },
+    {
+      name: 'clothes',
+      primitives: [{}],
+    },
+    {
+      name: 'collider',
+      primitives: [{}],
+    },
   ],
-  animations: [{ name: 'Idle' }, {}, { name: 'Idle' }],
+  animations: [
+    { name: 'Idle' },
+    {},
+    { name: 'Idle' },
+  ],
 }
 
 describe('readGlbJsonChunk', () => {
@@ -126,8 +160,18 @@ describe('inspectGlb', () => {
     expect(value.expressions.map(e => e.key)).toEqual(['happy', 'smirk'])
     // Duplicated clip names key by index; unnamed clips get `clip#{index}` labels.
     expect(value.animations).toEqual([
-      { key: 'clip#0', label: 'Idle', source: 'clip', clipIndex: 0 },
-      { key: 'clip#1', label: 'clip#1', source: 'clip', clipIndex: 1 },
+      {
+        key: 'clip#0',
+        label: 'Idle',
+        source: 'clip',
+        clipIndex: 0,
+      },
+      {
+        key: 'clip#1',
+        label: 'clip#1',
+        source: 'clip',
+        clipIndex: 1,
+      },
     ])
     // Spring-bone collider helpers and mesh-less nodes are noise, not wardrobe.
     expect(value.meshes).toEqual(['Head', 'Dress'])
@@ -154,8 +198,20 @@ describe('inspectGlb', () => {
 
   it('falls back to raw morph target names when the extension lists nothing', () => {
     const gltf = {
-      extensions: { VRMC_vrm: { specVersion: '1.0', expressions: {} } },
-      meshes: [{ primitives: [{ extras: { targetNames: ['mouth_small', 'eyes_closed'] } }] }],
+      extensions: {
+        VRMC_vrm: { specVersion: '1.0', expressions: {} },
+      },
+      meshes: [
+        {
+          primitives: [
+            {
+              extras: {
+                targetNames: ['mouth_small', 'eyes_closed'],
+              },
+            },
+          ],
+        },
+      ],
     }
     const inspected = inspectGlb(gltf, 'morphs.vrm')
     expect(inspected.ok && inspected.value.expressions.map(e => e.key))
@@ -163,7 +219,9 @@ describe('inspectGlb', () => {
   })
 
   it('refuses a plain glTF as not-a-VRM', () => {
-    const inspected = inspectGlb({ asset: { version: '2.0' } }, 'scene.glb')
+    const inspected = inspectGlb({
+      asset: { version: '2.0' },
+    }, 'scene.glb')
     expect(!inspected.ok && inspected.error.code).toBe(ContractFailureCode.UNSUPPORTED_INPUT)
   })
 })
@@ -181,7 +239,15 @@ describe('probe and commit', () => {
 
   it('refuses anything that is not exactly one .vrm/.glb, with a readable finding', async () => {
     const storage = fakeStorage()
-    const probe = await probeVRMFile({ input: input([file(), file('b.vrm')]), storage, driverId: 'ai.moeru.airi.vrm', notify: () => {} })
+    const probe = await probeVRMFile({
+      input: input([
+        file(),
+        file('b.vrm'),
+      ]),
+      storage,
+      driverId: 'ai.moeru.airi.vrm',
+      notify: () => {},
+    })
     expect(probe.ok).toBe(true)
     if (!probe.ok)
       return
@@ -194,7 +260,14 @@ describe('probe and commit', () => {
 
   it('reports a VRM with confidence 1 and a format part', async () => {
     const storage = fakeStorage()
-    const probe = await probeVRMFile({ input: input([file()]), storage, driverId: 'ai.moeru.airi.vrm', notify: () => {} })
+    const probe = await probeVRMFile({
+      input: input([
+        file(),
+      ]),
+      storage,
+      driverId: 'ai.moeru.airi.vrm',
+      notify: () => {},
+    })
     expect(probe.ok && probe.value.confidence).toBe(1)
     const part = probe.ok ? probe.value.parts[0] : undefined
     expect(part?.meta?.format).toBe('vrm-1.0')
@@ -204,7 +277,9 @@ describe('probe and commit', () => {
     const storage = fakeStorage()
     let notified = 0
     const probe = await probeVRMFile({
-      input: input([file()]),
+      input: input([
+        file(),
+      ]),
       storage,
       driverId: 'ai.moeru.airi.vrm',
       notify: () => {
@@ -215,14 +290,23 @@ describe('probe and commit', () => {
       throw new Error('probe failed')
 
     const commit = await probe.value.confirmImport({
-      selections: [{ partIndex: 0, modelId: 'model_minted', profileId: 'profile_minted', name: 'Renamed' }],
+      selections: [
+        {
+          partIndex: 0,
+          modelId: 'model_minted',
+          profileId: 'profile_minted',
+          name: 'Renamed',
+        },
+      ],
     })
     expect(commit.ok).toBe(true)
     const entry = commit.ok ? commit.value.entries[0] : undefined
     expect(entry?.result.ok).toBe(true)
     expect(notified).toBe(1)
 
-    expect([...storage.rows.keys()].sort()).toEqual([
+    expect([
+      ...storage.rows.keys(),
+    ].sort()).toEqual([
       'model.model_minted',
       'model.model_minted.bytes',
       'model.model_minted.profile.profile_minted',
@@ -250,7 +334,11 @@ describe('probe and commit', () => {
     expect(imported.ok && imported.value.name).toBe('Alicia')
     expect(notified).toBe(1)
 
-    const notVrm = new File([glb({ asset: { version: '2.0' } })], 'plain.glb')
+    const notVrm = new File([
+      glb({
+        asset: { version: '2.0' },
+      }),
+    ], 'plain.glb')
     const refused = await importVRMFile({
       file: notVrm,
       storage,

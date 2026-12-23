@@ -10,13 +10,14 @@ import type { VRM } from '@pixiv/three-vrm'
 import type {
   AnimationAction,
   AnimationClip,
-  Group,
+  AnimationMixerEventMap,
   Object3D,
   PerspectiveCamera,
   SphericalHarmonics3,
 } from 'three'
 import type { Ref, WatchStopHandle } from 'vue'
 
+import type { LoadedVrm } from '../../composables/vrm/core'
 import type { DiscoveredMeshNode, Vec3 } from '../../stores/model-store'
 
 import { VRMUtils } from '@pixiv/three-vrm'
@@ -24,11 +25,14 @@ import { useLoop, useTresContext } from '@tresjs/core'
 import { until, useEventListener, useMouse } from '@vueuse/core'
 import {
   AnimationMixer,
+  Group,
   LoopOnce,
   LoopRepeat,
   MathUtils,
+  Mesh,
   Plane,
   Raycaster,
+  SkinnedMesh,
   Vector2,
   Vector3,
 } from 'three'
@@ -64,14 +68,13 @@ import { useModelStore } from '../../stores/model-store'
 
 /*
   * Props:
-  * - modelSrc: model src string to load model asset
-  * - idleAnimation: animation src for model
+  * - modelSrc: model asset URL
+  * - idleAnimation: idle animation URL
   * - loadAnimations: TBC
-  * - paused: if the animation is paused
-  * - nprIrrSH: Spherical Harmonics computed from the sky box, used for IBL
-  *
-  * - modelOffset: The placing offset of model (x, y, z)
-  * - modelRotationY: The rotation of the model (y-axis)
+  * - paused: whether the animation is paused
+  * - nprIrrSH: sky-box spherical harmonics for IBL
+  * - modelOffset: model placement offset (x, y, z)
+  * - modelRotationY: model rotation on the y-axis
 */
 const props = withDefaults(defineProps<{
   mouthOpenSize?: number
@@ -166,10 +169,10 @@ let currentLoadId = 0
 const lastLoadedSrc = ref<string>('')
 
 // Expressions
+const modelStore = useModelStore()
 const blink = useBlink()
 const idleEyeSaccades = useIdleEyeSaccades(computed(() => modelStore.followSpeed))
 const vrmEmote = ref<ReturnType<typeof useVRMEmote>>()
-const modelStore = useModelStore()
 const vrmLipSync = useVRMLipSync(currentAudioSource)
 const vrmClothTug = useVRMClothInteraction()
 
@@ -213,6 +216,10 @@ let disposeBeforeRenderLoop: (() => void | undefined)
 const nprProgramVersion = ref(0)
 // For MToon IBL
 let airiIblProbe: ReturnType<typeof createIblProbeController> | null = null
+const clipCache = new Map<string, AnimationClip>()
+let currentAction: AnimationAction | null = null
+// Flag to prevent double-advancing when multiple finished events arrive in one frame
+let cycleAdvancePending = false
 
 // clean the previous vrm model loaded
 function componentCleanUp(deepClean = false) {
@@ -225,11 +232,11 @@ function componentCleanUp(deepClean = false) {
 
   // Defensive: purge any leftover VRM groups from scene
   if (scene.value) {
-    const staleChildren = scene.value.children.filter((child: any) =>
+    const staleChildren = scene.value.children.filter(child =>
       child.userData?.isVRMModelGroup
       || child.name === 'VRMGroup'
       || child.userData?.vrm
-      || (child.isGroup && child.children?.some((c: any) => c.userData?.vrm)),
+      || (child instanceof Group && child.children.some(c => c.userData?.vrm)),
     )
     for (const stale of staleChildren) {
       stale.removeFromParent()
@@ -255,7 +262,7 @@ function componentCleanUp(deepClean = false) {
   if (deepClean) {
     // deep clear WebGL resources
     if (vrm.value) {
-      VRMUtils.deepDispose(vrm.value.scene as unknown as Object3D)
+      VRMUtils.deepDispose(vrm.value.scene as Object3D)
     }
     clipCache.clear()
     modelStore.activeVrm = null
@@ -264,9 +271,6 @@ function componentCleanUp(deepClean = false) {
     vrmGroup.value = undefined
   }
 }
-
-const clipCache = new Map<string, AnimationClip>()
-let currentAction: AnimationAction | null = null
 
 const customVrmAnimationsStore = useCustomVrmAnimationsStore()
 
@@ -362,7 +366,9 @@ async function playNextIdleCycleAnimation() {
       const clip = clipCache.get(url)
       return !clip || clip !== currentClip
     })
-    const targetChoices = choices.length > 0 ? choices : cycle
+    const targetChoices = choices.length > 0
+      ? choices
+      : cycle
     nextAnimUrl = targetChoices[Math.floor(Math.random() * targetChoices.length)]
   }
 
@@ -418,10 +424,7 @@ async function playNextIdleCycleAnimation() {
   }
 }
 
-// Flag to prevent double-advancing when multiple finished events arrive in one frame
-let cycleAdvancePending = false
-
-function onAnimationFinished(e: any) {
+function onAnimationFinished(e: AnimationMixerEventMap['finished']) {
   if (e.action !== currentAction)
     return
 
@@ -487,7 +490,7 @@ async function playTransientAnimation(key: string) {
 
     currentAction = newAction
 
-    const onFinished = (e: any) => {
+    const onFinished = (e: AnimationMixerEventMap['finished']) => {
       if (e.action === newAction) {
         vrmAnimationMixer?.removeEventListener('finished', onFinished)
         const cycle = vrmCycleAnimationUrls.value
@@ -542,16 +545,18 @@ function defaultTookAt(eyeHeight: number): Vec3 {
 }
 
 // Populate discovered 3D mesh hierarchy tree for the wardrobe/outfits UI
-function buildMeshHierarchy(scene: any, parser?: any): DiscoveredMeshNode[] {
-  function processNode(node: any, parentCleanName?: string): DiscoveredMeshNode | null {
-    const isDirectMesh = Boolean(node.isMesh || node.isSkinnedMesh)
-    const directVerts = isDirectMesh ? (node.geometry?.attributes?.position?.count ?? 0) : 0
+function buildMeshHierarchy(scene: Object3D, parser?: LoadedVrm['parser']): DiscoveredMeshNode[] {
+  function processNode(node: Object3D, parentCleanName?: string): DiscoveredMeshNode | null {
+    const isDirectMesh = node instanceof Mesh
+    const directVerts = isDirectMesh
+      ? (node.geometry.attributes.position?.count ?? 0)
+      : 0
 
     const rawName = node.name || (isDirectMesh ? 'Mesh' : 'Group')
     const baseCleanName = rawName.replace(/\.baked(_\d+)?$/i, '').replace(/baked(_\d+)?$/i, '')
 
     let cleanName = baseCleanName
-    const assoc = parser?.associations ? parser.associations.get(node) : null
+    const assoc = parser?.associations.get(node) ?? null
 
     // If this is a primitive submesh inside a parent container node:
     if (isDirectMesh && parentCleanName) {
@@ -565,16 +570,13 @@ function buildMeshHierarchy(scene: any, parser?: any): DiscoveredMeshNode[] {
       }
     }
 
-    node.userData = node.userData || {}
     node.userData.cleanName = cleanName
 
     const childrenNodes: DiscoveredMeshNode[] = []
-    if (node.children && Array.isArray(node.children)) {
-      for (const child of node.children) {
-        const childRes = processNode(child, cleanName)
-        if (childRes) {
-          childrenNodes.push(childRes)
-        }
+    for (const child of node.children) {
+      const childRes = processNode(child, cleanName)
+      if (childRes) {
+        childrenNodes.push(childRes)
       }
     }
 
@@ -587,9 +589,11 @@ function buildMeshHierarchy(scene: any, parser?: any): DiscoveredMeshNode[] {
     return {
       id: node.uuid || cleanName,
       name: cleanName,
-      isSkinned: Boolean(node.isSkinnedMesh) || childrenNodes.some(c => c.isSkinned),
+      isSkinned: node instanceof SkinnedMesh || childrenNodes.some(c => c.isSkinned),
       vertexCount: totalVerts,
-      children: childrenNodes.length > 0 ? childrenNodes : undefined,
+      children: childrenNodes.length > 0
+        ? childrenNodes
+        : undefined,
     }
   }
 
@@ -605,8 +609,8 @@ function buildMeshHierarchy(scene: any, parser?: any): DiscoveredMeshNode[] {
   // Unwrap single top-level wrapper if it contains no direct geometry
   while (nodes.length === 1 && nodes[0].children && nodes[0].children.length > 0) {
     const single = nodes[0]
-    const obj = scene.getObjectByName(single.name) || scene.children?.find((c: any) => c.uuid === single.id || c.name === single.name)
-    if (obj && !obj.isMesh && !obj.isSkinnedMesh) {
+    const obj = scene.getObjectByName(single.name) || scene.children.find(c => c.uuid === single.id || c.name === single.name)
+    if (obj && !(obj instanceof Mesh)) {
       nodes = single.children ?? []
     }
     else {
@@ -618,7 +622,7 @@ function buildMeshHierarchy(scene: any, parser?: any): DiscoveredMeshNode[] {
 }
 
 async function attachAndActivateModel(
-  _vrmInfo: any,
+  _vrmInfo: LoadedVrm,
   currentModelIdentity: string,
   isFirstLoad: boolean,
   loadId: number,
@@ -641,12 +645,12 @@ async function attachAndActivateModel(
 
   if (scene.value) {
     // Purge any stale VRM groups from the scene to prevent duplicate models
-    const staleChildren = scene.value.children.filter((child: any) =>
+    const staleChildren = scene.value.children.filter(child =>
       child !== _vrmGroup && (
         child.userData?.isVRMModelGroup
         || child.name === 'VRMGroup'
         || child.userData?.vrm
-        || (child.isGroup && child.children?.some((c: any) => c.userData?.vrm))
+        || (child instanceof Group && child.children.some(c => c.userData?.vrm))
       ),
     )
     for (const stale of staleChildren) {
@@ -688,7 +692,10 @@ async function attachAndActivateModel(
 
   if (_vrm.expressionManager) {
     const nativeExpressions = Object.keys(_vrm.expressionManager.expressionMap)
-    modelStore.availableExpressions = [...nativeExpressions, ...vrmUnlockedExpressions].sort()
+    modelStore.availableExpressions = [
+      ...nativeExpressions,
+      ...vrmUnlockedExpressions,
+    ].sort()
   }
 
   if (!modelStore.discoveredMeshes?.length) {
@@ -774,7 +781,7 @@ async function attachAndActivateModel(
   if (isUnmounted || loadId !== currentLoadId) {
     console.warn('[VRMModel] Component unmounted or superseded during animation load:', loadId)
     _vrmGroup.removeFromParent()
-    VRMUtils.deepDispose(_vrm.scene as unknown as Object3D)
+    VRMUtils.deepDispose(_vrm.scene as Object3D)
     componentCleanUp(false)
     return
   }
@@ -839,7 +846,7 @@ async function loadModel() {
       if (isUnmounted || loadId !== currentLoadId) {
         console.warn('[VRMModel] Discarding superseded/unmounted model load:', loadId)
         if (_vrmInfo?._vrm?.scene) {
-          VRMUtils.deepDispose(_vrmInfo._vrm.scene as unknown as Object3D)
+          VRMUtils.deepDispose(_vrmInfo._vrm.scene as Object3D)
         }
         if (_vrmInfo?._vrmGroup) {
           _vrmInfo._vrmGroup.removeFromParent()
@@ -852,15 +859,15 @@ async function loadModel() {
 
       await attachAndActivateModel(_vrmInfo, currentModelIdentity, isFirstLoad, loadId)
     }
-    catch (err: any) {
-      console.error('[VRMModel] Failed to load VRM model:', err?.message || err)
+    catch (err: unknown) {
+      console.error('[VRMModel] Failed to load VRM model:', err)
       componentCleanUp(true)
       modelLoaded.value = false
       emit('error', err)
     }
   }
-  catch (err: any) {
-    console.error('[VRMModel] Outer error in loadModel:', err?.message || err)
+  catch (err: unknown) {
+    console.error('[VRMModel] Outer error in loadModel:', err)
     componentCleanUp(true)
     modelLoaded.value = false
     emit('error', err)
@@ -926,32 +933,11 @@ onMounted(async () => {
     nprProgramVersion.value += 1
     const mode = normalizeEnvMode(envSelect.value)
 
-    // TODO: after bumping up to three 0.180.0 with @types/three 0.180.0,
-    //   Argument of type 'Group<Object3DEventMap>' is not assignable to parameter of type 'Object3D<Object3DEventMap>'.
-    //     Type 'Group<Object3DEventMap>' is missing the following properties from type 'Object3D<Object3DEventMap>': setPointerCapture, releasePointerCapture, hasPointerCapture
-    //
-    // Currently, AFAIK, https://github.com/pmndrs/xr/blob/456aa380206e93888cd3a5741a1534e672ae3106/packages/pointer-events/src/pointer.ts#L69-L100 declares
-    // declare module 'three' {
-    //   interface Object3D {
-    //     setPointerCapture(pointerId: number): void
-    //     releasePointerCapture(pointerId: number): void
-    //     hasPointerCapture(pointerId: number): boolean
-
-    //     intersectChildren?: boolean
-    //     interactableDescendants?: Array<Object3D>
-    //     /**
-    //      * @deprecated
-    //      */
-    //     ancestorsHaveListeners?: boolean
-    //     ancestorsHavePointerListeners?: boolean
-    //     ancestorsHaveWheelListeners?: boolean
-    //   }
-    // }
-    //
-    // And in @tresjs/core v5, it uses the @pmndrs/pointer-events internally.
-    // Somehow the Object3D from @types/three and the one augmented by @pmndrs/pointer-events are not compatible.
-    // This needs to be fixed later.
-    updateNprShaderSetting(vrm.value?.scene as unknown as Object3D, {
+    // TODO: @types/three 0.180 Object3D lacks the pointer-capture members declared
+    // by @pmndrs/pointer-events, so Group is not assignable to Object3D. Remove this
+    // assertion once their types align.
+    // https://github.com/pmndrs/xr/blob/456aa380206e93888cd3a5741a1534e672ae3106/packages/pointer-events/src/pointer.ts#L69-L100
+    updateNprShaderSetting(vrm.value?.scene as Object3D, {
       mode,
       intensity: skyBoxIntensity.value,
       sh: nprIrrSH.value ?? null,
@@ -1059,12 +1045,13 @@ defineExpose({
 })
 
 // === Manual Expression Sync ===
-// Applies weights from the settings panel (activeExpressions in store)
-// directly to the VRM model, bypassing the ACT emotion system.
-// Watches both activeExpressions AND modelLoaded so it fires:
-//   - When the user toggles an expression (change in activeExpressions)
-//   - When the model finishes loading (modelLoaded becomes true)
-watch([() => modelStore.activeExpressions, modelLoaded], ([active, loaded]) => {
+// Applies `activeExpressions` from the settings panel directly to the VRM,
+// bypassing the ACT emotion system. Watches both the expression list and
+// `modelLoaded`, so it runs when the user toggles an expression or when the model loads.
+watch([
+  () => modelStore.activeExpressions,
+  modelLoaded,
+], ([active, loaded]) => {
   if (!loaded || !vrm.value?.expressionManager)
     return
 

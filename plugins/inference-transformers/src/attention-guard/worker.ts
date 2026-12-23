@@ -15,13 +15,14 @@
  * renderer's `process()` is stateless.
  */
 
-import type { AttentionGuardProcessResult, InferenceDevice } from '@proj-airi/inference-sdk/contract'
+import type { AttentionGuardLoadRequest, AttentionGuardProcessResult, InferenceDevice, LoadStreamItem } from '@proj-airi/inference-sdk/contract'
 
 import type { DeltaBBox, GrayBuffer } from './engine/pixels'
 
 import { env, RawImage } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
+import { errorMessageFrom } from '@moeru/std'
 import {
   attentionGuardLoadEvent,
   attentionGuardProcessEvent,
@@ -170,7 +171,7 @@ async function decodeDataUrlToRawImage(dataUrl: string): Promise<RawImage> {
   return decodeBytesToRawImage(await blob.arrayBuffer())
 }
 
-defineStreamInvokeHandler(context, attentionGuardLoadEvent, toStreamHandler<any, any>(async ({ payload, emit }) => {
+defineStreamInvokeHandler(context, attentionGuardLoadEvent, toStreamHandler<AttentionGuardLoadRequest, LoadStreamItem>(async ({ payload, emit }) => {
   const negotiated = await resolveInferenceDevice(payload.device ?? 'webgpu')
   if (negotiated.downgraded)
     console.warn('[Attention Guard Worker] WebGPU unavailable, falling back to WASM')
@@ -181,14 +182,21 @@ defineStreamInvokeHandler(context, attentionGuardLoadEvent, toStreamHandler<any,
   env.backends.onnx.logLevel = 'error'
   env.backends.onnx.wasm!.proxy = false
   if (payload.hfToken) {
-    (env as any).customHeaders = { Authorization: `Bearer ${payload.hfToken}` }
+    (env as typeof env & { customHeaders?: Record<string, string> }).customHeaders = { Authorization: `Bearer ${payload.hfToken}` }
   }
 
   const shardMap = new Map<string, { loaded: number, total: number }>()
 
-  const progressCallback = (progress: any) => {
-    if (progress?.file && typeof progress.loaded === 'number' && typeof progress.total === 'number' && progress.total > 0) {
-      shardMap.set(progress.file, { loaded: progress.loaded, total: progress.total })
+  const progressCallback = (progress: unknown) => {
+    const p = progress as {
+      file?: string
+      loaded?: number
+      total?: number
+      progress?: number
+      status?: string
+    }
+    if (p?.file && typeof p.loaded === 'number' && typeof p.total === 'number' && p.total > 0) {
+      shardMap.set(p.file, { loaded: p.loaded, total: p.total })
       let totalLoaded = 0
       let totalBytes = 0
       for (const item of shardMap.values()) {
@@ -197,17 +205,17 @@ defineStreamInvokeHandler(context, attentionGuardLoadEvent, toStreamHandler<any,
       }
       const aggregatedPercent = totalBytes > 0
         ? Math.min(99, Math.round((totalLoaded / totalBytes) * 100))
-        : (progress.progress ?? -1)
+        : (p.progress ?? -1)
 
       emit({
         kind: 'progress',
         payload: {
           phase: 'download',
           percent: aggregatedPercent,
-          file: progress.file,
+          file: p.file,
           loaded: totalLoaded,
           total: totalBytes,
-          message: `Downloading ${progress.file} (${Math.round(progress.progress ?? aggregatedPercent)}%)...`,
+          message: `Downloading ${p.file} (${Math.round(p.progress ?? aggregatedPercent)}%)...`,
         },
       })
     }
@@ -216,9 +224,11 @@ defineStreamInvokeHandler(context, attentionGuardLoadEvent, toStreamHandler<any,
         kind: 'progress',
         payload: {
           phase: 'download',
-          percent: typeof progress?.progress === 'number' ? Math.min(99, Math.round(progress.progress)) : -1,
-          file: progress?.file,
-          message: progress?.status || progress?.file || 'Downloading model files...',
+          percent: typeof p?.progress === 'number'
+            ? Math.min(99, Math.round(p.progress))
+            : -1,
+          file: p?.file,
+          message: p?.status || p?.file || 'Downloading model files...',
         },
       })
     }
@@ -236,15 +246,26 @@ defineStreamInvokeHandler(context, attentionGuardLoadEvent, toStreamHandler<any,
     }
 
     resetTickState()
-    emit({ kind: 'ready', info: { device, metadata: { enableVlm: state.enableVlm } } })
+    emit({
+      kind: 'ready',
+      info: {
+        device,
+        metadata: { enableVlm: state.enableVlm },
+      },
+    })
   }
-  catch (err: any) {
-    throw new Error(`[attention-guard] load failed: ${err.message || String(err)}`)
+  catch (err: unknown) {
+    throw new Error(`[attention-guard] load failed: ${errorMessageFrom(err) || String(err)}`)
   }
 }))
 
 defineInvokeHandler(context, attentionGuardProcessEvent, async ({ dataUrl, pngBytes, interestTags, degraded }) => {
-  const stageMs = { stage0Ms: 0, stage1Ms: 0, stage2Ms: 0, stage3Ms: 0 }
+  const stageMs = {
+    stage0Ms: 0,
+    stage1Ms: 0,
+    stage2Ms: 0,
+    stage3Ms: 0,
+  }
   let rawImage: RawImage | null = null
 
   try {
@@ -256,8 +277,8 @@ defineInvokeHandler(context, attentionGuardProcessEvent, async ({ dataUrl, pngBy
         ? await decodeBytesToRawImage(pngBytes)
         : await decodeDataUrlToRawImage(dataUrl || '')
     }
-    catch (decodeErr: any) {
-      console.warn('[attention-guard:worker] Invalid capture frame skipped (could not decode):', decodeErr?.message || decodeErr)
+    catch (decodeErr: unknown) {
+      console.warn('[attention-guard:worker] Invalid capture frame skipped (could not decode):', errorMessageFrom(decodeErr) ?? decodeErr)
       return {
         decision: 'IGNORE',
         stage0Delta: 0,
@@ -292,7 +313,11 @@ defineInvokeHandler(context, attentionGuardProcessEvent, async ({ dataUrl, pngBy
       state.accepted = [embedding]
 
       // Clone current into prev for the initial baseline
-      state.prevGray = { width: gray.width, height: gray.height, data: new Uint8Array(gray.data) }
+      state.prevGray = {
+        width: gray.width,
+        height: gray.height,
+        data: new Uint8Array(gray.data),
+      }
       state.prevHash = new Uint8Array(curHash)
 
       return {
@@ -343,20 +368,26 @@ defineInvokeHandler(context, attentionGuardProcessEvent, async ({ dataUrl, pngBy
     let ocrErrorPatterns: string[] = []
     let ocrInterestTags: string[] = []
     let ocrText = ''
-    const bbox = state.prevGray ? computeDeltaBBox(state.prevGray, gray) : null
+    const bbox = state.prevGray
+      ? computeDeltaBBox(state.prevGray, gray)
+      : null
     if (bbox) {
       let crop: ImageData | null = cropToImageData(raw, rawImage.width, channels, bbox)
       if (crop) {
         try {
-          const { text } = await ocrImageData(crop, degraded ? { degraded: true } : undefined)
+          const { text } = await ocrImageData(crop, degraded
+            ? { degraded: true }
+            : undefined)
           ocrText = text
           ocrErrorPatterns = matchPatterns(text, DEFAULT_ERROR_PATTERNS)
           ocrInterestTags = matchInterestTags(text, interestTags)
 
           const preview = ocrText.trim().replace(/\s+/g, ' ').slice(0, 100)
           const frameArea = rawImage.width * rawImage.height
-          const fullFrameTag = bbox.width * bbox.height >= frameArea * 0.5 ? '[FULL-FRAME] ' : ''
-          console.log(`[attention-guard:worker] ${fullFrameTag}OCR bbox=(${bbox.left},${bbox.top},${bbox.width}×${bbox.height}) | chars=${ocrText.length} | preview="${preview}" | interestTargets=[${interestTags?.join(', ') || ''}] | interestHits=${ocrInterestTags.length} ([${ocrInterestTags.join(', ')}])`)
+          const fullFrameTag = bbox.width * bbox.height >= frameArea * 0.5
+            ? '[FULL-FRAME] '
+            : ''
+          console.info(`[attention-guard:worker] ${fullFrameTag}OCR bbox=(${bbox.left},${bbox.top},${bbox.width}×${bbox.height}) | chars=${ocrText.length} | preview="${preview}" | interestTargets=[${interestTags?.join(', ') || ''}] | interestHits=${ocrInterestTags.length} ([${ocrInterestTags.join(', ')}])`)
         }
         finally {
           crop = null
@@ -394,8 +425,8 @@ defineInvokeHandler(context, attentionGuardProcessEvent, async ({ dataUrl, pngBy
             vlmStatus = 'error'
           }
         }
-        catch (vlmErr: any) {
-          console.warn('[attention-guard:worker] generateCaption error caught:', vlmErr?.message || vlmErr)
+        catch (vlmErr: unknown) {
+          console.warn('[attention-guard:worker] generateCaption error caught:', errorMessageFrom(vlmErr) ?? vlmErr)
           vlmStatus = 'error'
         }
       }
@@ -443,7 +474,7 @@ defineInvokeHandler(context, attentionGuardProcessEvent, async ({ dataUrl, pngBy
 
     return result
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[attention-guard:worker] Process tick error:', err)
     return {
       decision: 'NOTE',

@@ -37,7 +37,9 @@ export function drawCanvasBubbleBody(ctx: CanvasRenderingContext2D, opts: Canvas
     for (let i = 0; i <= spikes; i++) {
       const step = i / spikes
       const x = -halfW + step * width
-      const spikeY = (i % 2 === 0) ? topY - 4 : topY + 4
+      const spikeY = (i % 2 === 0)
+        ? topY - 4
+        : topY + 4
       ctx.lineTo(x, spikeY)
     }
     ctx.lineTo(halfW + 4, -height / 2)
@@ -194,7 +196,9 @@ export function drawCanvasInteriorMask(ctx: CanvasRenderingContext2D, opts: Canv
     for (let i = 0; i <= spikes; i++) {
       const step = i / spikes
       const x = -halfW + step * width
-      const spikeY = (i % 2 === 0) ? topY - 4 : topY + 4
+      const spikeY = (i % 2 === 0)
+        ? topY - 4
+        : topY + 4
       ctx.lineTo(x, spikeY)
     }
     ctx.lineTo(halfW + 4, -height / 2)
@@ -310,7 +314,9 @@ export function drawCanvas6PointStar(
   const innerR = size * 0.4
   for (let i = 0; i < 12; i++) {
     const angle = (i * Math.PI) / 6 - Math.PI / 2
-    const r = i % 2 === 0 ? outerR : innerR
+    const r = i % 2 === 0
+      ? outerR
+      : innerR
     const px = Math.cos(angle) * r
     const py = Math.sin(angle) * r
     if (i === 0)

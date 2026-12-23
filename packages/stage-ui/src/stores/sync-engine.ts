@@ -1,7 +1,11 @@
 import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
+import type { BackgroundEntry } from './background'
+import type { DisplayModelFile, MmdTextureFile } from './display-models'
+import type { AiriCard } from './modules/airi-card'
 
 import localforage from 'localforage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { debug } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { useBroadcastChannel } from '@vueuse/core'
@@ -13,6 +17,94 @@ import { toast } from 'vue-sonner'
 import { storage, storageState } from '../database/storage'
 import { SERVER_URL } from '../libs/auth'
 import { extractAllowedSessionIds, mergeVoiceProfiles, shouldSkipMergeableKey } from './sync-engine-merge'
+
+type RemoteDisplayModelEntry = Omit<DisplayModelFile, 'type' | 'file'> & {
+  hasPreview?: boolean
+  hasTextures?: boolean
+}
+
+interface SyncTimestampedItem {
+  id: string
+  updatedAt?: number
+  createdAt?: number
+}
+
+interface MotionItem {
+  motionName?: string
+  motionIndex?: number
+  fileName?: string
+  sound?: unknown
+  text?: string
+  language?: string
+}
+
+interface MotionBridgeValue {
+  value?: string
+  originalKey?: string
+}
+
+interface SyncChatSessionMeta {
+  updatedAt?: number
+  createdAt?: number
+}
+
+interface SyncChatCharacterIndex {
+  activeSessionId?: string
+  sessions?: Record<string, SyncChatSessionMeta>
+}
+
+interface SyncChatIndex {
+  userId?: string
+  characters?: Record<string, SyncChatCharacterIndex>
+}
+
+interface SyncedMotionFile {
+  name: string
+  file: Blob | File
+  importedAt?: number
+}
+
+interface SyncedAnimationFile {
+  name: string
+  file: Blob | File
+  originalFileName?: string
+  importedAt?: number
+}
+
+interface SyncSessionData {
+  meta?: {
+    characterId?: string
+    title?: string
+    messageCount?: number
+  }
+  messages?: Array<{ content?: string }>
+  updatedAt?: number
+  createdAt?: number
+}
+
+interface SyncConflictData {
+  key: string
+  localTimestamp: number
+  remoteTimestamp: number
+  localSize: number
+  remoteSize: number
+  remoteRelPath: string
+  conflictTime: number
+  sessionDetails?: {
+    local: {
+      characterId: string
+      title: string
+      messageCount: number
+      lastMessage: string
+    } | null
+    remote: {
+      characterId: string
+      title: string
+      messageCount: number
+      lastMessage: string
+    } | null
+  }
+}
 
 function mergeCapabilityLists(
   localList: ModelCapabilityItem[] = [],
@@ -64,11 +156,11 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 export class ElectronFSClient implements StorageClient {
   private fsBackupPath: string
-  private electron: any
+  private electron: Window['electron']
 
   constructor(fsBackupPath: string) {
     this.fsBackupPath = fsBackupPath
-    this.electron = (window as any).electron
+    this.electron = window.electron
   }
 
   private hasElectron(): boolean {
@@ -114,7 +206,13 @@ export class ElectronFSClient implements StorageClient {
       payload = btoa(binaryStr)
       enc = 'base64'
     }
-    return await this.electron.ipcRenderer.invoke('byos-fs:write-file', { dir: this.fsBackupPath, relPath, content: payload, encoding: enc, append })
+    return await this.electron.ipcRenderer.invoke('byos-fs:write-file', {
+      dir: this.fsBackupPath,
+      relPath,
+      content: payload,
+      encoding: enc,
+      append,
+    })
   }
 
   async deleteFile(relPath: string): Promise<{ success: boolean, error?: string }> {
@@ -147,7 +245,9 @@ export class S3StorageClient implements StorageClient {
       throw new Error('S3 storage is not configured (endpoint or bucket missing).')
     }
     const cleanEndpoint = this.endpoint.replace(/\/+$/, '')
-    const cleanPath = relPath.startsWith('/') ? relPath : `/${relPath}`
+    const cleanPath = relPath.startsWith('/')
+      ? relPath
+      : `/${relPath}`
     if (cleanEndpoint.includes('amazonaws.com')) {
       return `https://${this.bucket}.s3.${this.region}.amazonaws.com${cleanPath}`
     }
@@ -167,8 +267,8 @@ export class S3StorageClient implements StorageClient {
       await this.client.fetch(url, { method: 'DELETE' })
       return { success: true }
     }
-    catch (err: any) {
-      return { success: false, error: err.message || String(err) }
+    catch (err: unknown) {
+      return { success: false, error: errorMessageFrom(err) ?? String(err) }
     }
   }
 
@@ -208,13 +308,15 @@ export class S3StorageClient implements StorageClient {
           }
         }
         const isTruncated = xmlDoc.getElementsByTagName('IsTruncated')[0]?.textContent === 'true'
-        continuationToken = isTruncated ? (xmlDoc.getElementsByTagName('NextContinuationToken')[0]?.textContent || null) : null
+        continuationToken = isTruncated
+          ? (xmlDoc.getElementsByTagName('NextContinuationToken')[0]?.textContent || null)
+          : null
       } while (continuationToken)
 
       return { success: true, files }
     }
-    catch (err: any) {
-      return { success: false, error: err.message || String(err) }
+    catch (err: unknown) {
+      return { success: false, error: errorMessageFrom(err) ?? String(err) }
     }
   }
 
@@ -248,8 +350,8 @@ export class S3StorageClient implements StorageClient {
         return { success: true, content: text }
       }
     }
-    catch (err: any) {
-      return { success: false, error: err.message || String(err) }
+    catch (err: unknown) {
+      return { success: false, error: errorMessageFrom(err) ?? String(err) }
     }
   }
 
@@ -257,7 +359,11 @@ export class S3StorageClient implements StorageClient {
     try {
       const url = this.getS3Url(relPath)
       let contentType = 'application/json'
-      let body: Blob | string = typeof content === 'string' ? content : content instanceof Blob ? content : new Blob([content as any], { type: contentType })
+      let body: Blob | string = typeof content === 'string'
+        ? content
+        : content instanceof Blob
+          ? content
+          : new Blob([Uint8Array.from(content)], { type: contentType })
 
       if (content instanceof Blob || content instanceof Uint8Array) {
         if (relPath.endsWith('.png'))
@@ -273,7 +379,7 @@ export class S3StorageClient implements StorageClient {
         else contentType = 'application/octet-stream'
 
         if (!(content instanceof Blob) && !(typeof content === 'string')) {
-          body = new Blob([content as any], { type: contentType })
+          body = new Blob([Uint8Array.from(content)], { type: contentType })
         }
       }
       else if (encoding === 'base64') {
@@ -292,7 +398,7 @@ export class S3StorageClient implements StorageClient {
           contentType = 'application/octet-stream'
         else contentType = 'application/octet-stream'
 
-        body = new Blob([bytes as any], { type: contentType })
+        body = new Blob([Uint8Array.from(bytes)], { type: contentType })
       }
 
       if (append) {
@@ -301,7 +407,9 @@ export class S3StorageClient implements StorageClient {
         if (readRes.success && readRes.content) {
           existingContent = readRes.content
         }
-        body = existingContent + (typeof content === 'string' ? content : '')
+        body = existingContent + (typeof content === 'string'
+          ? content
+          : '')
       }
 
       const res = await this.client.fetch(url, {
@@ -312,10 +420,13 @@ export class S3StorageClient implements StorageClient {
       if (!res.ok) {
         return { success: false, error: `S3 PUT failed: ${res.status} ${res.statusText}` }
       }
-      return { success: true, mtime: Date.now() }
+      return {
+        success: true,
+        mtime: Date.now(),
+      }
     }
-    catch (err: any) {
-      return { success: false, error: err.message || String(err) }
+    catch (err: unknown) {
+      return { success: false, error: errorMessageFrom(err) ?? String(err) }
     }
   }
 
@@ -328,8 +439,8 @@ export class S3StorageClient implements StorageClient {
       }
       return { success: true }
     }
-    catch (err: any) {
-      return { success: false, error: err.message || String(err) }
+    catch (err: unknown) {
+      return { success: false, error: errorMessageFrom(err) ?? String(err) }
     }
   }
 }
@@ -357,7 +468,7 @@ async function parallelLimit<T>(
 export { mergeVoiceProfiles }
 
 export const useSyncEngineStore = defineStore('sync-engine', () => {
-  const isDesktopElectron = typeof window !== 'undefined' && Boolean((window as any).electron?.ipcRenderer)
+  const isDesktopElectron = typeof window !== 'undefined' && Boolean(window.electron?.ipcRenderer)
 
   // Sync Configuration State
   const syncEnabled = useLocalStorageManualReset<boolean>('settings/sync/enabled', false)
@@ -412,7 +523,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
   }
 
   // Helper to call Electron IPC
-  const electron = (window as any).electron
+  const electron = window.electron
 
   function hasElectron(): boolean {
     return Boolean(electron?.ipcRenderer)
@@ -441,20 +552,20 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     return await client.validate()
   }
 
-  async function fetchRemoteDisplayModelsManifest(providerOverride?: string): Promise<{ success: boolean, models?: any[], error?: string }> {
+  async function fetchRemoteDisplayModelsManifest(providerOverride?: string): Promise<{ success: boolean, models?: RemoteDisplayModelEntry[], error?: string }> {
     const client = getActiveClient(providerOverride)
     try {
       const modelsRes = await client.readFile('assets/models/manifest.json')
       if (modelsRes.success && modelsRes.content) {
-        const manifest = JSON.parse(modelsRes.content)
-        const models = Object.entries(manifest.models || {}).map(([id, val]: [string, any]) => ({ id, ...val }))
+        const manifest = JSON.parse(modelsRes.content) as { models?: Record<string, Omit<RemoteDisplayModelEntry, 'id'>> }
+        const models = Object.entries(manifest.models || {}).map(([id, val]) => ({ id, ...val }))
         return { success: true, models }
       }
       return { success: false, error: modelsRes.error || 'Failed to read remote display models manifest' }
     }
-    catch (e: any) {
+    catch (e: unknown) {
       debug('[SyncEngine] Failed to read remote display models manifest:', e)
-      return { success: false, error: e?.message || 'Error reading remote display models manifest' }
+      return { success: false, error: errorMessageFrom(e) ?? 'Error reading remote display models manifest' }
     }
   }
 
@@ -467,7 +578,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     const remoteFiles = listRes.files || []
 
     // Read remote cards
-    let cards: [string, any][] = []
+    let cards: [string, unknown][] = []
     try {
       const cardsRes = await client.readFile('db/airi-cards.json')
       if (cardsRes.success && cardsRes.content) {
@@ -479,12 +590,12 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     }
 
     // Read remote display models manifest
-    let models: any[] = []
+    let models: RemoteDisplayModelEntry[] = []
     try {
       const modelsRes = await client.readFile('assets/models/manifest.json')
       if (modelsRes.success && modelsRes.content) {
-        const manifest = JSON.parse(modelsRes.content)
-        models = Object.entries(manifest.models || {}).map(([id, val]: [string, any]) => ({ id, ...val }))
+        const manifest = JSON.parse(modelsRes.content) as { models?: Record<string, Omit<RemoteDisplayModelEntry, 'id'>> }
+        models = Object.entries(manifest.models || {}).map(([id, val]) => ({ id, ...val }))
       }
     }
     catch (e) {
@@ -492,7 +603,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     }
 
     // Read remote backgrounds metadata
-    const backgrounds: any[] = []
+    const backgrounds: unknown[] = []
     const bgJsonFiles = remoteFiles.filter(f =>
       f.relPath.replace(/\\/g, '/').startsWith('assets/backgrounds/')
       && f.relPath.endsWith('.json'),
@@ -519,7 +630,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     }
 
     // Read remote custom VMD motions manifest
-    let vmds: any[] = []
+    let vmds: unknown[] = []
     try {
       const vmdsRes = await client.readFile('assets/mmd/manifest.json')
       if (vmdsRes.success && vmdsRes.content) {
@@ -532,7 +643,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     }
 
     // Read remote custom VRMA animations manifest
-    let vrmas: any[] = []
+    let vrmas: unknown[] = []
     try {
       const vrmasRes = await client.readFile('assets/vrma/manifest.json')
       if (vrmasRes.success && vrmasRes.content) {
@@ -561,11 +672,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
   async function downloadSpecificModel(id: string, providerOverride?: string) {
     const client = getActiveClient(providerOverride)
     // Read remote manifest
-    let remoteModel: any = null
+    let remoteModel: Omit<RemoteDisplayModelEntry, 'id'> | undefined
     try {
       const modelsRes = await client.readFile('assets/models/manifest.json')
       if (modelsRes.success && modelsRes.content) {
-        const manifest = JSON.parse(modelsRes.content)
+        const manifest = JSON.parse(modelsRes.content) as { models?: Record<string, Omit<RemoteDisplayModelEntry, 'id'>> }
         remoteModel = manifest.models?.[id]
       }
     }
@@ -601,7 +712,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         }
       }
 
-      const entry: any = {
+      const entry: DisplayModelFile = {
         id,
         format: remoteModel.format,
         type: 'file',
@@ -624,8 +735,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       if (remoteModel.hasTextures) {
         const readTexRes = await client.readFile(`assets/models/${id}-textures.json`)
         if (readTexRes.success && readTexRes.content) {
-          const texturesData = JSON.parse(readTexRes.content)
-          const textures: any[] = []
+          const texturesData = JSON.parse(readTexRes.content) as Array<{ type?: string, base64: string, name: string, relativePath: string }>
+          const textures: MmdTextureFile[] = []
           for (const tex of texturesData) {
             const texMime = tex.type || 'image/png'
             const texRes = await fetch(`data:${texMime};base64,${tex.base64}`)
@@ -658,9 +769,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
       return { success: true }
     }
-    catch (e: any) {
+    catch (e: unknown) {
       console.error('[SyncEngine] Error during targeted model download:', e)
-      return { success: false, error: e.message || 'Error occurred during download' }
+      return { success: false, error: errorMessageFrom(e) ?? 'Error occurred during download' }
     }
   }
 
@@ -743,7 +854,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         if (normalizedPath.startsWith('assets/backgrounds/')) {
           const base = normalizedPath.substring('assets/backgrounds/'.length)
           const ext = base.split('.').pop()
-          const id = base.substring(0, base.length - (ext ? ext.length + 1 : 0))
+          const id = base.substring(0, base.length - (ext
+            ? ext.length + 1
+            : 0))
           if (!id)
             continue
           if (!remoteBgs.has(id)) {
@@ -772,11 +885,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       }
 
       // 4. Load all local backgrounds from localforage
-      const localBgs = new Map<string, any>()
+      const localBgs = new Map<string, BackgroundEntry>()
       const keys549 = await localforage.keys()
       const bgKeys549 = keys549.filter(key => key.startsWith('bg-') && !deletedBgIds.has(key))
       for (const key of bgKeys549) {
-        const val = await localforage.getItem<any>(key)
+        const val = await localforage.getItem<BackgroundEntry>(key)
         if (val) {
           localBgs.set(key, val)
         }
@@ -820,7 +933,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             if (readJson.success && readJson.content) {
               const metadata = JSON.parse(readJson.content)
               const charId = metadata.characterId || 'shared'
-              const bundleId = charId === 'shared' ? 'bg-char-shared' : `bg-char-${charId}`
+              const bundleId = charId === 'shared'
+                ? 'bg-char-shared'
+                : `bg-char-${charId}`
               if (!selectiveCheckedIds.value.includes(bundleId)) {
                 await logDebug(`Skipping download of background ${id} because its bundle ${bundleId} is not selected in selective sync.`)
                 continue
@@ -844,7 +959,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           // NOTICE: Detect MIME type from the remote file extension rather than hardcoding PNG,
           // so AVIF/WebP files downloaded from remote are reconstructed with the correct type.
           const remoteExt = remoteInfo.image.split('.').pop()?.toLowerCase()
-          const mimeType = remoteExt === 'avif' ? 'image/avif' : remoteExt === 'webp' ? 'image/webp' : 'image/png'
+          const mimeType = remoteExt === 'avif'
+            ? 'image/avif'
+            : remoteExt === 'webp'
+              ? 'image/webp'
+              : 'image/png'
           const res = await fetch(`data:${mimeType};base64,${readImage.content}`)
           const blob = await res.blob()
 
@@ -873,8 +992,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       }
       await logDebug('Finished reconcileBackgrounds()')
     }
-    catch (err: any) {
-      await logDebug(`Error in reconcileBackgrounds(): ${err.message || err}`)
+    catch (err: unknown) {
+      await logDebug(`Error in reconcileBackgrounds(): ${errorMessageFrom(err) ?? String(err)}`)
       throw err
     }
   }
@@ -984,11 +1103,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       }
 
       // 4. Load all local models from localforage (excluding presets & deleted models)
-      const localModels = new Map<string, any>()
+      const localModels = new Map<string, DisplayModelFile>()
       const keys755 = await localforage.keys()
       const modelKeys755 = keys755.filter(key => key.startsWith('display-model-') && !key.endsWith('-textures') && !deletedModelIds.has(key))
       for (const key of modelKeys755) {
-        const val = await localforage.getItem<any>(key)
+        const val = await localforage.getItem<DisplayModelFile>(key)
         if (val) {
           localModels.set(key, val)
         }
@@ -998,11 +1117,15 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       try {
         // Collect model IDs referenced by cards
         const referencedModelIds = new Set<string>()
-        const cardsVal = await storage.getItemRaw<any>('local:airi-cards')
+        const cardsVal = await storage.getItemRaw<unknown>('local:airi-cards')
         if (cardsVal) {
-          const parsedCards = Array.isArray(cardsVal) ? cardsVal : Object.entries(cardsVal)
+          const parsedCards = Array.isArray(cardsVal)
+            ? cardsVal
+            : Object.entries(cardsVal)
           for (const item of parsedCards) {
-            const card = Array.isArray(item) ? item[1] : item
+            const card = Array.isArray(item)
+              ? item[1]
+              : item
             const displayModelId = card?.extensions?.airi?.modules?.displayModelId
             if (displayModelId) {
               referencedModelIds.add(displayModelId)
@@ -1025,7 +1148,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             debug(`[SyncEngine] Extracting missing capabilities for active model: ${id} (${val.name})`)
             const caps = await displayModelsStore.getOrLoadModelCapabilities(id)
             if (caps) {
-              const updatedVal = await localforage.getItem<any>(id)
+              const updatedVal = await localforage.getItem<DisplayModelFile>(id)
               if (updatedVal) {
                 localModels.set(id, updatedVal)
               }
@@ -1038,7 +1161,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               const icon = await extractModelIcon(id)
               if (icon) {
                 val.authorIcon = icon
-                const updatedVal = await localforage.getItem<any>(id)
+                const updatedVal = await localforage.getItem<DisplayModelFile>(id)
                 if (updatedVal) {
                   localModels.set(id, updatedVal)
                 }
@@ -1066,7 +1189,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
         if (!manifest.models[id]) {
           debug(`[SyncEngine] Uploading model to remote: ${id} (${entry.name})`)
-          if (entry.file instanceof Blob || entry.file instanceof File) {
+          if (entry.file instanceof Blob) {
             const binRelPath = `assets/models/${id}.bin`
             const uploadRes = await client.writeFile(binRelPath, entry.file)
             if (!uploadRes.success) {
@@ -1081,12 +1204,12 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
           // Check and upload textures if present
           let hasTextures = false
-          const textures = await localforage.getItem<any[]>(`${id}-textures`).catch(() => null)
+          const textures = await localforage.getItem<MmdTextureFile[]>(`${id}-textures`).catch(() => null)
           if (textures && Array.isArray(textures) && textures.length > 0) {
             debug(`[SyncEngine] Uploading textures for model: ${id}`)
             const texturesData = []
             for (const tex of textures) {
-              if (tex.file instanceof Blob || tex.file instanceof File) {
+              if (tex.file instanceof Blob) {
                 const texBase64 = await blobToBase64(tex.file)
                 texturesData.push({
                   relativePath: tex.relativePath,
@@ -1170,7 +1293,10 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               localModified = true
             }
             else {
-              const mergedGroups = Array.from(new Set([...localGroups, ...remoteGroups]))
+              const mergedGroups = Array.from(new Set([
+                ...localGroups,
+                ...remoteGroups,
+              ]))
               remoteEntry.groups = mergedGroups
               localEntry.groups = mergedGroups
               manifestModified = true
@@ -1213,7 +1339,10 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           const localTags = localEntry.tags || []
           const remoteTags = remoteEntry.tags || []
           if (JSON.stringify(localTags) !== JSON.stringify(remoteTags)) {
-            const mergedTags = Array.from(new Set([...localTags, ...remoteTags]))
+            const mergedTags = Array.from(new Set([
+              ...localTags,
+              ...remoteTags,
+            ]))
             remoteEntry.tags = mergedTags
             localEntry.tags = mergedTags
             manifestModified = true
@@ -1335,7 +1464,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             }
           }
 
-          const entry: any = {
+          const entry: unknown = {
             id,
             format: remoteModel.format,
             type: 'file',
@@ -1359,7 +1488,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             const readTexRes = await client.readFile(`assets/models/${id}-textures.json`)
             if (readTexRes.success && readTexRes.content) {
               const texturesData = JSON.parse(readTexRes.content)
-              const textures: any[] = []
+              const textures: unknown[] = []
               for (const tex of texturesData) {
                 const texMime = tex.type || 'image/png'
                 const texRes = await fetch(`data:${texMime};base64,${tex.base64}`)
@@ -1468,11 +1597,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       }
 
       // 4. Load local custom motions (keys starting with `mmd-motion-` and not deleted)
-      const localMotions = new Map<string, any>()
+      const localMotions = new Map<string, SyncedMotionFile>()
       const keys1144 = await localforage.keys()
       const motionKeys1144 = keys1144.filter(key => key.startsWith('mmd-motion-') && !deletedMotionIds.has(key))
       for (const key of motionKeys1144) {
-        const val = await localforage.getItem<any>(key)
+        const val = await localforage.getItem<SyncedMotionFile>(key)
         if (val) {
           localMotions.set(key, val)
         }
@@ -1499,7 +1628,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           }
 
           debug(`[SyncEngine] Uploading VMD motion to remote: ${id} (${entry.name})`)
-          if (entry.file instanceof Blob || entry.file instanceof File) {
+          if (entry.file instanceof Blob) {
             const binRelPath = `assets/mmd/animations/${id}.bin`
             const uploadRes = await client.writeFile(binRelPath, entry.file)
             if (!uploadRes.success) {
@@ -1644,13 +1773,13 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       }
 
       // 4. Load local custom VRMAs (keys starting with `custom-vrma-animation-` and not deleted)
-      const localAnims = new Map<string, any>()
+      const localAnims = new Map<string, SyncedAnimationFile>()
       const keys1342 = await localforage.keys()
       const animKeys1342 = keys1342.filter(key => key.startsWith('custom-vrma-animation-'))
       for (const key of animKeys1342) {
         const id = key.substring('custom-vrma-animation-'.length)
         if (!deletedAnimIds.has(id)) {
-          const val = await localforage.getItem<any>(key)
+          const val = await localforage.getItem<SyncedAnimationFile>(key)
           if (val) {
             localAnims.set(id, val)
           }
@@ -1678,7 +1807,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           }
 
           debug(`[SyncEngine] Uploading VRMA animation to remote: ${id} (${entry.name})`)
-          if (entry.file instanceof Blob || entry.file instanceof File) {
+          if (entry.file instanceof Blob) {
             const binRelPath = `assets/vrma/animations/${id}.bin`
             const uploadRes = await client.writeFile(binRelPath, entry.file)
             if (!uploadRes.success) {
@@ -1781,7 +1910,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         if (normalizedPath.startsWith('assets/voice-profiles/')) {
           const base = normalizedPath.substring('assets/voice-profiles/'.length)
           const ext = base.split('.').pop()
-          const id = base.substring(0, base.length - (ext ? ext.length + 1 : 0))
+          const id = base.substring(0, base.length - (ext
+            ? ext.length + 1
+            : 0))
           if (!id)
             continue
           if (!remoteVoiceProfiles.has(id)) {
@@ -1798,7 +1929,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       const blobStore = localforage.createInstance({ name: 'voice-profile-blobs' })
 
       const localMetaKeys = await metaStore.keys()
-      const localMetaMap = new Map<string, any>()
+      const localMetaMap = new Map<string, unknown>()
       for (const k of localMetaKeys) {
         const val = await metaStore.getItem(k)
         if (val)
@@ -1815,7 +1946,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
           const audioBlob = await blobStore.getItem<Blob>(id)
           if (audioBlob instanceof Blob) {
-            const ext = audioBlob.type.includes('mp3') ? 'mp3' : audioBlob.type.includes('ogg') ? 'ogg' : 'wav'
+            const ext = audioBlob.type.includes('mp3')
+              ? 'mp3'
+              : audioBlob.type.includes('ogg')
+                ? 'ogg'
+                : 'wav'
             const audioRelPath = `assets/voice-profiles/${id}.${ext}`
             await client.writeFile(audioRelPath, audioBlob)
             await logDebug(`Successfully uploaded voice profile audio: ${audioRelPath}`)
@@ -1838,7 +1973,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           if (!readAudio.success || !readAudio.content)
             continue
 
-          const mimeType = remoteInfo.audio.endsWith('.mp3') ? 'audio/mp3' : remoteInfo.audio.endsWith('.ogg') ? 'audio/ogg' : 'audio/wav'
+          const mimeType = remoteInfo.audio.endsWith('.mp3')
+            ? 'audio/mp3'
+            : remoteInfo.audio.endsWith('.ogg')
+              ? 'audio/ogg'
+              : 'audio/wav'
           const res = await fetch(`data:${mimeType};base64,${readAudio.content}`)
           const blob = await res.blob()
 
@@ -1853,8 +1992,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         await logDebug('Finished reconcileVoiceProfiles() with downloads.')
       }
     }
-    catch (err: any) {
-      await logDebug(`Error in reconcileVoiceProfiles(): ${err.message || err}`)
+    catch (err: unknown) {
+      await logDebug(`Error in reconcileVoiceProfiles(): ${errorMessageFrom(err) ?? String(err)}`)
     }
   }
 
@@ -1867,25 +2006,27 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     return ''
   }
 
-  function mergeArraysById(localArr: any[], remoteArr: any[]): any[] {
-    const mergedMap = new Map<string, any>()
+  function mergeArraysById(localArr: unknown[], remoteArr: unknown[]): SyncTimestampedItem[] {
+    const mergedMap = new Map<string, SyncTimestampedItem>()
     for (const item of localArr) {
-      if (item && item.id) {
-        mergedMap.set(item.id, item)
+      if (item && typeof item === 'object' && 'id' in item && typeof item.id === 'string') {
+        const typedItem = item as SyncTimestampedItem
+        mergedMap.set(typedItem.id, typedItem)
       }
     }
     for (const item of remoteArr) {
-      if (item && item.id) {
-        const existing = mergedMap.get(item.id)
+      if (item && typeof item === 'object' && 'id' in item && typeof item.id === 'string') {
+        const typedItem = item as SyncTimestampedItem
+        const existing = mergedMap.get(typedItem.id)
         if (existing) {
           const existingTime = existing.updatedAt || existing.createdAt || 0
-          const remoteTime = item.updatedAt || item.createdAt || 0
+          const remoteTime = typedItem.updatedAt || typedItem.createdAt || 0
           if (remoteTime > existingTime) {
-            mergedMap.set(item.id, item)
+            mergedMap.set(typedItem.id, typedItem)
           }
         }
         else {
-          mergedMap.set(item.id, item)
+          mergedMap.set(typedItem.id, typedItem)
         }
       }
     }
@@ -1893,12 +2034,16 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
   }
 
   // Merges two airi-cards Map-entry arrays.
-  function mergeAiriCards(localVal: any, remoteVal: any): any {
+  function mergeAiriCards(localVal: unknown, remoteVal: unknown): unknown {
     try {
-      const localEntries = Array.isArray(localVal) ? localVal as [string, any][] : []
-      const remoteEntries = Array.isArray(remoteVal) ? remoteVal as [string, any][] : []
+      const localEntries = Array.isArray(localVal)
+        ? localVal as [string, AiriCard][]
+        : []
+      const remoteEntries = Array.isArray(remoteVal)
+        ? remoteVal as [string, AiriCard][]
+        : []
 
-      const mergedMap = new Map<string, any>()
+      const mergedMap = new Map<string, AiriCard>()
       for (const [id, card] of localEntries) {
         if (id && card) {
           mergedMap.set(id, card)
@@ -1928,12 +2073,16 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
   }
 
   // Merges two chat-session indexes.
-  function mergeChatIndices(localVal: any, remoteVal: any): any {
+  function mergeChatIndices(localVal: unknown, remoteVal: unknown): unknown {
     try {
-      const localIdx = localVal && typeof localVal === 'object' && !Array.isArray(localVal) ? localVal : { characters: {} }
-      const remoteIdx = remoteVal && typeof remoteVal === 'object' && !Array.isArray(remoteVal) ? remoteVal : { characters: {} }
+      const localIdx: SyncChatIndex = localVal && typeof localVal === 'object' && !Array.isArray(localVal)
+        ? localVal as SyncChatIndex
+        : { characters: {} }
+      const remoteIdx: SyncChatIndex = remoteVal && typeof remoteVal === 'object' && !Array.isArray(remoteVal)
+        ? remoteVal as SyncChatIndex
+        : { characters: {} }
 
-      const mergedCharacters: Record<string, any> = {}
+      const mergedCharacters: Record<string, unknown> = {}
       const allCharacterIds = new Set([
         ...Object.keys(localIdx.characters || {}),
         ...Object.keys(remoteIdx.characters || {}),
@@ -1943,7 +2092,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         const localChar = localIdx.characters?.[charId] || { sessions: {} }
         const remoteChar = remoteIdx.characters?.[charId] || { sessions: {} }
 
-        const mergedSessions: Record<string, any> = {}
+        const mergedSessions: Record<string, unknown> = {}
         const allSessionIds = new Set([
           ...Object.keys(localChar.sessions || {}),
           ...Object.keys(remoteChar.sessions || {}),
@@ -1970,8 +2119,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           }
         }
 
-        const localActiveSess = localChar.sessions?.[localChar.activeSessionId]
-        const remoteActiveSess = remoteChar.sessions?.[remoteChar.activeSessionId]
+        const localActiveSess = localChar.activeSessionId ? localChar.sessions?.[localChar.activeSessionId] : undefined
+        const remoteActiveSess = remoteChar.activeSessionId ? remoteChar.sessions?.[remoteChar.activeSessionId] : undefined
         const localActiveTime = localActiveSess?.updatedAt || localActiveSess?.createdAt || 0
         const remoteActiveTime = remoteActiveSess?.updatedAt || remoteActiveSess?.createdAt || 0
         if (remoteActiveTime > localActiveTime && remoteChar.activeSessionId) {
@@ -1999,28 +2148,30 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
   }
 
   // Merges two available-motions arrays stored in localStorage bridge objects.
-  function mergeAvailableMotions(localVal: any, remoteVal: any): any {
+  function mergeAvailableMotions(localVal: unknown, remoteVal: unknown): unknown {
     if (!localVal)
       return remoteVal
     if (!remoteVal)
       return localVal
 
     try {
-      const localRaw = typeof localVal === 'string' ? localVal : (localVal.value || '[]')
-      const remoteRaw = typeof remoteVal === 'string' ? remoteVal : (remoteVal.value || '[]')
+      const localBridge: MotionBridgeValue = typeof localVal === 'string' ? { value: localVal } : localVal as MotionBridgeValue
+      const remoteBridge: MotionBridgeValue = typeof remoteVal === 'string' ? { value: remoteVal } : remoteVal as MotionBridgeValue
+      const localRaw = localBridge.value || '[]'
+      const remoteRaw = remoteBridge.value || '[]'
 
-      let localArr: any[] = []
-      let remoteArr: any[] = []
+      let localArr: MotionItem[] = []
+      let remoteArr: MotionItem[] = []
 
       try {
-        localArr = JSON.parse(localRaw)
+        localArr = JSON.parse(localRaw) as MotionItem[]
       }
       catch (e) {
         console.error('[SyncEngine] Failed to parse local available-motions:', e)
       }
 
       try {
-        remoteArr = JSON.parse(remoteRaw)
+        remoteArr = JSON.parse(remoteRaw) as MotionItem[]
       }
       catch (e) {
         console.error('[SyncEngine] Failed to parse remote available-motions:', e)
@@ -2031,9 +2182,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       if (!Array.isArray(remoteArr))
         remoteArr = []
 
-      const mergedMap = new Map<string, any>()
+      const mergedMap = new Map<string, MotionItem>()
 
-      const getMotionKey = (item: any) => {
+      const getMotionKey = (item: MotionItem) => {
         if (!item)
           return ''
         return `${item.motionName || ''}:${item.motionIndex ?? ''}:${item.fileName || ''}`
@@ -2070,7 +2221,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
       return {
         value: mergedValueStr,
-        originalKey: localVal.originalKey || remoteVal.originalKey || 'settings/live2d/available-motions',
+        originalKey: localBridge.originalKey || remoteBridge.originalKey || 'settings/live2d/available-motions',
       }
     }
     catch (e) {
@@ -2079,7 +2230,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     }
   }
 
-  const conflicts = ref<any[]>([])
+  const conflicts = ref<unknown[]>([])
 
   const debugLogBuffer: string[] = []
 
@@ -2112,22 +2263,22 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       const client = getActiveClient()
       const rawLocalKeys = await storage.getKeys('local')
       const localKeys = rawLocalKeys.map(normalizeStorageKey).filter((k): k is string => k !== null)
-      const list: any[] = []
+      const list: unknown[] = []
       const PREFIX = 'local:sync-metadata/conflicts/'
       for (const k of localKeys) {
         if (k.startsWith(PREFIX)) {
-          const conflictData = await storage.getItemRaw<any>(k)
+          const conflictData = await storage.getItemRaw<SyncConflictData>(k)
           if (conflictData) {
             if (conflictData.key.startsWith('local:chat/sessions/')) {
               try {
-                const localVal = await storage.getItemRaw<any>(conflictData.key)
-                let remoteVal: any = null
+                const localVal = await storage.getItemRaw<SyncSessionData>(conflictData.key)
+                let remoteVal: SyncSessionData | null = null
                 const readRes = await client.readFile(conflictData.remoteRelPath)
                 if (readRes.success && readRes.content) {
                   try {
                     remoteVal = JSON.parse(readRes.content)
                   }
-                  catch (e) {}
+                  catch {}
                 }
 
                 conflictData.sessionDetails = {
@@ -2175,8 +2326,14 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
     try {
       const localVal = await storage.getItemRaw(localKey)
-      const localSerialized = localVal ? (typeof localVal === 'string' ? localVal : JSON.stringify(localVal, null, 2)) : ''
-      const localSize = localSerialized ? new TextEncoder().encode(localSerialized).byteLength : 0
+      const localSerialized = localVal
+        ? (typeof localVal === 'string'
+            ? localVal
+            : JSON.stringify(localVal, null, 2))
+        : ''
+      const localSize = localSerialized
+        ? new TextEncoder().encode(localSerialized).byteLength
+        : 0
       const remoteSize = remoteFile.size
       await logDebug(`checkSyncConflict stats for ${localKey}: localSize=${localSize}, remoteSize=${remoteSize}`)
 
@@ -2229,7 +2386,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           const writeRes = await client.writeFile(relPath, JSON.stringify(localVal, null, 2))
           if (writeRes.success) {
             const stats = await client.listFiles()
-            const matchingFile = stats.files?.find((f: any) => f.relPath === relPath)
+            const matchingFile = stats.files?.find(f => f.relPath === relPath)
             if (matchingFile) {
               await storage.setItemRaw(`local:sync-metadata/timestamps/${localKey.replace('local:', '')}`, matchingFile.mtime)
             }
@@ -2247,7 +2404,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           await storage.setItemRaw(localKey, remoteVal)
 
           const stats = await client.listFiles()
-          const matchingFile = stats.files?.find((f: any) => f.relPath === relPath)
+          const matchingFile = stats.files?.find(f => f.relPath === relPath)
           if (matchingFile) {
             await storage.setItemRaw(`local:sync-metadata/timestamps/${localKey.replace('local:', '')}`, matchingFile.mtime)
           }
@@ -2263,14 +2420,22 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           const remoteData = JSON.parse(readRes.content)
           const localData = await storage.getItemRaw(localKey)
 
-          let mergedData: any = null
+          let mergedData: unknown = null
 
           if (localKey.startsWith('local:chat/sessions/')) {
             const isLocalObj = localData && typeof localData === 'object' && !Array.isArray(localData)
             const isRemoteObj = remoteData && typeof remoteData === 'object' && !Array.isArray(remoteData)
 
-            const localMsgs = isLocalObj ? (localData.messages || []) : (Array.isArray(localData) ? localData : [])
-            const remoteMsgs = isRemoteObj ? (remoteData.messages || []) : (Array.isArray(remoteData) ? remoteData : [])
+            const localMsgs = isLocalObj
+              ? (localData.messages || [])
+              : (Array.isArray(localData)
+                  ? localData
+                  : [])
+            const remoteMsgs = isRemoteObj
+              ? (remoteData.messages || [])
+              : (Array.isArray(remoteData)
+                  ? remoteData
+                  : [])
 
             const mergedMsgs = mergeArraysById(localMsgs, remoteMsgs)
 
@@ -2306,7 +2471,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           const writeRes = await client.writeFile(relPath, JSON.stringify(mergedData, null, 2))
           if (writeRes.success) {
             const stats = await client.listFiles()
-            const matchingFile = stats.files?.find((f: any) => f.relPath === relPath)
+            const matchingFile = stats.files?.find(f => f.relPath === relPath)
             if (matchingFile) {
               await storage.setItemRaw(`local:sync-metadata/timestamps/${localKey.replace('local:', '')}`, matchingFile.mtime)
             }
@@ -2347,8 +2512,12 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           const remainingMB = (quota - usage) / (1024 * 1024)
           // NOTICE: When mode='download', we only block at a critically high threshold (>97% / <50 MB)
           // because uploads to remote share do not consume local storage quota at all.
-          const ratioLimit = mode === 'download' ? 0.97 : 0.90
-          const mbLimit = mode === 'download' ? 50 : 100
+          const ratioLimit = mode === 'download'
+            ? 0.97
+            : 0.90
+          const mbLimit = mode === 'download'
+            ? 50
+            : 100
           if (ratio > ratioLimit || remainingMB < mbLimit) {
             return {
               safe: false,
@@ -2393,7 +2562,10 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         }
 
         const remoteFiles = (listRes.files || []) as Array<{ relPath: string, mtime: number, size: number, etag?: string }>
-        const remoteFileMap = new Map(remoteFiles.map(f => [getKeyForRelPath(f.relPath), f]))
+        const remoteFileMap = new Map(remoteFiles.map(f => [
+          getKeyForRelPath(f.relPath),
+          f,
+        ]))
 
         const rawLocalKeys = await storage.getKeys('local')
         const localKeys = rawLocalKeys.map(normalizeStorageKey).filter((k): k is string => k !== null)
@@ -2424,7 +2596,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             continue
           }
 
-          let remoteVal: any = null
+          let remoteVal: unknown = null
           const readRes = await client.readFile(remoteFile.relPath)
           if (readRes.success && readRes.content) {
             try {
@@ -2435,7 +2607,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             }
           }
 
-          const localVal = await storage.getItemRaw<any>(localKey)
+          const localVal = await storage.getItemRaw<unknown>(localKey)
           const mergedVal = mergeChatIndices(localVal, remoteVal)
           await storage.setItemRaw(localKey, mergedVal)
           const writeRes = await client.writeFile(remoteFile.relPath, JSON.stringify(mergedVal, null, 2))
@@ -2451,11 +2623,11 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         // 2. Resolve allowed session IDs for selective sync
         let allowedSessionIds: Set<string> | null = null
         if (selectiveSyncEnabled.value) {
-          const allChatIndices: any[] = []
+          const allChatIndices: unknown[] = []
           const latestLocalKeys = (await storage.getKeys('local')).map(normalizeStorageKey).filter((k): k is string => k !== null)
           for (const fullKey of latestLocalKeys) {
             if (fullKey.startsWith('local:chat/index/')) {
-              const idx = await storage.getItemRaw<any>(fullKey)
+              const idx = await storage.getItemRaw<unknown>(fullKey)
               if (idx) {
                 allChatIndices.push(idx)
               }
@@ -2468,12 +2640,16 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             if (fullKey.startsWith('local:chat/sessions/')) {
               const sId = fullKey.substring('local:chat/sessions/'.length)
               if (!allowedSessionIds.has(sId)) {
-                let localVal = await storage.getItemRaw<any>(fullKey)
+                let localVal = await storage.getItemRaw<SyncSessionData | string>(fullKey)
                 if (typeof localVal === 'string') {
-                  try { localVal = JSON.parse(localVal) }
-                  catch {}
+                  try {
+                    localVal = JSON.parse(localVal) as SyncSessionData
+                  }
+                  catch {
+                    localVal = null
+                  }
                 }
-                const charId = localVal?.meta?.characterId
+                const charId = localVal && typeof localVal === 'object' ? localVal.meta?.characterId : undefined
                 if (charId && selectiveCheckedIds.value.includes(`chat-${charId}`)) {
                   allowedSessionIds.add(sId)
                 }
@@ -2544,7 +2720,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             }
 
             debug(`[SyncEngine] Key ${localKey} is mergeable and has updates. Executing merge...`)
-            let remoteVal: any = null
+            let remoteVal: unknown = null
             const readRes = await client.readFile(remoteFile.relPath)
             if (readRes.success && readRes.content) {
               try {
@@ -2555,8 +2731,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               }
             }
 
-            const localVal = await storage.getItemRaw<any>(localKey)
-            let mergedVal: any = null
+            const localVal = await storage.getItemRaw<unknown>(localKey)
+            let mergedVal: unknown = null
 
             if (localKey === 'local:airi-cards') {
               mergedVal = mergeAiriCards(localVal, remoteVal)
@@ -2568,12 +2744,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               mergedVal = mergeVoiceProfiles(localVal, remoteVal)
             }
             else {
-              let localArr = localVal || []
-              let remoteArr = remoteVal || []
-              if (!Array.isArray(localArr))
-                localArr = []
-              if (!Array.isArray(remoteArr))
-                remoteArr = []
+              const localArr: unknown[] = Array.isArray(localVal) ? localVal : []
+              const remoteArr: unknown[] = Array.isArray(remoteVal) ? remoteVal : []
               mergedVal = mergeArraysById(localArr, remoteArr)
             }
 
@@ -2607,7 +2779,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
                 return
               }
 
-              const localSerialized = typeof localVal === 'string' ? localVal : JSON.stringify(localVal, null, 2)
+              const localSerialized = typeof localVal === 'string'
+                ? localVal
+                : JSON.stringify(localVal, null, 2)
               const localSize = new TextEncoder().encode(localSerialized).byteLength
               if (localSize === remoteFile.size) {
                 await logDebug(`[SyncEngine] Case A size match (${localSize} bytes) for ${localKey}. Aligning timestamp to remote ${remoteFile.mtime}.`)
@@ -2631,7 +2805,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               }
 
               await logDebug(`[Case A] Local key ${localKey} exists but localTime is undefined. Running safety check.`)
-              const isConflict = conflictStrategy.value === 'remote-wins' ? false : await checkSyncConflict(localKey, 0, remoteFile, 'remote-newer')
+              const isConflict = conflictStrategy.value === 'remote-wins'
+                ? false
+                : await checkSyncConflict(localKey, 0, remoteFile, 'remote-newer')
               if (isConflict) {
                 await logDebug(`[WARNING] Safety conflict registered for ${localKey} (Case A - local data exists). Overwrite blocked.`)
                 return
@@ -2666,7 +2842,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
             const localVal = await storage.getItemRaw(localKey)
             if (!hasPendingOutbox && localVal) {
-              const localSerialized = typeof localVal === 'string' ? localVal : JSON.stringify(localVal, null, 2)
+              const localSerialized = typeof localVal === 'string'
+                ? localVal
+                : JSON.stringify(localVal, null, 2)
               const localSize = new TextEncoder().encode(localSerialized).byteLength
               if (localSize === remoteFile.size) {
                 await logDebug(`[SyncEngine] Case B size match and clean outbox for ${localKey}. Aligning timestamp to remote ${remoteFile.mtime}.`)
@@ -2692,7 +2870,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             }
 
             // Case B: Remote file is newer OR strategy is remote-wins -> Download and overwrite local
-            const isConflict = conflictStrategy.value === 'remote-wins' ? false : await checkSyncConflict(localKey, localTime, remoteFile, 'remote-newer')
+            const isConflict = conflictStrategy.value === 'remote-wins'
+              ? false
+              : await checkSyncConflict(localKey, localTime, remoteFile, 'remote-newer')
             if (isConflict) {
               debug(`[SyncEngine] Conflict safety guard blocked auto-overwrite of local key ${localKey}`)
               return
@@ -2725,7 +2905,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               }
 
               if (localVal) {
-                const localSerialized = typeof localVal === 'string' ? localVal : JSON.stringify(localVal, null, 2)
+                const localSerialized = typeof localVal === 'string'
+                  ? localVal
+                  : JSON.stringify(localVal, null, 2)
                 const localSize = new TextEncoder().encode(localSerialized).byteLength
                 if (localSize === remoteFile.size) {
                   await logDebug(`[SyncEngine] Case C size match and clean outbox for ${localKey}. Aligning timestamp to remote ${remoteFile.mtime} (skipped upload/download).`)
@@ -2787,7 +2969,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           const localVal = await storage.getItem(fullKey)
           const valToUse = localVal ?? localValRaw
           if (valToUse !== undefined && valToUse !== null) {
-            const writeRes = await client.writeFile(relPath, typeof valToUse === 'string' ? valToUse : JSON.stringify(valToUse, null, 2))
+            const writeRes = await client.writeFile(relPath, typeof valToUse === 'string'
+              ? valToUse
+              : JSON.stringify(valToUse, null, 2))
             if (!writeRes.success) {
               console.error(`[SyncEngine] Failed to write remote file for ${fullKey}:`, writeRes.error)
               return
@@ -2851,13 +3035,13 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         if (selectiveSyncEnabled.value && (item.key.startsWith('local:chat/sessions/') || item.key.startsWith('local:director/sessions/'))) {
           let charId: string | null = null
           if (item.key.startsWith('local:chat/sessions/')) {
-            const localVal = await storage.getItemRaw<any>(item.key)
-            charId = localVal?.meta?.characterId
+            const localVal = await storage.getItemRaw<SyncSessionData>(item.key)
+            charId = localVal?.meta?.characterId ?? null
           }
           else if (item.key.startsWith('local:director/sessions/')) {
             const sId = item.key.substring('local:director/sessions/'.length)
-            const chatVal = await storage.getItemRaw<any>(`local:chat/sessions/${sId}`)
-            charId = chatVal?.meta?.characterId
+            const chatVal = await storage.getItemRaw<SyncSessionData>(`local:chat/sessions/${sId}`)
+            charId = chatVal?.meta?.characterId ?? null
           }
           if (charId) {
             const chatNodeId = `chat-${charId}`
@@ -2890,16 +3074,16 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
           if (isMergeableKey) {
             debug(`[SyncEngine] Outbox key ${item.key} is mergeable. Merging with remote...`)
-            let remoteVal: any = null
+            let remoteVal: unknown = null
             const readRes = await client.readFile(relPath)
             if (readRes.success && readRes.content) {
               try {
                 remoteVal = JSON.parse(readRes.content)
               }
-              catch (e) {}
+              catch {}
             }
-            const localVal = await storage.getItemRaw<any>(item.key)
-            let mergedVal: any = null
+            const localVal = await storage.getItemRaw<unknown>(item.key)
+            let mergedVal: unknown = null
 
             if (item.key === 'local:airi-cards') {
               mergedVal = mergeAiriCards(localVal, remoteVal)
@@ -2914,12 +3098,8 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               mergedVal = mergeVoiceProfiles(localVal, remoteVal)
             }
             else {
-              let localArr = localVal || []
-              let remoteArr = remoteVal || []
-              if (!Array.isArray(localArr))
-                localArr = []
-              if (!Array.isArray(remoteArr))
-                remoteArr = []
+              const localArr: unknown[] = Array.isArray(localVal) ? localVal : []
+              const remoteArr: unknown[] = Array.isArray(remoteVal) ? remoteVal : []
               mergedVal = mergeArraysById(localArr, remoteArr)
             }
 
@@ -3113,13 +3293,19 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       if (restored.length > 0) {
         debug(`[SyncEngine] Boot restore: recovered ${restored.length} localStorage keys from IndexedDB:`, restored)
         for (const k of restored) {
-          window.dispatchEvent(new StorageEvent('storage', { key: k, newValue: localStorage.getItem(k), storageArea: localStorage }))
+          window.dispatchEvent(new StorageEvent('storage', {
+            key: k,
+            newValue: localStorage.getItem(k),
+            storageArea: localStorage,
+          }))
         }
       }
       if (localStorage.getItem('settings/sync/enabled') === 'true') {
         if (isMainWindow()) {
           const lastTime = Number(localStorage.getItem('settings/sync/last-time') || '0')
-          const intervalMin = typeof syncInterval.value === 'number' && syncInterval.value > 0 ? syncInterval.value : 30
+          const intervalMin = typeof syncInterval.value === 'number' && syncInterval.value > 0
+            ? syncInterval.value
+            : 30
           const msSinceLastSync = Date.now() - lastTime
           const intervalMs = intervalMin * 60 * 1000
 
@@ -3128,7 +3314,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             return
           }
 
-          if (isSyncing.value || (typeof window !== 'undefined' && (window as any).__airiIsSyncing)) {
+          if (isSyncing.value || (typeof window !== 'undefined' && window.__airiIsSyncing)) {
             await logDebug('initializeFromLocalBackup: Sync is already in progress, skipping background reconcile.')
             return
           }
@@ -3136,13 +3322,13 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
           await logDebug('initializeFromLocalBackup: sync is enabled, kicking off background reconcile from disk...')
           // Run non-blocking so we don't block the rest of the App.vue startup pipeline.
           void (async () => {
-            if (isSyncing.value || (typeof window !== 'undefined' && (window as any).__airiIsSyncing)) {
+            if (isSyncing.value || (typeof window !== 'undefined' && window.__airiIsSyncing)) {
               await logDebug('initializeFromLocalBackup IIFE: Sync is already in progress, skipping background reconcile.')
               return
             }
             isSyncing.value = true
             if (typeof window !== 'undefined') {
-              (window as any).__airiIsSyncing = true
+              window.__airiIsSyncing = true
             }
             try {
               // CRITICAL: dump current localStorage to IDB FIRST so every key gets a fresh
@@ -3155,7 +3341,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
               const success = await reconcile({ skipBinaryAssets: true })
               if (success) {
                 await restoreLocalStorageFromIndexedDb()
-                window.dispatchEvent(new CustomEvent('airi:idb-key-updated', { detail: { key: 'local:airi-cards' } }))
+                window.dispatchEvent(new CustomEvent('airi:idb-key-updated', {
+                  detail: { key: 'local:airi-cards' },
+                }))
                 await logDebug('initializeFromLocalBackup: background reconcile + restore complete.')
               }
             }
@@ -3166,7 +3354,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
             finally {
               isSyncing.value = false
               if (typeof window !== 'undefined') {
-                (window as any).__airiIsSyncing = false
+                window.__airiIsSyncing = false
               }
             }
           })()
@@ -3185,12 +3373,14 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
   // Trigger Sync
   async function triggerSync(force = true) {
-    if (isSyncing.value || (typeof window !== 'undefined' && (window as any).__airiIsSyncing))
+    if (isSyncing.value || (typeof window !== 'undefined' && window.__airiIsSyncing))
       return
 
     if (!force) {
       const lastTime = Number(localStorage.getItem('settings/sync/last-time') || '0')
-      const intervalMin = typeof syncInterval.value === 'number' && syncInterval.value > 0 ? syncInterval.value : 30
+      const intervalMin = typeof syncInterval.value === 'number' && syncInterval.value > 0
+        ? syncInterval.value
+        : 30
       const msSinceLastSync = Date.now() - lastTime
       const intervalMs = intervalMin * 60 * 1000
       if (msSinceLastSync < intervalMs) {
@@ -3201,7 +3391,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
     isSyncing.value = true
     if (typeof window !== 'undefined') {
-      (window as any).__airiIsSyncing = true
+      window.__airiIsSyncing = true
     }
     syncError.value = ''
 
@@ -3227,7 +3417,9 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       // 2.6. Notify stores that consume native IndexedDB keys (not localStorage) to reload.
       // The airi-card store uses local:airi-cards directly in IndexedDB and has no automatic
       // reactivity watcher — dispatch an event so it can call loadCards() to pick up merged data.
-      window.dispatchEvent(new CustomEvent('airi:idb-key-updated', { detail: { key: 'local:airi-cards' } }))
+      window.dispatchEvent(new CustomEvent('airi:idb-key-updated', {
+        detail: { key: 'local:airi-cards' },
+      }))
 
       await loadConflicts()
 
@@ -3243,7 +3435,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     finally {
       isSyncing.value = false
       if (typeof window !== 'undefined') {
-        (window as any).__airiIsSyncing = false
+        window.__airiIsSyncing = false
       }
       await flushDebugLogs()
     }
@@ -3363,7 +3555,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
       return true
     }
-    catch (err: any) {
+    catch (err: unknown) {
       syncError.value = String(err)
       toast.error(`Restore Failed: ${syncError.value}`)
       await logDebug(`[Restore] Restore failed: ${syncError.value}`)
@@ -3421,7 +3613,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
         const readRes = await client.readFile(remoteFile.relPath)
         if (readRes.success && readRes.content) {
           try {
-            const data = JSON.parse(readRes.content)
+            const data = JSON.parse(readRes.content) as { value?: string }
 
             // C. Save to local IndexedDB unstorage
             await storage.setItemRaw(localKey, data)
@@ -3454,7 +3646,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
       return true
     }
-    catch (err: any) {
+    catch (err: unknown) {
       syncError.value = String(err)
       toast.error(`Restore Settings Failed: ${syncError.value}`)
       await logDebug(`[Restore Settings] Restore failed: ${syncError.value}`)
@@ -3468,7 +3660,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
   }
 
   // Background Auto Sync Interval Trigger
-  let syncTimer: any = null
+  let syncTimer: ReturnType<typeof setInterval> | null = null
 
   function startAutoSyncTimer() {
     stopAutoSyncTimer()
@@ -3482,12 +3674,14 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       return
     }
 
-    const intervalMin = typeof syncInterval.value === 'number' && syncInterval.value > 0 ? syncInterval.value : 30
+    const intervalMin = typeof syncInterval.value === 'number' && syncInterval.value > 0
+      ? syncInterval.value
+      : 30
     const ms = intervalMin * 60 * 1000
     void logDebug(`[SyncEngine] Starting auto sync timer with interval ${intervalMin} minutes (${ms} ms)`)
 
     if (typeof window !== 'undefined') {
-      const g = window as any
+      const g = window
       if (g.__airiSyncTimer) {
         clearInterval(g.__airiSyncTimer)
       }
@@ -3510,7 +3704,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       syncTimer = null
     }
     if (typeof window !== 'undefined') {
-      const g = window as any
+      const g = window
       if (g.__airiSyncTimer) {
         clearInterval(g.__airiSyncTimer)
         g.__airiSyncTimer = null
@@ -3561,7 +3755,7 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     return { version: '1.0', providers: [] }
   }
 
-  async function saveGDriveManifest(manifest: any) {
+  async function saveGDriveManifest(manifest: unknown) {
     try {
       const res = await fetch(`${SERVER_URL}/api/gdrive/manifest`, {
         method: 'POST',

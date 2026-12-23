@@ -106,7 +106,7 @@ export function getValidatorsOfProvider(options: {
   ]
 
   const normalizedConfig = merge(options.schemaDefaults, options.config)
-  const validationRequired = definition.validationRequiredWhen || (<TConfig extends Record<string, any>>(_: TConfig) => false)
+  const validationRequired = definition.validationRequiredWhen || (<TConfig extends Record<string, unknown>>(_: TConfig) => false)
   const shouldValidate = validationRequired(normalizedConfig)
 
   return {
@@ -184,10 +184,15 @@ export async function validateProvider(
     step.reason = ''
     onValidatorStart?.({ kind: 'provider', index, step })
     try {
-      const result = await validatorDefinition.validator(config, providerInstance, providerExtra as any, runContext)
+      const result = await validatorDefinition.validator(config, providerInstance, providerExtra as unknown, runContext)
       step.status = result.valid ? 'valid' : 'invalid'
       step.reason = result.valid ? '' : result.reason
-      onValidatorSuccess?.({ kind: 'provider', index, step, result })
+      onValidatorSuccess?.({
+        kind: 'provider',
+        index,
+        step,
+        result,
+      })
     }
     catch (error) {
       step.status = 'invalid'
@@ -242,10 +247,15 @@ export async function validateProviderManual(
     step.reason = ''
     onValidatorStart?.({ kind: 'provider', index, step })
     try {
-      const result = await validatorDefinition.validator(config, providerInstance, providerExtra as any, runContext)
+      const result = await validatorDefinition.validator(config, providerInstance, providerExtra as unknown, runContext)
       step.status = result.valid ? 'valid' : 'invalid'
       step.reason = result.valid ? '' : result.reason
-      onValidatorSuccess?.({ kind: 'provider', index, step, result })
+      onValidatorSuccess?.({
+        kind: 'provider',
+        index,
+        step,
+        result,
+      })
     }
     catch (error) {
       step.status = 'invalid'

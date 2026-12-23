@@ -14,7 +14,11 @@ function createGenerator(overrides: Partial<Pose> = {}): Generator<number> {
     next: vi.fn(() => {
       state++
       return {
-        values: valuesFromPose({ ...neutralPose, headX: state / 10, ...overrides }),
+        values: valuesFromPose({
+          ...neutralPose,
+          headX: state / 10,
+          ...overrides,
+        }),
         state,
       }
     }),
@@ -28,7 +32,10 @@ describe('driver', () => {
     const callbacks: FrameRequestCallback[] = []
     const generator = createGenerator()
     const driver = createDriver({
-      target: { apply, release: vi.fn() },
+      target: {
+        apply,
+        release: vi.fn(),
+      },
       filterOptions: { enabled: false, smoothing: 0, cutoff: 0 },
       now: () => 0,
       requestFrame: (callback) => {
@@ -53,7 +60,10 @@ describe('driver', () => {
     const apply = vi.fn()
     const callbacks: FrameRequestCallback[] = []
     const driver = createDriver({
-      target: { apply, release: vi.fn() },
+      target: {
+        apply,
+        release: vi.fn(),
+      },
       filterOptions: { enabled: true, smoothing: 0.5, cutoff: 0 },
       now: () => 0,
       requestFrame: (callback) => {
@@ -74,7 +84,10 @@ describe('driver', () => {
   it('skips generated mouth opening by default', () => {
     const apply = vi.fn()
     const driver = createDriver({
-      target: { apply, release: vi.fn() },
+      target: {
+        apply,
+        release: vi.fn(),
+      },
       requestFrame: vi.fn(() => 1),
       cancelFrame: vi.fn(),
     })
@@ -88,7 +101,10 @@ describe('driver', () => {
   it('publishes generated mouth opening when the output is enabled', () => {
     const apply = vi.fn()
     const driver = createDriver({
-      target: { apply, release: vi.fn() },
+      target: {
+        apply,
+        release: vi.fn(),
+      },
       skipMouthOpen: () => false,
       requestFrame: vi.fn(() => 1),
       cancelFrame: vi.fn(),
@@ -105,7 +121,10 @@ describe('driver', () => {
     const cancelFrame = vi.fn()
     const callbacks: FrameRequestCallback[] = []
     const driver = createDriver({
-      target: { apply: vi.fn(), release },
+      target: {
+        apply: vi.fn(),
+        release,
+      },
       now: () => 0,
       requestFrame: (callback) => {
         callbacks.push(callback)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { estimateTokens } from '@proj-airi/stage-shared'
 import { MarkdownRenderer } from '@proj-airi/stage-ui/components'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
@@ -42,12 +43,16 @@ const activeCard = computed(() => {
 
 const artifactTokens1k = computed(() => {
   const content = activeCharacterArtifact.value?.distilledContent
-  return content ? estimateTokens(content) : 0
+  return content
+    ? estimateTokens(content)
+    : 0
 })
 
 const artifactTokens7k = computed(() => {
   const content = activeCharacterArtifact.value?.baseContent
-  return content ? estimateTokens(content) : 0
+  return content
+    ? estimateTokens(content)
+    : 0
 })
 
 const activeUniverseId = computed(() => {
@@ -60,7 +65,9 @@ const activeUniverseId = computed(() => {
 
 const updateHistory = computed(() => {
   const history = activeCharacterArtifact.value?.metadata?.updateHistory
-  return Array.isArray(history) ? [...history].reverse() : []
+  return Array.isArray(history)
+    ? [...history].reverse()
+    : []
 })
 
 async function syncLifetimeThread() {
@@ -93,7 +100,7 @@ async function syncLifetimeThread() {
   }
   catch (error) {
     lastSyncResult.value = 'error'
-    lastSyncError.value = error instanceof Error ? error.message : String(error)
+    lastSyncError.value = errorMessageFrom(error) ?? (String(error))
   }
   finally {
     isSyncing.value = false
@@ -106,7 +113,9 @@ const threadStatus = computed(() => {
     { label: 'Soul Active', icon: 'i-solar:dna-bold-duotone' },
     { label: `Archive: ${metadata?.chunkCount || 0} Chunks`, icon: 'i-solar:layers-bold-duotone' },
     {
-      label: metadata?.lastConsumedDay ? `Thread Sealed Up To: ${metadata.lastConsumedDay}` : 'Thread Not Yet Sealed',
+      label: metadata?.lastConsumedDay
+        ? `Thread Sealed Up To: ${metadata.lastConsumedDay}`
+        : 'Thread Not Yet Sealed',
       icon: metadata?.lastConsumedDay ? 'i-solar:calendar-bold-duotone' : 'i-solar:calendar-minimalistic-bold-duotone',
     },
     {

@@ -44,7 +44,12 @@ import { VRM_DRIVER_ID, VRM_IMPORT_SPECIFIER, VRM_MANAGER_SPECIFIER, VRM_MOUNT_S
 import { isVRMProviderReply } from './protocol'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 /**
  * Correlations are process-wide, not per manager.
@@ -102,8 +107,12 @@ export function createManager(handle: RegistryHandle, options: VRMManagerOptions
     const pending = (async (): Promise<ContractResult<ManagerChannel>> => {
       const requested = await handle.requestRenderer({
         driverId: VRM_DRIVER_ID,
-        ...(surface ? { surface } : {}),
-        ...(purpose ? { purpose } : {}),
+        ...(surface
+          ? { surface }
+          : {}),
+        ...(purpose
+          ? { purpose }
+          : {}),
       })
       if (!requested.ok)
         return fail(ContractFailureCode.DRIVER_UNAVAILABLE, `No renderer could run the VRM driver: ${requested.reason}`)

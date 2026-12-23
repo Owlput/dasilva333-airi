@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 
@@ -48,7 +49,9 @@ const presets = computed(() => {
 
 // Persona selection reads from the draft (resume mid-flow), not the card store.
 const selectedPresetId = computed({
-  get: () => draft.state.persona.source === 'preset' ? draft.state.persona.cardId ?? '' : '',
+  get: () => draft.state.persona.source === 'preset'
+    ? draft.state.persona.cardId ?? ''
+    : '',
   set: (id: string) => selectPreset(id),
 })
 
@@ -86,8 +89,9 @@ const hubSources = [
 ]
 
 // Check if running in Electron
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as any).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
 const activeBrowserSource = ref<{ name: string, url: string } | null>(null)
+const webviewTag = 'webview'
 
 const availableTiers = computed(() => {
   const list: { id: TierId, label: string, icon: string }[] = [
@@ -116,6 +120,10 @@ function closeWebview() {
 
 let removeIpcListener = () => {}
 
+const importError = ref('')
+const isWizardOpen = ref(false)
+const wizardCardData = ref<unknown>(null)
+
 async function handleCharaCardDownloaded(payload: { base64Data: string, filename: string, ext: string }) {
   try {
     console.info('[CardImport:Stage1:ElectronDownload]', {
@@ -138,7 +146,9 @@ async function handleCharaCardDownloaded(payload: { base64Data: string, filename
     console.info('[CardImport:Stage2:ParsedResult]', {
       importedCard,
       topLevelKeys: Object.keys(importedCard),
-      dataKeys: importedCard?.data ? Object.keys(importedCard.data) : null,
+      dataKeys: importedCard?.data
+        ? Object.keys(importedCard.data)
+        : null,
     })
 
     // Close webview drawer
@@ -155,10 +165,12 @@ async function handleCharaCardDownloaded(payload: { base64Data: string, filename
 }
 
 const importedName = computed(() => {
-  const draftCard = draft.state.persona.importedCardDraft as any
+  const draftCard = draft.state.persona.importedCardDraft as unknown
   if (!draftCard)
     return ''
-  return ('data' in draftCard ? draftCard.data?.name : draftCard?.name) || draftCard?.name || 'Imported Card'
+  return ('data' in draftCard
+    ? draftCard.data?.name
+    : draftCard?.name) || draftCard?.name || 'Imported Card'
 })
 
 function clearImported() {
@@ -187,9 +199,17 @@ function parsePngCharaPayload(buffer: ArrayBuffer) {
       if (sep > 0 && keyword === 'chara') {
         const decodedB64 = new TextDecoder().decode(data.slice(sep + 1))
         const jsonStr = base64ToUtf8(decodedB64)
-        console.info('[CardImport:Stage2:CharaPayloadDecoded]', { jsonStrLength: jsonStr.length, jsonStrSnippet: jsonStr.slice(0, 150) })
+        console.info('[CardImport:Stage2:CharaPayloadDecoded]', {
+          jsonStrLength: jsonStr.length,
+          jsonStrSnippet: jsonStr.slice(0, 150),
+        })
         const parsed = JSON.parse(jsonStr)
-        console.info('[CardImport:Stage2:CharaPayloadParsed]', { parsedKeys: Object.keys(parsed), dataKeys: parsed.data ? Object.keys(parsed.data) : null })
+        console.info('[CardImport:Stage2:CharaPayloadParsed]', {
+          parsedKeys: Object.keys(parsed),
+          dataKeys: parsed.data
+            ? Object.keys(parsed.data)
+            : null,
+        })
         return parsed
       }
     }
@@ -200,15 +220,13 @@ function parsePngCharaPayload(buffer: ArrayBuffer) {
 
 function parseImportedCard(content: string) {
   const parsed = JSON.parse(content)
-  console.info('[CardImport:Stage2:JSONParseStart]', { parsedKeys: Object.keys(parsed) })
+  console.info('[CardImport:Stage2:JSONParseStart]', {
+    parsedKeys: Object.keys(parsed),
+  })
   if (parsed?.format === 'airi-card' && parsed?.version === 1 && parsed?.card)
     return parsed.card
   return parsed
 }
-
-const importError = ref('')
-const isWizardOpen = ref(false)
-const wizardCardData = ref<any>(null)
 
 async function handleImportFiles(files: FileList | null) {
   importError.value = ''
@@ -225,18 +243,20 @@ async function handleImportFiles(files: FileList | null) {
     console.info('[CardImport:Stage2:FileParsedResult]', {
       card,
       topLevelKeys: Object.keys(card),
-      dataKeys: card?.data ? Object.keys(card.data) : null,
+      dataKeys: card?.data
+        ? Object.keys(card.data)
+        : null,
     })
 
     wizardCardData.value = card
     isWizardOpen.value = true
   }
   catch (err) {
-    importError.value = err instanceof Error ? err.message : String(err)
+    importError.value = errorMessageFrom(err) ?? (String(err))
   }
 }
 
-function handleWizardSubmitDraft(finalCard: any) {
+function handleWizardSubmitDraft(finalCard: unknown) {
   console.info('[CardImport:Stage5:DraftCommitted]', { finalCard })
   draft.setPersona({ source: 'import', importedCardDraft: finalCard })
 }
@@ -251,11 +271,11 @@ onMounted(() => {
     skipLabel: 'Skip Step',
   })
 
-  if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-    const handler = (_event: any, payload: { base64Data: string, filename: string, ext: string }) => {
+  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+    const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       handleCharaCardDownloaded(payload)
     }
-    const ipcRenderer = (window as any).electron.ipcRenderer
+    const ipcRenderer = (window as unknown).electron.ipcRenderer
     ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
       if (ipcRenderer.removeListener) {
@@ -515,7 +535,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="relative z-10 flex-1 bg-white dark:bg-neutral-950">
           <component
-            is="webview"
+            :is="webviewTag"
             v-if="activeBrowserSource"
             :src="activeBrowserSource.url"
             class="h-full w-full"

@@ -182,7 +182,9 @@ export function categorizeResponse(
     const stripped = stripPacingEnvelopes(stripMarkers(response))
     return {
       segments: [],
-      speech: response.trimStart().startsWith('<|') ? stripped.trimStart() : stripped,
+      speech: response.trimStart().startsWith('<|')
+        ? stripped.trimStart()
+        : stripped,
       reasoning: '',
       raw: response,
     }
@@ -255,7 +257,7 @@ export function categorizeResponse(
 export function countWords(text: string): number {
   if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
     try {
-      const segmenter = new (Intl as any).Segmenter(undefined, { granularity: 'word' })
+      const segmenter = new (Intl as unknown).Segmenter(undefined, { granularity: 'word' })
       let count = 0
       for (const seg of segmenter.segment(text)) {
         if (seg.isWordLike)
@@ -512,7 +514,7 @@ export function createStreamingCategorizer(
   let currentTagName = ''
   let closingBuffer = ''
 
-  // Fallback for filterToSpeech - uses rehype for robust incomplete tag detection
+  // Fallback for filterToSpeech - uses rehype to detect incomplete tags reliably
   function checkIncompleteTag(): boolean {
     // Basic heuristic: if we don't have a '<', we're definitely not at a tag start
     if (!buffer.includes('<'))

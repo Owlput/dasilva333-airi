@@ -173,7 +173,7 @@ async function handleStartOAuth() {
     await restoreVaultCredentials()
     await probeRemoteCatalog()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Cloudflare authentication failed')
   }
 }
@@ -193,7 +193,7 @@ async function handleConnectApiToken() {
     await restoreVaultCredentials()
     await probeRemoteCatalog()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to verify Cloudflare API token')
   }
   finally {
@@ -254,7 +254,7 @@ async function handleRestoreAndLaunch() {
     emit('finish')
     props.onFinish?.()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[StepTriage] Restore and launch failed:', err)
     toast.error(err?.message || 'Failed to restore companions')
   }
@@ -287,7 +287,7 @@ async function handleRestoreAndBuildAnother() {
     toast.success('Companions restored! Proceeding to create your new companion.')
     props.onNext()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[StepTriage] Restore failed:', err)
     toast.error(err?.message || 'Failed to restore companions')
   }

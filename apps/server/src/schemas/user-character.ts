@@ -14,7 +14,9 @@ export const characterLikes = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   table => [
-    primaryKey({ columns: [table.userId, table.characterId] }),
+    primaryKey({
+      columns: [table.userId, table.characterId],
+    }),
   ],
 )
 
@@ -29,7 +31,9 @@ export const characterBookmarks = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   table => [
-    primaryKey({ columns: [table.userId, table.characterId] }),
+    primaryKey({
+      columns: [table.userId, table.characterId],
+    }),
   ],
 )
 

@@ -64,7 +64,9 @@ const SOURCE_FILE = /\.(?:ts|vue|mts|js)$/
 const EXEMPT = [/\.test\.ts$/]
 
 function isExempt(file) {
-  return EXEMPT.some(pattern => typeof pattern === 'string' ? file === pattern : pattern.test(file))
+  return EXEMPT.some(pattern => typeof pattern === 'string'
+    ? file === pattern
+    : pattern.test(file))
 }
 
 async function walk(directory) {
@@ -151,7 +153,12 @@ async function auditImports(file) {
   for (const { specifier, line } of specifiers(source)) {
     if (!OFFENDING_SPECIFIER.test(specifier) || ALLOWED_SPECIFIER.test(specifier))
       continue
-    violations.push({ file, line, rule: 'import', detail: specifier })
+    violations.push({
+      file,
+      line,
+      rule: 'import',
+      detail: specifier,
+    })
   }
 }
 
@@ -164,7 +171,12 @@ async function auditLiterals(file, ids) {
       const line = source.slice(0, match.index).split('\n').length
       if (isComment(lines[line - 1] ?? ''))
         continue
-      violations.push({ file, line, rule: 'provider-id', detail: id })
+      violations.push({
+        file,
+        line,
+        rule: 'provider-id',
+        detail: id,
+      })
     }
   }
 }
@@ -188,11 +200,16 @@ if (violations.length === 0) {
 
 const byFile = new Map()
 for (const violation of violations) {
-  byFile.set(violation.file, [...(byFile.get(violation.file) ?? []), violation])
+  byFile.set(violation.file, [
+    ...(byFile.get(violation.file) ?? []),
+    violation,
+  ])
 }
 
 const listing = process.argv.includes('--list')
-const sorted = [...byFile.entries()].sort((a, b) => b[1].length - a[1].length)
+const sorted = [
+  ...byFile.entries(),
+].sort((a, b) => b[1].length - a[1].length)
 console.error(`provider-agnostic: ${violations.length} violation(s) in ${byFile.size} file(s)\n`)
 for (const [file, hits] of sorted) {
   console.error(`  ${file}  (${hits.length})`)

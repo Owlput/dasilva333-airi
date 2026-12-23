@@ -54,7 +54,10 @@ let runtime: ProviderOnlineRuntime = {}
 
 /** Install the app's half. Merges, so a later call can fill one member without erasing the other. */
 export function configureProviderOnline(next: ProviderOnlineRuntime): void {
-  runtime = { ...runtime, ...next }
+  runtime = {
+    ...runtime,
+    ...next,
+  }
 }
 
 /** What a definition reads. Never cached by a caller: the app may configure it late. */

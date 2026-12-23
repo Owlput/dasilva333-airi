@@ -221,7 +221,9 @@ export interface GpuWorkerHost<Rpc> {
  */
 export function createGpuWorkerHost<Rpc>(options: GpuWorkerHostOptions<Rpc>): GpuWorkerHost<Rpc> {
   const { createWorker, createRpc, onTerminate } = options
-  const resolveModelId = (): string => (typeof options.modelId === 'function' ? options.modelId() : options.modelId)
+  const resolveModelId = (): string => (typeof options.modelId === 'function'
+    ? options.modelId()
+    : options.modelId)
 
   let worker: Worker | null = null
   let rpc: Rpc | null = null
@@ -232,12 +234,10 @@ export function createGpuWorkerHost<Rpc>(options: GpuWorkerHostOptions<Rpc>): Gp
   let deviceLossCount = 0
   let errorListener: ((event: ErrorEvent) => void) | null = null
 
-  // NOTICE: Re-entrancy guard for handleWorkerError; a single worker death can
-  // reach it from more than one path (the native 'error' listener and the
-  // adapter's operation catch when the crash-aborted stream rejects). Without
-  // it, one device loss would advance the restart counter and device-loss
-  // accounting twice, hitting MAX_RESTARTS after half the real failures. Cleared
-  // when a fresh worker is created (ensure), so the next crash is handled.
+  // NOTICE: Re-entrancy guard for handleWorkerError. One worker death can reach it
+  // from the native 'error' listener and from the adapter's operation catch, which
+  // would count the restart and device loss twice. Clear it when ensure() creates
+  // a fresh worker so the next crash is handled.
   let handlingError = false
 
   // NOTICE: Handle for the pending scheduleRestart() backoff timer so terminate()
@@ -332,7 +332,9 @@ export function createGpuWorkerHost<Rpc>(options: GpuWorkerHostOptions<Rpc>): Gp
       return
     handlingError = true
 
-    const error = event instanceof Error ? event : (event as ErrorEvent).error ?? event
+    const error = event instanceof Error
+      ? event
+      : (event as ErrorEvent).error ?? event
     const code = classifyError(error)
 
     if (code === 'OOM') {
@@ -358,7 +360,9 @@ export function createGpuWorkerHost<Rpc>(options: GpuWorkerHostOptions<Rpc>): Gp
     console.warn(`[GpuWorkerHost:${resolveModelId()}] Worker error occurred:`, (error as Error)?.name, (error as Error)?.message, error)
     // Unblock any in-flight GPU op (see `inflightAbort`) so the shared executor
     // slot is released immediately rather than at the op timeout.
-    inflightAbort?.abort(error instanceof Error ? error : new Error(String(error)))
+    inflightAbort?.abort(error instanceof Error
+      ? error
+      : new Error(String(error)))
     if (code === 'DEVICE_LOST') {
       deviceLossCount++
       getGPUCoordinator().recordDeviceLoss({
@@ -478,7 +482,7 @@ export function createGpuWorkerHost<Rpc>(options: GpuWorkerHostOptions<Rpc>): Gp
       return false
     }
     try {
-      const unload = (rpc as unknown as { unload?: () => unknown } | null)?.unload
+      const unload = (rpc as { unload?: () => unknown } | null)?.unload
       if (typeof unload === 'function')
         await unload.call(rpc)
     }

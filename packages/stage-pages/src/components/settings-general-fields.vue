@@ -15,9 +15,18 @@ const languages = computed(() => {
 })
 
 const sendModes = computed(() => [
-  { value: 'enter', label: t('settings.pages.chat.send-mode.options.enter') },
-  { value: 'ctrl-enter', label: t('settings.pages.chat.send-mode.options.ctrl-enter') },
-  { value: 'double-enter', label: t('settings.pages.chat.send-mode.options.double-enter') },
+  {
+    value: 'enter',
+    label: t('settings.pages.chat.send-mode.options.enter'),
+  },
+  {
+    value: 'ctrl-enter',
+    label: t('settings.pages.chat.send-mode.options.ctrl-enter'),
+  },
+  {
+    value: 'double-enter',
+    label: t('settings.pages.chat.send-mode.options.double-enter'),
+  },
 ])
 </script>
 

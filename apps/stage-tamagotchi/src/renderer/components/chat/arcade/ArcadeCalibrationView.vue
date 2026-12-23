@@ -49,7 +49,7 @@ const collector = useArcadeCollector()
 const calibrationDurationMs = 15000
 const isAnalyzing = ref(false)
 const analysisProgress = ref('Analyzing player controls and motion bounds...')
-const viewportRef = ref<any>(null)
+const viewportRef = ref<unknown>(null)
 
 // Radial Timer Math
 const radius = 18

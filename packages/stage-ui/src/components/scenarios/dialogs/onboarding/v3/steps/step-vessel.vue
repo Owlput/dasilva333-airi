@@ -120,7 +120,11 @@ const userCustomModels = computed<UnifiedVesselItem[]>(() => {
       name: m.name || m.id,
       format,
       formatLabel,
-      previewUrl: ('previewImage' in m && m.previewImage) ? m.previewImage : (('authorIcon' in m && m.authorIcon) ? m.authorIcon : ''),
+      previewUrl: ('previewImage' in m && m.previewImage)
+        ? m.previewImage
+        : (('authorIcon' in m && m.authorIcon)
+            ? m.authorIcon
+            : ''),
       isInstalled: true,
       author: 'Custom Import',
       sourceSiteName: 'Local Vault',
@@ -173,7 +177,7 @@ const activeModel = computed<UnifiedVesselItem>(() => {
 })
 
 function applyVesselToDraft(modelId: string, visualPrompt?: string) {
-  if (typeof (draft as any).setVessel === 'function') {
+  if (typeof (draft as unknown).setVessel === 'function') {
     draft.setVessel(modelId, visualPrompt)
   }
   else if (draft.state) {
@@ -235,7 +239,7 @@ async function processModelFile(file: File) {
       toast.success(`Loaded avatar "${newModel.name || file.name}"!`)
     }
   }
-  catch (error: any) {
+  catch (error: unknown) {
     console.error('[Step 5 Vessel] Failed to upload model file:', error)
     toast.error(`Failed to load avatar: ${error?.message || 'Invalid model file'}`)
   }

@@ -91,7 +91,9 @@ function handleOffsetChange(offset: { x: number, y: number }) {
   positioningStore.setPosition(key, {
     ...current,
     x: offset.x,
-    y: stageModelRenderer.value === 'live2d' ? -offset.y : offset.y,
+    y: stageModelRenderer.value === 'live2d'
+      ? -offset.y
+      : offset.y,
   })
 }
 

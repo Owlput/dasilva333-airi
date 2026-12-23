@@ -124,7 +124,10 @@ async function probe(picked: File[]) {
         continue
       }
       if (!entry.value) {
-        skipped.value.push({ driverId, reason: t('settings.pages.models.model-drivers.import-panel.error.no-import-surface') })
+        skipped.value.push({
+          driverId,
+          reason: t('settings.pages.models.model-drivers.import-panel.error.no-import-surface'),
+        })
         continue
       }
 
@@ -189,7 +192,9 @@ async function commit() {
           profileId: props.adapter.mintProfileId(),
         })),
         input: { files: picked },
-        ...(acceptFindings.value && report.probe.blockingFindings?.length ? { force: true } : {}),
+        ...(acceptFindings.value && report.probe.blockingFindings?.length
+          ? { force: true }
+          : {}),
       })
 
       if (!result.ok) {

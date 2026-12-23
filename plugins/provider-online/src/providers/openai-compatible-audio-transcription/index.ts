@@ -36,7 +36,12 @@ export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAIC
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.openai-compatible.title'),
   description: 'Bring Your Own Endpoint - Custom OpenAI-compatible STT endpoint',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.openai-compatible-audio-transcription.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
   icon: 'i-lobe-icons:openai',
 
   fields: openaiCompatibleAudioTranscriptionFields,
@@ -50,8 +55,12 @@ export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAIC
     // only ids that name a transcription model: a general-purpose gateway will list its
     // chat models on the same `/models` endpoint.
     listModels: async (config): Promise<ModelInfo[]> => {
-      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-      let baseUrl = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
+      const apiKey = typeof config.apiKey === 'string'
+        ? config.apiKey.trim()
+        : ''
+      let baseUrl = typeof config.baseUrl === 'string'
+        ? config.baseUrl.trim()
+        : ''
 
       if (!baseUrl.endsWith('/'))
         baseUrl += '/'

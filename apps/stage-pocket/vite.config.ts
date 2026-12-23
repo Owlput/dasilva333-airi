@@ -28,7 +28,8 @@ import { defineConfig } from 'vite'
 // but TypeScript 7 no longer ships the JS compiler API that SFC imported-type resolution
 // needs (`ts.findConfigFile` crashes under vite 8 builds). Re-register the loader with the
 // full-API TypeScript 6 copy (the same one vue-tsc routes through internally).
-registerTS(() => ts6 as unknown as typeof import('typescript'))
+const ts6Compat: unknown = ts6
+registerTS(() => ts6Compat as typeof import('typescript'))
 
 /**
  * Helper to retry an async function multiple times with optional backoff.
@@ -50,16 +51,16 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 1000): Pr
  * Wraps a Vite plugin's configResolved hook to make it resilient to failures.
  * If the hook fails (e.g. download error), it will retry and ultimately let the build proceed.
  */
-function resilient(plugin: any) {
+function resilient(plugin: unknown) {
   const originalHook = plugin.configResolved
   if (!originalHook)
     return plugin
 
-  plugin.configResolved = async (config: any) => {
+  plugin.configResolved = async (config: unknown) => {
     try {
       await withRetry(() => originalHook.call(plugin, config), 3, 2000)
     }
-    catch (error: any) {
+    catch (error: unknown) {
       console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, error.message)
       console.warn(`[ResilientPlugin] Proceeding without ${plugin.name} assets.`)
     }
@@ -78,7 +79,7 @@ function isEnvTruthy(value: string | undefined | null): boolean {
  * so that Cloudflare OAuth PKCE redirects succeed and message the web client.
  */
 function cloudflareOAuthBridgePlugin() {
-  let server: any = null
+  let server: unknown = null
   return {
     name: 'vite-plugin-cloudflare-oauth-bridge',
     configureServer() {
@@ -457,7 +458,7 @@ export default defineConfig({
     {
       name: 'proj-airi:defines',
       config(ctx) {
-        const define: Record<string, any> = {
+        const define: Record<string, unknown> = {
           'import.meta.env.RUNTIME_ENVIRONMENT': '\'capacitor\'',
         }
         if (ctx.mode === 'development') {

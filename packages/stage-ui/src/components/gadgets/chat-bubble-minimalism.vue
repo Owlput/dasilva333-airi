@@ -41,7 +41,10 @@ onMounted(async () => {
       duration: 500,
     })
     .add(chatBubbleRef.value!, {
-      width: [0, props.loading ? 'fit-content' : containerWidth],
+      width: [
+        0,
+        props.loading ? 'fit-content' : containerWidth,
+      ],
       borderWidth: [0, 2],
       paddingLeft: [0, 12],
       paddingRight: [0, 12],

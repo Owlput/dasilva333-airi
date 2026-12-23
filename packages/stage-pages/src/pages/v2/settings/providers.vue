@@ -44,10 +44,6 @@ const isSmallerThan2XL = breakpoints.smaller('2xl')
 const paneDatasourceListSize = computed(() => isSmallerThan2XL.value ? 30 : 20)
 const paneDatasourceEditSize = computed(() => isSmallerThan2XL.value ? 80 : 70)
 
-function handleAdd(providerId: string) {
-  providerCatalogStore.addProvider(providerId)
-}
-
 function handleClick(providerId: string) {
   router.push(`/v2/settings/providers/edit/${providerId}`)
 }
@@ -92,7 +88,7 @@ function handleClick(providerId: string) {
                     >
                       <Input v-model="availableProviderSearchQuery" placeholder="Search supported providers..." class="mb-2" variant="primary-dimmed" />
                       <div class="max-h-50dvh flex flex-col gap-1 overflow-y-auto">
-                        <div v-for="(provider) in availableProvidersFiltered" :key="provider.id" @click="() => handleAdd(provider.id)">
+                        <div v-for="(provider) in availableProvidersFiltered" :key="provider.id" @click="() => providerCatalogStore.addProvider(provider.id)">
                           <div
                             bg="hover:neutral-200/80 dark:hover:neutral-700/80"
                             transition="all duration-100 ease-out"

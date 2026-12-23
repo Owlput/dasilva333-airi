@@ -135,6 +135,11 @@ describe('providerAliyunNlsTranscription', () => {
     expect(invalidRegion.reason).toBe('Region is invalid.')
 
     const valid = await validator.validator(completeConfig, { t: mockT })
-    expect(valid).toEqual({ errors: [], reason: '', reasonKey: '', valid: true })
+    expect(valid).toEqual({
+      errors: [],
+      reason: '',
+      reasonKey: '',
+      valid: true,
+    })
   })
 })

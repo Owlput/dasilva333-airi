@@ -44,7 +44,9 @@ export interface QuitCandidate {
 export function isQuitRelevantWindow(window: QuitCandidate): boolean {
   if (window[BACKGROUND_WINDOW_TAG] === true)
     return false
-  return window.isDestroyed ? !window.isDestroyed() : true
+  return window.isDestroyed
+    ? !window.isDestroyed()
+    : true
 }
 
 /**

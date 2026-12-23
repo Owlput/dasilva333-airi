@@ -155,8 +155,12 @@ export const providerElevenLabs = defineProvider<ElevenLabsConfig>({
   },
 
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-    const baseUrl = (typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : elevenLabsBaseUrl).replace(/\/$/, '')
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
+    const baseUrl = (typeof config.baseUrl === 'string' && config.baseUrl.trim()
+      ? config.baseUrl.trim()
+      : elevenLabsBaseUrl).replace(/\/$/, '')
 
     // Bypasses the unspeech proxy: ElevenLabs' native API is called directly on every
     // platform, avoiding the HTTP 401s a shared proxy IP hits when rate-limited.
@@ -175,13 +179,19 @@ export const providerElevenLabs = defineProvider<ElevenLabsConfig>({
       description: model.description,
     })),
     listVoices: async (config): Promise<VoiceInfo[]> => {
-      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-      const baseUrl = (typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : elevenLabsBaseUrl).replace(/\/$/, '')
+      const apiKey = typeof config.apiKey === 'string'
+        ? config.apiKey.trim()
+        : ''
+      const baseUrl = (typeof config.baseUrl === 'string' && config.baseUrl.trim()
+        ? config.baseUrl.trim()
+        : elevenLabsBaseUrl).replace(/\/$/, '')
 
       // `GET /v1/voices` directly rather than through unspeech: its `listVoices()`
       // builds `{baseURL}/api/voices?provider=elevenlabs`, which does not exist on
       // api.elevenlabs.io.
-      const response = await fetch(`${baseUrl}/voices`, { headers: { 'xi-api-key': apiKey } })
+      const response = await fetch(`${baseUrl}/voices`, {
+        headers: { 'xi-api-key': apiKey },
+      })
       if (!response.ok)
         throw new Error(`ElevenLabs voices: ${response.status} ${response.statusText}`)
 
@@ -192,7 +202,9 @@ export const providerElevenLabs = defineProvider<ElevenLabsConfig>({
         provider: 'elevenlabs',
         previewURL: voice.preview_url,
         languages: voice.fine_tuning?.language
-          ? [{ code: voice.fine_tuning.language, title: voice.fine_tuning.language }]
+          ? [
+              { code: voice.fine_tuning.language, title: voice.fine_tuning.language },
+            ]
           : [],
         gender: voice.labels?.gender,
       }))
@@ -200,14 +212,22 @@ export const providerElevenLabs = defineProvider<ElevenLabsConfig>({
       // Rearrange — move Aria & Bill range to the end
       const lo = Math.min(...['Aria', 'Bill'].map((name) => {
         const index = voices.findIndex(voice => voice.name.includes(name))
-        return index !== -1 ? index : voices.length - 1
+        return index !== -1
+          ? index
+          : voices.length - 1
       }))
       const hi = Math.max(...['Aria', 'Bill'].map((name) => {
         const index = voices.findIndex(voice => voice.name.includes(name))
-        return index !== -1 ? index : 0
+        return index !== -1
+          ? index
+          : 0
       }))
 
-      return [...voices.slice(0, lo), ...voices.slice(hi + 1), ...voices.slice(lo, hi + 1)]
+      return [
+        ...voices.slice(0, lo),
+        ...voices.slice(hi + 1),
+        ...voices.slice(lo, hi + 1),
+      ]
     },
   },
 

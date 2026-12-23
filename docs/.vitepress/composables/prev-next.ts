@@ -44,8 +44,12 @@ export function usePrevNext() {
       const currentIndex = sameLangPosts.findIndex(p => isActive(currentUrl, withBase(p.url)))
 
       // Gracefully handle not found index
-      const prevPost = currentIndex > 0 ? sameLangPosts[currentIndex - 1] : undefined
-      const nextPost = currentIndex >= 0 && currentIndex < sameLangPosts.length - 1 ? sameLangPosts[currentIndex + 1] : undefined
+      const prevPost = currentIndex > 0
+        ? sameLangPosts[currentIndex - 1]
+        : undefined
+      const nextPost = currentIndex >= 0 && currentIndex < sameLangPosts.length - 1
+        ? sameLangPosts[currentIndex + 1]
+        : undefined
 
       // For blog pages, do NOT render next when it's the last article,
       // even if frontmatter provides a manual next link.
@@ -181,17 +185,21 @@ export function usePrevNext() {
  */
 function getDocsSectionPrefix(fullUrl: string): string | undefined {
   const m = fullUrl.match(/\/(en|zh-Hans)\/docs\/([^/]+)\//)
-  return m ? `/${m[1]}/docs/${m[2]}/` : undefined
+  return m
+    ? `/${m[1]}/docs/${m[2]}/`
+    : undefined
 }
 
 /**
  * Returns a unique array by key function result.
  * Used to remove inner-page duplicate links based on URL normalization.
  */
-function uniqBy<T>(array: T[], keyFn: (item: T) => any): T[] {
+function uniqBy<T>(array: T[], keyFn: (item: T) => unknown): T[] {
   const seen = new Set()
   return array.filter((item) => {
     const k = keyFn(item)
-    return seen.has(k) ? false : seen.add(k)
+    return seen.has(k)
+      ? false
+      : seen.add(k)
   })
 }

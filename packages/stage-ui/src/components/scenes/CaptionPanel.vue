@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ChatStreamEvent } from '../../types/chat'
+
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useBroadcastChannel } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -36,7 +38,7 @@ type CaptionChannelEvent
 const { data } = useBroadcastChannel<CaptionChannelEvent, CaptionChannelEvent>({ name: 'airi-caption-overlay' })
 
 // Turn-resets listener
-const { data: sessionUpdate } = useBroadcastChannel<any, any>({ name: 'airi-chat-stream' })
+const { data: sessionUpdate } = useBroadcastChannel<ChatStreamEvent, ChatStreamEvent>({ name: 'airi-chat-stream' })
 
 // Mouse tracking for fade-out if fadeOnCursor is active
 const isOutsideWindow = ref(true)
@@ -57,7 +59,7 @@ onMounted(() => {
     if (!event)
       return
 
-    console.log('[CaptionDebug] [CaptionPanel] Received event:', event)
+    console.info('[CaptionDebug] [CaptionPanel] Received event:', event)
 
     if (event.type === 'caption-speaker') {
       speakerText.value = event.text
@@ -100,10 +102,16 @@ const containerStyle = computed(() => {
     background: props.transparentBg
       ? 'transparent'
       : `linear-gradient(135deg, rgba(0,0,0,${(alpha * 0.85).toFixed(2)}) 0%, rgba(10,10,20,${(alpha * 0.95).toFixed(2)}) 100%)`,
-    border: props.transparentBg ? 'none' : `1px solid rgba(255,255,255,${(alpha * 0.08).toFixed(2)})`,
-    boxShadow: props.transparentBg ? 'none' : `0 4px 24px rgba(0,0,0,${(alpha * 0.4).toFixed(2)}), inset 0 1px 0 rgba(255,255,255,${(alpha * 0.06).toFixed(2)})`,
+    border: props.transparentBg
+      ? 'none'
+      : `1px solid rgba(255,255,255,${(alpha * 0.08).toFixed(2)})`,
+    boxShadow: props.transparentBg
+      ? 'none'
+      : `0 4px 24px rgba(0,0,0,${(alpha * 0.4).toFixed(2)}), inset 0 1px 0 rgba(255,255,255,${(alpha * 0.06).toFixed(2)})`,
     transform: `scale(${settingsStore.captionFontSize / 100})`,
-    transformOrigin: settingsStore.captionDocking === 'top' ? 'top center' : 'bottom center',
+    transformOrigin: settingsStore.captionDocking === 'top'
+      ? 'top center'
+      : 'bottom center',
   }
 })
 </script>

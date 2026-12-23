@@ -39,7 +39,12 @@ import { SPINE_DRIVER_ID, SPINE_IMPORT_SPECIFIER, SPINE_MANAGER_SPECIFIER, SPINE
 import { isSpineProviderReply } from './protocol'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 /**
  * Correlations are process-wide, not per manager (the stub-driver lesson, P3-D35): after a main restart a
@@ -86,8 +91,12 @@ export function createManager(handle: RegistryHandle, options: SpineManagerOptio
     const pending = (async (): Promise<ContractResult<ManagerChannel>> => {
       const requested = await handle.requestRenderer({
         driverId: SPINE_DRIVER_ID,
-        ...(surface ? { surface } : {}),
-        ...(purpose ? { purpose } : {}),
+        ...(surface
+          ? { surface }
+          : {}),
+        ...(purpose
+          ? { purpose }
+          : {}),
       })
       if (!requested.ok)
         return fail(ContractFailureCode.DRIVER_UNAVAILABLE, `No renderer could run the Spine driver: ${requested.reason}`)
@@ -233,7 +242,7 @@ export function createManager(handle: RegistryHandle, options: SpineManagerOptio
         return answer
 
       // A broken load is the whole send's error (`LoadCue`); everything else is per-slot inside a normal ack.
-      const value = answer.value as unknown as { failure?: { code: ContractFailureCode, message: string } }
+      const value = answer.value as { failure?: { code: ContractFailureCode, message: string } }
       if (value.failure)
         return { ok: false, error: value.failure }
       return ok(answer.value)

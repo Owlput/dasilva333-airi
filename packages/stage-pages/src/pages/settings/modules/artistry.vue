@@ -255,7 +255,7 @@ async function generatePreviewImage() {
     ]
     activePreviewIndex.value = 0
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Artistry Studio] Generation error:', err)
     generationError.value = err?.message || String(err) || 'Generation failed'
   }
@@ -279,12 +279,12 @@ async function setAsStageBackground(item: GeneratedPreviewItem) {
     const activeCard = airiCardStore.activeCard
     if (activeCard) {
       if (!activeCard.extensions)
-        activeCard.extensions = {} as any
-      if (!(activeCard.extensions as any).airi)
-        (activeCard.extensions as any).airi = {}
-      if (!(activeCard.extensions as any).airi.modules)
-        (activeCard.extensions as any).airi.modules = {}
-      ;(activeCard.extensions as any).airi.modules.activeBackgroundId = bgId
+        activeCard.extensions = {} as unknown
+      if (!(activeCard.extensions as unknown).airi)
+        (activeCard.extensions as unknown).airi = {}
+      if (!(activeCard.extensions as unknown).airi.modules)
+        (activeCard.extensions as unknown).airi.modules = {}
+      ;(activeCard.extensions as unknown).airi.modules.activeBackgroundId = bgId
     }
 
     notificationMessage.value = '✨ Successfully set as active stage background!'
@@ -292,7 +292,7 @@ async function setAsStageBackground(item: GeneratedPreviewItem) {
       notificationMessage.value = ''
     }, 4000)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Artistry Studio] Failed to apply background:', err)
     generationError.value = `Failed to apply background: ${err?.message || String(err)}`
   }
@@ -311,7 +311,7 @@ async function saveToLibrary(item: GeneratedPreviewItem) {
       notificationMessage.value = ''
     }, 3000)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Artistry Studio] Failed to save image:', err)
     generationError.value = `Failed to save image: ${err?.message || String(err)}`
   }

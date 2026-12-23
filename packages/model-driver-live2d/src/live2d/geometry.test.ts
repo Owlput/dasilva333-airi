@@ -30,7 +30,12 @@ describe('live2d geometry', () => {
     it('takes the extent of every vertex, not the first pair', () => {
       // A quad: (0.1,0.2) (0.4,0.2) (0.4,0.6) (0.1,0.6).
       const uvs = new Float32Array([0.1, 0.2, 0.4, 0.2, 0.4, 0.6, 0.1, 0.6])
-      expectRect(uvBounds(uvs), { x: 0.1, y: 0.2, width: 0.3, height: 0.4 })
+      expectRect(uvBounds(uvs), {
+        x: 0.1,
+        y: 0.2,
+        width: 0.3,
+        height: 0.4,
+      })
     })
 
     it('refuses a zero-area box, which names no pixels to repaint', () => {
@@ -45,7 +50,12 @@ describe('live2d geometry', () => {
 
     it('skips a pair that is not finite rather than poisoning the box', () => {
       const uvs = new Float32Array([Number.NaN, 0.1, 0.2, 0.3, 0.8, 0.9])
-      expectRect(uvBounds(uvs), { x: 0.2, y: 0.3, width: 0.6, height: 0.6 })
+      expectRect(uvBounds(uvs), {
+        x: 0.2,
+        y: 0.3,
+        width: 0.6,
+        height: 0.6,
+      })
     })
   })
 

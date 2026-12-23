@@ -49,7 +49,17 @@ describe('avatar parsing', () => {
 
   it('round-trips a binding and clears it with an empty object', () => {
     expect(writeAvatarBinding(binding)).toEqual(binding)
-    expect(writeAvatarBinding({ ...binding, prompt: { modelId: 'm', profileId: 'p', text: '', tokens: [], version: 1, publishedAt: 1 } }).prompt).toBeDefined()
+    expect(writeAvatarBinding({
+      ...binding,
+      prompt: {
+        modelId: 'm',
+        profileId: 'p',
+        text: '',
+        tokens: [],
+        version: 1,
+        publishedAt: 1,
+      },
+    }).prompt).toBeDefined()
     expect(clearAvatarBinding()).toEqual({})
   })
 
@@ -122,7 +132,10 @@ describe('avatar states', () => {
   })
 
   it('row 8: an invalid binding renders nothing and is rejected before any record is consulted', () => {
-    const result = resolve({ avatar: { driverId: 'd' }, modelRecordPresent: false })
+    const result = resolve({
+      avatar: { driverId: 'd' },
+      modelRecordPresent: false,
+    })
     expect(result.state).toBe(AvatarState.INVALID)
     expect(result.error).toBe(true)
     expect(result.renders).toBe(false)
@@ -148,8 +161,12 @@ describe('avatar states', () => {
   })
 
   it('reads a driver status from the host list, mapping not-installed to absent', () => {
-    expect(driverStatusOf([{ driverId: 'd', status: DriverStatus.ENABLED }], 'd')).toBe(DriverStatus.ENABLED)
-    expect(driverStatusOf([{ driverId: 'd', status: DriverStatus.NOT_INSTALLED }], 'd')).toBe('absent')
+    expect(driverStatusOf([
+      { driverId: 'd', status: DriverStatus.ENABLED },
+    ], 'd')).toBe(DriverStatus.ENABLED)
+    expect(driverStatusOf([
+      { driverId: 'd', status: DriverStatus.NOT_INSTALLED },
+    ], 'd')).toBe('absent')
     expect(driverStatusOf([], 'd')).toBe('absent')
   })
 })

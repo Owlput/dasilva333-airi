@@ -32,7 +32,8 @@ onUnmounted(() => {
 })
 
 function handleClose() {
-  window.close()
+  if (typeof window !== 'undefined')
+    window.close()
 }
 
 const rotationStyle = computed(() => ({

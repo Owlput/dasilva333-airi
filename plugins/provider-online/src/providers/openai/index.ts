@@ -37,7 +37,9 @@ export const providerOpenAI = defineProvider<OpenAICompatibleConfig>({
 
   /** One transcription model, listed so the hearing picker offers it without a request. */
   taskModels: {
-    hearing: [{ id: 'whisper-1', name: 'Whisper-1' }],
+    hearing: [
+      { id: 'whisper-1', name: 'Whisper-1' },
+    ],
   },
 
   /** Configuring this vendor is enough to count the app as set up. */

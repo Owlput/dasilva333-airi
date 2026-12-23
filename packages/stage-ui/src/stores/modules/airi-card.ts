@@ -1,11 +1,12 @@
 import type { Card, ccv3 } from '@proj-airi/ccc'
 
+import type { StorylinePreset } from '../../constants/dating-sim/storylines'
 import type { AiriCognition, AiriPacing, CharacterCueAllowlist } from '../../types/card.schema'
 import type { VoiceProfile } from '../providers'
 
+import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { debug } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
-import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { until, useBroadcastChannel } from '@vueuse/core'
 import { nanoid } from 'nanoid'
 import { defineStore, getActivePinia, storeToRefs } from 'pinia'
@@ -121,7 +122,7 @@ export interface CharacterGenerationConfig {
     reasoningFallback?: boolean
     allowedTools?: string[]
   }
-  advanced?: Record<string, any>
+  advanced?: Record<string, unknown>
   compaction?: {
     strategy?: string
     minKeepTurns?: number
@@ -180,7 +181,7 @@ export interface AiriExtension {
       /** The provider id the card pinned, or blank to inherit the user's faculty binding. */
       provider: string
       model: string
-      moduleConfigs?: Record<string, any>
+      moduleConfigs?: Record<string, unknown>
     }
 
     cognition?: AiriCognition
@@ -239,7 +240,7 @@ export interface AiriExtension {
     promptPrefix?: string
     widgetInstruction?: string
     spawnMode?: 'bg' | 'widget' | 'inline' | 'bg_widget'
-    options?: Record<string, any>
+    options?: Record<string, unknown>
     autonomousEnabled?: boolean
     autonomousThreshold?: number
     autonomousTarget?: 'user' | 'assistant'
@@ -278,7 +279,7 @@ export interface AiriExtension {
   groundingTopicsEnabled?: boolean
   groundingDirectorScratchpadEnabled?: boolean
   salienceGateEnabled?: boolean
-  firstHopProcessor?: 'default' | 'nan0' | 'universe_rag'
+  firstHopProcessor?: 'default' | 'nan0' | 'local_nan0' | 'universe_rag'
   universeRag?: {
     enabled?: boolean
     minScore?: number
@@ -293,13 +294,14 @@ export interface AiriExtension {
     artistry?: {
       provider?: string
       model?: string
-      options?: Record<string, any>
+      options?: Record<string, unknown>
     }
     manifestation?: {
       modelId?: string
       mood?: string
       backgroundId?: string
       active_expressions?: Record<string, number>
+      expressions?: Record<string, number>
     }
     idleAnimations?: string[]
     textColor?: string
@@ -329,11 +331,17 @@ export interface AiriExtension {
 }
 
 export interface AiriCard extends Card {
+  id?: string
   extensions: {
     airi: AiriExtension
   } & Card['extensions']
   updatedAt?: number
   createdAt?: number
+}
+
+type StoredAiriModules = AiriExtension['modules'] & {
+  preferredBackgroundDataUrl?: string
+  preferredBackgroundName?: string
 }
 
 export const useAiriCardStore = defineStore('airi-card', () => {
@@ -461,14 +469,16 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   const isModelSyncPrevented = useLocalStorageManualReset<boolean>('airi-card/is-model-sync-prevented', false)
 
   // Applies the card's expression record to the bound driver as EXPRESSION cues.
-  // NOTICE (redesign v24): the cue interface is transient-only — a driver holds an expression cue for a
-  // bounded time (`DEFAULT_EXPRESSION_HOLD_MS`) then returns to its profile's saved face, and no cue carries a
-  // "hold forever" spelling. So a persistent blend like an outfit flashes rather than sticks; the durable
-  // truth stays in the card record below, and a persistent per-key surface is the driver's to add (tracked gap).
+  // NOTICE (redesign v24): cues are transient-only — the driver holds an expression
+  // (`DEFAULT_EXPRESSION_HOLD_MS`) then returns to its profile's saved face. A
+  // persistent blend flashes; durable truth stays in the card record, and per-key
+  // persistence is a driver gap.
   function dispatchExpressionCues(expressions: Record<string, number>) {
     const cueAdapter = driverHost?.adapter.value
     const card = activeCard.value
-    const binding = card ? readCardBinding(card).binding : undefined
+    const binding = card
+      ? readCardBinding(card).binding
+      : undefined
     if (!cueAdapter || !binding)
       return
     const cues = Object.entries(expressions)
@@ -492,7 +502,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     const card = activeCard.value
     if (!card || !activeCardId.value)
       return
-    const extensions = (card.extensions ?? {}) as any
+    const extensions = card.extensions ?? {}
     await updateCard(activeCardId.value, {
       ...card,
       extensions: {
@@ -505,16 +515,15 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           },
         },
       },
-    } as any)
+    })
     debug(`[AiriCard] outfit expressions recorded (${reason}); dispatching EXPRESSION cues`)
     dispatchExpressionCues(expressions)
   }
 
-  // Production Watcher: Monitor concept stack for manifestation triggers.
-  // NOTICE: A card switch belongs to the `activeCard` watcher below; this one exists for
-  // in-place concept-stack changes, which the Director makes on the live card. On a cold
-  // start the getter goes `undefined` → the loaded card's array, i.e. a switch, so acting
-  // on it resolved the stage model a second time at every boot.
+  // Watcher: monitors the concept stack for manifestation triggers.
+  // NOTICE: a card switch belongs to the `activeCard` watcher below. This one handles
+  // in-place Director changes on the live card. At cold start the getter goes undefined
+  // → loaded card array, so acting on it resolved the stage model twice every boot.
   let conceptsCard: AiriCard | undefined
   watch(() => activeCard.value?.extensions?.airi?.active_concepts, (next, prev) => {
     const card = activeCard.value
@@ -543,7 +552,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   } = storeToRefs(speechStore)
 
   function stripEmbeddedBackgroundData(extension: AiriExtension): AiriExtension {
-    const modulesCopy: any = { ...extension.modules }
+    const modulesCopy: StoredAiriModules = { ...extension.modules }
     delete modulesCopy.preferredBackgroundDataUrl
 
     return {
@@ -569,8 +578,10 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     const newCardId = nanoid()
 
     // Extract embedded background before it gets stripped
-    const ext = ('data' in card ? card.data?.extensions?.airi : card.extensions?.airi) as AiriExtension | undefined
-    const modules = ext?.modules as any
+    const ext = ('data' in card
+      ? card.data?.extensions?.airi
+      : card.extensions?.airi) as AiriExtension | undefined
+    const modules = ext?.modules as StoredAiriModules | undefined
 
     if (modules && modules.preferredBackgroundDataUrl && modules.preferredBackgroundName) {
       try {
@@ -597,7 +608,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     void persistCards(nextCards)
   }
 
-  const updateCard = async (id: string, updates: Partial<AiriCard> | Partial<Card> | Partial<ccv3.CharacterCardV3>) => {
+  async function updateCard(id: string, updates: Partial<AiriCard> | Partial<Card> | Partial<ccv3.CharacterCardV3>) {
     await until(cardsLoading).toBe(false)
     const existingCard = cards.value.get(id)
     if (!existingCard)
@@ -608,7 +619,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     for (const [key, value] of Object.entries(updates)) {
       if (key === 'updatedAt')
         continue
-      if (JSON.stringify((existingCard as any)[key]) !== JSON.stringify(value)) {
+      if (JSON.stringify(existingCard[key as keyof AiriCard]) !== JSON.stringify(value)) {
         hasChanges = true
         break
       }
@@ -623,10 +634,15 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       updatedAt: Date.now(),
     }
 
-    console.log('[AiriCard Store] 💾 updateCard persisting card:', {
+    console.info('[AiriCard Store] 💾 updateCard persisting card:', {
       id,
-      name: (updatedCard as any).name || (updatedCard as any).data?.name,
-      speechModule: (updatedCard as any).extensions?.airi?.modules?.speech || (updatedCard as any).data?.extensions?.airi?.modules?.speech,
+      name: ('data' in updatedCard ? updatedCard.data?.name : updatedCard.name),
+      speechModule: (() => {
+        const extension = 'data' in updatedCard
+          ? (updatedCard.data?.extensions as { airi?: AiriExtension } | undefined)?.airi
+          : (updatedCard.extensions as { airi?: AiriExtension } | undefined)?.airi
+        return extension?.modules?.speech
+      })(),
       fullUpdatedCard: JSON.parse(JSON.stringify(updatedCard)),
     })
 
@@ -654,7 +670,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           groundingEnabled: !current,
         },
       },
-    } as any)
+    })
 
     // Verify persistence
   }
@@ -677,7 +693,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           groundingMemoryEnabled: !current,
         },
       },
-    } as any)
+    })
   }
 
   const toggleShortTermMemory = async (id: string) => {
@@ -703,7 +719,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           },
         },
       },
-    } as any)
+    })
   }
 
   const toggleGroundingTopics = async (id: string) => {
@@ -732,7 +748,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           groundingTopicsEnabled: next,
         },
       },
-    } as any)
+    })
 
     if (next && sessionStore.activeSessionId) {
       const activeSessionId = sessionStore.activeSessionId
@@ -767,7 +783,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           groundingDirectorScratchpadEnabled: !current,
         },
       },
-    } as any)
+    })
   }
 
   const toggleSalienceGate = async (id: string) => {
@@ -799,7 +815,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           },
         },
       },
-    } as any)
+    })
   }
 
   const getCard = (id: string) => {
@@ -861,16 +877,10 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       }
     }
 
-    // 3. Sync Models & Parameters.
-    // NOTICE: `force` no longer bypasses the speech gate or forces a re-apply of the
-    // same model id. Previously the concept-stack watcher called this with force=true,
-    // so ANY active_concepts change (Director:runArtistTask, parser-level actor tokens)
-    // force-swapped the physical model even mid-speech, bypassing isModelSyncPrevented.
-    // The physical stage model is speaker-owned: it changes only when the resolved
-    // displayModelId actually differs (written explicitly by activateConcept at playback,
-    // or by the Director for Base-sourced outfit swaps). Card activation never needs
-    // force here because it clears isModelSyncPrevented first, so a genuinely different
-    // model applies via `modelChanged`. See docs/design-fix-actor-stage-desync.md (v4, Leg 2a).
+    // NOTICE: `force` no longer bypasses the speech gate or re-applies the same model.
+    // The concept-stack watcher used force=true, swapping the model mid-speech on any
+    // concept change. The stage model is speaker-owned and changes only when the
+    // resolved displayModelId differs. Activation clears the gate first.
     const rendererUninitialized = !stageModelStore.stageModelRenderer || !stageModelStore.stageModelSelectedDisplayModel
     if (!isModelSyncPrevented.value || rendererUninitialized) {
       const newModelId = extension.active_state?.displayModelId ?? extension.modules?.displayModelId
@@ -885,10 +895,10 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       }
     }
 
-    // 3.5 Sync Manifestation Expressions. The card's `active_expressions` record now applies as EXPRESSION
-    // cues to the card's bound driver (redesign v24): the legacy writes — live2d/three `activeExpressions`,
-    // the Spine variant/skin projection, and the per-format mapping sync with `shouldUpdateView` — belonged
-    // to the detached renderer. The record itself stays host data on the card, persisted untouched.
+    // 3.5 Sync manifestation expressions. The card's `active_expressions` record applies
+    // as EXPRESSION cues to the card's bound driver (redesign v24). Legacy writes to
+    // detached renderers are gone; the record stays host data on the card, persisted
+    // untouched.
     if (!isModelSyncPrevented.value || force) {
       const nextExpressions = extension.active_state?.active_expressions || {}
       dispatchExpressionCues(nextExpressions)
@@ -1025,7 +1035,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       ?? defaultModules.displayModelId
 
     // Resolve legacy preferredBackgroundId to new activeBackgroundId
-    const existingModulesAny = existingExtension.modules as Record<string, any> | undefined
+    const existingModulesAny = existingExtension.modules as AiriExtension['modules'] & { preferredBackgroundId?: string | null }
     const resolvedActiveBackgroundId = existingModulesAny?.activeBackgroundId
       ?? existingModulesAny?.preferredBackgroundId
       ?? defaultModules.activeBackgroundId
@@ -1055,8 +1065,8 @@ export const useAiriCardStore = defineStore('airi-card', () => {
         activeBackgroundId: resolvedActiveBackgroundId,
       },
       active_state: (() => {
-        const activeConcepts = (existingExtension as any)?.active_concepts || []
-        const visualAssets = (existingExtension as any)?.visual_assets || {}
+        const activeConcepts = existingExtension?.active_concepts || []
+        const visualAssets = existingExtension?.visual_assets || {}
         const autonomousEnabled = existingExtension?.artistry?.autonomousEnabled ?? false
 
         let foldedBackgroundId = resolvedActiveBackgroundId
@@ -1074,19 +1084,17 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           }
 
           // Expressions: additive/merge (if concepts support expressions)
-          const exprs = (concept as any).manifestation?.active_expressions || (concept as any).manifestation?.expressions
+          const exprs = concept.manifestation?.active_expressions || concept.manifestation?.expressions
           if (exprs) {
             Object.assign(foldedExpressions, exprs)
           }
         }
 
         return {
-          // NOTICE: The stage model is deliberately NOT folded from the concept stack.
-          // modules.displayModelId is the single source of truth, written explicitly by
-          // the actor pipeline (activateConcept), manual sync, or the Director (Base-
-          // sourced modelIds only). Folding the scene stack here re-derived an arbitrary
-          // actor's model whenever the Director reordered concepts mid-speech.
-          // See docs/design-fix-actor-stage-desync.md (Rail 2).
+          // NOTICE: the stage model is deliberately not folded from the concept stack.
+          // modules.displayModelId is the single truth, written by activateConcept, manual
+          // sync, or the Director (Base-sourced modelIds only). Folding scene layers here
+          // re-derived an actor's model whenever the Director reordered concepts mid-speech.
           displayModelId: resolvedDisplayModelId,
           activeBackgroundId: foldedBackgroundId,
           active_expressions: foldedExpressions,
@@ -1186,14 +1194,14 @@ export const useAiriCardStore = defineStore('airi-card', () => {
         chatCount: existingExtension?.proactivity_metrics?.chatCount ?? 0,
         totalTurns: existingExtension?.proactivity_metrics?.totalTurns ?? 0,
       },
-      visual_assets: (existingExtension as any)?.visual_assets || {},
-      eternal_record: (existingExtension as any)?.eternal_record || { relational_milestones: [], lore_bits: [] },
-      active_concepts: (existingExtension as any)?.active_concepts ?? [],
+      visual_assets: existingExtension?.visual_assets || {},
+      eternal_record: existingExtension?.eternal_record || { relational_milestones: [], lore_bits: [] },
+      active_concepts: existingExtension?.active_concepts ?? [],
       groundingEnabled: existingExtension?.groundingEnabled ?? false,
       groundingMemoryEnabled: existingExtension?.groundingMemoryEnabled ?? false,
       groundingTopicsEnabled: existingExtension?.groundingTopicsEnabled ?? false,
       recentTopics: existingExtension?.recentTopics ?? [],
-      imageJournal: (existingExtension as any)?.imageJournal || { selfie: false },
+      imageJournal: existingExtension?.imageJournal || { selfie: false },
     }
   }
 
@@ -1218,9 +1226,14 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     // Branch: Character Card V3 (standard format)
     if ('data' in card) {
       const ccv3Card = card as ccv3.CharacterCardV3
+      const ccv3CardWithMeta = ccv3Card as ccv3.CharacterCardV3 & {
+        updatedAt?: number
+        createdAt?: number
+        data: ccv3.CharacterCardV3['data'] & { updatedAt?: number, createdAt?: number }
+      }
       return {
         name: ccv3Card.data.name || '',
-        nickname: (ccv3Card.data as any).nickname || '',
+        nickname: ccv3Card.data.nickname || '',
         version: normalizeVersion(ccv3Card.data.character_version),
         description: ccv3Card.data.description ?? '',
         creator: ccv3Card.data.creator ?? '',
@@ -1255,14 +1268,15 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           ...ccv3Card.data.extensions,
           airi: stripEmbeddedBackgroundData(resolveAiriExtension(ccv3Card)),
         },
-        updatedAt: (ccv3Card as any).updatedAt || (ccv3Card.data as any).updatedAt,
-        createdAt: (ccv3Card as any).createdAt || (ccv3Card.data as any).createdAt,
+        updatedAt: ccv3CardWithMeta.updatedAt || ccv3CardWithMeta.data.updatedAt,
+        createdAt: ccv3CardWithMeta.createdAt || ccv3CardWithMeta.data.createdAt,
       }
     }
 
     // Branch: Native AiriCard / Legacy Card (spread with overrides)
-    const cardData = card as any
+    const cardData = card
     return {
+      ...cardData,
       name: cardData.name || '',
       nickname: cardData.nickname || '',
       version: normalizeVersion(cardData.version),
@@ -1273,7 +1287,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       messageExample: cardData.messageExample || [],
       systemPrompt: normalizeRequiredText(cardData.systemPrompt, defaultSystemPrompt),
       postHistoryInstructions: normalizeRequiredText(cardData.postHistoryInstructions, defaultPostHistoryInstructions),
-      ...cardData, // Spread remaining properties (tags, etc.)
       extensions: {
         ...cardData.extensions,
         airi: stripEmbeddedBackgroundData(resolveAiriExtension(card)),
@@ -1284,7 +1297,8 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   /**
    * Loads and normalizes cards.
    *
-   * @param options.persist when false, the seeded/normalized set stays in
+   * @param options - Optional initialization behavior.
+   * @param options.persist - When false, the seeded/normalized set stays in
    *   memory only and the local active-card default is left untouched. A
    *   presenter uses this: its card state comes from the host, and writing to
    *   IndexedDB would fork the companion the host owns.
@@ -1304,7 +1318,9 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       if (!nextCards.has(starter.id)) {
         nextCards.set(starter.id, compactCard({
           name: starter.name,
-          creator: starter.id === 'default' ? undefined : 'AIRI',
+          creator: starter.id === 'default'
+            ? undefined
+            : 'AIRI',
           version: '1.0.0',
           description: starter.description,
           personality: starter.personality,
@@ -1313,8 +1329,8 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           postHistoryInstructions: DEFAULT_POST_HISTORY_INSTRUCTIONS,
           greetings: starter.greetings.map(g => g.replace(USER_TOKEN_REGEX, 'Richard')),
           messageExample: (starter.messageExample || []).map(([u, c]) => [
-            u.replace(USER_TOKEN_REGEX, 'Richard'),
-            c.replace(USER_TOKEN_REGEX, 'Richard'),
+            u.replace(USER_TOKEN_REGEX, 'Richard') as `{{user}}: ${string}`,
+            c.replace(USER_TOKEN_REGEX, 'Richard') as `{{char}}: ${string}`,
           ]),
           extensions: {
             airi: {
@@ -1340,7 +1356,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
               },
             },
           },
-        } as any))
+        } as Card))
         changed = true
       }
     }
@@ -1433,7 +1449,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
             outfits,
           },
         },
-      } as any)
+      })
     },
 
     applyOutfit: async (outfitId: string) => {
@@ -1449,7 +1465,9 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       // `active_state.active_expressions` record — same numbers, and they now survive restarts. Applying an
       // outfit writes that record and dispatches EXPRESSION cues to the card's bound driver.
       const activeState = extension.active_state ?? {}
-      const nextExpressions: Record<string, number> = { ...(activeState.active_expressions || {}) }
+      const nextExpressions: Record<string, number> = {
+        ...(activeState.active_expressions || {}),
+      }
       const expressions = outfit.expressions || {}
 
       // Logic: If it's an overlay, check if it's already active to support toggling OFF
@@ -1495,9 +1513,13 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     async toggleCardExpression(name: string) {
       if (!activeCard.value)
         return
-      const extension = resolveAiriExtension(activeCard.value as any)
-      const record = { ...(extension.active_state?.active_expressions || {}) }
-      record[name] = (record[name] || 0) > 0.1 ? 0 : 1
+      const extension = resolveAiriExtension(activeCard.value)
+      const record = {
+        ...(extension.active_state?.active_expressions || {}),
+      }
+      record[name] = (record[name] || 0) > 0.1
+        ? 0
+        : 1
       await updateCardExpressionsRecord(record, 'strip-expression-toggled')
     },
 
@@ -1524,7 +1546,7 @@ export function buildSystemPrompt(card: AiriCard | undefined) {
     return ''
 
   let isDatingSimActive = false
-  let story: any = null
+  let story: StorylinePreset | null = null
   let premise = ''
 
   try {
@@ -1535,13 +1557,15 @@ export function buildSystemPrompt(card: AiriCard | undefined) {
       premise = datingSimStore.customPremise || story.premise || ''
     }
   }
-  catch (e) {
+  catch {
     // Ignore store initialization exceptions outside of Pinia
   }
 
   const components = [
     card.systemPrompt,
-    card.nickname ? `Nickname: ${card.nickname}` : '',
+    card.nickname
+      ? `Nickname: ${card.nickname}`
+      : '',
     card.description,
     card.personality,
     isDatingSimActive ? '' : card.scenario,

@@ -86,7 +86,9 @@ watch([componentStateModel, componentStateCanvas], () => {
 
 function handleWheel(event: WheelEvent) {
   const delta = event.deltaY * -0.0005
-  const currentScale = props.scale !== undefined ? props.scale : storeScale.value
+  const currentScale = props.scale !== undefined
+    ? props.scale
+    : storeScale.value
   const newScale = Math.min(Math.max(currentScale + delta, 0.05), 10)
   emits('scaleChange', newScale)
 }
@@ -146,7 +148,9 @@ function handlePointerDown(event: PointerEvent) {
     isPinching.value = true
     const [p1, p2] = Array.from(activePointers.values())
     initialPinchDistance = getPointersDistance(p1, p2)
-    initialPinchScale = props.scale !== undefined ? props.scale : storeScale.value
+    initialPinchScale = props.scale !== undefined
+      ? props.scale
+      : storeScale.value
   }
   else if (activePointers.size === 1) {
     isDragging.value = true

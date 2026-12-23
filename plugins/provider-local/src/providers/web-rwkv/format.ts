@@ -33,8 +33,11 @@ function cleanTurn(text: string): string {
 function messageText(content: ChatMessage['content']): string {
   if (typeof content === 'string')
     return content
-  if (Array.isArray(content))
-    return content.map(part => (typeof part?.text === 'string' ? part.text : '')).join('')
+  if (Array.isArray(content)) {
+    return content.map(part => (typeof part?.text === 'string'
+      ? part.text
+      : '')).join('')
+  }
   return ''
 }
 
@@ -76,12 +79,11 @@ export function buildRwkvPrompt(messages: ChatMessage[], options?: { enableG1Pre
         parts.push(`User: ${text}`)
     }
   }
-  // Fake-think prefill (RWKV-7 G1's "highly recommended" reasoning prompt): seed
-  // the assistant turn with a closed, *empty* <think> block so the model stays in
-  // the reasoning-trained format — which improves answers — but skips an actual
-  // chain-of-thought and replies directly. The trailing `>` is intentionally
-  // omitted (the prompt ends at `</think`); the model emits it as its first output
-  // token, which createThinkPrefixStripper() drops from the response.
+  // Fake-think prefill (RWKV-7 G1's recommended reasoning format): seed the
+  // assistant turn with a closed, *empty* <think> block so the model stays in
+  // its reasoning-trained format but replies directly. The trailing `>` is
+  // omitted on purpose; the model emits it as its first token, which
+  // createThinkPrefixStripper() drops.
   // https://huggingface.co/DanielClough/rwkv7-g1-safetensors (BlinkDL RWKV-7 G1)
   if (options?.enableG1Prefill !== false) {
     parts.push('Assistant: <think></think')
@@ -142,7 +144,9 @@ export function openAIChatChunk(id: string, created: number, model: string, delt
     object: 'chat.completion.chunk',
     created,
     model,
-    choices: [{ index: 0, delta, finish_reason: finishReason }],
+    choices: [
+      { index: 0, delta, finish_reason: finishReason },
+    ],
   }
   return `data: ${JSON.stringify(chunk)}\n\n`
 }
@@ -157,7 +161,13 @@ export function openAIChatCompletion(id: string, created: number, model: string,
     object: 'chat.completion',
     created,
     model,
-    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+    choices: [
+      {
+        index: 0,
+        message: { role: 'assistant', content },
+        finish_reason: 'stop',
+      },
+    ],
     usage: {
       prompt_tokens: promptTokens,
       completion_tokens: completionTokens,

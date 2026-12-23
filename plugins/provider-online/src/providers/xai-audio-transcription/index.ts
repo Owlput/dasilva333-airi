@@ -26,7 +26,12 @@ export const providerXAIAudioTranscription = defineProvider<XaiAudioTranscriptio
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.xai-audio-transcription.title'),
   description: 'Grok Native - Real-time access to X/Twitter data',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.xai-audio-transcription.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
   icon: 'i-lobe-icons:xai',
   business: () => ({
     consoleUrl: 'https://console.x.ai/',

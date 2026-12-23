@@ -2,6 +2,7 @@
 import type { Card, ccv3 } from '@proj-airi/ccc'
 import type { AiriCard } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
+import { errorMessageFrom } from '@moeru/std'
 import { normalizeSearchText } from '@proj-airi/stage-shared'
 import { Alert } from '@proj-airi/stage-ui/components'
 import { useDataMaintenance } from '@proj-airi/stage-ui/composables/use-data-maintenance'
@@ -26,6 +27,7 @@ import { useCardExport } from './composables/use-card-export'
 
 const CardDetailDialog = defineAsyncComponent(() => import('./components/CardDetailDialog.vue'))
 const CardExportDialog = defineAsyncComponent(() => import('./components/CardExportDialog.vue'))
+const webviewTag = 'webview'
 const CardImportWizard = defineAsyncComponent(() => import('./components/CardImportWizard.vue'))
 const CreateModeSelectorDialog = defineAsyncComponent(() => import('./components/CreateModeSelectorDialog.vue'))
 const DeleteCardDialog = defineAsyncComponent(() => import('./components/DeleteCardDialog.vue'))
@@ -74,14 +76,14 @@ function getCardSyncStatus(cardId: string): 'synced' | 'cloud-only' | 'partial' 
   if (syncingCardIds.value.has(cardId)) {
     return 'syncing'
   }
-  const displayModelId = getDisplayModelId(cardId)
+  const displayModelId = cardStore.getCardDisplayModelId(cardId)
   return syncEngineStore.getCardSyncStatus(cardId, displayModelId)
 }
 
 async function handleCardSync(cardId: string) {
   const card = cardStore.getCard(cardId)
   const cardName = card?.name || 'Character'
-  const displayModelId = getDisplayModelId(cardId)
+  const displayModelId = cardStore.getCardDisplayModelId(cardId)
 
   syncingCardIds.value.add(cardId)
   try {
@@ -90,7 +92,7 @@ async function handleCardSync(cardId: string) {
       toast.success(`Assets for "${cardName}" synced successfully!`)
     }
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error(`Failed to sync card ${cardId}:`, e)
     toast.error(`Sync failed: ${e.message || String(e)}`)
   }
@@ -131,12 +133,12 @@ async function performActivate(id: string) {
 }
 
 // Card browser drawer & wizard states
-const activeBrowserSource = ref<any>(null)
+const activeBrowserSource = ref<unknown>(null)
 const isImportWizardOpen = ref(false)
-const importedCardData = ref<any>(null)
+const importedCardData = ref<unknown>(null)
 
 // Check if running in Electron
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as any).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
 
 let removeIpcListener = () => {}
 
@@ -176,13 +178,13 @@ async function handleCharaCardDownloaded(payload: { base64Data: string, filename
 }
 
 onMounted(() => {
-  if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-    const handler = (_event: any, payload: { base64Data: string, filename: string, ext: string }) => {
+  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+    const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       handleCharaCardDownloaded(payload)
     }
-    (window as any).electron.ipcRenderer.on('chara-card-downloaded', handler)
+    (window as unknown).electron.ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
-      (window as any).electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
+      (window as unknown).electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
     }
   }
 
@@ -211,7 +213,10 @@ async function processOpenIntent() {
   if (cardStore.pendingEditCardId) {
     const targetId = cardStore.pendingEditCardId
     cardStore.pendingEditCardId = null
-    void router.push({ path: '/settings/airi-card/edit', query: { id: targetId } })
+    void router.push({
+      path: '/settings/airi-card/edit',
+      query: { id: targetId },
+    })
     return
   }
 
@@ -243,7 +248,10 @@ async function processOpenIntent() {
 
   if (cards.value.has(cardId)) {
     if (edit === 'true') {
-      void router.replace({ path: '/settings/airi-card/edit', query: { id: cardId } })
+      void router.replace({
+        path: '/settings/airi-card/edit',
+        query: { id: cardId },
+      })
       return
     }
     else {
@@ -395,7 +403,7 @@ function parsePngCharaPayload(buffer: ArrayBuffer): ImportedCardPayload {
         const keyword = new TextDecoder().decode(data.slice(0, separator))
         if (keyword === 'chara') {
           const text = new TextDecoder().decode(data.slice(separator + 1))
-          const decoded = JSON.parse(base64ToUtf8(text)) as any
+          const decoded = JSON.parse(base64ToUtf8(text)) as unknown
           return decoded as ImportedCardPayload
         }
       }
@@ -448,7 +456,7 @@ function getUniqueImportedCardName(baseName: string): string {
 }
 
 function parseImportedCard(content: string): ImportedCardPayload {
-  const parsed = JSON.parse(content) as any
+  const parsed = JSON.parse(content) as unknown
 
   if (parsed?.format === 'airi-card' && parsed?.version === 1 && parsed?.card) {
     return parsed.card as Card
@@ -469,7 +477,9 @@ watch(inputFiles, async (newFiles) => {
         selectedCardId.value = result.cardId
         isCardDialogOpen.value = true
 
-        const bits = [`${result.flavor === 'v1' ? 'Upstream' : 'Extended'} package imported`]
+        const bits = [`${result.flavor === 'v1'
+          ? 'Upstream'
+          : 'Extended'} package imported`]
         if (result.importedModelIds.length > 0)
           bits.push('display model')
         if (result.importedBackgroundId)
@@ -488,7 +498,7 @@ watch(inputFiles, async (newFiles) => {
       catch (error) {
         console.error('[AiriCard] Error importing ZIP package:', error)
         toast.error('Error importing ZIP package', {
-          description: error instanceof Error ? error.message : 'Unknown error',
+          description: errorMessageFrom(error) ?? ('Unknown error'),
         })
       }
       return
@@ -504,7 +514,7 @@ watch(inputFiles, async (newFiles) => {
       try {
         importedCard = parseImportedCard(content)
       }
-      catch (e) {
+      catch {
         toast.error('Failed to parse card JSON: Malformed file')
         return
       }
@@ -534,9 +544,9 @@ watch(inputFiles, async (newFiles) => {
     if (Array.isArray(embeddedProfiles)) {
       for (const profile of embeddedProfiles) {
         if (profile && profile.id) {
-          const exists = speechStore.savedVoiceProfiles.some((p: any) => p.id === profile.id)
+          const exists = speechStore.savedVoiceProfiles.some((p: unknown) => p.id === profile.id)
           if (!exists) {
-            console.log(`[index.vue] Importing virtual voice profile: ${profile.name} (${profile.id})`)
+            console.info(`[index.vue] Importing virtual voice profile: ${profile.name} (${profile.id})`)
             speechStore.saveVoiceProfile(profile)
           }
           else {
@@ -554,7 +564,7 @@ watch(inputFiles, async (newFiles) => {
   catch (error) {
     console.error('[AiriCard] Error processing card file:', error)
     toast.error('Error processing card file', {
-      description: error instanceof Error ? error.message : 'Unknown error',
+      description: errorMessageFrom(error) ?? ('Unknown error'),
     })
   }
 })
@@ -599,7 +609,7 @@ function parseStMessageExamples(exampleStr: string): string[][] {
   }).filter(block => block.length > 0)
 }
 
-function removeNullValues(obj: any): any {
+function removeNullValues(obj: unknown): unknown {
   if (obj === null) {
     return undefined
   }
@@ -607,7 +617,7 @@ function removeNullValues(obj: any): any {
     return obj.map(removeNullValues)
   }
   if (obj !== null && typeof obj === 'object') {
-    const clean: any = {}
+    const clean: unknown = {}
     for (const key of Object.keys(obj)) {
       const val = removeNullValues(obj[key])
       if (val !== undefined) {
@@ -619,11 +629,11 @@ function removeNullValues(obj: any): any {
   return obj
 }
 
-function addCardPreviewNormalize(card: any) {
+function addCardPreviewNormalize(card: unknown) {
   // Detect ST V2 (data wrapper) vs V1 (root fields)
   const data = card.data || card
 
-  let normalized: any
+  let normalized: unknown
   const normalizedVersion = (v: unknown): string => {
     if (typeof v === 'string' && v.trim())
       return v.trim()
@@ -672,8 +682,8 @@ const cardsArray = computed<CardItem[]>(() => {
   return Array.from(cards.value.entries()).map(([id, card], index) => ({
     id,
     name: card.name || '',
-    nickname: card.nickname || (card as any).data?.nickname || '',
-    description: card.description || (card as any).data?.description || '',
+    nickname: card.nickname || (card as unknown).data?.nickname || '',
+    description: card.description || (card as unknown).data?.description || '',
     createdAt: card.createdAt,
     updatedAt: card.updatedAt,
     index,
@@ -770,7 +780,10 @@ function handleEditCard(cardId: string) {
     return
   }
   isCardDialogOpen.value = false
-  router.push({ path: '/settings/airi-card/edit', query: { id: cardId } })
+  router.push({
+    path: '/settings/airi-card/edit',
+    query: { id: cardId },
+  })
 }
 
 function handleCardCreationDialog() {
@@ -807,18 +820,15 @@ function getModuleShortName(id: string, module: 'consciousness' | 'voice') {
   const airiExt = card.extensions.airi.modules
 
   if (module === 'consciousness') {
-    return airiExt.consciousness?.model ? airiExt.consciousness.model.split('-').pop() || 'default' : 'default'
+    return airiExt.consciousness?.model
+      ? airiExt.consciousness.model.split('-').pop() || 'default'
+      : 'default'
   }
   else if (module === 'voice') {
     return airiExt.speech?.voice_id || 'default'
   }
 
   return 'default'
-}
-
-// Get display model ID for flip preview.
-function getDisplayModelId(id: string) {
-  return cardStore.getCardDisplayModelId(id)
 }
 </script>
 
@@ -846,7 +856,7 @@ function getDisplayModelId(id: string) {
               v-model="searchQuery"
               type="search"
               class="h-[38px] w-full rounded-xl p-2 pl-9 pr-7 text-xs outline-none"
-              border="focus:primary-100 dark:focus:primary-400/50 2 solid neutral-200 dark:neutral-800"
+              border="2 neutral-200 solid dark:neutral-800 focus:primary-100 dark:focus:primary-400/50"
               transition="all duration-200 ease-in-out"
               bg="white dark:neutral-900"
               :placeholder="t('settings.pages.card.search')"
@@ -992,7 +1002,7 @@ function getDisplayModelId(id: string) {
           :version="getVersionNumber(item.id)"
           :consciousness-model="getModuleShortName(item.id, 'consciousness')"
           :voice-model="getModuleShortName(item.id, 'voice')"
-          :display-model-id="getDisplayModelId(item.id)"
+          :display-model-id="cardStore.getCardDisplayModelId(item.id)"
           :sync-status="getCardSyncStatus(item.id)"
           @select="handleSelectCard(item.id)"
           @activate="handleCardActivate(item.id)"
@@ -1105,7 +1115,7 @@ function getDisplayModelId(id: string) {
       </div>
       <div class="flex-1 bg-white dark:bg-neutral-950">
         <component
-          is="webview"
+          :is="webviewTag"
           v-if="activeBrowserSource"
           :src="activeBrowserSource.url"
           class="h-full w-full"

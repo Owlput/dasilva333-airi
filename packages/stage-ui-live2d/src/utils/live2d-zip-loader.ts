@@ -1,5 +1,7 @@
 import type { ModelSettings } from 'pixi-live2d-display/cubism4'
 
+import type { Live2DCdiData, Live2DExpressionFile } from '../types/live2d'
+
 import JSZip from 'jszip'
 
 import { Cubism4ModelSettings, ZipLoader } from 'pixi-live2d-display/cubism4'
@@ -73,8 +75,7 @@ function findZipEntry(reader: JSZip, path: string): JSZip.JSZipObject | null {
   return null
 }
 
-ZipLoader.getFiles = (async (reader: JSZip, paths: string[], type?: any) => {
-  const targetType = type || 'blob'
+ZipLoader.getFiles = async (reader: JSZip, paths: string[]) => {
   return Promise.all(paths.map(async (path) => {
     const entry = findZipEntry(reader, path)
     if (!entry) {
@@ -101,9 +102,18 @@ ZipLoader.getFiles = (async (reader: JSZip, paths: string[], type?: any) => {
         })
         return new File([content], basename(path), { type: 'application/json' })
       }
-      if (['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.aac'].some(ext => lower.endsWith(ext))) {
+      if ([
+        '.wav',
+        '.mp3',
+        '.ogg',
+        '.flac',
+        '.m4a',
+        '.aac',
+      ].some(ext => lower.endsWith(ext))) {
         console.warn(`[ZipLoader] Optional sound file missing in zip archive: "${path}", substituting empty audio blob.`)
-        return new File([new Uint8Array(0)], basename(path), { type: 'audio/wav' })
+        return new File([
+          new Uint8Array(0),
+        ], basename(path), { type: 'audio/wav' })
       }
       if (lower.endsWith('.physics3.json') || lower.endsWith('.physics.json')) {
         console.warn(`[ZipLoader] Optional physics file missing in zip archive: "${path}", substituting empty physics fallback.`)
@@ -114,7 +124,10 @@ ZipLoader.getFiles = (async (reader: JSZip, paths: string[], type?: any) => {
             TotalSettingCount: 0,
             TotalOutputCount: 0,
             VertexCount: 0,
-            EffectiveForces: { Gravity: { X: 0, Y: -1 }, Wind: { X: 0, Y: 0 } },
+            EffectiveForces: {
+              Gravity: { X: 0, Y: -1 },
+              Wind: { X: 0, Y: 0 },
+            },
             PhysicsDictionary: [],
           },
           PhysicsSettings: [],
@@ -128,10 +141,10 @@ ZipLoader.getFiles = (async (reader: JSZip, paths: string[], type?: any) => {
       }
       throw new Error(`[ZipLoader] Missing file in zip archive: "${path}"`)
     }
-    const blob = await entry.async(targetType as any)
+    const blob = await entry.async('blob')
     return new File([blob], basename(path))
   }))
-}) as any
+}
 
 ZipLoader.readText = async (reader: JSZip, path: string) => {
   const entry = findZipEntry(reader, path)
@@ -166,7 +179,10 @@ ZipLoader.readText = async (reader: JSZip, path: string) => {
           TotalSettingCount: 0,
           TotalOutputCount: 0,
           VertexCount: 0,
-          EffectiveForces: { Gravity: { X: 0, Y: -1 }, Wind: { X: 0, Y: 0 } },
+          EffectiveForces: {
+            Gravity: { X: 0, Y: -1 },
+            Wind: { X: 0, Y: 0 },
+          },
           PhysicsDictionary: [],
         },
         PhysicsSettings: [],
@@ -185,7 +201,7 @@ const defaultCreateSettings = ZipLoader.createSettings
 ZipLoader.createSettings = async (reader: JSZip) => {
   const settings = await (async () => {
     const filePaths = Object.keys(reader.files).filter(p => !isMacOSJunk(p))
-    if (!filePaths.find(file => isSettingsFile(file))) {
+    if (!filePaths.some(file => isSettingsFile(file))) {
       return createFakeSettings(filePaths)
     }
     return defaultCreateSettings(reader)
@@ -194,7 +210,14 @@ ZipLoader.createSettings = async (reader: JSZip) => {
   // Parse the raw manifest JSON file directly from the zip to extract *raw* motion groups
   // (incl. DSL "special sauce": VarFloats, Choices, change_cos, Command chains, Intimacy)
   // BEFORE ZipLoader.unzip sanitizes away any entry without a File/file.
-  let motions: any = (settings as any).motions
+  type ModelSettingsWithExtras = ModelSettings & {
+    motions?: Record<string, unknown>
+    textures?: unknown
+    _cdiData?: Live2DCdiData | null
+    _expFiles?: Live2DExpressionFile[]
+  }
+  const settingsWithExtras = settings as ModelSettingsWithExtras
+  let motions = settingsWithExtras.motions
   try {
     const filePaths = Object.keys(reader.files).filter(p => !isMacOSJunk(p))
     const settingsFile = filePaths.find(file => isSettingsFile(file))
@@ -221,9 +244,10 @@ ZipLoader.createSettings = async (reader: JSZip) => {
   // Filter out empty/blank texture strings (e.g. "") in FileReferences.Textures
   // which are used by authoring tools as costume-swap slots. PIXI's TextureLoader
   // tries to fetch empty string URLs and crashes with "Texture loading error".
-  if (Array.isArray((settings as any).textures)) {
-    (settings as any).textures = (settings as any).textures.filter(
-      (t: unknown) => typeof t === 'string' && t.trim().length > 0,
+  const textures = settingsWithExtras.textures
+  if (Array.isArray(textures)) {
+    settingsWithExtras.textures = textures.filter(
+      (t): t is string => typeof t === 'string' && t.trim().length > 0,
     )
   }
 
@@ -231,8 +255,8 @@ ZipLoader.createSettings = async (reader: JSZip) => {
   // The library checks `if (this.physics !== void 0)` but null !== undefined is true,
   // causing url.resolve to receive null (typeof null === 'object') and crash.
   for (const key of ['physics', 'pose'] as const) {
-    if ((settings as any)[key] === null) {
-      (settings as any)[key] = undefined
+    if (settingsWithExtras[key] === null) {
+      settingsWithExtras[key] = undefined
     }
   }
 
@@ -244,13 +268,13 @@ ZipLoader.createSettings = async (reader: JSZip) => {
     const cdiPath = filePaths.find(f => f.toLowerCase().endsWith('.cdi3.json'))
     if (cdiPath) {
       const cdiText = await reader.file(cdiPath)!.async('text')
-      ;(settings as any)._cdiData = JSON.parse(cdiText)
+      settingsWithExtras._cdiData = JSON.parse(cdiText) as Live2DCdiData
       console.info('[ZipLoader] Extracted CDI data from:', cdiPath)
     }
 
     // Find and collect expression files
     const jsonPaths = filePaths.filter(f => f.toLowerCase().endsWith('.json'))
-    const expFiles: Array<{ name: string, fileName: string, data: any }> = []
+    const expFiles: Live2DExpressionFile[] = []
     for (const jsonPath of jsonPaths) {
       try {
         const text = await reader.file(jsonPath)!.async('text')
@@ -267,7 +291,7 @@ ZipLoader.createSettings = async (reader: JSZip) => {
       catch {}
     }
     if (expFiles.length > 0) {
-      ;(settings as any)._expFiles = expFiles
+      settingsWithExtras._expFiles = expFiles
       console.info('[ZipLoader] Extracted', expFiles.length, 'expression files')
     }
   }
@@ -275,7 +299,7 @@ ZipLoader.createSettings = async (reader: JSZip) => {
     console.warn('[ZipLoader] Failed to extract CDI/EXP metadata:', e)
   }
 
-  return settings
+  return settingsWithExtras
 }
 
 export function isSettingsFile(file: string) {
@@ -296,7 +320,9 @@ function createFakeSettings(files: string[]): ModelSettings {
   const mocFiles = files.filter(file => isMocFile(file))
 
   if (mocFiles.length !== 1) {
-    const fileList = mocFiles.length ? `(${mocFiles.map(f => `"${f}"`).join(',')})` : ''
+    const fileList = mocFiles.length
+      ? `(${mocFiles.map(f => `"${f}"`).join(',')})`
+      : ''
 
     throw new Error(`Expected exactly one moc file, got ${mocFiles.length} ${fileList}`)
   }

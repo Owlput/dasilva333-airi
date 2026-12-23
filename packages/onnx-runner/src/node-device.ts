@@ -61,7 +61,11 @@ export function resolveExecutionProviders(options: ExecutionProviderOptions = {}
     device: 'dml',
     // `session_options.executionProviders` wins over the loader's own device
     // mapping (`??=`), which is the only way to name the adapter.
-    sessionOptions: { executionProviders: [{ name: 'dml', deviceId: adapterIndex }] },
+    sessionOptions: {
+      executionProviders: [
+        { name: 'dml', deviceId: adapterIndex },
+      ],
+    },
     gpuUnavailable: false,
   }
 }

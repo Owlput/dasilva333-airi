@@ -77,7 +77,9 @@ describe('kokoro', () => {
 
     // A body of exactly zero would also pass a "sample count" check; this looks
     // at the samples themselves.
-    const nonZero = audio.samples.reduce((count, value) => count + (Math.abs(value) > 1e-4 ? 1 : 0), 0)
+    const nonZero = audio.samples.reduce((count, value) => count + (Math.abs(value) > 1e-4
+      ? 1
+      : 0), 0)
     expect(nonZero).toBeGreaterThan(audio.samples.length * 0.5)
   })
 

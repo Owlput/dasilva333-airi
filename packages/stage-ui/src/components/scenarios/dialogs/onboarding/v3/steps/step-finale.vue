@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { storeToRefs } from 'pinia'
 import {
   DialogContent,
@@ -24,10 +25,6 @@ import { formatActorName } from '../../../../../markdown/actor-colors'
 import { useStarterCardCommit } from '../composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 
-// NOTICE: see EmotionCalibrationStudio — the finale's live preview must not pull the
-// renderer packages into the onboarding chunk's static graph.
-const RendererStage = defineAsyncComponent(() => import('../../../../../scenes/RendererStage.vue'))
-
 const props = defineProps<{
   onNext?: () => void
   onPrevious?: () => void
@@ -38,6 +35,10 @@ const emit = defineEmits<{
   (e: 'previous'): void
   (e: 'finish'): void
 }>()
+
+// NOTICE: see EmotionCalibrationStudio — the finale's live preview must not pull the
+// renderer packages into the onboarding chunk's static graph.
+const RendererStage = defineAsyncComponent(() => import('../../../../../scenes/RendererStage.vue'))
 
 const { t } = useI18n()
 
@@ -103,7 +104,13 @@ const modelType = computed<'live2d' | 'vrm' | 'mmd' | 'spine' | 'unknown'>(() =>
 const modelFormatLabel = computed(() => {
   const type = modelType.value
   const name = currentModel.value?.name
-    || (activeModelId.value === 'preset-live2d-2' ? 'Hiyori' : activeModelId.value === 'preset-vrm-2' ? 'Seed Girl' : activeModelId.value === 'preset-vrm-1' ? 'AvatarSample_A' : activeModelId.value)
+    || (activeModelId.value === 'preset-live2d-2'
+      ? 'Hiyori'
+      : activeModelId.value === 'preset-vrm-2'
+        ? 'Seed Girl'
+        : activeModelId.value === 'preset-vrm-1'
+          ? 'AvatarSample_A'
+          : activeModelId.value)
   if (type === 'vrm')
     return `VRM (3D) - ${name}`
   if (type === 'live2d')
@@ -182,7 +189,7 @@ const greetingActorName = computed(() => {
     return undefined
 
   const rawCard = resolvedPersona.value.importedCardRaw
-  const airiExt = (rawCard as any)?.data?.extensions?.airi || (rawCard as any)?.extensions?.airi
+  const airiExt = (rawCard as unknown)?.data?.extensions?.airi || (rawCard as unknown)?.extensions?.airi
   const asset = airiExt?.visual_assets?.[actorId]
   if (asset?.name) {
     return asset.name
@@ -261,7 +268,7 @@ async function playGreetingVoice() {
     }
 
     const audioData = await speechStore.speech(
-      rawProvider as any,
+      rawProvider as unknown,
       modelId,
       cleanGreeting.value,
       voiceId,
@@ -426,8 +433,12 @@ const honestyMatrix = computed<HonestyItem[]>(() => {
     items.push({
       id: 'tools',
       title: 'Autonomous Tools',
-      status: tools.length > 0 ? 'Toolbelt Armed' : 'Safe Sandboxed',
-      subtitle: tools.length > 0 ? `${tools.length} Granted: ${tools.join(', ')}` : 'No external tools',
+      status: tools.length > 0
+        ? 'Toolbelt Armed'
+        : 'Safe Sandboxed',
+      subtitle: tools.length > 0
+        ? `${tools.length} Granted: ${tools.join(', ')}`
+        : 'No external tools',
       icon: 'i-solar:widget-bold-duotone',
       theme: 'sky',
     })
@@ -495,7 +506,7 @@ async function handleLaunch() {
   }
   catch (err) {
     console.error('[StepFinale] Failed to launch companion:', err)
-    const msg = err instanceof Error ? err.message : String(err)
+    const msg = errorMessageFrom(err) ?? (String(err))
     launchError.value = msg
     toast.error(`Failed to create companion card: ${msg}`)
   }
@@ -508,7 +519,7 @@ async function handleLaunch() {
       }
       catch (finishErr) {
         console.error('[StepFinale] Failed during finish transition:', finishErr)
-        const msg = finishErr instanceof Error ? finishErr.message : String(finishErr)
+        const msg = errorMessageFrom(finishErr) ?? (String(finishErr))
         launchError.value = msg
       }
     }

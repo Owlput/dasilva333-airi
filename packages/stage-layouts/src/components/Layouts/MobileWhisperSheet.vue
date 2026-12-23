@@ -13,7 +13,7 @@ export type MobilePosture = 'voice' | 'composer' | 'preview' | 'history'
 export type PresentationMode = 'translucent' | 'frosted'
 
 const props = defineProps<{
-  tools?: any[]
+  tools?: unknown[]
 }>()
 
 const emit = defineEmits<{
@@ -35,7 +35,9 @@ const previousPosture = ref<MobilePosture>('preview')
 const presentationMode = useLocalStorage<PresentationMode>('airi:mobile-chat-presentation-mode', 'translucent')
 
 function togglePresentationMode() {
-  presentationMode.value = presentationMode.value === 'translucent' ? 'frosted' : 'translucent'
+  presentationMode.value = presentationMode.value === 'translucent'
+    ? 'frosted'
+    : 'translucent'
 }
 
 const composerRef = useTemplateRef<InstanceType<typeof WhisperComposerBar>>('composerRef')

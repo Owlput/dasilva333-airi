@@ -81,11 +81,9 @@ const backgroundSurface = useTemplateRef<InstanceType<typeof BackgroundProvider>
 const { syncBackgroundTheme } = useBackgroundThemeColor({ backgroundSurface, selectedOption, sampledColor })
 onMounted(() => syncBackgroundTheme())
 
-// The stage draws the model, so the stage resolves it. The shell used to warm the
-// display-model catalog and the stage model for every route, including `/settings`
-// deep links that draw nothing. The other surfaces that draw a model already do
-// this themselves (onboarding's finale, the model-settings preview, the settings
-// models page). Resolution awaits the catalog itself, so no ordering is needed here.
+// The stage draws the model, so the stage resolves it. Other surfaces that draw
+// a model already resolve it themselves. This used to warm the catalog and model
+// for every route, including `/settings` deep links that draw nothing.
 onMounted(() => {
   // Fallback only: hydrating the active card already resolves the stage model, and that
   // runs before this mount on a normal boot. Resolve here just in case no card did (empty

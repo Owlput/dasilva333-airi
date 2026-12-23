@@ -22,8 +22,16 @@ function fixtureDefinition(overrides: Partial<ProviderDefinition> = {}): Provide
     fields: {
       baseUrl: { control: 'text', labelKey: 'fixture.baseUrl.label', default: 'https://fixture.example/v1/' },
     },
-    createProvider: () => ({ speech: () => ({ baseURL: 'https://fixture.example/v1/', model: 'tts-1', fetch: async () => new Response() }) }),
-    capabilities: { speech: { supportsSSML: true, supportsPitch: false } },
+    createProvider: () => ({
+      speech: () => ({
+        baseURL: 'https://fixture.example/v1/',
+        model: 'tts-1',
+        fetch: async () => new Response(),
+      }),
+    }),
+    capabilities: {
+      speech: { supportsSSML: true, supportsPitch: false },
+    },
     business: () => ({ pricing: 'paid', deployment: 'cloud', consoleUrl: 'https://fixture.example' }),
     ...overrides,
   }
@@ -39,7 +47,9 @@ describe('provider registry composition', () => {
   })
 
   it('converts whatever catalogue it was handed', () => {
-    setProviderDefinitionSource(() => [fixtureDefinition()])
+    setProviderDefinitionSource(() => [
+      fixtureDefinition(),
+    ])
     const registry = createProviderRegistry(mockT, {})
 
     expect(Object.keys(registry)).toEqual(['fixture-speech'])
@@ -48,9 +58,18 @@ describe('provider registry composition', () => {
 
   it('derives the category from tasks, not from a declared field', () => {
     setProviderDefinitionSource(() => [
-      fixtureDefinition({ id: 'fixture-speech', tasks: ['text-to-speech'] }),
-      fixtureDefinition({ id: 'fixture-stt', tasks: ['speech-to-text'] }),
-      fixtureDefinition({ id: 'fixture-chat', tasks: ['text-generation'] }),
+      fixtureDefinition({
+        id: 'fixture-speech',
+        tasks: ['text-to-speech'],
+      }),
+      fixtureDefinition({
+        id: 'fixture-stt',
+        tasks: ['speech-to-text'],
+      }),
+      fixtureDefinition({
+        id: 'fixture-chat',
+        tasks: ['text-generation'],
+      }),
     ])
     const registry = createProviderRegistry(mockT, {})
 
@@ -60,7 +79,9 @@ describe('provider registry composition', () => {
   })
 
   it('resolves the i18n keys the definition declares', () => {
-    setProviderDefinitionSource(() => [fixtureDefinition()])
+    setProviderDefinitionSource(() => [
+      fixtureDefinition(),
+    ])
     const registry = createProviderRegistry(mockT, {})
 
     expect(registry['fixture-speech'].nameKey).toBe('fixture.speech.title')
@@ -68,14 +89,18 @@ describe('provider registry composition', () => {
   })
 
   it('reads default options out of the config schema', () => {
-    setProviderDefinitionSource(() => [fixtureDefinition()])
+    setProviderDefinitionSource(() => [
+      fixtureDefinition(),
+    ])
     const registry = createProviderRegistry(mockT, {})
 
     expect(registry['fixture-speech'].defaultOptions?.()).toEqual({ baseUrl: 'https://fixture.example/v1/' })
   })
 
   it('maps the speech capability flags the speech store reads', () => {
-    setProviderDefinitionSource(() => [fixtureDefinition()])
+    setProviderDefinitionSource(() => [
+      fixtureDefinition(),
+    ])
     const registry = createProviderRegistry(mockT, {})
 
     expect(registry['fixture-speech'].capabilities.supportsSSML).toBe(true)
@@ -83,7 +108,9 @@ describe('provider registry composition', () => {
   })
 
   it('carries the business facts onto the metadata', () => {
-    setProviderDefinitionSource(() => [fixtureDefinition()])
+    setProviderDefinitionSource(() => [
+      fixtureDefinition(),
+    ])
     const registry = createProviderRegistry(mockT, {})
 
     expect(registry['fixture-speech']).toMatchObject({

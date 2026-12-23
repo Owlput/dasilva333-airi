@@ -41,8 +41,8 @@ import {
   CueRejection,
   CueSource,
   ModelDriverEntryKind,
-  RendererMountPurpose,
   RendererMountReadinessState as Readiness,
+  RendererMountPurpose,
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
@@ -75,10 +75,9 @@ let profileId = ''
 let app: ReturnType<typeof createApp> | undefined
 let element: HTMLElement | undefined
 
-// NOTICE: the readiness walk alone cannot tell a broken mount from a slow one: MOUNT_ERROR
-// is reported by MountHost as a generic failure while the SPECIFIC cause travels on the
-// separate `error` event (Live2DMount wraps the real throw into its message). Collect it so
-// a timed-out walk prints the driver's own words instead of an empty 240s wait.
+// NOTICE: readiness alone cannot tell a broken mount from a slow one: MOUNT_ERROR is
+// generic, while the specific cause arrives on a separate `error` event (Live2DMount
+// wraps the real throw). Collect it so a timeout prints the driver's own words.
 const mountFailures: Array<{ code: string, message: string }> = []
 
 /** The app's renderer-side table rows for this driver, pointed at the driver's modules. */
@@ -316,13 +315,11 @@ describe('the real mount renders and answers cues', () => {
   it('the production frame walks to MODEL_LOADED with a real WebGL canvas', async () => {
     mountStage(stageWindow.adapter, states)
 
-    // The exact readiness walk the §10.7 matrix checks by eye, now asserted:
-    // mounting -> ready-for-model -> loading-model -> model-loaded.
-    // NOTICE: hand-rolled polling because a reported mount failure is terminal — the driver
-    // emits `error` moments after MOUNT_ERROR, and a blind wait would only hide its message.
-    // The 30s ceiling is backstop-only: the walk measures ~370ms warm (assets are staged
-    // before the run, so no download can land inside this wait), so this budget exists for
-    // cold-transform first runs and slow CI hardware, not for the normal path.
+    // The §10.7 readiness walk, asserted: mounting -> ready-for-model ->
+    // loading-model -> model-loaded. NOTICE: polling is hand-rolled because mount
+    // failure is terminal — the driver emits `error` just after MOUNT_ERROR. The 30s
+    // ceiling is backstop-only: a warm walk takes ~370ms with assets staged; it
+    // covers cold transforms and slow CI.
     const t0 = Date.now()
     while (!states.includes(Readiness.MODEL_LOADED)) {
       if (mountFailures.length > 0) {
@@ -342,11 +339,10 @@ describe('the real mount renders and answers cues', () => {
     expect(canvas).toBeTruthy()
     expect(canvas?.width ?? 0).toBeGreaterThan(0)
 
-    // Visual proof WITHOUT the capture cue: copy the drawing buffer through a 2D canvas and
-    // count pixels. `preserveDrawingBuffer: true` (view.ts start()) is what makes reading the
-    // buffer legal at any moment rather than only inside the render callback — the same
-    // property the capture cue exists on, but asserted below the driver, so a broken cue can
-    // never mask a broken picture or invent one.
+    // Visual proof without the capture cue: copy the drawing buffer through a 2D canvas
+    // and count pixels. `preserveDrawingBuffer: true` (view.ts start()) makes reading the
+    // buffer legal outside the render callback. Asserting below the driver means a broken
+    // cue cannot mask or invent a picture.
     const pixels = await new Promise<{ colored: number, total: number }>((resolve) => {
       const off = document.createElement('canvas')
       off.width = canvas!.width

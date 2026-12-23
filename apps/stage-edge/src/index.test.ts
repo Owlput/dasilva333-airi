@@ -148,7 +148,9 @@ describe('apps/stage-edge worker index', () => {
         application_id: 'app_123',
         token: 'token_456',
         data: {
-          options: [{ name: 'message', value: 'Hello AIRI!' }],
+          options: [
+            { name: 'message', value: 'Hello AIRI!' },
+          ],
         },
       }
       const body = JSON.stringify(interactionPayload)

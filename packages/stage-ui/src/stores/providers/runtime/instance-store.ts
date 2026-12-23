@@ -47,7 +47,7 @@ export function createProviderInstanceStore(
     instancesByInstanceKey: {},
   })) as Ref<ProviderInstanceStoreSnapshot | LegacyProviderCredentials>
 
-  function isLegacy(raw: any): raw is LegacyProviderCredentials {
+  function isLegacy(raw: unknown): raw is LegacyProviderCredentials {
     return !!raw
       && (typeof raw !== 'object' || raw.version !== 2 || typeof raw.instancesByInstanceKey !== 'object' || raw.instancesByInstanceKey === null)
   }
@@ -91,8 +91,11 @@ export function createProviderInstanceStore(
         return value.trim().length === 0
       if (Array.isArray(value))
         return value.length === 0
-      if (isPlainRecord(value))
-        return Object.values(value as Record<string, unknown>).every(v => typeof v === 'string' ? v.trim().length === 0 : v == null || v === false)
+      if (isPlainRecord(value)) {
+        return Object.values(value as Record<string, unknown>).every(v => typeof v === 'string'
+          ? v.trim().length === 0
+          : v == null || v === false)
+      }
       return value === undefined || value === null || value === false
     })
   }
@@ -226,7 +229,11 @@ export function createProviderInstanceStore(
     const rows = Object.entries(snap.instancesByInstanceKey)
       .filter(([key]) => key.startsWith(prefix))
       .map(([, row]) => row)
-    return rows.slice().sort((a, b) => (a.isPrimary === b.isPrimary ? a.label.localeCompare(b.label) : a.isPrimary ? -1 : 1))
+    return rows.slice().sort((a, b) => (a.isPrimary === b.isPrimary
+      ? a.label.localeCompare(b.label)
+      : a.isPrimary
+        ? -1
+        : 1))
   }
 
   function setPrimaryInstance(providerId: string, instanceId: string) {
@@ -359,7 +366,9 @@ export function createProviderInstanceStore(
           if (typeof prop === 'string') {
             const providerId = prop
             const row = getProviderInstanceConfig(providerId, PRIMARY_INSTANCE_INFIX)
-            row.options = value ? { ...value } : {}
+            row.options = value
+              ? { ...value }
+              : {}
             writeRow(row)
             target[providerId] = createOptionsProxy(providerId, PRIMARY_INSTANCE_INFIX, row.options)
             return true

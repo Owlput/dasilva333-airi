@@ -24,10 +24,14 @@ const { activeCardId } = storeToRefs(airiCardStore)
 const modelStore = useModelStore()
 const { availableExpressions, activeExpressions } = storeToRefs(modelStore)
 const displayModelId = computed(() => {
-  return props.modelId || (activeCardId.value ? airiCardStore.getCardDisplayModelId(activeCardId.value) || undefined : undefined)
+  return props.modelId || (activeCardId.value
+    ? airiCardStore.getCardDisplayModelId(activeCardId.value) || undefined
+    : undefined)
 })
 
-const uniqueExpressions = computed(() => [...new Set(availableExpressions.value)])
+const uniqueExpressions = computed(() => [
+  ...new Set(availableExpressions.value),
+])
 const hasExpressions = computed(() => uniqueExpressions.value.length > 0)
 
 function resetAll() {

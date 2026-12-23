@@ -23,7 +23,12 @@ describe('normalizeProfileBody', () => {
   })
 
   it('clamps numbers to ranges the view can draw with', () => {
-    const clamped = normalizeProfileBody({ scale: 99, offsetX: 90_000, offsetY: -90_000, animationSpeed: 99 })
+    const clamped = normalizeProfileBody({
+      scale: 99,
+      offsetX: 90_000,
+      offsetY: -90_000,
+      animationSpeed: 99,
+    })
     expect(clamped.scale).toBe(10)
     expect(clamped.offsetX).toBe(20_000)
     expect(clamped.offsetY).toBe(-20_000)
@@ -33,13 +38,22 @@ describe('normalizeProfileBody', () => {
   })
 
   it('strips the host `spine:` prefix from idle-cycle names and drops empties', () => {
-    const normalized = normalizeProfileBody({ idleAnimations: ['spine:walk', '', 'stand', 7] })
+    const normalized = normalizeProfileBody({
+      idleAnimations: ['spine:walk', '', 'stand', 7],
+    })
     expect(normalized.idleAnimations).toEqual(['walk', 'stand'])
-    expect(normalizeProfileBody({ idleAnimations: ['spine:'] }).idleAnimations).toBeUndefined()
+    expect(normalizeProfileBody({
+      idleAnimations: ['spine:'],
+    }).idleAnimations).toBeUndefined()
   })
 
   it('drops empty strings rather than storing a zero-length name', () => {
-    expect(normalizeProfileBody({ variant: '', skin: '', idle: '', expression: '' })).toEqual({})
+    expect(normalizeProfileBody({
+      variant: '',
+      skin: '',
+      idle: '',
+      expression: '',
+    })).toEqual({})
   })
 })
 
@@ -56,8 +70,16 @@ describe('isProfileBodyEmpty / isProfileBodyEqual', () => {
   })
 
   it('compares idle cycles order-sensitively', () => {
-    expect(isProfileBodyEqual({ idleAnimations: ['a', 'b'] }, { idleAnimations: ['b', 'a'] })).toBe(false)
-    expect(isProfileBodyEqual({ idleAnimations: ['spine:a', 'b'] }, { idleAnimations: ['a', 'b'] })).toBe(true)
+    expect(isProfileBodyEqual({
+      idleAnimations: ['a', 'b'],
+    }, {
+      idleAnimations: ['b', 'a'],
+    })).toBe(false)
+    expect(isProfileBodyEqual({
+      idleAnimations: ['spine:a', 'b'],
+    }, {
+      idleAnimations: ['a', 'b'],
+    })).toBe(true)
   })
 })
 

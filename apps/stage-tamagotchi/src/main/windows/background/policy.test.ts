@@ -112,7 +112,10 @@ describe('background window lifecycle', () => {
     const harness = createHarness()
 
     await harness.lifecycle.acquire('manager')
-    await Promise.all([harness.lifecycle.shutdown(), harness.lifecycle.shutdown()])
+    await Promise.all([
+      harness.lifecycle.shutdown(),
+      harness.lifecycle.shutdown(),
+    ])
 
     expect(harness.close).toHaveBeenCalledTimes(1)
     expect(harness.lifecycle.consumers()).toEqual([])
@@ -148,20 +151,37 @@ describe('background window lifecycle', () => {
 describe('the background window and the quit decision', () => {
   it('is never quit relevant, however it is created', () => {
     expect(isQuitRelevantWindow({ [BACKGROUND_WINDOW_TAG]: true })).toBe(false)
-    expect(isQuitRelevantWindow({ [BACKGROUND_WINDOW_TAG]: true, isDestroyed: () => false })).toBe(false)
+    expect(isQuitRelevantWindow({
+      [BACKGROUND_WINDOW_TAG]: true,
+      isDestroyed: () => false,
+    })).toBe(false)
   })
 
   it('treats an ordinary window as quit relevant, and a destroyed one as gone', () => {
     expect(isQuitRelevantWindow({})).toBe(true)
-    expect(isQuitRelevantWindow({ isDestroyed: () => false })).toBe(true)
-    expect(isQuitRelevantWindow({ isDestroyed: () => true })).toBe(false)
+    expect(isQuitRelevantWindow({
+      isDestroyed: () => false,
+    })).toBe(true)
+    expect(isQuitRelevantWindow({
+      isDestroyed: () => true,
+    })).toBe(false)
   })
 
   it('quits exactly when no counted window is left', () => {
     expect(shouldQuitNow([])).toBe(true)
-    expect(shouldQuitNow([{ [BACKGROUND_WINDOW_TAG]: true }])).toBe(true)
-    expect(shouldQuitNow([{ [BACKGROUND_WINDOW_TAG]: true }, { isDestroyed: () => true }])).toBe(true)
-    expect(shouldQuitNow([{ [BACKGROUND_WINDOW_TAG]: true }, {}])).toBe(false)
+    expect(shouldQuitNow([
+      { [BACKGROUND_WINDOW_TAG]: true },
+    ])).toBe(true)
+    expect(shouldQuitNow([
+      { [BACKGROUND_WINDOW_TAG]: true },
+      {
+        isDestroyed: () => true,
+      },
+    ])).toBe(true)
+    expect(shouldQuitNow([
+      { [BACKGROUND_WINDOW_TAG]: true },
+      {},
+    ])).toBe(false)
   })
 })
 

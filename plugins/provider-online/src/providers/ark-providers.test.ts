@@ -14,7 +14,10 @@ import './volcengine-coding-plan'
  * user stored.
  */
 function configFor(definition: { fields?: ProviderFormFields<any> }, stored: Record<string, unknown>): Record<string, unknown> {
-  return { ...defaultsFromFields(definition.fields!), ...stored }
+  return {
+    ...defaultsFromFields(definition.fields!),
+    ...stored,
+  }
 }
 
 const { createOpenAIMock } = vi.hoisted(() => ({

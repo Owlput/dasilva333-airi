@@ -51,7 +51,9 @@ const languageByPlayer2Language: Record<Player2Language, { code: string, title: 
 }
 
 function resolveBaseUrl(config: Player2Config): string {
-  return typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
+  return typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
 }
 
 export const providerPlayer2Speech = defineProvider<Player2Config>({
@@ -103,59 +105,91 @@ export const providerPlayer2Speech = defineProvider<Player2Config>({
   // only thing that can tell the user which, and there is no credential to gate it.
   validationRequiredWhen: () => true,
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'player2-speech:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: (config) => {
-        const errors: Array<{ error: unknown }> = []
+    validateConfig: [
+      ({ t }) => ({
+        id: 'player2-speech:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: (config) => {
+          const errors: Array<{ error: unknown }> = []
 
-        try {
-          const parsed = new URL(resolveBaseUrl(config as Player2Config))
-          if (!parsed.host)
-            errors.push({ error: new Error('Base URL is not absolute. Check your input.') })
-        }
-        catch {
-          errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
-        }
-
-        return {
-          errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
-          reasonKey: '',
-          valid: errors.length === 0,
-        }
-      },
-    })],
-    validateProvider: [({ t }) => ({
-      id: 'player2-speech:check-connectivity',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-connectivity.title'),
-      validator: async (config) => {
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 5000)
-
-        try {
-          const response = await fetch(`${resolveBaseUrl(config as Player2Config)}health`, {
-            method: 'GET',
-            headers: { 'player2-game-key': gameKey },
-            signal: controller.signal,
-          })
-
-          if (!response.ok) {
-            const reason = `Player2 speech unreachable: HTTP ${response.status} ${response.statusText}`
-            return { errors: [{ error: new Error(reason) }], reason, reasonKey: '', valid: false }
+          try {
+            const parsed = new URL(resolveBaseUrl(config as Player2Config))
+            if (!parsed.host) {
+              errors.push({
+                error: new Error('Base URL is not absolute. Check your input.'),
+              })
+            }
           }
-        }
-        catch (error) {
-          const reason = `Player2 speech connection failed: ${String(error)}`
-          return { errors: [{ error }], reason, reasonKey: '', valid: false }
-        }
-        finally {
-          clearTimeout(timeout)
-        }
+          catch {
+            errors.push({
+              error: new Error('Base URL is invalid. It must be an absolute URL.'),
+            })
+          }
 
-        return { errors: [], reason: '', reasonKey: '', valid: true }
-      },
-    })],
+          return {
+            errors,
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
+            reasonKey: '',
+            valid: errors.length === 0,
+          }
+        },
+      }),
+    ],
+    validateProvider: [
+      ({ t }) => ({
+        id: 'player2-speech:check-connectivity',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-connectivity.title'),
+        validator: async (config) => {
+          const controller = new AbortController()
+          const timeout = setTimeout(() => controller.abort(), 5000)
+
+          try {
+            const response = await fetch(`${resolveBaseUrl(config as Player2Config)}health`, {
+              method: 'GET',
+              headers: { 'player2-game-key': gameKey },
+              signal: controller.signal,
+            })
+
+            if (!response.ok) {
+              const reason = `Player2 speech unreachable: HTTP ${response.status} ${response.statusText}`
+              return {
+                errors: [
+                  {
+                    error: new Error(reason),
+                  },
+                ],
+                reason,
+                reasonKey: '',
+                valid: false,
+              }
+            }
+          }
+          catch (error) {
+            const reason = `Player2 speech connection failed: ${String(error)}`
+            return {
+              errors: [
+                { error },
+              ],
+              reason,
+              reasonKey: '',
+              valid: false,
+            }
+          }
+          finally {
+            clearTimeout(timeout)
+          }
+
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
+        },
+      }),
+    ],
   },
   capabilities: {
     speech: {

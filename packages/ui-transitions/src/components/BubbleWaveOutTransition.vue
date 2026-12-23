@@ -10,7 +10,12 @@ const props = defineProps<{
   }
 }>()
 
-const colors = computed(() => props.stageTransition?.colors || ['#eee', '#ebcb8b', '#c56370', '#3f3b52'])
+const colors = computed(() => props.stageTransition?.colors || [
+  '#eee',
+  '#ebcb8b',
+  '#c56370',
+  '#3f3b52',
+])
 
 onMounted(() => {
   document.documentElement.style.setProperty('--circle-expansion-delay', `${props.stageTransition?.delay || 0}s`)

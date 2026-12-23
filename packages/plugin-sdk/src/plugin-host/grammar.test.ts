@@ -38,8 +38,12 @@ describe('§4.1 manifest grammar', () => {
     expect(validateManifestGrammar(base({ version: 'v1.0.0' })).status).toBe('invalid')
     expect(validateManifestGrammar(base({ sdkKeys: [] })).status).toBe('invalid')
     expect(validateManifestGrammar(base({ sdkKeys: undefined })).status).toBe('invalid')
-    expect(validateManifestGrammar(base({ sdkKeys: ['chat', 'chat'] })).status).toBe('invalid')
-    expect(validateManifestGrammar(base({ sdkKeys: [''] })).status).toBe('invalid')
+    expect(validateManifestGrammar(base({
+      sdkKeys: ['chat', 'chat'],
+    })).status).toBe('invalid')
+    expect(validateManifestGrammar(base({
+      sdkKeys: [''],
+    })).status).toBe('invalid')
   })
 
   it('rejects an empty `id`, requires the kind and apiVersion literals', () => {
@@ -56,9 +60,15 @@ describe('§4.1 manifest grammar', () => {
   })
 
   it('entrypoints is checked as a shape; unrecognized runtime keys are stripped, not rejected (§4.1)', () => {
-    expect(validateManifestGrammar(base({ entrypoints: { default: 42 } })).status).toBe('invalid')
-    expect(validateManifestGrammar(base({ entrypoints: { web: '' } })).status).toBe('invalid')
-    expect(validateManifestGrammar(base({ entrypoints: { deno: 'x.ts' } })).status).toBe('ok')
+    expect(validateManifestGrammar(base({
+      entrypoints: { default: 42 },
+    })).status).toBe('invalid')
+    expect(validateManifestGrammar(base({
+      entrypoints: { web: '' },
+    })).status).toBe('invalid')
+    expect(validateManifestGrammar(base({
+      entrypoints: { deno: 'x.ts' },
+    })).status).toBe('ok')
   })
 })
 
@@ -68,7 +78,9 @@ describe('§4.1 entrypoint resolution', () => {
     expect(resolveEntrypointPath({ entrypoints }, 'node')).toBe('b.mjs')
     expect(resolveEntrypointPath({ entrypoints }, 'web')).toBe('a.mjs')
     expect(resolveEntrypointPath({ entrypoints: {} }, 'web')).toBeNull()
-    expect(resolveEntrypointPath({ entrypoints: { node: 'b.mjs' } }, 'web')).toBeNull()
+    expect(resolveEntrypointPath({
+      entrypoints: { node: 'b.mjs' },
+    }, 'web')).toBeNull()
     expect(resolveEntrypointPath(null, 'node')).toBeNull()
   })
 })
@@ -94,7 +106,10 @@ describe('§9.2 announce grammar (hub pass enforces it; the shape is pinned here
 
   it('carries the manifest identity grammar and ignores entrypoints', () => {
     expect(safeParse(announceV1Schema, ok).success).toBe(true)
-    expect(safeParse(announceV1Schema, { ...ok, entrypoints: { web: 'x.js' } }).success).toBe(true)
+    expect(safeParse(announceV1Schema, {
+      ...ok,
+      entrypoints: { web: 'x.js' },
+    }).success).toBe(true)
   })
 
   it('`id` is required: a bridge has no source path to fall back to (§4.5)', () => {

@@ -51,7 +51,9 @@ export interface Nan0HeartbeatEngine {
 }
 
 function finitePositive(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : fallback
 }
 
 export function createEmptyHeartbeatRuntimeState(): Nan0HeartbeatRuntimeState {
@@ -73,20 +75,38 @@ export function normalizeHeartbeatRuntimeState(
   value: Partial<Nan0HeartbeatRuntimeState> | null | undefined,
 ): Nan0HeartbeatRuntimeState {
   const base = createEmptyHeartbeatRuntimeState()
-  const timestamp = (candidate: unknown): number | null => typeof candidate === 'number' && Number.isFinite(candidate) ? candidate : null
+  const timestamp = (candidate: unknown): number | null => typeof candidate === 'number' && Number.isFinite(candidate)
+    ? candidate
+    : null
   return {
     ...base,
     ...value,
     schemaVersion: 1,
-    revision: Math.max(0, Math.floor(typeof value?.revision === 'number' && Number.isFinite(value.revision) ? value.revision : 0)),
-    tickCount: Math.max(0, Math.floor(typeof value?.tickCount === 'number' && Number.isFinite(value.tickCount) ? value.tickCount : 0)),
+    revision: Math.max(0, Math.floor(typeof value?.revision === 'number' && Number.isFinite(value.revision)
+      ? value.revision
+      : 0)),
+    tickCount: Math.max(0, Math.floor(typeof value?.tickCount === 'number' && Number.isFinite(value.tickCount)
+      ? value.tickCount
+      : 0)),
     lastTickAt: timestamp(value?.lastTickAt),
     nextTickAt: timestamp(value?.nextTickAt),
     lastExternalInputAt: timestamp(value?.lastExternalInputAt),
     lastKyoInteractionAt: timestamp(value?.lastKyoInteractionAt),
-    consecutiveSilentTicks: Math.max(0, Math.floor(typeof value?.consecutiveSilentTicks === 'number' && Number.isFinite(value.consecutiveSilentTicks) ? value.consecutiveSilentTicks : 0)),
-    pressureScore: Math.min(1, Math.max(0, typeof value?.pressureScore === 'number' && Number.isFinite(value.pressureScore) ? value.pressureScore : 0)),
-    presence: ['idle', 'thinking', 'bored', 'waiting', 'absent'].includes(value?.presence ?? '') ? value!.presence! : 'idle',
+    consecutiveSilentTicks: Math.max(0, Math.floor(typeof value?.consecutiveSilentTicks === 'number' && Number.isFinite(value.consecutiveSilentTicks)
+      ? value.consecutiveSilentTicks
+      : 0)),
+    pressureScore: Math.min(1, Math.max(0, typeof value?.pressureScore === 'number' && Number.isFinite(value.pressureScore)
+      ? value.pressureScore
+      : 0)),
+    presence: [
+      'idle',
+      'thinking',
+      'bored',
+      'waiting',
+      'absent',
+    ].includes(value?.presence ?? '')
+      ? value!.presence!
+      : 'idle',
   }
 }
 
@@ -96,7 +116,9 @@ export function mergeHeartbeatRuntimeStates(
 ): Nan0HeartbeatRuntimeState {
   const left = normalizeHeartbeatRuntimeState(persisted)
   const right = normalizeHeartbeatRuntimeState(candidate)
-  const primary = right.revision >= left.revision ? right : left
+  const primary = right.revision >= left.revision
+    ? right
+    : left
   return normalizeHeartbeatRuntimeState({
     ...primary,
     revision: Math.max(left.revision, right.revision),
@@ -130,7 +152,9 @@ export function createNan0HeartbeatEngine(options: Nan0HeartbeatEngineOptions): 
   const minimumIntervalMs = Math.max(250, finitePositive(options.minimumIntervalMs, 2_000))
   const maximumIntervalMs = Math.max(minimumIntervalMs, finitePositive(options.maximumIntervalMs, 60_000))
   const baseIntervalMs = Math.min(maximumIntervalMs, Math.max(minimumIntervalMs, finitePositive(options.baseIntervalMs, 10_000)))
-  const jitterRatio = Math.min(0.5, Math.max(0, typeof options.jitterRatio === 'number' && Number.isFinite(options.jitterRatio) ? options.jitterRatio : 0.15))
+  const jitterRatio = Math.min(0.5, Math.max(0, typeof options.jitterRatio === 'number' && Number.isFinite(options.jitterRatio)
+    ? options.jitterRatio
+    : 0.15))
   let timer: ReturnType<typeof globalThis.setTimeout> | null = null
   let evaluation: Promise<void> | null = null
   let pendingReason: Nan0HeartbeatWakeReason | null = null
@@ -210,7 +234,7 @@ export function createNan0HeartbeatEngine(options: Nan0HeartbeatEngineOptions): 
     return Math.min(maximumIntervalMs, Math.max(minimumIntervalMs, Math.round(baseIntervalMs * factor)))
   }
 
-  const schedule = () => {
+  function schedule() {
     if (!started)
       return
     cancelTimer()
@@ -231,7 +255,7 @@ export function createNan0HeartbeatEngine(options: Nan0HeartbeatEngineOptions): 
       pendingReason = reason
   }
 
-  const run = (reason: Nan0HeartbeatWakeReason, force = false): void => {
+  function run(reason: Nan0HeartbeatWakeReason, force = false): void {
     if (!started)
       return
     if (evaluation) {
@@ -307,7 +331,12 @@ export function createNan0HeartbeatEngine(options: Nan0HeartbeatEngineOptions): 
         return
       started = true
       generation += 1
-      diagnostic('heartbeat.started', { generation, baseIntervalMs, minimumIntervalMs, maximumIntervalMs })
+      diagnostic('heartbeat.started', {
+        generation,
+        baseIntervalMs,
+        minimumIntervalMs,
+        maximumIntervalMs,
+      })
       run('session-resume', true)
     },
     notify(reason) {

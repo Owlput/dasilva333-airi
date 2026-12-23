@@ -56,13 +56,21 @@ export function createGroundDecalMaterial(style: GroundDecalStyle = GroundDecalT
       uGlow: { value: 2.2 },
 
       // Colors
-      uColorChar: { value: new Color('#0a0503') },
-      uColorCrack: { value: new Color('#ff5a10') },
-      uColorRing: { value: new Color('#ff7a1e') },
-      uColorCore: { value: new Color('#fff2bf') },
+      uColorChar: {
+        value: new Color('#0a0503'),
+      },
+      uColorCrack: {
+        value: new Color('#ff5a10'),
+      },
+      uColorRing: {
+        value: new Color('#ff7a1e'),
+      },
+      uColorCore: {
+        value: new Color('#fff2bf'),
+      },
     }),
-    vertexShader: GROUND_VERTEX,
-    fragmentShader: GROUND_FRAGMENT,
+    vertexShader: getGroundVertexShader(),
+    fragmentShader: getGroundFragmentShader(),
   })
 
   material.userData.sync = (state: GroundDecalSyncState) => {
@@ -87,7 +95,8 @@ export function createGroundDecalMaterial(style: GroundDecalStyle = GroundDecalT
   return material
 }
 
-const GROUND_VERTEX = /* glsl */ `
+function getGroundVertexShader(): string {
+  return /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorldPos;
 
@@ -98,8 +107,10 @@ const GROUND_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
 `
+}
 
-const GROUND_FRAGMENT = /* glsl */ `
+function getGroundFragmentShader(): string {
+  return /* glsl */ `
   uniform float uTime;
   uniform float uFade;
   uniform float uRadius;
@@ -229,3 +240,4 @@ const GROUND_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(color, clamp(alpha, 0.0, 1.0));
   }
 `
+}

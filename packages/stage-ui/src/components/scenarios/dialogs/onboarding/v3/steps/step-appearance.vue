@@ -28,16 +28,76 @@ interface LanguageItem {
 }
 
 const languages: LanguageItem[] = [
-  { code: 'en', name: 'English', native: 'English', badge: 'EN', region: 'International' },
-  { code: 'ja', name: 'Japanese', native: '日本語', badge: 'JA', region: 'Japan' },
-  { code: 'zh-Hans', name: 'Simplified Chinese', native: '简体中文', badge: '简', region: 'China / SG' },
-  { code: 'zh-Hant', name: 'Traditional Chinese', native: '繁體中文', badge: '繁', region: 'Taiwan / HK' },
-  { code: 'ko', name: 'Korean', native: '한국어', badge: 'KO', region: 'Korea' },
-  { code: 'es', name: 'Spanish', native: 'Español', badge: 'ES', region: 'Spain / LatAm' },
-  { code: 'fr', name: 'French', native: 'Français', badge: 'FR', region: 'France / CA' },
-  { code: 'ru', name: 'Russian', native: 'Русский', badge: 'RU', region: 'Eurasia' },
-  { code: 'vi', name: 'Vietnamese', native: 'Tiếng Việt', badge: 'VI', region: 'Vietnam' },
-  { code: 'id', name: 'Indonesian', native: 'Bahasa Indonesia', badge: 'ID', region: 'Indonesia' },
+  {
+    code: 'en',
+    name: 'English',
+    native: 'English',
+    badge: 'EN',
+    region: 'International',
+  },
+  {
+    code: 'ja',
+    name: 'Japanese',
+    native: '日本語',
+    badge: 'JA',
+    region: 'Japan',
+  },
+  {
+    code: 'zh-Hans',
+    name: 'Simplified Chinese',
+    native: '简体中文',
+    badge: '简',
+    region: 'China / SG',
+  },
+  {
+    code: 'zh-Hant',
+    name: 'Traditional Chinese',
+    native: '繁體中文',
+    badge: '繁',
+    region: 'Taiwan / HK',
+  },
+  {
+    code: 'ko',
+    name: 'Korean',
+    native: '한국어',
+    badge: 'KO',
+    region: 'Korea',
+  },
+  {
+    code: 'es',
+    name: 'Spanish',
+    native: 'Español',
+    badge: 'ES',
+    region: 'Spain / LatAm',
+  },
+  {
+    code: 'fr',
+    name: 'French',
+    native: 'Français',
+    badge: 'FR',
+    region: 'France / CA',
+  },
+  {
+    code: 'ru',
+    name: 'Russian',
+    native: 'Русский',
+    badge: 'RU',
+    region: 'Eurasia',
+  },
+  {
+    code: 'vi',
+    name: 'Vietnamese',
+    native: 'Tiếng Việt',
+    badge: 'VI',
+    region: 'Vietnam',
+  },
+  {
+    code: 'id',
+    name: 'Indonesian',
+    native: 'Bahasa Indonesia',
+    badge: 'ID',
+    region: 'Indonesia',
+  },
 ]
 
 function selectLanguage(code: string) {
@@ -94,14 +154,6 @@ const colorSpectrumRows = [
     ],
   },
 ]
-
-function selectColor(color?: string) {
-  settingsTheme.applyPrimaryColorFrom(color)
-}
-
-function resetColorToDefault() {
-  settingsTheme.setThemeColorsHue()
-}
 
 const activeColorName = computed(() => {
   for (const row of colorSpectrumRows) {
@@ -364,7 +416,7 @@ const activeColorName = computed(() => {
                 type="button"
                 :class="['flex items-center gap-1 text-[10px] text-neutral-400 hover:text-primary-500 font-medium transition-colors cursor-pointer']"
                 title="Reset to Signature AIRI Cyan"
-                @click="resetColorToDefault"
+                @click="settingsTheme.setThemeColorsHue()"
               >
                 <div :class="['i-solar:restart-linear text-xs']" />
                 <span>{{ t('onboarding.steps.appearance.colorSection.defaultColor') }}</span>
@@ -399,7 +451,7 @@ const activeColorName = computed(() => {
                   :style="{
                     backgroundColor: swatch.color || 'oklch(65% 0.18 220.44)',
                   }"
-                  @click="selectColor(swatch.color)"
+                  @click="settingsTheme.applyPrimaryColorFrom(swatch.color)"
                 >
                   <!-- Active Dot Indicator -->
                   <div

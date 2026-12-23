@@ -130,7 +130,9 @@ const areaGradientId = `area-gradient-${componentId}`
 const thresholdGradientId = `threshold-gradient-${componentId}`
 
 const normalizedThreshold = computed(() =>
-  props.threshold !== null ? Math.max(0, Math.min(1, props.threshold)) : 0,
+  props.threshold !== null
+    ? Math.max(0, Math.min(1, props.threshold))
+    : 0,
 )
 
 // Calculate threshold line Y position

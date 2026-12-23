@@ -28,10 +28,14 @@ export function resolveOffset(offset: number | string | undefined, extent: numbe
     return 0
   if (typeof offset === 'string' && offset.endsWith('%')) {
     const parsed = (Number.parseFloat(offset) / 100) * extent
-    return Number.isNaN(parsed) ? 0 : parsed
+    return Number.isNaN(parsed)
+      ? 0
+      : parsed
   }
   const parsed = Number(offset)
-  return Number.isNaN(parsed) ? 0 : parsed
+  return Number.isNaN(parsed)
+    ? 0
+    : parsed
 }
 
 /**
@@ -100,7 +104,9 @@ export function framingBounds(
 ): { x: number, y: number, width: number, height: number } {
   if (measured && measured.width > 0 && measured.height > 0 && Number.isFinite(measured.width) && Number.isFinite(measured.height))
     return measured
-  const height = fallback.skeletonHeight && fallback.skeletonHeight > 0 ? fallback.skeletonHeight : fallback.viewportHeight
+  const height = fallback.skeletonHeight && fallback.skeletonHeight > 0
+    ? fallback.skeletonHeight
+    : fallback.viewportHeight
   return {
     x: fallback.viewportWidth / 2,
     y: fallback.viewportHeight * 0.35 - height / 2,
@@ -122,7 +128,13 @@ export function portraitFit(srcWidth: number, srcHeight: number, targetWidth = P
   const scale = Math.min((targetWidth * padding) / srcWidth, (targetHeight * padding) / srcHeight)
   const drawW = srcWidth * scale
   const drawH = srcHeight * scale
-  return { scale, drawX: (targetWidth - drawW) / 2, drawY: (targetHeight - drawH) / 2, drawW, drawH }
+  return {
+    scale,
+    drawX: (targetWidth - drawW) / 2,
+    drawY: (targetHeight - drawH) / 2,
+    drawW,
+    drawH,
+  }
 }
 
 /** Head-pose model height estimate (`Model.vue:1155`), for the speech-bubble anchor. */

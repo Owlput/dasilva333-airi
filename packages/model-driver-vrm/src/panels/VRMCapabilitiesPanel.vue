@@ -15,6 +15,7 @@ import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { StoredVRM } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, Input, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
@@ -60,9 +61,7 @@ async function load() {
       error.value = t('model-drivers.vrm.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 

@@ -14,11 +14,10 @@ interface BackgroundRemovalEngine extends ProviderRuntime {
   activate: NonNullable<ProviderRuntime['activate']>
 }
 
-// NOTICE: this page used to load MODNet itself — `AutoModel.from_pretrained(id, { device: 'webgpu' })`
-// on the main thread, with no ORT configuration and no device negotiation — which made it a second
-// copy of the provider in `plugins/inference-transformers`. It now drives the resident provider from the
-// registry: one model download per process, the shared GPU slot, and the same WebGPU → WASM promotion
-// the rest of the app gets.
+// NOTICE: this page used to load MODNet itself on the main thread, with no ORT
+// configuration or device negotiation, duplicating the provider in
+// `plugins/inference-transformers`. It now uses the resident provider from the
+// registry: one model download, shared GPU slot, and WebGPU → WASM promotion.
 async function getProvider(): Promise<BackgroundRemovalEngine> {
   return await resolveProvider('background-removal') as BackgroundRemovalEngine
 }
@@ -168,7 +167,7 @@ function downloadAllImages() {
 
   doneItems.forEach((_, i) => {
     const index = imageItems.value.indexOf(doneItems[i])
-    setTimeout(() => downloadImage(index), i * 100)
+    setTimeout(downloadImage, i * 100, index)
   })
 }
 
@@ -256,7 +255,7 @@ function hidePreview() {
       </div>
 
       <!-- Image Table -->
-      <div overflow-x-auto rounded-lg border="1 solid neutral-200 dark:neutral-700">
+      <div overflow-x-auto rounded-lg border="1 neutral-200 solid dark:neutral-700">
         <table w-full text-left text-sm>
           <thead bg="neutral-100 dark:neutral-800">
             <tr>
@@ -286,13 +285,13 @@ function hidePreview() {
             <tr
               v-for="(item, index) in imageItems"
               :key="item.file.name"
-              border="t 1 solid neutral-200 dark:neutral-700"
+              border="1 t neutral-200 solid dark:neutral-700"
               :class="item.status === 'processing' ? 'bg-emerald-50 dark:bg-emerald-900/20' : ''"
             >
               <!-- Original thumbnail -->
               <td px-4 py-3>
                 <div
-                  h-16 w-16 cursor-pointer overflow-hidden rounded-lg border="1 solid neutral-200 dark:neutral-700"
+                  h-16 w-16 cursor-pointer overflow-hidden rounded-lg border="1 neutral-200 solid dark:neutral-700"
                   @mouseenter="showPreview(item.originalUrl, $event)"
                   @mousemove="updatePreviewPosition"
                   @mouseleave="hidePreview"
@@ -304,7 +303,7 @@ function hidePreview() {
               <!-- Processed thumbnail -->
               <td px-4 py-3>
                 <div
-                  h-16 w-16 overflow-hidden rounded-lg border="1 solid neutral-200 dark:neutral-700"
+                  h-16 w-16 overflow-hidden rounded-lg border="1 neutral-200 solid dark:neutral-700"
                   :class="item.processedUrl ? 'cursor-pointer' : ''"
                   bg="[url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%3E%3Crect%20width%3D%228%22%20height%3D%228%22%20fill%3D%22%23ccc%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%228%22%20width%3D%228%22%20height%3D%228%22%20fill%3D%22%23ccc%22%2F%3E%3C%2Fsvg%3E')]"
                   @mouseenter="item.processedUrl && showPreview(item.processedUrl, $event)"
@@ -375,7 +374,7 @@ function hidePreview() {
         v-if="previewImage"
 
         pointer-events-none fixed z-50 overflow-hidden rounded-xl shadow-2xl
-        border="1 solid neutral-200 dark:neutral-700"
+        border="1 neutral-200 solid dark:neutral-700"
         bg="[url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%3E%3Crect%20width%3D%228%22%20height%3D%228%22%20fill%3D%22%23ccc%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%228%22%20width%3D%228%22%20height%3D%228%22%20fill%3D%22%23ccc%22%2F%3E%3C%2Fsvg%3E')]"
         :style="{
           left: `${previewPosition.x}px`,

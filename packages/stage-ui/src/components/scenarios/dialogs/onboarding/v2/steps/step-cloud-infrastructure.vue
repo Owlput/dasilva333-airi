@@ -75,7 +75,7 @@ async function handleSaveSubdomain() {
     subdomainVerified.value = true
     toast.success(`Subdomain '${clean}.workers.dev' registered!`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to claim subdomain')
   }
   finally {

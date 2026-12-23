@@ -72,7 +72,9 @@ describe('providerAzureOpenAI', () => {
       },
       body: JSON.stringify({
         model: 'gpt-4o',
-        messages: [{ role: 'user', content: 'What is the weather?' }],
+        messages: [
+          { role: 'user', content: 'What is the weather?' },
+        ],
         tools: testTools,
       }),
     })

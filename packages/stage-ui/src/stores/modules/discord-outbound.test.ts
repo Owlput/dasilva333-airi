@@ -20,7 +20,9 @@ describe('discord outbound & inbound formatting contracts', () => {
         isError: true,
       })
 
-      const fromErrorObj = formatDiscordOutboundReply({ error: new Error('Rate limit reached (429)') })
+      const fromErrorObj = formatDiscordOutboundReply({
+        error: new Error('Rate limit reached (429)'),
+      })
       expect(fromErrorObj).toEqual({
         content: '⚠️ **AIRI encountered a technical problem.**\n*(Error: Rate limit reached (429))*',
         isError: true,

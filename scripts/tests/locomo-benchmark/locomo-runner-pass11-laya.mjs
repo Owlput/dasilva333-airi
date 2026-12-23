@@ -18,21 +18,21 @@ import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 
-import { AnswerHeadPass3, normalizeCountAnswer, shouldEscalateToSystem2 } from './answer-head-pass3.mjs'
-import { DualSearcherPass3 } from './dual-searcher-pass3.mjs'
-import { EntityLedger } from './entity-ledger.mjs'
-import { HybridSearcher } from './hybrid-searcher.mjs'
-import { jevZeroShotTriage } from './jev-triage.mjs'
-import { LocomoMemoryIndex } from './locomo-index.mjs'
+import { AnswerHeadPass3, normalizeCountAnswer, shouldEscalateToSystem2 } from './answer-head-pass3'
+import { DualSearcherPass3 } from './dual-searcher-pass3'
+import { EntityLedger } from './entity-ledger'
+import { HybridSearcher } from './hybrid-searcher'
+import { jevZeroShotTriage } from './jev-triage'
+import { LocomoMemoryIndex } from './locomo-index'
 import {
   aggregateBenchmarkResults,
   computeBleu1,
   computeTokenF1,
   computeUpstreamLoCoMoF1,
-} from './locomo-metrics.mjs'
-import { NeedleNode } from './needle-node.mjs'
-import { createSystemOneCoprocessor } from './system1-adapter.mjs'
-import { resolveSystem2Batch } from './system2-batch-resolver.mjs'
+} from './locomo-metrics'
+import { NeedleNode } from './needle-node'
+import { createSystemOneCoprocessor } from './system1-adapter'
+import { resolveSystem2Batch } from './system2-batch-resolver'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '../../..')
@@ -51,44 +51,46 @@ const PASS11_JEV_TRACE_PATH = path.join(ROOT, 'reports/memory-lab/locomo-conv47-
 const OUTPUT_REPORT_PATH = path.join(ROOT, 'reports/memory-lab/locomo-conv47-pass11-laya-report.md')
 const OUTPUT_TRACE_PATH = path.join(ROOT, 'reports/memory-lab/locomo-conv47-pass11-laya-trace.json')
 
-console.log('================================================================')
-console.log('LoCoMo conv-47 Pass 11 (Laya ONNX): Peer-Review Hardening Shootout')
-console.log('31 Sessions | 689 Turns | 150 Questions | Fixes A/B/C/D + Response Validation')
-console.log('================================================================\n')
+console.info('================================================================')
+console.info('LoCoMo conv-47 Pass 11 (Laya ONNX): Peer-Review Hardening Shootout')
+console.info('31 Sessions | 689 Turns | 150 Questions | Fixes A/B/C/D + Response Validation')
+console.info('================================================================\n')
 
 // 1. Load Dataset
-console.log('Loading conv-47 dataset...')
+console.info('Loading conv-47 dataset...')
 const convData = JSON.parse(fs.readFileSync(DATASET_PATH, 'utf-8'))
 const qas = convData.qa.filter(q => q.category >= 1 && q.category <= 4)
-console.log(`Loaded ${qas.length} non-adversarial QA pairs.\n`)
+console.info(`Loaded ${qas.length} non-adversarial QA pairs.\n`)
 
 // 2. Initialize Models (Laya ONNX on CPU + Needle 2 WASM)
-console.log('Initializing Local Laya ONNX Coprocessor on CPU...')
+console.info('Initializing Local Laya ONNX Coprocessor on CPU...')
 const layaT0 = performance.now()
-const layaAdapter = await createSystemOneCoprocessor('laya', { executionProviders: ['cpu'] })
-console.log(`Laya ONNX loaded in ${((performance.now() - layaT0) / 1000).toFixed(2)}s.`)
+const layaAdapter = await createSystemOneCoprocessor('laya', {
+  executionProviders: ['cpu'],
+})
+console.info(`Laya ONNX loaded in ${((performance.now() - layaT0) / 1000).toFixed(2)}s.`)
 
-console.log('Loading Needle 2 WASM module on CPU...')
+console.info('Loading Needle 2 WASM module on CPU...')
 const needle = await NeedleNode.load()
 
 // 3. Load Entity Ledger
-console.log('\nLoading Pass 3 Entity Ledger...')
+console.info('\nLoading Pass 3 Entity Ledger...')
 let ledger
 if (fs.existsSync(PASS3_LEDGER_PATH)) {
-  console.log(`Loading cached Pass 3 ledger from ${PASS3_LEDGER_PATH}...`)
+  console.info(`Loading cached Pass 3 ledger from ${PASS3_LEDGER_PATH}...`)
   ledger = EntityLedger.fromJSON(JSON.parse(fs.readFileSync(PASS3_LEDGER_PATH, 'utf8')))
 }
 else if (fs.existsSync(BASE_LEDGER_PATH)) {
-  console.log(`Loading baseline ledger from ${BASE_LEDGER_PATH}...`)
+  console.info(`Loading baseline ledger from ${BASE_LEDGER_PATH}...`)
   ledger = EntityLedger.fromJSON(JSON.parse(fs.readFileSync(BASE_LEDGER_PATH, 'utf8')))
 }
 else {
   throw new Error('Ledger not found')
 }
-console.log(`Entity Ledger loaded with ${ledger.claims.size} claims.\n`)
+console.info(`Entity Ledger loaded with ${ledger.claims.size} claims.\n`)
 
 // 4. Load LocomoMemoryIndex & Hybrid Searcher with Windowed Embeddings
-console.log('Initializing in-memory Vector/BM25 Index with Turn-1 Windowed Documents...')
+console.info('Initializing in-memory Vector/BM25 Index with Turn-1 Windowed Documents...')
 const index = new LocomoMemoryIndex()
 index.loadConversation(convData)
 const embeddings = JSON.parse(fs.readFileSync(EMBEDDINGS_PATH, 'utf-8'))
@@ -100,23 +102,33 @@ const dualSearcher = new DualSearcherPass3(ledger, hybridSearcher, layaAdapter)
 const answerHead = new AnswerHeadPass3(needle, layaAdapter, index)
 
 // Load Previous Traces for Comparison
-const pass8Trace = fs.existsSync(PASS8_TRACE_PATH) ? JSON.parse(fs.readFileSync(PASS8_TRACE_PATH, 'utf8')) : null
+const pass8Trace = fs.existsSync(PASS8_TRACE_PATH)
+  ? JSON.parse(fs.readFileSync(PASS8_TRACE_PATH, 'utf8'))
+  : null
 const p8Agg = pass8Trace?.metrics?.pass3 || pass8Trace?.metrics?.pass8 || null
 
-const pass9JevTrace = fs.existsSync(PASS9_JEV_TRACE_PATH) ? JSON.parse(fs.readFileSync(PASS9_JEV_TRACE_PATH, 'utf8')) : null
+const pass9JevTrace = fs.existsSync(PASS9_JEV_TRACE_PATH)
+  ? JSON.parse(fs.readFileSync(PASS9_JEV_TRACE_PATH, 'utf8'))
+  : null
 const p9JevAgg = pass9JevTrace?.metrics?.pass9 || null
 
-const pass9LayaTrace = fs.existsSync(PASS9_LAYA_TRACE_PATH) ? JSON.parse(fs.readFileSync(PASS9_LAYA_TRACE_PATH, 'utf8')) : null
+const pass9LayaTrace = fs.existsSync(PASS9_LAYA_TRACE_PATH)
+  ? JSON.parse(fs.readFileSync(PASS9_LAYA_TRACE_PATH, 'utf8'))
+  : null
 const p9LayaAgg = pass9LayaTrace?.metrics?.pass9Laya || null
 
-const pass10Trace = fs.existsSync(PASS10_TRACE_PATH) ? JSON.parse(fs.readFileSync(PASS10_TRACE_PATH, 'utf8')) : null
+const pass10Trace = fs.existsSync(PASS10_TRACE_PATH)
+  ? JSON.parse(fs.readFileSync(PASS10_TRACE_PATH, 'utf8'))
+  : null
 const p10Agg = pass10Trace?.metrics?.pass10 || null
 
-const pass11JevTrace = fs.existsSync(PASS11_JEV_TRACE_PATH) ? JSON.parse(fs.readFileSync(PASS11_JEV_TRACE_PATH, 'utf8')) : null
+const pass11JevTrace = fs.existsSync(PASS11_JEV_TRACE_PATH)
+  ? JSON.parse(fs.readFileSync(PASS11_JEV_TRACE_PATH, 'utf8'))
+  : null
 const p11JevAgg = pass11JevTrace?.metrics?.pass11Jev || null
 
 // 7. Shootout Loop
-console.log('Beginning 150-question Shootout with Local Laya ONNX...')
+console.info('Beginning 150-question Shootout with Local Laya ONNX...')
 const shootoutT0 = performance.now()
 
 const baselineResults = []
@@ -149,7 +161,10 @@ for (let i = 0; i < qas.length; i++) {
     category: goldCategory,
     evidenceRecall: bRecall,
     topEvidenceIds: bTop3.map(c => c.id),
-    metrics: { f1: computeTokenF1(bPred, q.answer), bleu: computeBleu1(bPred, q.answer) },
+    metrics: {
+      f1: computeTokenF1(bPred, q.answer),
+      bleu: computeBleu1(bPred, q.answer),
+    },
   })
 
   // --- ARM 2: Pass 11 (Laya ONNX Coprocessor + Hardened Boundaries) ---
@@ -214,18 +229,18 @@ for (let i = 0; i < qas.length; i++) {
     const elapsed = ((performance.now() - shootoutT0) / 1000).toFixed(1)
     const bRec = ((baselineHits / totalGoldEvidenceTurns) * 100).toFixed(1)
     const lRec = ((layaHits / totalGoldEvidenceTurns) * 100).toFixed(1)
-    console.log(`  [${i + 1}/${qas.length}] (${elapsed}s) - Baseline: ${bRec}% | Pass 11 Laya (Recall@3): ${lRec}%`)
+    console.info(`  [${i + 1}/${qas.length}] (${elapsed}s) - Baseline: ${bRec}% | Pass 11 Laya (Recall@3): ${lRec}%`)
   }
 }
 
 // --- ARM 3: Monolithic System-2 Deductive Resolution with Response Validation ---
 const s2Telemetry = []
 if (system2Queue.length > 0) {
-  console.log(`\n[System-2] Dispatching monolithic deductive resolution for ${system2Queue.length} queries to deepseek-v4.1-flash...`)
+  console.info(`\n[System-2] Dispatching monolithic deductive resolution for ${system2Queue.length} queries to deepseek-v4.1-flash...`)
   const s2T0 = performance.now()
   const s2Answers = await resolveSystem2Batch(system2Queue, { telemetry: s2Telemetry })
   const s2DurationSec = ((performance.now() - s2T0) / 1000).toFixed(2)
-  console.log(`[System-2] Monolithic resolution completed in ${s2DurationSec}s (${Object.keys(s2Answers).length} answers resolved).\n`)
+  console.info(`[System-2] Monolithic resolution completed in ${s2DurationSec}s (${Object.keys(s2Answers).length} answers resolved).\n`)
 
   for (const item of system2Queue) {
     if (s2Answers[item.id]) {
@@ -245,7 +260,7 @@ if (system2Queue.length > 0) {
 }
 
 const shootoutDurationSec = ((performance.now() - shootoutT0) / 1000).toFixed(2)
-console.log(`\nShootout completed in ${shootoutDurationSec}s.\n`)
+console.info(`\nShootout completed in ${shootoutDurationSec}s.\n`)
 
 // 8. Aggregate Metrics
 const bAgg = aggregateBenchmarkResults(baselineResults)
@@ -284,19 +299,39 @@ const reportMd = `# LoCoMo conv-47 Pass 11 Laya Benchmark Report
 
 | Metric | Baseline (Regex) | Pass 9 (Laya Mono) | Pass 10 (Jev Mono) | Pass 11 (Jev Mono) | Pass 11 (Laya Mono Hardened) | Delta vs Pass 9 Laya | Delta vs Pass 11 Jev |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Evidence Recall@3** | ${bRecallPct.toFixed(2)}% | ${p9LayaRecall.toFixed(2)}% | ${(p10Agg?.overall?.evidenceRecall ?? 65.52).toFixed(2)}% | ${(p11JevAgg?.overall?.evidenceRecall ?? 0).toFixed(2)}% | **${p11LayaRecallPct.toFixed(2)}%** | **${(p11LayaRecallPct - p9LayaRecall) >= 0 ? '+' : ''}${(p11LayaRecallPct - p9LayaRecall).toFixed(2)}%** | - |
-| **Official Upstream F1** | ${bAgg.overall.upstreamF1.toFixed(2)}% | ${p9LayaUpstreamF1.toFixed(2)}% | ${p10UpstreamF1.toFixed(2)}% | ${(p11JevAgg?.overall?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.overall.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.overall.upstreamF1 - p9LayaUpstreamF1) >= 0 ? '+' : ''}${(p11LayaAgg.overall.upstreamF1 - p9LayaUpstreamF1).toFixed(2)}%** | **${(p11LayaAgg.overall.upstreamF1 - (p11JevAgg?.overall?.upstreamF1 ?? 0)) >= 0 ? '+' : ''}${(p11LayaAgg.overall.upstreamF1 - (p11JevAgg?.overall?.upstreamF1 ?? 0)).toFixed(2)}%** |
-| **Legacy Token F1** | ${bAgg.overall.f1.toFixed(2)}% | 68.29% | ${(p10Agg?.overall?.f1 ?? 74.37).toFixed(2)}% | ${(p11JevAgg?.overall?.f1 ?? 0).toFixed(2)}% | **${p11LayaAgg.overall.f1.toFixed(2)}%** | **${(p11LayaAgg.overall.f1 - 68.29) >= 0 ? '+' : ''}${(p11LayaAgg.overall.f1 - 68.29).toFixed(2)}%** | - |
-| **Overall BLEU-1** | ${bAgg.overall.bleu.toFixed(2)}% | 62.83% | ${(p10Agg?.overall?.bleu ?? 69.09).toFixed(2)}% | ${(p11JevAgg?.overall?.bleu ?? 0).toFixed(2)}% | **${p11LayaAgg.overall.bleu.toFixed(2)}%** | **${(p11LayaAgg.overall.bleu - 62.83) >= 0 ? '+' : ''}${(p11LayaAgg.overall.bleu - 62.83).toFixed(2)}%** | - |
-| **Multi-Hop (C1) Upstream F1** | ${bAgg.categoryBreakdown.c1.upstreamF1.toFixed(2)}% | ${p9LayaC1F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c1?.upstreamF1 ?? 81.07).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c1?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c1.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c1.upstreamF1 - p9LayaC1F1) >= 0 ? '+' : ''}${(p11LayaAgg.categoryBreakdown.c1.upstreamF1 - p9LayaC1F1).toFixed(2)}%** | - |
-| **Temporal (C2) Upstream F1** | ${bAgg.categoryBreakdown.c2.upstreamF1.toFixed(2)}% | ${p9LayaC2F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c2?.upstreamF1 ?? 62.64).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c2?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c2.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c2.upstreamF1 - p9LayaC2F1) >= 0 ? '+' : ''}${(p11LayaAgg.categoryBreakdown.c2.upstreamF1 - p9LayaC2F1).toFixed(2)}%** | - |
-| **Detective (C3) Upstream F1** | ${bAgg.categoryBreakdown.c3.upstreamF1.toFixed(2)}% | ${p9LayaC3F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c3?.upstreamF1 ?? 52.31).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c3?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c3.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c3.upstreamF1 - p9LayaC3F1) >= 0 ? '+' : ''}${(p11LayaAgg.categoryBreakdown.c3.upstreamF1 - p9LayaC3F1).toFixed(2)}%** | - |
-| **Literal (C4) Upstream F1** | ${bAgg.categoryBreakdown.c4.upstreamF1.toFixed(2)}% | ${p9LayaC4F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c4?.upstreamF1 ?? 80.76).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c4?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c4.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c4.upstreamF1 - p9LayaC4F1) >= 0 ? '+' : ''}${(p11LayaAgg.categoryBreakdown.c4.upstreamF1 - p9LayaC4F1).toFixed(2)}%** | - |
-| **High-Scoring Answers (F1 ≥ 0.8)** | - | 86/150 (57.3%) | 92/150 (61.3%) | - | **${highScoringLaya}/150 (${((highScoringLaya / 150) * 100).toFixed(1)}%)** | **${highScoringLaya - 86 >= 0 ? '+' : ''}${highScoringLaya - 86}** | - |
+| **Evidence Recall@3** | ${bRecallPct.toFixed(2)}% | ${p9LayaRecall.toFixed(2)}% | ${(p10Agg?.overall?.evidenceRecall ?? 65.52).toFixed(2)}% | ${(p11JevAgg?.overall?.evidenceRecall ?? 0).toFixed(2)}% | **${p11LayaRecallPct.toFixed(2)}%** | **${(p11LayaRecallPct - p9LayaRecall) >= 0
+  ? '+'
+  : ''}${(p11LayaRecallPct - p9LayaRecall).toFixed(2)}%** | - |
+| **Official Upstream F1** | ${bAgg.overall.upstreamF1.toFixed(2)}% | ${p9LayaUpstreamF1.toFixed(2)}% | ${p10UpstreamF1.toFixed(2)}% | ${(p11JevAgg?.overall?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.overall.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.overall.upstreamF1 - p9LayaUpstreamF1) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.overall.upstreamF1 - p9LayaUpstreamF1).toFixed(2)}%** | **${(p11LayaAgg.overall.upstreamF1 - (p11JevAgg?.overall?.upstreamF1 ?? 0)) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.overall.upstreamF1 - (p11JevAgg?.overall?.upstreamF1 ?? 0)).toFixed(2)}%** |
+| **Legacy Token F1** | ${bAgg.overall.f1.toFixed(2)}% | 68.29% | ${(p10Agg?.overall?.f1 ?? 74.37).toFixed(2)}% | ${(p11JevAgg?.overall?.f1 ?? 0).toFixed(2)}% | **${p11LayaAgg.overall.f1.toFixed(2)}%** | **${(p11LayaAgg.overall.f1 - 68.29) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.overall.f1 - 68.29).toFixed(2)}%** | - |
+| **Overall BLEU-1** | ${bAgg.overall.bleu.toFixed(2)}% | 62.83% | ${(p10Agg?.overall?.bleu ?? 69.09).toFixed(2)}% | ${(p11JevAgg?.overall?.bleu ?? 0).toFixed(2)}% | **${p11LayaAgg.overall.bleu.toFixed(2)}%** | **${(p11LayaAgg.overall.bleu - 62.83) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.overall.bleu - 62.83).toFixed(2)}%** | - |
+| **Multi-Hop (C1) Upstream F1** | ${bAgg.categoryBreakdown.c1.upstreamF1.toFixed(2)}% | ${p9LayaC1F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c1?.upstreamF1 ?? 81.07).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c1?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c1.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c1.upstreamF1 - p9LayaC1F1) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.categoryBreakdown.c1.upstreamF1 - p9LayaC1F1).toFixed(2)}%** | - |
+| **Temporal (C2) Upstream F1** | ${bAgg.categoryBreakdown.c2.upstreamF1.toFixed(2)}% | ${p9LayaC2F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c2?.upstreamF1 ?? 62.64).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c2?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c2.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c2.upstreamF1 - p9LayaC2F1) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.categoryBreakdown.c2.upstreamF1 - p9LayaC2F1).toFixed(2)}%** | - |
+| **Detective (C3) Upstream F1** | ${bAgg.categoryBreakdown.c3.upstreamF1.toFixed(2)}% | ${p9LayaC3F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c3?.upstreamF1 ?? 52.31).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c3?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c3.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c3.upstreamF1 - p9LayaC3F1) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.categoryBreakdown.c3.upstreamF1 - p9LayaC3F1).toFixed(2)}%** | - |
+| **Literal (C4) Upstream F1** | ${bAgg.categoryBreakdown.c4.upstreamF1.toFixed(2)}% | ${p9LayaC4F1.toFixed(2)}% | ${(p10Agg?.categoryBreakdown?.c4?.upstreamF1 ?? 80.76).toFixed(2)}% | ${(p11JevAgg?.categoryBreakdown?.c4?.upstreamF1 ?? 0).toFixed(2)}% | **${p11LayaAgg.categoryBreakdown.c4.upstreamF1.toFixed(2)}%** | **${(p11LayaAgg.categoryBreakdown.c4.upstreamF1 - p9LayaC4F1) >= 0
+  ? '+'
+  : ''}${(p11LayaAgg.categoryBreakdown.c4.upstreamF1 - p9LayaC4F1).toFixed(2)}%** | - |
+| **High-Scoring Answers (F1 ≥ 0.8)** | - | 86/150 (57.3%) | 92/150 (61.3%) | - | **${highScoringLaya}/150 (${((highScoringLaya / 150) * 100).toFixed(1)}%)** | **${highScoringLaya - 86 >= 0
+  ? '+'
+  : ''}${highScoringLaya - 86}** | - |
 `
 
 fs.writeFileSync(OUTPUT_REPORT_PATH, reportMd)
-console.log(`Saved Pass 11 Laya report to ${OUTPUT_REPORT_PATH}`)
+console.info(`Saved Pass 11 Laya report to ${OUTPUT_REPORT_PATH}`)
 
 const detailedComparison = qas.map((q, idx) => ({
   index: idx,
@@ -319,12 +354,20 @@ fs.writeFileSync(OUTPUT_TRACE_PATH, JSON.stringify({
     durationSec: Number.parseFloat(shootoutDurationSec),
     telemetry: s2Telemetry,
   },
-  metrics: { baseline: bAgg, pass8: p8Agg, pass9Jev: p9JevAgg, pass9Laya: p9LayaAgg, pass10: p10Agg, pass11Jev: p11JevAgg, pass11Laya: p11LayaAgg },
+  metrics: {
+    baseline: bAgg,
+    pass8: p8Agg,
+    pass9Jev: p9JevAgg,
+    pass9Laya: p9LayaAgg,
+    pass10: p10Agg,
+    pass11Jev: p11JevAgg,
+    pass11Laya: p11LayaAgg,
+  },
   detailedComparison,
 }, null, 2))
-console.log(`Saved Pass 11 Laya trace to ${OUTPUT_TRACE_PATH}`)
+console.info(`Saved Pass 11 Laya trace to ${OUTPUT_TRACE_PATH}`)
 
-console.log('\n======================================================')
-console.log('PASS 11 LAYA SHOOTOUT COMPLETE')
-console.log('======================================================')
-console.log(reportMd)
+console.info('\n======================================================')
+console.info('PASS 11 LAYA SHOOTOUT COMPLETE')
+console.info('======================================================')
+console.info(reportMd)

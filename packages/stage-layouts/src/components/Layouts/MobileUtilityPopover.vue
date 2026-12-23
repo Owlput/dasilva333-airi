@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
+
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { storeToRefs } from 'pinia'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
@@ -69,6 +71,21 @@ const isHeartbeatsEnabled = computed(() => {
 })
 
 // --- Handlers ---
+function updateAiriExtension(updater: (current: AiriExtension) => Partial<AiriExtension>) {
+  if (!activeCardId.value || !activeCard.value)
+    return
+  const current = activeCard.value.extensions.airi
+  airiCardStore.updateCard(activeCardId.value, {
+    extensions: {
+      ...activeCard.value.extensions,
+      airi: {
+        ...current,
+        ...updater(current),
+      },
+    },
+  })
+}
+
 function handleToggleGrounding() {
   if (activeCardId.value) {
     airiCardStore.toggleGrounding(activeCardId.value)
@@ -76,48 +93,17 @@ function handleToggleGrounding() {
 }
 
 function handleToggleGroundingMemory() {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  const current = isGroundingMemoryEnabled.value
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        groundingMemoryEnabled: !current,
-      },
-    },
-  } as any)
+  updateAiriExtension(() => ({ groundingMemoryEnabled: !isGroundingMemoryEnabled.value }))
 }
 
 function handleToggleGroundingTopics() {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  const current = isGroundingTopicsEnabled.value
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        groundingTopicsEnabled: !current,
-      },
-    },
-  } as any)
+  updateAiriExtension(() => ({ groundingTopicsEnabled: !isGroundingTopicsEnabled.value }))
 }
 
 function handleToggleGroundingDirectorScratchpad() {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  const current = isGroundingDirectorScratchpadEnabled.value
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        groundingDirectorScratchpadEnabled: !current,
-      },
-    },
-  } as any)
+  updateAiriExtension(() => ({
+    groundingDirectorScratchpadEnabled: !isGroundingDirectorScratchpadEnabled.value,
+  }))
 }
 
 function handleToggleSalienceGate() {
@@ -125,57 +111,30 @@ function handleToggleSalienceGate() {
 }
 
 function handleToggleDreamIntrusion() {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  const current = isDreamIntrusionEnabled.value
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        dreamState: {
-          ...activeCard.value.extensions?.airi?.dreamState,
-          injectDreamContext: !current,
-        },
-      },
+  updateAiriExtension(current => ({
+    dreamState: {
+      ...current.dreamState!,
+      injectDreamContext: !isDreamIntrusionEnabled.value,
     },
-  } as any)
+  }))
 }
 
 function handleToggleJournalIntrusion() {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  const current = isJournalIntrusionEnabled.value
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        textJournal: {
-          ...activeCard.value.extensions?.airi?.textJournal,
-          injectJournalContext: !current,
-        },
-      },
+  updateAiriExtension(current => ({
+    textJournal: {
+      ...current.textJournal,
+      injectJournalContext: !isJournalIntrusionEnabled.value,
     },
-  } as any)
+  }))
 }
 
 function handleToggleArtistryIntrusion() {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  const current = isArtistryIntrusionEnabled.value
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        artistry: {
-          ...activeCard.value.extensions?.airi?.artistry,
-          injectArtistryContext: !current,
-        },
-      },
+  updateAiriExtension(current => ({
+    artistry: {
+      ...current.artistry,
+      injectArtistryContext: !isArtistryIntrusionEnabled.value,
     },
-  } as any)
+  }))
 }
 
 async function handleToggleArtistry() {
@@ -185,38 +144,21 @@ async function handleToggleArtistry() {
 }
 
 function handleSetSpawnMode(mode: 'bg' | 'widget' | 'inline') {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        artistry: {
-          ...activeCard.value.extensions?.airi?.artistry,
-          spawnMode: mode,
-        },
-      },
+  updateAiriExtension(current => ({
+    artistry: {
+      ...current.artistry,
+      spawnMode: mode,
     },
-  } as any)
+  }))
 }
 
 function handleToggleHeartbeats() {
-  if (!activeCardId.value || !activeCard.value)
-    return
-  const current = isHeartbeatsEnabled.value
-  airiCardStore.updateCard(activeCardId.value, {
-    extensions: {
-      ...activeCard.value.extensions,
-      airi: {
-        ...activeCard.value.extensions?.airi,
-        heartbeats: {
-          ...activeCard.value.extensions?.airi?.heartbeats,
-          enabled: !current,
-        },
-      },
+  updateAiriExtension(current => ({
+    heartbeats: {
+      ...current.heartbeats!,
+      enabled: !isHeartbeatsEnabled.value,
     },
-  } as any)
+  }))
 }
 </script>
 

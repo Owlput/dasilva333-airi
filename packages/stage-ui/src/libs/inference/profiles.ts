@@ -94,7 +94,10 @@ export function activeProfileId(providerId: string): ProviderProfileId {
 
 /** Remember which profile this provider should use. */
 export function setActiveProfile(providerId: string, id: ProviderProfileId): void {
-  writeActive({ ...readActive(), [providerId]: id })
+  writeActive({
+    ...readActive(),
+    [providerId]: id,
+  })
 }
 
 /** The provider behind an id, or a failure naming why the question cannot be answered. */
@@ -108,7 +111,9 @@ async function providerFor(providerId: string) {
   catch (error) {
     return {
       ok: false as const,
-      issues: [{ code: 'PROVIDER_UNKNOWN', message: (error as Error).message }],
+      issues: [
+        { code: 'PROVIDER_UNKNOWN', message: (error as Error).message },
+      ],
       code: 'PROVIDER_UNKNOWN',
       message: (error as Error).message,
     }
@@ -132,7 +137,9 @@ export async function listProfiles(providerId: string): Promise<ProviderProfileD
     return []
 
   const result = await resolved.provider.listProfiles?.()
-  return result?.ok ? result.value : []
+  return result?.ok
+    ? result.value
+    : []
 }
 
 /** Whether a provider that declares a form can actually store one. */
@@ -151,7 +158,9 @@ export async function readProfile(providerId: string, id: ProviderProfileId): Pr
   if (!result) {
     return {
       ok: false,
-      issues: [{ code: 'PROVIDER_CANNOT_READ', message: `"${providerId}" does not report profile values.` }],
+      issues: [
+        { code: 'PROVIDER_CANNOT_READ', message: `"${providerId}" does not report profile values.` },
+      ],
       code: 'PROVIDER_CANNOT_READ',
       message: `"${providerId}" does not report profile values.`,
     }
@@ -177,12 +186,16 @@ export async function saveProfile(
     id,
     values,
     // `''` is a real answer — it clears the name — so only an absent argument is absent.
-    displayName === undefined ? undefined : { displayName },
+    displayName === undefined
+      ? undefined
+      : { displayName },
   )
   if (!result) {
     return {
       ok: false,
-      issues: [{ code: 'PROVIDER_CANNOT_STORE', message: `"${providerId}" cannot store profiles.` }],
+      issues: [
+        { code: 'PROVIDER_CANNOT_STORE', message: `"${providerId}" cannot store profiles.` },
+      ],
       code: 'PROVIDER_CANNOT_STORE',
       message: `"${providerId}" cannot store profiles.`,
     }
@@ -203,7 +216,9 @@ export async function removeProfile(providerId: string, id: ProviderProfileId): 
   if (!result) {
     return {
       ok: false,
-      issues: [{ code: 'PROVIDER_CANNOT_STORE', message: `"${providerId}" cannot remove profiles.` }],
+      issues: [
+        { code: 'PROVIDER_CANNOT_STORE', message: `"${providerId}" cannot remove profiles.` },
+      ],
       code: 'PROVIDER_CANNOT_STORE',
       message: `"${providerId}" cannot remove profiles.`,
     }
@@ -217,7 +232,10 @@ export async function removeProfile(providerId: string, id: ProviderProfileId): 
     writeActive(binding)
   }
 
-  return { ok: true, profile: { id } }
+  return {
+    ok: true,
+    profile: { id },
+  }
 }
 
 /** Turn a provider's refusal into the form's vocabulary, keeping its field-level issues. */
@@ -231,7 +249,9 @@ function failureOf(
     ? raw.map((issue) => {
         const one = issue as { field?: string, code?: string, message?: string }
         return {
-          ...(one.field ? { field: one.field } : {}),
+          ...(one.field
+            ? { field: one.field }
+            : {}),
           code: one.code ?? code,
           message: one.message ?? message,
         }

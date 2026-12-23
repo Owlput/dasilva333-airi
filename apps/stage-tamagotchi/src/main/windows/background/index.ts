@@ -54,7 +54,7 @@ export function setupBackgroundWindow(): BackgroundWindowManager {
 
     // The quit gate reads this tag rather than keeping a parallel list of windows that could drift from the
     // windows that actually exist.
-    ;(window as unknown as Record<string, unknown>)[BACKGROUND_WINDOW_TAG] = true
+    Object.assign(window, { [BACKGROUND_WINDOW_TAG]: true })
 
     await load(window, baseUrl(resolve(getElectronMainDirname(), '..', 'renderer'), 'background.html'))
     return window
@@ -84,7 +84,9 @@ export function setupBackgroundWindow(): BackgroundWindowManager {
 
     async ensure() {
       const ok = await lifecycle.acquire(RENDERER_REQUEST_REASON)
-      return ok ? (reusable.getExistingWindow() ?? null) : null
+      return ok
+        ? (reusable.getExistingWindow() ?? null)
+        : null
     },
 
     get: () => reusable.getExistingWindow(),

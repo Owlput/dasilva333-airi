@@ -81,5 +81,8 @@ export function mergeLoadedSessionMessages(storedMessages: ChatHistoryItem[], cu
     return true
   })
 
-  return [...storedMessages, ...finalNewMessages]
+  return [
+    ...storedMessages,
+    ...finalNewMessages,
+  ]
 }

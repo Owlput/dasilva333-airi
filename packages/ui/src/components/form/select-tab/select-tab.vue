@@ -30,16 +30,30 @@ const isDisabled = computed(() => props.disabled || props.readonly)
 
 const sizeClasses = computed(() =>
   props.size === 'sm'
-    ? ['py-2', props.compact ? 'px-1.5' : 'px-3', 'text-[11px]', 'rounded-md']
-    : ['py-2.5', props.compact ? 'px-2' : 'px-3.5', 'text-sm', 'rounded-md'],
+    ? [
+        'py-2',
+        props.compact ? 'px-1.5' : 'px-3',
+        'text-[11px]',
+        'rounded-md',
+      ]
+    : [
+        'py-2.5',
+        props.compact ? 'px-2' : 'px-3.5',
+        'text-sm',
+        'rounded-md',
+      ],
 )
 
 const rootStyle = computed(() => ({
   '--select-tab-count': String(itemCount.value),
   '--select-tab-active-index': String(Math.max(activeIndex.value, 0)),
-  '--select-tab-padding': props.size === 'sm' ? '0px' : '0px',
+  '--select-tab-padding': props.size === 'sm'
+    ? '0px'
+    : '0px',
   '--select-tab-gap': '0.25rem',
-  '--select-tab-indicator-opacity': activeIndex.value === -1 ? '0' : '1',
+  '--select-tab-indicator-opacity': activeIndex.value === -1
+    ? '0'
+    : '1',
 }))
 </script>
 

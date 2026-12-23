@@ -21,7 +21,14 @@ const ollamaFields = {
     control: 'select',
     labelKey: commonFieldKey('thinking-mode.label'),
     descriptionKey: commonFieldKey('thinking-mode.description'),
-    options: ['auto', 'disable', 'enable', 'low', 'medium', 'high'].map(value => ({
+    options: [
+      'auto',
+      'disable',
+      'enable',
+      'low',
+      'medium',
+      'high',
+    ].map(value => ({
       labelKey: commonFieldKey(`thinking-mode.options.${value}`),
       value,
     })),
@@ -111,25 +118,37 @@ export const providerOllama = defineProvider<OllamaConfig>({
         name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
         validator: async (config) => {
           const errors: Array<{ error: unknown }> = []
-          const baseUrl = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
+          const baseUrl = typeof config.baseUrl === 'string'
+            ? config.baseUrl.trim()
+            : ''
 
-          if (!baseUrl)
-            errors.push({ error: new Error('Base URL is required.') })
+          if (!baseUrl) {
+            errors.push({
+              error: new Error('Base URL is required.'),
+            })
+          }
 
           if (baseUrl) {
             try {
               const parsed = new URL(baseUrl)
-              if (!parsed.host)
-                errors.push({ error: new Error('Base URL is not absolute. Check your input.') })
+              if (!parsed.host) {
+                errors.push({
+                  error: new Error('Base URL is not absolute. Check your input.'),
+                })
+              }
             }
             catch {
-              errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
+              errors.push({
+                error: new Error('Base URL is invalid. It must be an absolute URL.'),
+              })
             }
           }
 
           return {
             errors,
-            reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
             reasonKey: '',
             valid: errors.length === 0,
           }

@@ -1,5 +1,7 @@
 import type { SourceDeclaration, SourceRequirement } from './source'
 
+import { errorMessageFrom } from '@moeru/std'
+
 export interface TimeSpan {
   startMs: number
   endMs: number
@@ -270,7 +272,5 @@ export class MultimodalError extends Error {
 }
 
 export function errorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : String(error)
+  return errorMessageFrom(error) ?? (String(error))
 }

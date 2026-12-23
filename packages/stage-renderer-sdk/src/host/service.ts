@@ -254,7 +254,11 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
       }
     }
 
-    const entry: ChannelEntry = { windowId, driverId, handlers: new Set() }
+    const entry: ChannelEntry = {
+      windowId,
+      driverId,
+      handlers: new Set(),
+    }
     channels.set(key, entry)
 
     return {
@@ -275,8 +279,12 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
     const resolution = await registry.resolveEntrypoint({
       driverId: request.driverId,
       kind: ModelDriverEntryKind.PROVIDER,
-      ...(request.surface !== undefined ? { surface: request.surface } : {}),
-      ...(request.purpose !== undefined ? { purpose: request.purpose } : {}),
+      ...(request.surface !== undefined
+        ? { surface: request.surface }
+        : {}),
+      ...(request.purpose !== undefined
+        ? { purpose: request.purpose }
+        : {}),
     })
 
     if (!resolution.ok) {
@@ -308,8 +316,12 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
         requestId,
         driverId: request.driverId,
         specifier,
-        ...(request.surface !== undefined ? { surface: request.surface } : {}),
-        ...(request.purpose !== undefined ? { purpose: request.purpose } : {}),
+        ...(request.surface !== undefined
+          ? { surface: request.surface }
+          : {}),
+        ...(request.purpose !== undefined
+          ? { purpose: request.purpose }
+          : {}),
       })
 
       if (!delivered) {
@@ -322,7 +334,10 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
     if (!answer || !answer.ok)
       return { ok: false, reason: RendererRequestRefusal.ENTRY_FAILED }
 
-    return { ok: true, channel: channelFor(windowId, request.driverId) }
+    return {
+      ok: true,
+      channel: channelFor(windowId, request.driverId),
+    }
   }
 
   function snapshot(): ModelDriverHostState {
@@ -371,7 +386,9 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
 
       registry.forgetManagerChannels(windowId)
 
-      for (const key of [...channels.keys()]) {
+      for (const key of [
+        ...channels.keys(),
+      ]) {
         if (key.startsWith(`${windowId}\u0000`))
           channels.delete(key)
       }
@@ -422,7 +439,9 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
         return fail(ContractFailureCode.INTERNAL, `Mount \`${mountId}\` is not live in this window`)
 
       const result = await mounts.unregister(mountId)
-      return result.ok ? okVoid() : result
+      return result.ok
+        ? okVoid()
+        : result
     },
 
     async reportReadiness(windowId, request) {
@@ -431,7 +450,9 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
         return fail(ContractFailureCode.INTERNAL, `Mount \`${request.mountId}\` is not live in this window`)
 
       const updated = await mounts.update(request.mountId, { readiness: request.readiness })
-      return updated.ok ? okVoid() : updated
+      return updated.ok
+        ? okVoid()
+        : updated
     },
 
     async submitCue(windowId, envelope, sendOptions) {
@@ -443,7 +464,9 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
         ok: true,
         value: {
           nonce: submitted.value.nonce,
-          ...(submitted.value.immediate ? { settledImmediately: submitted.value.immediate } : {}),
+          ...(submitted.value.immediate
+            ? { settledImmediately: submitted.value.immediate }
+            : {}),
         },
       }
     },
@@ -462,7 +485,9 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
 
       scheduler.clearTimeout(pending.timer)
       pendingEntries.delete(payload.requestId)
-      pending.resolve(payload.error ? { ok: false, message: payload.error.message } : { ok: true })
+      pending.resolve(payload.error
+        ? { ok: false, message: payload.error.message }
+        : { ok: true })
       return okVoid()
     },
 
@@ -485,7 +510,9 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
 
     async deliverPromptResolution(_windowId, payload) {
       // Two kinds of window can run a driver's code: the channel's, and a mount's; neither implies the other.
-      const channelWindows = [...channels.entries()]
+      const channelWindows = [
+        ...channels.entries(),
+      ]
         .filter(([, channel]) => channel.driverId === payload.driverId)
         .map(([key]) => key.slice(0, key.indexOf('\u0000')))
       const mountWindows = (await mounts.findBy({ modelDriverId: payload.driverId }))
@@ -493,7 +520,10 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
 
       // Addressed by driver, not broadcast: a window with no entry to hand it to drops it.
       let delivered = 0
-      for (const target of new Set([...channelWindows, ...mountWindows])) {
+      for (const target of new Set([
+        ...channelWindows,
+        ...mountWindows,
+      ])) {
         const landed = transport.push(target, {
           kind: 'prompt-resolution',
           driverId: payload.driverId,
@@ -510,11 +540,17 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
         )
       }
 
-      return { ok: true, value: { delivered } }
+      return {
+        ok: true,
+        value: { delivered },
+      }
     },
   }
 }
 
 function fail(code: ContractFailureCode, message: string): { ok: false, error: { code: ContractFailureCode, message: string } } {
-  return { ok: false, error: { code, message } }
+  return {
+    ok: false,
+    error: { code, message },
+  }
 }

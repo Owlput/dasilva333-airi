@@ -65,7 +65,7 @@ function clearPacerTimer() {
 }
 
 // ── Sentence Sync & Micro-Pacer BroadcastChannel ──────────────────────────────
-const { data: captionBroadcast } = useBroadcastChannel<any, any>({
+const { data: captionBroadcast } = useBroadcastChannel<unknown, unknown>({
   name: 'airi-caption-overlay',
 })
 
@@ -142,14 +142,24 @@ function initParticles(type: string | null, width: number, height: number) {
   if (!type)
     return
 
-  const count = type === 'rain' ? 14 : type === 'hearts' ? 8 : type === 'stars' ? 7 : 6
+  const count = type === 'rain'
+    ? 14
+    : type === 'hearts'
+      ? 8
+      : type === 'stars'
+        ? 7
+        : 6
   for (let i = 0; i < count; i++) {
     particles.push({
       x: (Math.random() - 0.5) * (width * 0.75),
       y: (Math.random() - 0.5) * (height * 0.6) - height / 2,
       vx: (Math.random() - 0.5) * 12,
-      vy: type === 'rain' ? 45 + Math.random() * 30 : -15 - Math.random() * 20,
-      size: type === 'rain' ? 5 + Math.random() * 3 : 6 + Math.random() * 4,
+      vy: type === 'rain'
+        ? 45 + Math.random() * 30
+        : -15 - Math.random() * 20,
+      size: type === 'rain'
+        ? 5 + Math.random() * 3
+        : 6 + Math.random() * 4,
       alpha: 0.2 + Math.random() * 0.6,
       maxAlpha: 0.6 + Math.random() * 0.4,
       phase: Math.random() * Math.PI * 2,
@@ -464,7 +474,9 @@ function renderFrame(nowMs: number) {
   let currentLine = ''
 
   for (const word of words) {
-    const testLine = currentLine ? `${currentLine} ${word}` : word
+    const testLine = currentLine
+      ? `${currentLine} ${word}`
+      : word
     if (ctx.measureText(testLine).width > maxTextW && currentLine) {
       lines.push(currentLine)
       currentLine = word

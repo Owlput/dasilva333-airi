@@ -119,7 +119,10 @@ export function useLive2dTranslator(modelIdRef: { value: string }) {
           if (resp.ok) {
             const data = await resp.json()
             if (Array.isArray(data) && Array.isArray(data[0])) {
-              const res = data[0].map((p: any) => p[0]).join('').trim()
+              const res = data[0]
+                .map((p: unknown) => Array.isArray(p) && typeof p[0] === 'string' ? p[0] : '')
+                .join('')
+                .trim()
               if (res) {
                 translationCache.value[raw] = res
                 translatedCount++

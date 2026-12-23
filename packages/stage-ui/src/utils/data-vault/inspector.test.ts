@@ -14,7 +14,9 @@ describe('data-vault inspector (Pre-Import Inspection & Inline Alignment)', () =
           characters: {
             'default': {
               activeSessionId: 'sess-def',
-              sessions: { 'sess-def': { messageCount: 165, updatedAt: 1000 } },
+              sessions: {
+                'sess-def': { messageCount: 165, updatedAt: 1000 },
+              },
             },
             'orphan-yuriel': {
               activeSessionId: 'sess-yur-1',
@@ -28,17 +30,29 @@ describe('data-vault inspector (Pre-Import Inspection & Inline Alignment)', () =
         sessions: {
           'sess-yur-1': {
             meta: { sessionId: 'sess-yur-1', characterId: 'orphan-yuriel' },
-            messages: [{ id: 'm-1', role: 'assistant', content: 'Hi Sorako, I am Yuriel!' }],
+            messages: [
+              { id: 'm-1', role: 'assistant', content: 'Hi Sorako, I am Yuriel!' },
+            ],
           },
         },
       },
       memory: {
         format: 'airi-memory:v2',
         shortTermBlocks: [
-          { id: 'stmm-1', characterId: 'orphan-yuriel', characterName: 'Yuriel', summary: 'Day 1' },
+          {
+            id: 'stmm-1',
+            characterId: 'orphan-yuriel',
+            characterName: 'Yuriel',
+            summary: 'Day 1',
+          },
         ],
         journalEntries: [
-          { id: 'ltmm-1', characterId: 'orphan-yuriel', characterName: 'Yuriel', content: 'Journal' },
+          {
+            id: 'ltmm-1',
+            characterId: 'orphan-yuriel',
+            characterName: 'Yuriel',
+            content: 'Journal',
+          },
         ],
       },
     }
@@ -47,7 +61,10 @@ describe('data-vault inspector (Pre-Import Inspection & Inline Alignment)', () =
 
     // User only has 'default' (ReLU) installed
     const installedCards = new Map<string, any>([
-      ['default', { name: 'ReLU', nickname: 'ReLU' }],
+      [
+        'default',
+        { name: 'ReLU', nickname: 'ReLU' },
+      ],
     ])
 
     const report = await inspectImportPayload([zipBlob], installedCards)
@@ -73,7 +90,9 @@ describe('data-vault inspector (Pre-Import Inspection & Inline Alignment)', () =
         characters: {
           'orphan-yuriel': {
             activeSessionId: 'sess-1',
-            sessions: { 'sess-1': { messageCount: 10 } },
+            sessions: {
+              'sess-1': { messageCount: 10 },
+            },
           },
         },
       },
@@ -83,7 +102,10 @@ describe('data-vault inspector (Pre-Import Inspection & Inline Alignment)', () =
     const charactersJson = JSON.stringify({
       format: 'airi-characters:v1',
       cards: [
-        ['orphan-yuriel', { name: 'Yuriel' }],
+        [
+          'orphan-yuriel',
+          { name: 'Yuriel' },
+        ],
       ],
     })
 
@@ -106,7 +128,12 @@ describe('data-vault inspector (Pre-Import Inspection & Inline Alignment)', () =
 
   it('re-keys data when user chooses "link" to an existing companion', () => {
     const rawPayload: any = {
-      manifest: { schemaVersion: 1, app: 'airi', createdAt: '', domains: ['chat-sessions', 'memory'] },
+      manifest: {
+        schemaVersion: 1,
+        app: 'airi',
+        createdAt: '',
+        domains: ['chat-sessions', 'memory'],
+      },
       chatSessions: {
         format: 'chat-sessions-index:v1',
         index: {
@@ -152,23 +179,28 @@ describe('data-vault inspector (Pre-Import Inspection & Inline Alignment)', () =
     })
 
     // Orphan character is deleted from chat index
-    expect(aligned.chatSessions.index.characters['orphan-yuriel']).toBeUndefined()
+    expect(aligned.chatSessions!.index.characters['orphan-yuriel']).toBeUndefined()
 
     // Sessions moved into 'default'
-    expect(aligned.chatSessions.index.characters.default.sessions['sess-yur-1']).toBeDefined()
-    expect(aligned.chatSessions.index.characters.default.sessions['sess-yur-1'].characterId).toBe('default')
-    expect(aligned.chatSessions.sessions['sess-yur-1'].meta.characterId).toBe('default')
+    expect(aligned.chatSessions!.index.characters.default.sessions['sess-yur-1']).toBeDefined()
+    expect(aligned.chatSessions!.index.characters.default.sessions['sess-yur-1'].characterId).toBe('default')
+    expect(aligned.chatSessions!.sessions['sess-yur-1'].meta.characterId).toBe('default')
 
     // Memory re-keyed
-    expect(aligned.memory.shortTermBlocks[0].characterId).toBe('default')
-    expect(aligned.memory.journalEntries[0].characterId).toBe('default')
-    expect(aligned.memory.lifetimeArtifacts.default).toBeDefined()
-    expect(aligned.memory.lifetimeArtifacts['orphan-yuriel']).toBeUndefined()
+    expect(aligned.memory!.shortTermBlocks![0].characterId).toBe('default')
+    expect(aligned.memory!.journalEntries![0].characterId).toBe('default')
+    expect(aligned.memory!.lifetimeArtifacts!.default).toBeDefined()
+    expect(aligned.memory!.lifetimeArtifacts!['orphan-yuriel']).toBeUndefined()
   })
 
   it('synthesizes new companion card when user chooses "recreate"', () => {
     const rawPayload: any = {
-      manifest: { schemaVersion: 1, app: 'airi', createdAt: '', domains: ['chat-sessions'] },
+      manifest: {
+        schemaVersion: 1,
+        app: 'airi',
+        createdAt: '',
+        domains: ['chat-sessions'],
+      },
       characters: [],
       chatSessions: {
         format: 'chat-sessions-index:v1',

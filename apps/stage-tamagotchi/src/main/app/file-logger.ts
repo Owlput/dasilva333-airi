@@ -1,3 +1,4 @@
+import { mkdir, open, stat } from 'node:fs/promises'
 /**
  * File Logger for Electron Main Process
  *
@@ -21,10 +22,9 @@
  * })
  * ```
  */
-
-import { mkdir, open, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { errorMessageFrom } from '@moeru/std'
 import { app } from 'electron'
 
 // ============================================================================
@@ -71,7 +71,7 @@ export const nullFileLoggerHandle: FileLoggerHandle = {
  * Extracts a human-readable error message from an unknown error object.
  */
 function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessageFrom(error) ?? (String(error))
 }
 
 /**
@@ -154,7 +154,9 @@ export async function setupFileLogger(): Promise<FileLoggerHandle> {
         return
       }
 
-      const normalizedContent = content.endsWith('\n') ? content : `${content}\n`
+      const normalizedContent = content.endsWith('\n')
+        ? content
+        : `${content}\n`
 
       try {
         await fileHandle.appendFile(normalizedContent)
@@ -181,11 +183,18 @@ export async function setupFileLogger(): Promise<FileLoggerHandle> {
       }
 
       const size = await getLogFileSize(logFilePath)
-      const sizeInfo = size !== null ? ` (${(size / 1024).toFixed(2)} KB)` : ''
+      const sizeInfo = size !== null
+        ? ` (${(size / 1024).toFixed(2)} KB)`
+        : ''
       console.info(`[FileLogger] Session log file: ${logFilePath}${sizeInfo}`)
     }
 
-    return { logFilePath, logFileFd, appendLog, close }
+    return {
+      logFilePath,
+      logFileFd,
+      appendLog,
+      close,
+    }
   }
   catch (error) {
     const message = getErrorMessage(error)

@@ -34,11 +34,10 @@ import './support/runtime'
 const gpu = gpuFacts()
 
 if (!gpu.available) {
-  // No adapter. The suite cannot tag anything, but it can — and should — assert
-  // *how* the provider says no. The WASM path used to be attempted anyway, ask for
+  // No adapter. The suite cannot tag anything, but it should assert *how* the
+  // provider says no. The WASM path used to be attempted anyway, ask for
   // `model_quantized.onnx` (which no tagger repository ships), and surface the
-  // resulting 404 as a bare "Failed to fetch", indistinguishable from a network
-  // fault. The refusal is the behaviour worth pinning here.
+  // resulting 404 as a bare "Failed to fetch" like a network fault. Pin the refusal.
   describe('the local vision tagger without an adapter', () => {
     it('declares the WebGPU requirement that the refusal enforces', () => {
       expect(LOCAL_VISION_PROVIDER_MANIFEST.requirements.webgpu).toBe(true)

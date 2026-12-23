@@ -42,19 +42,14 @@ export function setupTray(params: {
   serverChannel: ServerChannel
   i18n: I18n
   appConfig: Config<typeof globalAppConfigSchema>
-  getConfig: () => any
-  updateConfig: (config: any) => void
+  getConfig: () => unknown
+  updateConfig: (config: unknown) => void
 }): void {
   once(() => {
     const trayImage = nativeImage.createFromPath(isMacOS ? macOSTrayIcon : icon).resize({ width: 16 })
     trayImage.setTemplateImage(isMacOS)
 
     const appTray = new Tray(trayImage)
-    onAppBeforeQuit(() => {
-      rebuildContextMenu.cancel()
-      appTray.destroy()
-    })
-
     const rebuildContextMenu = debounce((): void => {
       if (!appTray || appTray.isDestroyed() || !params.mainWindow || params.mainWindow.isDestroyed())
         return
@@ -99,11 +94,26 @@ export function setupTray(params: {
           },
         },
         { type: 'separator' },
-        { label: 'Control Strip Settings', click: () => void params.customizerWindow.toggleVisibility() },
-        { label: 'Companion Wizard', click: () => void params.onboardingWindow.openWindow('/onboarding-v3') },
-        { label: 'AnimaDex Wizard', click: () => void params.settingsWindow.openWindow('/settings/airi-card/guided').catch(err => console.error('[Tray] Failed to open AnimaDex wizard:', err)) },
-        { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.settings'), click: () => void params.settingsWindow.openWindow('/settings').catch(err => console.error('[Tray] Failed to open settings window:', err)) },
-        { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.about'), click: () => params.aboutWindow().then(window => toggleWindowShow(window)) },
+        {
+          label: 'Control Strip Settings',
+          click: () => void params.customizerWindow.toggleVisibility(),
+        },
+        {
+          label: 'Companion Wizard',
+          click: () => void params.onboardingWindow.openWindow('/onboarding-v3'),
+        },
+        {
+          label: 'AnimaDex Wizard',
+          click: () => void params.settingsWindow.openWindow('/settings/airi-card/guided').catch(err => console.error('[Tray] Failed to open AnimaDex wizard:', err)),
+        },
+        {
+          label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.settings'),
+          click: () => void params.settingsWindow.openWindow('/settings').catch(err => console.error('[Tray] Failed to open settings window:', err)),
+        },
+        {
+          label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.about'),
+          click: () => params.aboutWindow().then(window => toggleWindowShow(window)),
+        },
         { type: 'separator' },
         {
           label: 'Toggle Developer Tools',
@@ -119,11 +129,19 @@ export function setupTray(params: {
           },
         },
         { type: 'separator' },
-        { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.quit'), click: () => app.quit() },
+        {
+          label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.quit'),
+          click: () => app.quit(),
+        },
       ])
 
       appTray.setContextMenu(contextMenu)
     }, 50)
+
+    onAppBeforeQuit(() => {
+      rebuildContextMenu.cancel()
+      appTray.destroy()
+    })
 
     rebuildContextMenu()
 

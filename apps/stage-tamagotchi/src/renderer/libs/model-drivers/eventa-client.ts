@@ -49,7 +49,7 @@ export type RendererEventContext = ReturnType<typeof createContext>['context']
  * today, `broadcast-channel` or `event-target` for Web/Pocket (P2-D13) — and the client itself never learns which one
  * it is talking to. Narrowing this back to `RendererEventContext` would make a second transport a second client.
  */
-export type HostClientContext = EventContext<any, any>
+export type HostClientContext = EventContext<unknown, unknown>
 
 /** The host client, over the typed IPC this app ships. */
 export function createEventaHostClient(context: HostClientContext): HostClient {

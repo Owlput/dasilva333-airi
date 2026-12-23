@@ -44,14 +44,25 @@ describe('provider plugin contract', () => {
   })
 
   it('reads a plugin from a module namespace or from a bare plugin', () => {
-    const plugin = defineProviderPlugin({ id: 'provider-x', providers: [{ id: 'x' }] })
+    const plugin = defineProviderPlugin({
+      id: 'provider-x',
+      providers: [
+        { id: 'x' },
+      ],
+    })
 
-    expect(providerPluginsOf({ './plugin.ts': { default: plugin } })).toEqual([plugin])
+    expect(providerPluginsOf({
+      './plugin.ts': { default: plugin },
+    })).toEqual([plugin])
     expect(providerPluginsOf({ './plugin.ts': plugin })).toEqual([plugin])
   })
 
   it('ignores a module that exports no plugin', () => {
-    expect(providerPluginsOf({ './plugin.ts': { default: { nope: true } } })).toEqual([])
+    expect(providerPluginsOf({
+      './plugin.ts': {
+        default: { nope: true },
+      },
+    })).toEqual([])
     expect(isProviderPlugin({ apiVersion: 1, id: 'x' })).toBe(false)
   })
 
@@ -61,27 +72,43 @@ describe('provider plugin contract', () => {
 
     const plugin = defineProviderPlugin({
       id: 'provider-x',
-      providers: [{ id: 'x' }],
+      providers: [
+        { id: 'x' },
+      ],
       install(host) {
         seen.push(`providers:${providers.length}`)
         host.addService('streamInputTranscription', 'impl')
       },
     })
 
-    const result = installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+    const result = installProviderPlugins({
+      './plugin.ts': { default: plugin },
+    }, host)
 
     expect(result.installed).toEqual([plugin])
     expect(result.skipped).toEqual([])
     expect(seen).toEqual(['providers:1'])
-    expect(providers).toEqual([{ id: 'x' }])
+    expect(providers).toEqual([
+      { id: 'x' },
+    ])
     expect(services.get('streamInputTranscription')).toBe('impl')
   })
 
   it('skips a plugin authored against another api version', () => {
     const { host, providers } = createHost()
-    const plugin = { ...defineProviderPlugin({ id: 'provider-x', providers: [{ id: 'x' }] }), apiVersion: PROVIDER_PLUGIN_API + 1 }
+    const plugin = {
+      ...defineProviderPlugin({
+        id: 'provider-x',
+        providers: [
+          { id: 'x' },
+        ],
+      }),
+      apiVersion: PROVIDER_PLUGIN_API + 1,
+    }
 
-    const result = installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+    const result = installProviderPlugins({
+      './plugin.ts': { default: plugin },
+    }, host)
 
     expect(result.installed).toEqual([])
     expect(result.skipped).toEqual([plugin])
@@ -97,11 +124,25 @@ describe('pulling provider plugins', () => {
     const result = await pullProviderPlugins({
       './b/plugin.ts': async () => {
         loaded.push('b')
-        return { default: defineProviderPlugin({ id: 'provider-b', providers: [{ id: 'b' }] }) }
+        return {
+          default: defineProviderPlugin({
+            id: 'provider-b',
+            providers: [
+              { id: 'b' },
+            ],
+          }),
+        }
       },
       './a/plugin.ts': async () => {
         loaded.push('a')
-        return { default: defineProviderPlugin({ id: 'provider-a', providers: [{ id: 'a' }] }) }
+        return {
+          default: defineProviderPlugin({
+            id: 'provider-a',
+            providers: [
+              { id: 'a' },
+            ],
+          }),
+        }
       },
     }, host)
 
@@ -109,7 +150,10 @@ describe('pulling provider plugins', () => {
     expect(loaded.sort()).toEqual(['a', 'b'])
     expect(result.installed.map(plugin => plugin.id)).toEqual(['provider-a', 'provider-b'])
     expect(result.failed).toEqual([])
-    expect(providers).toEqual([{ id: 'a' }, { id: 'b' }])
+    expect(providers).toEqual([
+      { id: 'a' },
+      { id: 'b' },
+    ])
   })
 
   it('keeps the plugins that loaded when one module rejects', async () => {
@@ -119,13 +163,22 @@ describe('pulling provider plugins', () => {
       './broken/plugin.ts': async () => {
         throw new Error('chunk failed to load')
       },
-      './ok/plugin.ts': async () => ({ default: defineProviderPlugin({ id: 'provider-ok', providers: [{ id: 'ok' }] }) }),
+      './ok/plugin.ts': async () => ({
+        default: defineProviderPlugin({
+          id: 'provider-ok',
+          providers: [
+            { id: 'ok' },
+          ],
+        }),
+      }),
     }, host)
 
     expect(result.installed.map(plugin => plugin.id)).toEqual(['provider-ok'])
     expect(result.failed).toHaveLength(1)
     expect(result.failed[0]!.path).toBe('./broken/plugin.ts')
-    expect(providers).toEqual([{ id: 'ok' }])
+    expect(providers).toEqual([
+      { id: 'ok' },
+    ])
   })
 
   it('installs nothing when there is nothing to pull', async () => {
@@ -173,13 +226,19 @@ describe('provider plugin registry', () => {
       session: {},
       onCatalogueChange: () => bumps++,
     })
-    return { registry, bumps: () => bumps }
+    return {
+      registry,
+      bumps: () => bumps,
+    }
   }
 
   it('installs in order and answers owner per id', () => {
     const { registry } = createRegistry()
 
-    registry.host.addProviders([{ id: 'a' }, { id: 'b' }], 'owner-one')
+    registry.host.addProviders([
+      { id: 'a' },
+      { id: 'b' },
+    ], 'owner-one')
 
     expect(registry.providers().map(p => p.id)).toEqual(['a', 'b'])
     expect(registry.ownerOf('a')).toBe('owner-one')
@@ -189,21 +248,33 @@ describe('provider plugin registry', () => {
   it('refuses a duplicate id and records the collision against both owners', () => {
     const { registry } = createRegistry()
 
-    registry.host.addProviders([{ id: 'a' }], 'owner-one')
-    registry.host.addProviders([{ id: 'a' }, { id: 'b' }], 'owner-two')
+    registry.host.addProviders([
+      { id: 'a' },
+    ], 'owner-one')
+    registry.host.addProviders([
+      { id: 'a' },
+      { id: 'b' },
+    ], 'owner-two')
 
     // First wins; the loser's unique ids still land.
     expect(registry.providers().map(p => p.id)).toEqual(['a', 'b'])
     expect(registry.ownerOf('b')).toBe('owner-two')
-    expect(registry.collisions()).toEqual([{ id: 'a', kept: 'owner-one', rejected: 'owner-two' }])
+    expect(registry.collisions()).toEqual([
+      { id: 'a', kept: 'owner-one', rejected: 'owner-two' },
+    ])
   })
 
   it('removeByOwner withdraws exactly that contribution and bumps once', () => {
     const { registry, bumps } = createRegistry()
     setProviderPluginService('embeddingSearchWorker', { worker: 'x' }, 'owner-one')
     setProviderPluginService('exportMotionToVRMA', () => new Uint8Array(), 'owner-two')
-    registry.host.addProviders([{ id: 'a' }, { id: 'b' }], 'owner-one')
-    registry.host.addProviders([{ id: 'c' }], 'owner-two')
+    registry.host.addProviders([
+      { id: 'a' },
+      { id: 'b' },
+    ], 'owner-one')
+    registry.host.addProviders([
+      { id: 'c' },
+    ], 'owner-two')
     const bumpsAfterInstall = bumps()
 
     const removed = registry.removeByOwner('owner-one')
@@ -219,9 +290,13 @@ describe('provider plugin registry', () => {
 
   it('does not bump when nothing was added or removed', () => {
     const { registry, bumps } = createRegistry()
-    registry.host.addProviders([{ id: 'a' }], 'owner-one')
+    registry.host.addProviders([
+      { id: 'a' },
+    ], 'owner-one')
 
-    registry.host.addProviders([{ id: 'a' }], 'owner-one')
+    registry.host.addProviders([
+      { id: 'a' },
+    ], 'owner-one')
     registry.removeByOwner('nobody')
 
     expect(bumps()).toBe(1)
@@ -229,10 +304,14 @@ describe('provider plugin registry', () => {
 
   it('a provider id can be claimed again after its owner is withdrawn', () => {
     const { registry } = createRegistry()
-    registry.host.addProviders([{ id: 'a' }], 'owner-one')
+    registry.host.addProviders([
+      { id: 'a' },
+    ], 'owner-one')
     registry.removeByOwner('owner-one')
 
-    registry.host.addProviders([{ id: 'a' }], 'owner-two')
+    registry.host.addProviders([
+      { id: 'a' },
+    ], 'owner-two')
 
     expect(registry.ownerOf('a')).toBe('owner-two')
     expect(registry.collisions()).toEqual([])
@@ -240,7 +319,11 @@ describe('provider plugin registry', () => {
 
   it('keeps a session getter live', () => {
     let tag = 'first'
-    const registry = createProviderPluginRegistry<{ id: string }>({ session: () => ({ sessionId: () => tag }) })
+    const registry = createProviderPluginRegistry<{ id: string }>({
+      session: () => ({
+        sessionId: () => tag,
+      }),
+    })
 
     expect(registry.host.session.sessionId?.()).toBe('first')
     tag = 'second'
@@ -251,7 +334,9 @@ describe('provider plugin registry', () => {
     const { registry } = createRegistry()
     const plugin = defineProviderPlugin({
       id: 'provider-x',
-      providers: [{ id: 'x' }],
+      providers: [
+        { id: 'x' },
+      ],
       install: scoped => scoped.addService('streamInputTranscription', () => {}),
     })
 
@@ -284,7 +369,9 @@ describe('per-record service ownership', () => {
       install: scoped => scoped.addService('embeddingSearchWorker', { worker: true }),
     })
 
-    installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+    installProviderPlugins({
+      './plugin.ts': { default: plugin },
+    }, host)
 
     expect(getProviderPluginService('embeddingSearchWorker')).toEqual({ worker: true })
     expect(getProviderPluginServiceOwner('embeddingSearchWorker')).toBe('provider-owned')
@@ -299,7 +386,9 @@ describe('per-record service ownership', () => {
       install: scoped => scoped.addService('exportMotionToVRMA', () => new Uint8Array(), 'addr:override'),
     })
 
-    installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+    installProviderPlugins({
+      './plugin.ts': { default: plugin },
+    }, host)
 
     expect(getProviderPluginServiceOwner('exportMotionToVRMA')).toBe('addr:override')
   })
@@ -310,9 +399,11 @@ describe('per-record service ownership', () => {
       addProviders() {},
       addService() {},
       get session() {
-        return { current: () => sessionValue }
+        return {
+          current: () => sessionValue,
+        }
       },
-    } as unknown as ProviderPluginHost<{ id: string }>
+    } as ProviderPluginHost<{ id: string }>
     let scopedHost: ProviderPluginHost<{ id: string }> | undefined
     const plugin = defineProviderPlugin<{ id: string }>({
       id: 'provider-live',
@@ -322,11 +413,13 @@ describe('per-record service ownership', () => {
       },
     })
 
-    installProviderPlugins({ './plugin.ts': { default: plugin } }, host)
+    installProviderPlugins({
+      './plugin.ts': { default: plugin },
+    }, host)
     sessionValue = 'second'
 
     // Read at access time, not snapshot time: withServiceOwner keeps the getter live.
-    const session = scopedHost!.session as unknown as { current: () => string }
+    const session = scopedHost!.session as { current: () => string }
     expect(session.current()).toBe('second')
   })
 

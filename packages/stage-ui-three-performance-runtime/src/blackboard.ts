@@ -67,7 +67,10 @@ export const useBlackboardStore = defineStore('stage-performance-blackboard', ()
 
   function updateEmotion(id: string, emotion: Partial<BlackboardEmotionState>) {
     ensureActor(id)
-    actors.value[id].emotion = { ...actors.value[id].emotion, ...emotion }
+    actors.value[id].emotion = {
+      ...actors.value[id].emotion,
+      ...emotion,
+    }
   }
 
   function updateExpression(id: string, expression: string | null) {
@@ -82,12 +85,18 @@ export const useBlackboardStore = defineStore('stage-performance-blackboard', ()
 
   function updatePose(id: string, pose: Partial<BlackboardPoseState>) {
     ensureActor(id)
-    actors.value[id].pose = { ...actors.value[id].pose, ...pose }
+    actors.value[id].pose = {
+      ...actors.value[id].pose,
+      ...pose,
+    }
   }
 
   function updateSpeech(id: string, speech: Partial<BlackboardSpeechState>) {
     ensureActor(id)
-    actors.value[id].speech = { ...actors.value[id].speech, ...speech }
+    actors.value[id].speech = {
+      ...actors.value[id].speech,
+      ...speech,
+    }
   }
 
   function setFlag(id: string, key: string, value: string | number | boolean) {
@@ -113,7 +122,9 @@ export const useBlackboardStore = defineStore('stage-performance-blackboard', ()
   }
 
   function resetAll() {
-    actors.value = { default: createDefaultActorState() }
+    actors.value = {
+      default: createDefaultActorState(),
+    }
     activeActorId.value = 'default'
   }
 

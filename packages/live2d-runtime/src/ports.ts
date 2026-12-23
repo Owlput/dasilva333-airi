@@ -86,7 +86,9 @@ export interface IClock {
 }
 
 /** System wall clock. */
-export const systemClock: IClock = { now: () => Date.now() }
+export const systemClock: IClock = {
+  now: () => Date.now(),
+}
 
 /** Aggregate bag of every port a host can supply; all optional so hosts implement progressively. */
 export interface Live2DRuntimePorts {

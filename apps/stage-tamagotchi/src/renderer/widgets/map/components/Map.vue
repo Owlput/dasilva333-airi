@@ -86,7 +86,9 @@ const routePoints = computed(() => {
 const stopPoints = computed(() => (props.stops?.length ? props.stops : fallbackStops).map(clampPoint))
 
 const routePath = computed(() => routePoints.value
-  .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+  .map((point, index) => `${index === 0
+    ? 'M'
+    : 'L'} ${point.x} ${point.y}`)
   .join(' '))
 
 const mapStyle = computed(() => ({

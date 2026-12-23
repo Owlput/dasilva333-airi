@@ -1,13 +1,19 @@
+import { errorMessageFrom } from '@moeru/std'
+
 export type MarkerRecognition
   = | { kind: 'none' }
     | { kind: 'malformed', matchedText: string, reason: string }
     | { kind: 'candidate', matchedText: string, toolName: string, argumentsText: string }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 /**
  * Lenient JSON parser with recovery for unclosed quotes, brackets, braces,
  * and truncated trailing keys.
  */
-export function tryParseLenientJson(json: string): any {
+export function tryParseLenientJson(json: string): unknown {
   let sanitized = json.trim()
   if (!sanitized)
     return {}
@@ -59,7 +65,7 @@ export function recognizeToolMarker(input: string): MarkerRecognition {
   // Supports: <|tool:args|>, [call_tool:tool, args], and hybrid <|tool:args</tool_call>
   // Use non-greedy match and NO start-of-line anchor to allow finding markers within blocks.
   const match = input.match(/<\|([\w-]+):([^|]*?)(?:\|>|<\/tool_call>|$)/)
-    || input.match(/\[call_tool:([\w-]+),\s*([^\]]*?)(?:\]|<\/tool_call>|$)/)
+    || input.match(/\[call_tool:([\w-]+),([^\]]*?)(?:\]|<\/tool_call>|$)/)
     || input.match(/<tool_call>([\w-]+)\((.*?)\)<\/tool_call>/s)
     || input.match(/<tool_call>(\{.*?\})<\/tool_call>/s)
 
@@ -73,7 +79,7 @@ export function recognizeToolMarker(input: string): MarkerRecognition {
   if (potentialJson.startsWith('{')) {
     try {
       const parsed = tryParseLenientJson(potentialJson)
-      if (!parsed || typeof parsed !== 'object' || !parsed.name) {
+      if (!isRecord(parsed) || typeof parsed.name !== 'string' || !parsed.name) {
         return {
           kind: 'malformed',
           matchedText,
@@ -95,7 +101,7 @@ export function recognizeToolMarker(input: string): MarkerRecognition {
       return {
         kind: 'malformed',
         matchedText,
-        reason: `Failed to parse JSON tool call tag: ${e instanceof Error ? e.message : String(e)}`,
+        reason: `Failed to parse JSON tool call tag: ${errorMessageFrom(e) ?? (String(e))}`,
       }
     }
   }
@@ -104,7 +110,7 @@ export function recognizeToolMarker(input: string): MarkerRecognition {
     kind: 'candidate',
     matchedText,
     toolName: match[1],
-    argumentsText: match[2] || '',
+    argumentsText: matchedText.startsWith('[call_tool:') ? (match[2] || '').trimStart() : (match[2] || ''),
   }
 }
 
@@ -114,11 +120,11 @@ export function recognizeToolMarker(input: string): MarkerRecognition {
  * and nested JSON structures with truncation resilience.
  */
 export function parseBridgeArguments(argumentsText: string): Record<string, unknown> {
-  const args: Record<string, any> = {}
+  const args: Record<string, unknown> = {}
 
   // NOTICE: We allow unclosed quotes at the end of the string (?:'|$) to handle truncation gracefully.
   // We use a non-capturing group (?:...) for the alternatives to keep the group indexes for key/valDouble/etc consistent.
-  const kvRegex = /(?:^|[, \n\t]+)\s*([\w-]+)\s*[:=]\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|(\d+(?:\.\d+)?)|(true|false)|(\{.*(?:\}|$)|\[.*(?:\]|$)))/g
+  const kvRegex = /(?:^[ \t]*|[, \n\t]+)([\w-]+)\s*[:=]\s*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|(\d+(?:\.\d+)?)|(true|false)|(\{.*(?:\}|$)|\[.*(?:\]|$)))/g
   let kvMatch
 
   while ((kvMatch = kvRegex.exec(argumentsText)) !== null) {

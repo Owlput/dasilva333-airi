@@ -46,13 +46,18 @@ export function parseSpineActToken(token: string): SpineActParse | undefined {
     if (!verb)
       return
     if (verb === 'emotion' || verb === 'motion') {
-      const key = quoted ?? (bareValue && !pending ? bareValue : undefined)
+      const key = quoted ?? (bareValue && !pending
+        ? bareValue
+        : undefined)
       // Emotion/motion values must be quoted strings; a bare one is only acceptable when it is a plain word.
       if (key !== undefined && key.trim() !== '' && !seen.has(`${verb}:${key}`)) {
         seen.add(`${verb}:${key}`)
         // Keys the token never carried stay absent, not `undefined`-present: a stored or forwarded parse must
         // not grow modifier members that mean "unset" — the cue layer treats absent as "use the default".
-        const action: SpineActAction = { kind: verb, key: key.trim() }
+        const action: SpineActAction = {
+          kind: verb,
+          key: key.trim(),
+        }
         if (pending?.intensity !== undefined)
           action.intensity = pending.intensity
         if (pending?.durationMs !== undefined)
@@ -71,12 +76,24 @@ export function parseSpineActToken(token: string): SpineActParse | undefined {
     const [, key, dq, sq, num] = match
     if (key === 'intensity') {
       const value = Number(num ?? dq ?? sq)
-      pending = { key: '', intensity: Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : undefined, durationMs: pending?.durationMs }
+      pending = {
+        key: '',
+        intensity: Number.isFinite(value)
+          ? Math.min(Math.max(value, 0), 1)
+          : undefined,
+        durationMs: pending?.durationMs,
+      }
       continue
     }
     if (key === 'duration') {
       const value = Number(num ?? dq ?? sq)
-      pending = { key: '', durationMs: Number.isFinite(value) && value >= 0 ? Math.round(value * 1000) : undefined, intensity: pending?.intensity }
+      pending = {
+        key: '',
+        durationMs: Number.isFinite(value) && value >= 0
+          ? Math.round(value * 1000)
+          : undefined,
+        intensity: pending?.intensity,
+      }
       continue
     }
     if (key === 'emotion' || key === 'motion') {

@@ -8,8 +8,27 @@ import { spawnSync } from 'node:child_process'
 import { argv, cwd } from 'node:process'
 
 const ROOT = cwd()
-const SEARCH_ROOTS = ['apps', 'packages', 'plugins', 'services', 'integrations', 'docs']
-const IGNORE_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.nuxt', '.turbo', 'coverage', '.cache', 'out', '.vite'])
+const SEARCH_ROOTS = [
+  'apps',
+  'packages',
+  'plugins',
+  'services',
+  'integrations',
+  'docs',
+]
+const IGNORE_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  'coverage',
+  '.cache',
+  'out',
+  '.vite',
+])
 
 function walk(dir, out) {
   let entries = []
@@ -41,7 +60,9 @@ function walk(dir, out) {
 }
 
 function collectPackageJsonFiles() {
-  const files = [path.join(ROOT, 'package.json')]
+  const files = [
+    path.join(ROOT, 'package.json'),
+  ]
   for (const base of SEARCH_ROOTS) {
     const full = path.join(ROOT, base)
     if (fs.existsSync(full))
@@ -78,8 +99,12 @@ function collectFromExportsValue(value, out, source) {
 function collectEntryCandidates(pkg) {
   const out = []
   const pushIfString = (source, value) => {
-    if (typeof value === 'string' && value.trim())
-      out.push({ source, raw: value.trim() })
+    if (typeof value === 'string' && value.trim()) {
+      out.push({
+        source,
+        raw: value.trim(),
+      })
+    }
   }
 
   pushIfString('main', pkg.main)
@@ -128,7 +153,9 @@ function resolveParentDir(pkgDir, rawTarget) {
     return null
 
   const wildcardIndex = target.indexOf('*')
-  const logicalTarget = wildcardIndex >= 0 ? target.slice(0, wildcardIndex) : target
+  const logicalTarget = wildcardIndex >= 0
+    ? target.slice(0, wildcardIndex)
+    : target
   const abs = path.resolve(pkgDir, logicalTarget)
   const ext = path.extname(logicalTarget)
 

@@ -46,16 +46,20 @@ function connect() {
 function fakeWorker() {
   const calls = { postMessage: 0, terminate: 0 }
   const worker = {
+    onerror: null,
+    onmessage: null,
+    onmessageerror: null,
     postMessage: () => {
       calls.postMessage++
     },
+    dispatchEvent: () => true,
     addEventListener: () => {},
     removeEventListener: () => {},
     terminate: () => {
       calls.terminate++
     },
   }
-  return { calls, worker: worker as unknown as Worker }
+  return { calls, worker }
 }
 
 describe('provider host seam', () => {
@@ -106,7 +110,11 @@ describe('provider host seam', () => {
 
     // Two respawn policies on one handle means two workers, so the option is
     // refused instead of silently ignored.
-    expect(() => bindProviderContractClient({ worker, contract: seamContract, restart: { attempts: 1 } }))
+    expect(() => bindProviderContractClient({
+      worker,
+      contract: seamContract,
+      restart: { attempts: 1 },
+    }))
       .toThrow(/cannot restart/)
   })
 

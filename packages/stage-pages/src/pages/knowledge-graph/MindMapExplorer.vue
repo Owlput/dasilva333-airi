@@ -63,7 +63,9 @@ function calculateTimeBounds() {
 
   // 2. Inspect 24h Short-Term memory blocks
   for (const block of shortTermStore.blocks) {
-    const ts = block.createdAt || (block.date ? new Date(block.date).getTime() : 0)
+    const ts = block.createdAt || (block.date
+      ? new Date(block.date).getTime()
+      : 0)
     if (ts && Number.isFinite(ts)) {
       earliest = Math.min(earliest, ts)
       latest = Math.max(latest, ts)
@@ -127,7 +129,10 @@ const graphNodes = computed<GraphNode[]>(() => {
 // Convert EntityLedger claims into GraphEdge definitions
 const graphEdges = computed<GraphEdge[]>(() => {
   const nodeIds = new Set(graphNodes.value.map(n => n.id))
-  const labelToIdMap = new Map(graphNodes.value.map(n => [n.label.toLowerCase(), n.id]))
+  const labelToIdMap = new Map(graphNodes.value.map(n => [
+    n.label.toLowerCase(),
+    n.id,
+  ]))
   const result: GraphEdge[] = []
 
   for (const claim of entityLedgerStore.claims) {
@@ -190,6 +195,7 @@ async function handleRebuild() {
 async function handleClear() {
   if (!activeCardId.value)
     return
+  // eslint-disable-next-line no-alert -- Migrating destructive confirmations to AlertDialog is out of scope.
   if (confirm('Are you sure you want to clear the entire Knowledge Graph for this character?')) {
     await entityLedgerStore.clearLedger(activeCardId.value)
     selectedEntityId.value = null

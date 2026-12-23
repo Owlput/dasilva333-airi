@@ -23,7 +23,11 @@ function fakeLog() {
 }
 
 function createHost() {
-  const registry = createProviderPluginRegistry<{ id: string }>({ session: { sessionId: () => undefined } })
+  const registry = createProviderPluginRegistry<{ id: string }>({
+    session: {
+      sessionId: () => undefined,
+    },
+  })
   const host = Object.assign(registry.host, {
     removeProvidersByOwner: registry.removeByOwner,
     collisions: registry.collisions,
@@ -36,7 +40,12 @@ describe('providers sdk hook (§6.1, §6.3)', () => {
     const { registry, host } = createHost()
     const { log } = fakeLog()
     const hook = createProvidersSdkHook(host, log)
-    const plugin = defineProviderPlugin({ id: 'alpha', providers: [{ id: 'alpha-chat' }] })
+    const plugin = defineProviderPlugin({
+      id: 'alpha',
+      providers: [
+        { id: 'alpha-chat' },
+      ],
+    })
 
     hook.onHandoffInProcess({ default: plugin }, { address: 'ai.moeru.alpha' })
 
@@ -51,7 +60,15 @@ describe('providers sdk hook (§6.1, §6.3)', () => {
 
     expect(() => hook.onHandoffInProcess({ note: 'empty' }, { address: 'a.b' })).toThrow(/no ProviderPlugin/)
     expect(() => hook.onHandoffInProcess(
-      { default: { apiVersion: 99, id: 'stale', providers: [{ id: 'poison' }] } },
+      {
+        default: {
+          apiVersion: 99,
+          id: 'stale',
+          providers: [
+            { id: 'poison' },
+          ],
+        },
+      },
       { address: 'a.b' },
     )).toThrow(/api 99/)
     expect(registry.providers()).toEqual([])
@@ -61,21 +78,43 @@ describe('providers sdk hook (§6.1, §6.3)', () => {
     const { registry, host } = createHost()
     const { log, calls } = fakeLog()
     const hook = createProvidersSdkHook(host, log)
-    const make = (id: string) => defineProviderPlugin({ id, providers: [{ id: 'shared-chat' }] })
+    const make = (id: string) => defineProviderPlugin({
+      id,
+      providers: [
+        { id: 'shared-chat' },
+      ],
+    })
 
-    hook.onHandoffInProcess({ default: make('first') }, { address: 'a.first' })
-    hook.onHandoffInProcess({ default: make('second') }, { address: 'a.second' })
+    hook.onHandoffInProcess({
+      default: make('first'),
+    }, { address: 'a.first' })
+    hook.onHandoffInProcess({
+      default: make('second'),
+    }, { address: 'a.second' })
 
     expect(registry.ownerOf('shared-chat')).toBe('a.first')
     const warned = calls.find(call => call.level === 'warn')
-    expect(warned?.fields).toMatchObject({ address: 'a.second', ids: ['shared-chat'] })
+    expect(warned?.fields).toMatchObject({
+      address: 'a.second',
+      ids: ['shared-chat'],
+    })
   })
 
   it('installs a bridge contribution and disable closes the RPC, withdrawing by address (§6.3, §7.2)', async () => {
     const { registry, host } = createHost()
     const { log, calls } = fakeLog()
     const hook = createProvidersSdkHook(host, log)
-    const { session, listenerCount } = createScriptedSession(contributing([{ id: 'remote-chat', name: 'Remote', tasks: ['chat-completion'], fields: { apiKey: { control: 'text', labelKey: 'k' } }, models: [] }]))
+    const { session, listenerCount } = createScriptedSession(contributing([
+      {
+        id: 'remote-chat',
+        name: 'Remote',
+        tasks: ['chat-completion'],
+        fields: {
+          apiKey: { control: 'text', labelKey: 'k' },
+        },
+        models: [],
+      },
+    ]))
 
     await hook.onHandoffBridge(session, { address: 'com.airi.remote' })
     expect(registry.ownerOf('remote-chat')).toBe('com.airi.remote')

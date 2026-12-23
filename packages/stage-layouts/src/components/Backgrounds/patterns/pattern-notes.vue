@@ -82,8 +82,12 @@ onMounted(() => {
 
   function getDims() {
     const parent = canvas?.parentElement
-    const w = (parent && parent.clientWidth > 0) ? parent.clientWidth : window.innerWidth
-    const h = (parent && parent.clientHeight > 0) ? parent.clientHeight : window.innerHeight
+    const w = (parent && parent.clientWidth > 0)
+      ? parent.clientWidth
+      : window.innerWidth
+    const h = (parent && parent.clientHeight > 0)
+      ? parent.clientHeight
+      : window.innerHeight
     return { w, h }
   }
 
@@ -100,8 +104,22 @@ onMounted(() => {
   }
   window.addEventListener('resize', handleResize)
 
-  const lightColors = ['#ec4899', '#8b5cf6', '#3b82f6', '#f59e0b', '#10b981', '#06b6d4']
-  const darkColors = ['#f472b6', '#a78bfa', '#60a5fa', '#fbbf24', '#34d399', '#38bdf8']
+  const lightColors = [
+    '#ec4899',
+    '#8b5cf6',
+    '#3b82f6',
+    '#f59e0b',
+    '#10b981',
+    '#06b6d4',
+  ]
+  const darkColors = [
+    '#f472b6',
+    '#a78bfa',
+    '#60a5fa',
+    '#fbbf24',
+    '#34d399',
+    '#38bdf8',
+  ]
 
   function getColors() {
     return isDark.value ? darkColors : lightColors

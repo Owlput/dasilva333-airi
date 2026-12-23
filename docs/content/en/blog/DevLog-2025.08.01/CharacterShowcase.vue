@@ -8,7 +8,7 @@ const { variant = 'default' } = defineProps<{
 </script>
 
 <template>
-  <div flex="~ col items-center gap-1 justify-start items-center">
+  <div flex="~ col gap-1 justify-start items-center items-center">
     <div
       b="~ 2"
       :class="{
@@ -18,7 +18,7 @@ const { variant = 'default' } = defineProps<{
         'b-transparent bg-transparent': variant === 'connector',
       }"
       h-10 rounded-lg text-lg
-      flex="~ items-center justify-center"
+      flex="~ justify-center items-center"
       transition="~ all duration-150 ease-out"
     >
       {{ value }}
@@ -27,7 +27,7 @@ const { variant = 'default' } = defineProps<{
     <div
       v-if="codePoint || invisibleCodePoint"
       text-xs text="primary" font-mono
-      flex="~ col items-center justify-center"
+      flex="~ col justify-center items-center"
       :class="{ invisible: invisibleCodePoint }"
     >
       <div v-for="char in value" :key="char">

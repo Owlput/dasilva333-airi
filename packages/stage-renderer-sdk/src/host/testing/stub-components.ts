@@ -84,23 +84,28 @@ export const StubMountComponent = defineComponent({
       emit('first-frame')
     })
 
-    // A paused mount stops everything it is playing.
-    watch(() => props.paused, (paused) => {
-      if (paused)
-        mounted?.stopAll?.()
-    })
-
     const mounted = {
       async handle(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
         const load = envelope.cues.find(cue => cue.kind === 'load')
         if (load && load.kind === 'load') {
           moveTo(Readiness.LOADING_MODEL)
-          loaded.value = [...new Set([...loaded.value, load.modelId])]
+          loaded.value = [
+            ...new Set([...loaded.value, load.modelId]),
+          ]
           moveTo(Readiness.MODEL_LOADED)
         }
         return mount
           ? mount.handle(envelope)
-          : { ok: true, value: { nonce: envelope.nonce, modelDriverId: props.modelDriverId ?? 'unknown', mountId: props.mountId, results: [], handled: false } }
+          : {
+              ok: true,
+              value: {
+                nonce: envelope.nonce,
+                modelDriverId: props.modelDriverId ?? 'unknown',
+                mountId: props.mountId,
+                results: [],
+                handled: false,
+              },
+            }
       },
       occupiesPoint: (point: { x: number, y: number }) => mount?.occupiesPoint(point) ?? false,
       hitTest: (point: { x: number, y: number }) => mount?.hitTest(point) ?? null,
@@ -110,6 +115,12 @@ export const StubMountComponent = defineComponent({
           session.mounts.splice(session.mounts.indexOf(mount), 1)
       },
     }
+
+    // A paused mount stops everything it is playing.
+    watch(() => props.paused, (paused) => {
+      if (paused)
+        mounted.stopAll()
+    })
 
     // The contract's exposed members, so the host's queries reach the same object the protocol drives.
     expose(mounted)
@@ -144,7 +155,9 @@ export const StubMountComponent = defineComponent({
     }, [
       h('strong', `stub mount · ${props.surface}/${props.purpose}`),
       h('span', `readiness: ${state.value}`),
-      h('span', loaded.value.length > 0 ? `models: ${loaded.value.join(', ')}` : 'no model loaded'),
+      h('span', loaded.value.length > 0
+        ? `models: ${loaded.value.join(', ')}`
+        : 'no model loaded'),
     ])
   },
 })
@@ -174,7 +187,15 @@ export const StubPanelComponent = defineComponent({
     }
     void read()
 
-    return () => h('div', { 'data-stub-panel': props.modelId, 'style': { display: 'grid', gap: '6px', fontFamily: 'monospace', fontSize: '12px' } }, [
+    return () => h('div', {
+      'data-stub-panel': props.modelId,
+      'style': {
+        display: 'grid',
+        gap: '6px',
+        fontFamily: 'monospace',
+        fontSize: '12px',
+      },
+    }, [
       h('strong', `stub panel · ${props.hostSurface} · ${props.surface}`),
       h('span', `model ${props.modelId} / profile ${props.profileId ?? '(none)'} · readiness ${props.readiness}`),
       h('span', `panel note: ${note.value}`),
@@ -216,16 +237,33 @@ export const StubPickerComponent = defineComponent({
   setup(props, { emit }) {
     const propsValue = props as unknown as ModelPickerProps
     const session = stubWindowSession(propsValue.services.modelDriverId)
-    const models = session ? [...session.state.models.values()] : []
+    const models = session
+      ? [
+          ...session.state.models.values(),
+        ]
+      : []
 
-    return () => h('div', { 'data-stub-picker': '', 'style': { display: 'grid', gap: '6px', fontFamily: 'monospace', fontSize: '12px' } }, [
+    return () => h('div', {
+      'data-stub-picker': '',
+      'style': {
+        display: 'grid',
+        gap: '6px',
+        fontFamily: 'monospace',
+        fontSize: '12px',
+      },
+    }, [
       h('strong', `stub picker · ${models.length} model(s)`),
       ...models.map(model => h('button', {
         'type': 'button',
         'data-model-id': model.modelId,
         'onClick': () => emit('select', { modelId: model.modelId, profileId: model.profileId }),
-      }, `${model.name}${model.modelId === props.currentModelId ? ' (current)' : ''}`)),
-      h('button', { type: 'button', onClick: () => emit('cancel') }, 'cancel'),
+      }, `${model.name}${model.modelId === props.currentModelId
+        ? ' (current)'
+        : ''}`)),
+      h('button', {
+        type: 'button',
+        onClick: () => emit('cancel'),
+      }, 'cancel'),
     ])
   },
 })

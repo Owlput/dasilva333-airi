@@ -67,13 +67,20 @@ describe('createWorkerClient', () => {
 
       expect(transport.spawnCount).toBe(1)
       expect(client.state).toBe('ready')
-      expect(client.capabilities).toEqual({ kind: 'search', ops: ['hang', 'index', 'watch'] })
+      expect(client.capabilities).toEqual({
+        kind: 'search',
+        ops: ['hang', 'index', 'watch'],
+      })
     })
 
     it('primes once, however many callers ask at the same time', async () => {
       const { client, prime } = setup()
 
-      await Promise.all([client.ready(), client.ready(), client.index({ documents: [] })])
+      await Promise.all([
+        client.ready(),
+        client.ready(),
+        client.index({ documents: [] }),
+      ])
 
       expect(prime).toHaveBeenCalledTimes(1)
     })
@@ -99,7 +106,9 @@ describe('createWorkerClient', () => {
         },
       })
 
-      const pending = client.index({ documents: ['a', 'b'] })
+      const pending = client.index({
+        documents: ['a', 'b'],
+      })
       await vi.waitFor(() => expect(order).toEqual(['prime:start']))
 
       releasePrime()
@@ -119,7 +128,10 @@ describe('createWorkerClient', () => {
 
     it('rejects a handshake that answers with the wrong worker kind', async () => {
       const transport = createInMemoryTransport((connection) => {
-        connection.handle(PRIME_EVENT_ID, () => ({ kind: 'kokoro', ops: ['index'] }))
+        connection.handle(PRIME_EVENT_ID, () => ({
+          kind: 'kokoro',
+          ops: ['index'],
+        }))
       })
       const client = createWorkerClient({ contract, transport })
 
@@ -141,10 +153,17 @@ describe('createWorkerClient', () => {
       // A worker built from an older contract: same kind, fewer operations.
       const older = defineWorkerContract({
         kind: 'search',
-        ops: { index: unaryOp<{ documents: string[] }, number>() },
+        ops: {
+          index: unaryOp<{ documents: string[] }, number>(),
+        },
       })
       const transport = createInMemoryTransport((connection) => {
-        serveWorker({ contract: older, ops: { index: async () => 0 } }, connection)
+        serveWorker({
+          contract: older,
+          ops: {
+            index: async () => 0,
+          },
+        }, connection)
       })
       const client = createWorkerClient({ contract, transport })
 
@@ -158,7 +177,9 @@ describe('createWorkerClient', () => {
   describe('faults', () => {
     it('turns a crash into a rejection on in-flight calls and reports it once', async () => {
       const onFatal = vi.fn()
-      const { client, transport } = setup({ client: { onFatal } })
+      const { client, transport } = setup({
+        client: { onFatal },
+      })
 
       const inFlight = client.hang()
       await vi.waitFor(() => expect(client.state).toBe('ready'))
@@ -177,7 +198,9 @@ describe('createWorkerClient', () => {
     it('does not replay a request that was in flight when the worker died', async () => {
       let calls = 0
       const { client, transport } = setup({
-        client: { restart: { attempts: 1, backoffMs: 5 } },
+        client: {
+          restart: { attempts: 1, backoffMs: 5 },
+        },
         ops: {
           index: () => {
             calls += 1
@@ -203,7 +226,11 @@ describe('createWorkerClient', () => {
 
   describe('restart', () => {
     it('replaces a dead worker and re-primes it without a caller noticing', async () => {
-      const { client, transport, prime } = setup({ client: { restart: { attempts: 1, backoffMs: 5 } } })
+      const { client, transport, prime } = setup({
+        client: {
+          restart: { attempts: 1, backoffMs: 5 },
+        },
+      })
 
       await client.ready()
       expect(prime).toHaveBeenCalledTimes(1)
@@ -214,7 +241,9 @@ describe('createWorkerClient', () => {
       await vi.waitFor(() => expect(client.state).toBe('ready'))
 
       expect(prime).toHaveBeenCalledTimes(2)
-      await expect(client.index({ documents: ['a', 'b', 'c'] })).resolves.toBe(3)
+      await expect(client.index({
+        documents: ['a', 'b', 'c'],
+      })).resolves.toBe(3)
     })
 
     it('gives up when the replacement cannot come up either', async () => {
@@ -226,7 +255,10 @@ describe('createWorkerClient', () => {
           if (primes > 1)
             throw new Error('warmup failed')
         },
-        client: { restart: { attempts: 1, backoffMs: 5 }, onFatal },
+        client: {
+          restart: { attempts: 1, backoffMs: 5 },
+          onFatal,
+        },
       })
 
       await client.ready()
@@ -239,7 +271,11 @@ describe('createWorkerClient', () => {
     })
 
     it('counts restarts as consecutive: a worker that recovers gets a fresh budget', async () => {
-      const { client, transport } = setup({ client: { restart: { attempts: 1, backoffMs: 5 } } })
+      const { client, transport } = setup({
+        client: {
+          restart: { attempts: 1, backoffMs: 5 },
+        },
+      })
 
       await client.ready()
 
@@ -251,7 +287,9 @@ describe('createWorkerClient', () => {
       await vi.waitFor(() => expect(transport.spawnCount).toBe(3))
       await vi.waitFor(() => expect(client.state).toBe('ready'))
 
-      await expect(client.index({ documents: ['a'] })).resolves.toBe(1)
+      await expect(client.index({
+        documents: ['a'],
+      })).resolves.toBe(1)
     })
   })
 

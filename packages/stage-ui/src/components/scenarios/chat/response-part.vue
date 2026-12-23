@@ -24,7 +24,7 @@ const pacingLedgerContainerRef = ref<HTMLDivElement | null>(null)
 const liveElapsedSec = ref<number>(0)
 
 const localPacingMetrics = ref<PacingMetrics | null>(null)
-watch(() => (props.message.categorization as any)?.pacingMetrics, (metrics) => {
+watch(() => (props.message.categorization as unknown)?.pacingMetrics, (metrics) => {
   if (metrics) {
     localPacingMetrics.value = metrics
   }
@@ -44,7 +44,7 @@ watch(latestPacingTelemetry, (telemetry) => {
   if (telemetry.turnId === props.message.id || (isStreamingThisMessage.value && (!telemetry.turnId || telemetry.turnId === props.message.id))) {
     localPacingMetrics.value = telemetry
     if (props.message.categorization) {
-      ;(props.message.categorization as any).pacingMetrics = telemetry
+      ;(props.message.categorization as unknown).pacingMetrics = telemetry
     }
   }
 })
@@ -62,12 +62,6 @@ const isPacingActive = computed(() => {
 
 const pacingStateLog = computed<PacingStateLogEntry[]>(() => {
   return localPacingMetrics.value?.stateLog || []
-})
-
-const fillersCountText = computed(() => {
-  const spoken = localPacingMetrics.value?.fillersSpokenCount ?? localPacingMetrics.value?.spokenCount ?? thinkAloudCount.value ?? 0
-  const max = localPacingMetrics.value?.maxFillers ?? airiCardStore.activeCard?.extensions?.airi?.acting?.pacing?.maxFillersPerTurn ?? 3
-  return `${spoken}/${max} fillers`
 })
 
 const pacingStatusText = computed(() => {
@@ -122,7 +116,7 @@ const hasContentText = computed(() => {
     return !!content.trim()
   }
   else if (Array.isArray(content)) {
-    return content.some(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && !!(part as any).text?.trim())
+    return content.some(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && !!(part as unknown).text?.trim())
   }
   return false
 })
@@ -147,15 +141,15 @@ watch([isStreamingThisMessage, hasContentText], ([streaming, hasText]) => {
   else {
     stopTimer()
     if (props.message.categorization && liveElapsedSec.value > 0) {
-      if (!(props.message.categorization as any).reasoningDurationSec) {
-        ;(props.message.categorization as any).reasoningDurationSec = liveElapsedSec.value
+      if (!(props.message.categorization as unknown).reasoningDurationSec) {
+        ;(props.message.categorization as unknown).reasoningDurationSec = liveElapsedSec.value
       }
     }
   }
 }, { immediate: true })
 
 const durationSec = computed<number | null>(() => {
-  const stored = (props.message.categorization as any)?.reasoningDurationSec
+  const stored = (props.message.categorization as unknown)?.reasoningDurationSec
   if (typeof stored === 'number' && stored > 0) {
     return stored
   }
@@ -223,6 +217,12 @@ const reasoningSegments = computed<ReasoningSegment[]>(() => {
 
 const thinkAloudCount = computed(() => reasoningSegments.value.filter(s => s.type === 'think_aloud').length)
 
+const fillersCountText = computed(() => {
+  const spoken = localPacingMetrics.value?.fillersSpokenCount ?? localPacingMetrics.value?.spokenCount ?? thinkAloudCount.value ?? 0
+  const max = localPacingMetrics.value?.maxFillers ?? airiCardStore.activeCard?.extensions?.airi?.acting?.pacing?.maxFillersPerTurn ?? 3
+  return `${spoken}/${max} fillers`
+})
+
 const cleanFullReasoning = computed(() => {
   const raw = props.message.categorization?.reasoning?.trim() || ''
   if (!raw) {
@@ -257,7 +257,7 @@ const isThinking = computed(() => {
 })
 
 function findLatestHeuristicPivot(text: string): string | null {
-  const regex = /(?:^|[.!?\n]\s*)(Wait(?:,|\s-\s|\.\.\.)|Actually(?:,|\s-\s|\.\.\.)|Let me (?:check|rethink|calculate|revisit|think back)|Key insight:|Hold on,|The trick is|In conclusion|Therefore,)([^.!?\n]{8,90}[.!?]?)/gi
+  const regex = /(?:^|[.!?\n]\s*)(?:Wait(?:,|\s-\s|\.\.\.)|Actually(?:,|\s-\s|\.\.\.)|Let me (?:check|rethink|calculate|revisit|think back)|Key insight:|Hold on,|The trick is|In conclusion|Therefore,)[^.!?\n]{8,90}[.!?]?/gi
   let lastMatch: string | null = null
   let m: RegExpExecArray | null
   while ((m = regex.exec(text)) !== null) {

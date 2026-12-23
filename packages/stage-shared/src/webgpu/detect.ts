@@ -125,7 +125,9 @@ function computeHeuristicVRAM(adapter: GPUAdapterLike): number {
   const maxBuffer = adapter.limits?.maxBufferSize ?? 0
   // Typical values: 256 MB on integrated GPUs, 2-4 GB on discrete.
   // Multiply by 4 as a conservative total VRAM heuristic.
-  return maxBuffer > 0 ? maxBuffer * 4 : 0
+  return maxBuffer > 0
+    ? maxBuffer * 4
+    : 0
 }
 
 /** Decide the VRAM estimate based on override > heuristic > none. */

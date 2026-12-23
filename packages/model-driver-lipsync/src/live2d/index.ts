@@ -81,7 +81,9 @@ export async function createLive2DLipSync(
   const mouthUpdateIntervalMs = options.mouthUpdateIntervalMs ?? 40
   const mouthLerpWindowMs = options.mouthLerpWindowMs ?? 120
 
-  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+  const now = () => (typeof performance !== 'undefined'
+    ? performance.now()
+    : Date.now())
 
   let lastRawMouthOpen = 0
   let lastRawUpdateMs = 0
@@ -103,7 +105,9 @@ export async function createLive2DLipSync(
 
   const computeMouthOpen = () => {
     const weights = Object.values(getVowelWeights())
-    return weights.length ? Math.max(...weights) : 0
+    return weights.length
+      ? Math.max(...weights)
+      : 0
   }
 
   const maybeUpdateRawMouthOpen = (timestamp: number) => {

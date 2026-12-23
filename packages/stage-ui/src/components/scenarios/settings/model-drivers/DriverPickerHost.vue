@@ -98,10 +98,18 @@ const services = ref<HostServices>()
 
 const pickerProps = computed<ModelPickerProps | undefined>(() => services.value
   ? {
-      ...(props.characterId ? { characterId: props.characterId } : {}),
-      ...(props.currentModelId ? { currentModelId: props.currentModelId } : {}),
-      ...(props.currentProfileId ? { currentProfileId: props.currentProfileId } : {}),
-      ...(canImport.value ? { requestImport } : {}),
+      ...(props.characterId
+        ? { characterId: props.characterId }
+        : {}),
+      ...(props.currentModelId
+        ? { currentModelId: props.currentModelId }
+        : {}),
+      ...(props.currentProfileId
+        ? { currentProfileId: props.currentProfileId }
+        : {}),
+      ...(canImport.value
+        ? { requestImport }
+        : {}),
       services: services.value,
     }
   : undefined)

@@ -3,18 +3,38 @@
 // file: it interprets no contribution, knows no group, and NAMES NO SDK
 // VOCABULARY (§1) — hooks and SDKs arrive from the outside, wired by the app.
 
-import { createBridgeHub } from './bridge.mjs'
-import { createHookStore } from './hooks.mjs'
-import { createHost } from './host.mjs'
-import { Categories, createPolicy } from './policy.mjs'
-import { createRegistry, FaultKinds, RegistryStates, SdkStatuses } from './registry.mjs'
+import { createBridgeHub } from './bridge'
+import { createHookStore } from './hooks'
+import { createHost } from './host'
+import { Categories, createPolicy } from './policy'
+import { createRegistry, FaultKinds, RegistryStates, SdkStatuses } from './registry'
+
+function silent() {}
+const silentLogger = {
+  debug: silent,
+  info: silent,
+  warn: silent,
+  error: silent,
+}
 
 export function createPlatform({ store = null, authSdk = null, log = silentLogger, initTimeoutMs = 500 } = {}) {
   const registry = createRegistry({ log })
   const policy = createPolicy({ store, registry, log })
   const hooks = createHookStore({ registry, log })
-  const host = createHost({ registry, policy, hooks, log, initTimeoutMs })
-  const bridge = createBridgeHub({ registry, policy, hooks, authSdk, log })
+  const host = createHost({
+    registry,
+    policy,
+    hooks,
+    log,
+    initTimeoutMs,
+  })
+  const bridge = createBridgeHub({
+    registry,
+    policy,
+    hooks,
+    authSdk,
+    log,
+  })
 
   async function registerSdkHook(key, hook) {
     const result = hooks.register(key, hook)
@@ -38,7 +58,10 @@ export function createPlatform({ store = null, authSdk = null, log = silentLogge
     await policy.hydrate()
     await host.discover()
     const loadedAtBoot = await host.boot()
-    return { loadedAtBoot, view: registry.view() }
+    return {
+      loadedAtBoot,
+      view: registry.view(),
+    }
   }
 
   /**
@@ -97,7 +120,9 @@ export function createPlatform({ store = null, authSdk = null, log = silentLogge
         sessionId: entry.recordId,
         name: entry.name,
         category: entry.category,
-        runtime: entry.category === 'bridge' ? 'out-of-process' : 'in-process',
+        runtime: entry.category === 'bridge'
+          ? 'out-of-process'
+          : 'in-process',
         phase: entry.state,
         moduleId: `${entry.name}@${entry.sourceId}`,
         sdkStatuses: Object.fromEntries(Object.entries(entry.sdkStatuses ?? {}).map(([key, value]) => [key, value.status])),
@@ -135,6 +160,3 @@ export function createPlatform({ store = null, authSdk = null, log = silentLogge
     Categories,
   }
 }
-
-function silent() {}
-const silentLogger = { debug: silent, info: silent, warn: silent, error: silent }

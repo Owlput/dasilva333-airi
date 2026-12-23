@@ -76,7 +76,10 @@ export function parseMotionKey(key: string): ParsedMotionKey | undefined {
   const [, group, index] = match
   if (!group)
     return undefined
-  return { group, index: Number.parseInt(index, 10) }
+  return {
+    group,
+    index: Number.parseInt(index, 10),
+  }
 }
 
 /** The driver's key for one motion, in the same form the catalogue and the prompt use. */
@@ -85,7 +88,9 @@ export function keyOfMotion(group: string, index: number): string {
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return value && typeof value === 'object'
+    ? value as Record<string, unknown>
+    : {}
 }
 
 /**
@@ -109,10 +114,16 @@ function normalizeKeys(value: unknown): string[] {
 export function normalizeMotionPolicy(value: unknown): Live2DMotionPolicy {
   const raw = asRecord(value)
   return {
-    idle: raw.idle === 'hold' ? 'hold' : 'rotate',
+    idle: raw.idle === 'hold'
+      ? 'hold'
+      : 'rotate',
     idleKeys: normalizeKeys(raw.idleKeys),
-    order: raw.order === 'sequential' ? 'sequential' : 'random',
-    sound: typeof raw.sound === 'boolean' ? raw.sound : DEFAULT_MOTION_POLICY.sound,
+    order: raw.order === 'sequential'
+      ? 'sequential'
+      : 'random',
+    sound: typeof raw.sound === 'boolean'
+      ? raw.sound
+      : DEFAULT_MOTION_POLICY.sound,
   }
 }
 

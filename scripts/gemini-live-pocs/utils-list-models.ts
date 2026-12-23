@@ -1,4 +1,5 @@
 import https from 'node:https'
+import process from 'node:process'
 
 const API_KEY = process.env.GEMINI_API_KEY || ''
 
@@ -17,19 +18,19 @@ const req = https.request(options, (res) => {
     data += chunk
   })
   res.on('end', () => {
-    console.log('Response status:', res.statusCode)
+    console.info('Response status:', res.statusCode)
     try {
       const parsed = JSON.parse(data)
       if (parsed.models) {
-        console.log('Available models:')
-        parsed.models.forEach((m: any) => console.log(`- ${m.name}`))
+        console.info('Available models:')
+        parsed.models.forEach((m: unknown) => console.info(`- ${m.name}`))
       }
       else {
-        console.log('No models found or error:', data)
+        console.info('No models found or error:', data)
       }
     }
     catch {
-      console.log('Raw response:', data)
+      console.info('Raw response:', data)
     }
   })
 })

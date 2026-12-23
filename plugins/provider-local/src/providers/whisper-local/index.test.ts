@@ -54,7 +54,12 @@ describe('providerWhisperLocal', () => {
 
   it('keeps the catalogue metadata the app derives the transcription category from', () => {
     expect(providerWhisperLocal.id).toBe('whisper-local')
-    expect(providerWhisperLocal.tasks).toEqual(['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'])
+    expect(providerWhisperLocal.tasks).toEqual([
+      'speech-to-text',
+      'automatic-speech-recognition',
+      'asr',
+      'stt',
+    ])
     expect(providerWhisperLocal.requiresCredentials).toBe(false)
     expect(providerWhisperLocal.nameLocalize({ t: mockT })).toBe('settings.pages.providers.provider.whisper-local.title')
     expect(providerWhisperLocal.descriptionLocalize({ t: mockT })).toBe('settings.pages.providers.provider.whisper-local.description')

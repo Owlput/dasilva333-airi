@@ -25,7 +25,11 @@ describe('clipDurationMs', () => {
 
 describe('clipPlayability', () => {
   it('accepts a clip with bone tracks', () => {
-    expect(clipPlayability({ tracks: [{ name: 'bone.x' }] })).toEqual({ playable: true })
+    expect(clipPlayability({
+      tracks: [
+        { name: 'bone.x' },
+      ],
+    })).toEqual({ playable: true })
   })
 
   it('refuses a camera/light-only VMD (no tracks array at all)', () => {

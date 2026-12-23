@@ -22,21 +22,23 @@ import type {
   UnavailableOutcome,
 } from './types'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import {
-  StorageBackendError,
   backendStatesEqual,
   cloneBackendState,
   createEmptyBackendState,
   ownRecord,
+  StorageBackendError,
   validateBackendStateLimits,
 } from './backend'
 import { deriveSecureKeyring, openBytes, protectName, revealName, sealBytes } from './crypto'
 import { base64UrlToBytes, bytesToBase64Url, decodeUtf8Strict, encodeUtf8 } from './encoding'
 import {
-  META_EPOCH,
   decodeRecordEntry,
   encodeRecordEntry,
   isSecureState,
+  META_EPOCH,
   readEpoch,
   rekeySecureState,
   secureStateFromPlain,
@@ -771,9 +773,7 @@ function mapHostError(error: unknown): StorageHostError {
         return new StorageHostError('unavailable', error.message)
     }
   }
-  return new StorageHostError('unavailable', error instanceof Error
-    ? error.message
-    : String(error))
+  return new StorageHostError('unavailable', errorMessageFrom(error) ?? (String(error)))
 }
 
 function moveFailureReason(error: unknown): Extract<MoveOutcome, { outcome: 'failed' }>['reason'] {

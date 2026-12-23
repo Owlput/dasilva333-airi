@@ -49,7 +49,7 @@ export interface ProviderSessionRuntime {
 }
 
 /** What the app implements. One instance per app; `createInferenceHost` builds the shipped one. */
-export interface ProviderPluginHost<TProvider = any> {
+export interface ProviderPluginHost<TProvider = unknown> {
   /**
    * Add catalogue entries, deduplicated by id, in the order the plugins are installed.
    * `owner` identifies the contributing record, so a disable can withdraw exactly that
@@ -67,7 +67,7 @@ export interface ProviderPluginHost<TProvider = any> {
 }
 
 /** One provider package, as the app sees it. */
-export interface ProviderPlugin<TProvider = any> {
+export interface ProviderPlugin<TProvider = unknown> {
   apiVersion: number
   /** Package name without the scope, for logs and ordering. */
   id: string
@@ -113,7 +113,7 @@ export function providerPluginsOf(modules: Record<string, unknown>): ProviderPlu
   return plugins.sort((left, right) => left.id.localeCompare(right.id))
 }
 
-export interface ProviderPluginInstallResult<TProvider = any> {
+export interface ProviderPluginInstallResult<TProvider = unknown> {
   installed: ProviderPlugin<TProvider>[]
   /** Plugins whose `apiVersion` this host does not speak. */
   skipped: ProviderPlugin<TProvider>[]
@@ -234,7 +234,9 @@ export function createProviderPluginRegistry<TProvider extends { id: string }>(o
       if (removed > 0) {
         catalogue.length = 0
         catalogue.push(...kept)
-        for (const [id, entryOwner] of [...owners.entries()]) {
+        for (const [id, entryOwner] of [
+          ...owners.entries(),
+        ]) {
           if (entryOwner === owner)
             owners.delete(id)
         }
@@ -252,7 +254,7 @@ export type ProviderPluginLoader = () => Promise<unknown>
 /** Every plugin this build can load, keyed by the module path the glob reported. */
 export type ProviderPluginLoaders = Record<string, ProviderPluginLoader>
 
-export interface PullProviderPluginsResult<TProvider = any> extends ProviderPluginInstallResult<TProvider> {
+export interface PullProviderPluginsResult<TProvider = unknown> extends ProviderPluginInstallResult<TProvider> {
   /** Modules that rejected. The rest still install, so one broken package is not an empty catalogue. */
   failed: Array<{ path: string, error: unknown }>
 }
@@ -283,7 +285,10 @@ export async function pullProviderPlugins<TProvider>(
       failed.push({ path, error: outcome.reason })
   })
 
-  return { ...installProviderPlugins(modules, host), failed }
+  return {
+    ...installProviderPlugins(modules, host),
+    failed,
+  }
 }
 
 /**
@@ -325,7 +330,9 @@ export function requireProviderPluginService<T>(service: ProviderPluginService):
  * ownership (plugin disable). Slots taken over by a later owner are not touched.
  */
 export function withdrawProviderPluginServices(owner: string): void {
-  for (const [service, record] of [...services.entries()]) {
+  for (const [service, record] of [
+    ...services.entries(),
+  ]) {
     if (record.owner === owner)
       services.delete(service)
   }

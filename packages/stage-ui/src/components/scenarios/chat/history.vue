@@ -20,7 +20,7 @@ import { useSettingsChat } from '../../../stores/settings'
 import { chatScrollContainerKey } from './constants'
 
 const props = withDefaults(defineProps<{
-  messages: any[]
+  messages: unknown[]
   streamingMessage?: ChatAssistantMessage & { createdAt?: number }
   sending?: boolean
   assistantLabel?: string
@@ -34,8 +34,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'choose', choice: { title: string, message: string }, isPlaybackOnly?: boolean): void
-  (e: 'retry-producer'): void
-  (e: 'delete-producer'): void
+  (e: 'retryProducer'): void
+  (e: 'deleteProducer'): void
   (e: 'settled'): void
 }>()
 
@@ -53,7 +53,13 @@ const labels = computed(() => ({
   error: props.errorLabel ?? t('stage.chat.message.character-name.core-system'),
 }))
 
-const streaming = computed<ChatAssistantMessage & { context?: ContextMessage } & { createdAt?: number }>(() => props.streamingMessage ?? { role: 'assistant', content: '', slices: [], tool_results: [], createdAt: Date.now() })
+const streaming = computed<ChatAssistantMessage & { context?: ContextMessage } & { createdAt?: number }>(() => props.streamingMessage ?? {
+  role: 'assistant',
+  content: '',
+  slices: [],
+  tool_results: [],
+  createdAt: Date.now(),
+})
 const showStreamingPlaceholder = computed(() => (streaming.value.slices?.length ?? 0) === 0 && !streaming.value.content)
 const streamingTs = computed(() => streaming.value?.createdAt)
 function shouldShowPlaceholder(message: ChatHistoryItem) {
@@ -65,8 +71,10 @@ function shouldShowPlaceholder(message: ChatHistoryItem) {
 }
 
 const renderMessages = computed<(ChatHistoryItem | DirectorNote)[]>(() => {
-  const monitorEnabled = (cardStore.activeCard?.extensions?.airi?.artistry as any)?.autonomousMonitorEnabled ?? true
-  const directorNotes = (monitorEnabled && chatSettings.showDirectorNotes) ? (artistryStore.directorNotes || []).filter(n => !n.isArchived) : []
+  const monitorEnabled = (cardStore.activeCard?.extensions?.airi?.artistry as unknown)?.autonomousMonitorEnabled ?? true
+  const directorNotes = (monitorEnabled && chatSettings.showDirectorNotes)
+    ? (artistryStore.directorNotes || []).filter(n => !n.isArchived)
+    : []
 
   let baseMessages: (ChatHistoryItem | DirectorNote)[] = props.messages
 
@@ -79,7 +87,10 @@ const renderMessages = computed<(ChatHistoryItem | DirectorNote)[]>(() => {
   }
 
   // Merge and sort
-  const merged = [...baseMessages, ...directorNotes]
+  const merged = [
+    ...baseMessages,
+    ...directorNotes,
+  ]
   return merged.sort((a, b) => {
     const timeA = a.createdAt || 0
     const timeB = b.createdAt || 0
@@ -87,8 +98,12 @@ const renderMessages = computed<(ChatHistoryItem | DirectorNote)[]>(() => {
       return timeA - timeB
 
     // Stability fallback: prioritize user over assistant if timestamps are identical
-    const roleA = 'role' in a ? a.role : undefined
-    const roleB = 'role' in b ? b.role : undefined
+    const roleA = 'role' in a
+      ? a.role
+      : undefined
+    const roleB = 'role' in b
+      ? b.role
+      : undefined
     if (roleA !== roleB) {
       if (roleA === 'user')
         return -1
@@ -96,8 +111,8 @@ const renderMessages = computed<(ChatHistoryItem | DirectorNote)[]>(() => {
         return 1
     }
 
-    const idA = (a as any).id || ''
-    const idB = (b as any).id || ''
+    const idA = (a as unknown).id || ''
+    const idB = (b as unknown).id || ''
     return idA.localeCompare(idB)
   })
 })
@@ -215,7 +230,7 @@ onMounted(async () => {
   scrollToBottom(true)
 
   // Ensure scroll is correct even if dynamic styling or images cause height shifts
-  setTimeout(() => scrollToBottom(true), 50)
+  setTimeout(scrollToBottom, 50, true)
   setTimeout(() => {
     scrollToBottom(true)
     isInitialScrollSettled = true
@@ -223,7 +238,10 @@ onMounted(async () => {
   }, 150)
 })
 
-watch([topSentinelRef, () => hasMore.value], ([sentinel, more]) => {
+watch([
+  topSentinelRef,
+  () => hasMore.value,
+], ([sentinel, more]) => {
   topObserver?.disconnect()
   if (sentinel && more) {
     topObserver = new IntersectionObserver((entries) => {
@@ -254,13 +272,16 @@ watch(activeSessionId, () => {
   })
 })
 
-watch([() => props.messages, () => props.streamingMessage], () => scrollToBottom(), { deep: true, flush: 'post' })
+watch([
+  () => props.messages,
+  () => props.streamingMessage,
+], () => scrollToBottom(), { deep: true, flush: 'post' })
 watch(() => props.messages.length, (newLen, oldLen) => {
   if (oldLen === 0 && newLen > 0) {
     visibleCount.value = INITIAL_BATCH_SIZE
     nextTick(() => {
       scrollToBottom(true)
-      setTimeout(() => scrollToBottom(true), 50)
+      setTimeout(scrollToBottom, 50, true)
       setTimeout(() => {
         scrollToBottom(true)
         isInitialScrollSettled = true
@@ -320,8 +341,8 @@ watch(() => props.sending, (val) => {
         <ProducerChoiceBubble
           :message="message as any"
           @choose="(choice, isPlaybackOnly) => emit('choose', choice, isPlaybackOnly)"
-          @retry="emit('retry-producer')"
-          @delete="emit('delete-producer')"
+          @retry="emit('retryProducer')"
+          @delete="emit('deleteProducer')"
         />
       </div>
 

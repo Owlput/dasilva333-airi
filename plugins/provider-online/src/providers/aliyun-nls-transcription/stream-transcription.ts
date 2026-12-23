@@ -47,8 +47,12 @@ function createWaiter(timeoutMs: number, abortSignal?: AbortSignal) {
   function wait() {
     return Promise.race([
       deferred,
-      timeoutMs > 0 ? promiseTimeout(timeoutMs) : deferred,
-      abortSignal ? promiseOfAbortSignal(abortSignal) : deferred,
+      timeoutMs > 0
+        ? promiseTimeout(timeoutMs)
+        : deferred,
+      abortSignal
+        ? promiseOfAbortSignal(abortSignal)
+        : deferred,
     ]) as Promise<void>
   }
 
@@ -126,7 +130,9 @@ function parseSSELine(line: string): StreamTranscriptionDelta | undefined {
     return undefined
 
   const content = line.slice('data:'.length)
-  const data = content.startsWith(' ') ? content.slice(1) : content
+  const data = content.startsWith(' ')
+    ? content.slice(1)
+    : content
   if (!data)
     return undefined
 
@@ -380,7 +386,9 @@ export function streamAliyunTranscription(options: AliyunStreamTranscriptionOpti
   const doStream = async () => {
     const requestTarget = options.baseURL instanceof URL
       ? options.baseURL
-      : new URL(typeof options.baseURL === 'string' ? options.baseURL : 'http://localhost')
+      : new URL(typeof options.baseURL === 'string'
+          ? options.baseURL
+          : 'http://localhost')
     const response = await fetcher(requestTarget, {
       body: audioStream,
       headers: options.headers,
@@ -479,14 +487,20 @@ export function createAliyunNLSProvider(
                     // dropped so the stream below is still settled; this package does not log.
                   }
                   finally {
-                    if (error)
-                      controller.error(error instanceof Error ? error : new Error(String(error)))
-                    else
+                    if (error) {
+                      controller.error(error instanceof Error
+                        ? error
+                        : new Error(String(error)))
+                    }
+                    else {
                       controller.close()
+                    }
                   }
                 },
                 onSentenceFinal: async (payload) => {
-                  const text = payload.result ? `${payload.result}\n` : ''
+                  const text = payload.result
+                    ? `${payload.result}\n`
+                    : ''
                   if (text)
                     controller.enqueue(encodeSSE({ delta: text, type: 'transcript.text.delta' }))
 
@@ -500,7 +514,9 @@ export function createAliyunNLSProvider(
                   await extraOptions?.onSessionTerminated?.(error)
                 }
                 finally {
-                  controller.error(error instanceof Error ? error : new Error(String(error)))
+                  controller.error(error instanceof Error
+                    ? error
+                    : new Error(String(error)))
                 }
               })
             },

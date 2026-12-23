@@ -14,10 +14,10 @@ defineProps<{
     box="border"
     flex="~ row"
     bg="neutral-50 dark:neutral-900"
-    border="neutral-100 dark:neutral-800/25 hover:primary-500/30 dark:hover:primary-400/30 solid 2"
-    drop-shadow="none hover:[0px_4px_4px_rgba(220,220,220,0.4)] active:[0px_0px_0px_rgba(220,220,220,0.25)] dark:hover:none"
+    border="2 neutral-100 solid dark:neutral-800/25 hover:primary-500/30 dark:hover:primary-400/30"
+    drop-shadow="none active:[0px_0px_0px_rgba(220,220,220,0.25)] hover:[0px_4px_4px_rgba(220,220,220,0.4)] dark:hover:none"
     class="menu-icon-item"
-    transition="all ease-in-out duration-400"
+    transition="all duration-400 ease-in-out"
     relative w-full items-center overflow-hidden rounded-lg p-5 text-left
     cursor="pointer"
     :class="[active ? 'bg-primary-500/5 border-primary-500/30' : '']"
@@ -28,7 +28,7 @@ defineProps<{
         <div
           text-lg font-normal
           class="menu-icon-item-title"
-          transition="all ease-in-out duration-400"
+          transition="all duration-400 ease-in-out"
           :class="[active ? 'text-primary-600 dark:text-primary-400' : '']"
         >
           {{ title }}
@@ -38,7 +38,7 @@ defineProps<{
       <div
         text="sm neutral-500 dark:neutral-400"
         class="menu-icon-item-description"
-        transition="all ease-in-out duration-400"
+        transition="all duration-400 ease-in-out"
       >
         <span>{{ description }}</span>
       </div>
@@ -46,7 +46,7 @@ defineProps<{
     <template v-if="typeof icon === 'string'">
       <div
         class="menu-icon-item-icon"
-        transition="all ease-in-out duration-400"
+        transition="all duration-400 ease-in-out"
         absolute right-0 size-24
         translate-y-4
         text="neutral-400/50 dark:neutral-600/50"

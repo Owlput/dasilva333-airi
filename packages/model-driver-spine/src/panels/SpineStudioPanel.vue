@@ -14,6 +14,7 @@ import type { AnnotationKind } from '../annotations'
 import type { StoredSpine } from '../storage'
 import type { StudioAnnotationFields } from './studio'
 
+import { errorMessageFrom } from '@moeru/std'
 import { CueKind, CueSource, ResetScope } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -60,9 +61,7 @@ async function load() {
       error.value = t('model-drivers.spine.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 

@@ -64,7 +64,10 @@ type Bus = ReturnType<typeof createBus>
 
 function createWindow(writer: string, bus: Bus, clock: () => number = () => 1_000) {
   const hub = createDriverSharedValueHub({ channelFactory: bus.channel, writer, now: clock })
-  return { hub, value: createDriverSharedValue(hub, LIVE2D) }
+  return {
+    hub,
+    value: createDriverSharedValue(hub, LIVE2D),
+  }
 }
 
 describe('live values', () => {
@@ -86,7 +89,9 @@ describe('live values', () => {
     expect(seen).toEqual([])
 
     bus.flush()
-    expect(seen).toEqual([{ maxFps: 30, shadow: true }])
+    expect(seen).toEqual([
+      { maxFps: 30, shadow: true },
+    ])
     expect(stage.value.get('settings.view')).toEqual({ maxFps: 30, shadow: true })
   })
 
@@ -130,8 +135,13 @@ describe('live values', () => {
 
     expect(settings.value.get('settings.view')).toEqual({ maxFps: 60 })
     expect(stage.value.get('settings.view')).toEqual({ maxFps: 60 })
-    expect(seenSettings).toEqual([{ maxFps: 30 }, { maxFps: 60 }])
-    expect(seenStage).toEqual([{ maxFps: 60 }])
+    expect(seenSettings).toEqual([
+      { maxFps: 30 },
+      { maxFps: 60 },
+    ])
+    expect(seenStage).toEqual([
+      { maxFps: 60 },
+    ])
   })
 
   it('lets a window that opened late write above a value it never received', () => {
@@ -163,7 +173,9 @@ describe('live values', () => {
     bus.flush()
 
     expect(stage.value.get('settings.view')).toEqual({ maxFps: 30 })
-    expect(seen).toEqual([{ maxFps: 30 }])
+    expect(seen).toEqual([
+      { maxFps: 30 },
+    ])
   })
 
   it('publishes the requester entry, so a peer that missed the write learns it', () => {
@@ -180,7 +192,9 @@ describe('live values', () => {
     bus.flush()
 
     expect(stage.value.get('settings.view')).toEqual({ maxFps: 60 })
-    expect(seen).toEqual([{ maxFps: 60 }])
+    expect(seen).toEqual([
+      { maxFps: 60 },
+    ])
   })
 
   it('converges three windows that disagree, from one sync', () => {
@@ -244,7 +258,10 @@ describe('live values', () => {
     bus.flush()
 
     expect(settings.value.get('settings.view')).toBeUndefined()
-    expect(seen).toEqual([{ maxFps: 30 }, undefined])
+    expect(seen).toEqual([
+      { maxFps: 30 },
+      undefined,
+    ])
   })
 
   it('removes a value everywhere, and a later write still wins', () => {
@@ -262,7 +279,11 @@ describe('live values', () => {
     bus.flush()
 
     expect(stage.value.get('settings.view')).toEqual({ maxFps: 60 })
-    expect(seen).toEqual([{ maxFps: 30 }, undefined, { maxFps: 60 }])
+    expect(seen).toEqual([
+      { maxFps: 30 },
+      undefined,
+      { maxFps: 60 },
+    ])
   })
 
   it('drops a message from an incompatible wire revision or a broken shape', () => {
@@ -273,11 +294,45 @@ describe('live values', () => {
     const postRaw = (message: unknown) => outsider.postMessage(message as SharedValueMessage)
 
     // A future build's encoder: the wire revision refuses a shape this build does not know.
-    postRaw({ v: 2, kind: 'set', key: 'settings.view', value: { maxFps: 60 }, version: 9, writer: 'z' })
-    postRaw({ v: 1, kind: 'set', key: '', value: 1, version: 9, writer: 'z' })
-    postRaw({ v: 1, kind: 'set', key: 'settings.view', value: 1, version: 0, writer: 'z' })
-    postRaw({ v: 1, kind: 'set', key: 'settings.view', value: 1, version: 9 })
-    postRaw({ v: 1, kind: 'nope', key: 'settings.view', value: 1, version: 9, writer: 'z' })
+    postRaw({
+      v: 2,
+      kind: 'set',
+      key: 'settings.view',
+      value: { maxFps: 60 },
+      version: 9,
+      writer: 'z',
+    })
+    postRaw({
+      v: 1,
+      kind: 'set',
+      key: '',
+      value: 1,
+      version: 9,
+      writer: 'z',
+    })
+    postRaw({
+      v: 1,
+      kind: 'set',
+      key: 'settings.view',
+      value: 1,
+      version: 0,
+      writer: 'z',
+    })
+    postRaw({
+      v: 1,
+      kind: 'set',
+      key: 'settings.view',
+      value: 1,
+      version: 9,
+    })
+    postRaw({
+      v: 1,
+      kind: 'nope',
+      key: 'settings.view',
+      value: 1,
+      version: 9,
+      writer: 'z',
+    })
     postRaw('settings.view')
     bus.flush()
 
@@ -309,7 +364,9 @@ describe('live values', () => {
     stop()
     settings.value.set('settings.view', { maxFps: 60 })
 
-    expect(seen).toEqual([{ maxFps: 30 }])
+    expect(seen).toEqual([
+      { maxFps: 30 },
+    ])
     // The value still lands: unsubscribing stops the notification, not the write.
     expect(settings.value.get('settings.view')).toEqual({ maxFps: 60 })
   })

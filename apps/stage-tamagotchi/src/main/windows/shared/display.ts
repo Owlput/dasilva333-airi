@@ -127,8 +127,12 @@ export function mapForBreakpoints<
  */
 export function widthFrom(bounds: Rectangle, sizeOptions: Size & { min?: Size, max?: Size }) {
   const val = evaluateSize(bounds.width, sizeOptions)
-  const min = sizeOptions.min ? evaluateSize(bounds.width, sizeOptions.min) : undefined
-  const max = sizeOptions.max ? evaluateSize(bounds.width, sizeOptions.max) : undefined
+  const min = sizeOptions.min
+    ? evaluateSize(bounds.width, sizeOptions.min)
+    : undefined
+  const max = sizeOptions.max
+    ? evaluateSize(bounds.width, sizeOptions.max)
+    : undefined
 
   if (min && val < min) {
     return min
@@ -150,8 +154,12 @@ export function widthFrom(bounds: Rectangle, sizeOptions: Size & { min?: Size, m
  */
 export function heightFrom(bounds: Rectangle, sizeOptions: Size & { min?: Size, max?: Size }) {
   const val = evaluateSize(bounds.height, sizeOptions)
-  const min = sizeOptions.min ? evaluateSize(bounds.height, sizeOptions.min) : undefined
-  const max = sizeOptions.max ? evaluateSize(bounds.height, sizeOptions.max) : undefined
+  const min = sizeOptions.min
+    ? evaluateSize(bounds.height, sizeOptions.min)
+    : undefined
+  const max = sizeOptions.max
+    ? evaluateSize(bounds.height, sizeOptions.max)
+    : undefined
 
   if (min && val < min) {
     return min
@@ -171,17 +179,17 @@ export function ensureWindowInVisibleBounds(bounds: Rectangle): Rectangle {
 
   let width = bounds.width
   let height = bounds.height
-  if (!width || isNaN(width) || width <= 0)
+  if (!width || Number.isNaN(width) || width <= 0)
     width = 450
-  if (!height || isNaN(height) || height <= 0)
+  if (!height || Number.isNaN(height) || height <= 0)
     height = 600
 
   let x = bounds.x
   let y = bounds.y
-  if (x === undefined || x === null || isNaN(x)) {
+  if (x === undefined || x === null || Number.isNaN(x)) {
     x = Math.round(workArea.x + (workArea.width - width) / 2)
   }
-  if (y === undefined || y === null || isNaN(y)) {
+  if (y === undefined || y === null || Number.isNaN(y)) {
     y = Math.round(workArea.y + (workArea.height - height) / 2)
   }
 
@@ -220,10 +228,9 @@ export function ensureWindowInVisibleBounds(bounds: Rectangle): Rectangle {
 
   // Clamp to the best-overlapping display's work area
   const dw = bestDisplay.workArea
-  // NOTICE: only clamp an axis when the window is smaller than the work area on that
-  // axis. When width >= dw.width the valid interval [dw.x, dw.x + dw.width - width]
-  // has zero or negative extent and the plain clamp collapses to dw.x, pinning
-  // fullscreen/oversized windows to the work-area corner and erasing their position.
+  // NOTICE: only clamp an axis when the window is smaller than the work area on
+  // that axis. Otherwise the valid interval has zero or negative extent, and a
+  // plain clamp pins fullscreen/oversized windows to the corner.
   const clampedX = sanitized.width >= dw.width
     ? sanitized.x
     : Math.max(dw.x, Math.min(sanitized.x, dw.x + dw.width - sanitized.width))

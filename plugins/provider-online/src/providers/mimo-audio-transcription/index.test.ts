@@ -26,15 +26,24 @@ describe('providerMimoAudioTranscription', () => {
 
   it('creates a provider whose transcription rewrites the upload into a chat completion', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      choices: [{ message: { content: 'hello from mimo' } }],
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      choices: [
+        {
+          message: { content: 'hello from mimo' },
+        },
+      ],
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }))
     vi.stubGlobal('fetch', fetchMock)
 
     const provider = await providerMimoAudioTranscription.createProvider({ apiKey: 'mimo-key' }) as any
     expect(typeof provider.transcription).toBe('function')
 
     const body = new FormData()
-    body.append('file', new Blob([new Uint8Array([1, 2, 3])], { type: 'audio/wav' }), 'sample.wav')
+    body.append('file', new Blob([
+      new Uint8Array([1, 2, 3]),
+    ], { type: 'audio/wav' }), 'sample.wav')
 
     const response = await provider.transcription('mimo-v2-omni').fetch('http://unused', {
       method: 'POST',
@@ -51,7 +60,10 @@ describe('providerMimoAudioTranscription', () => {
     expect(request.model).toBe('mimo-v2-omni')
     expect(request.messages[0].content).toEqual([
       { type: 'text', text: 'Transcribe the audio content.' },
-      { type: 'input_audio', input_audio: { data: 'AQID', format: 'wav' } },
+      {
+        type: 'input_audio',
+        input_audio: { data: 'AQID', format: 'wav' },
+      },
     ])
   })
 

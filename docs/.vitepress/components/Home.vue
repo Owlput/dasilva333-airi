@@ -96,7 +96,7 @@ watchEffect((onCleanup) => {
   <div relative h-full w-full flex flex-1 flex-col>
     <section class="mx-auto h-full max-w-[1440px] w-full flex flex-1 flex-col">
       <div class="z-10 h-full w-full flex flex-1 flex-col items-center justify-start gap-4 overflow-hidden px-16 pb-16 pt-20 md:pt-36">
-        <div ref="hero" flex="~ col items-center gap-4 justify-start">
+        <div ref="hero" flex="~ col gap-4 justify-start items-center">
           <div class="relative w-full flex flex-col items-center justify-center text-center font-extrabold font-sans-rounded" text="4xl md:5xl">
             <ClientOnly>
               <div

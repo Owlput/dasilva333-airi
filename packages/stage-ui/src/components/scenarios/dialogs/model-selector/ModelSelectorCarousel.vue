@@ -10,7 +10,7 @@ interface Props {
   activeModelId?: string | null
   isDownloaded: (id: string) => boolean
   isAvailableOnCloud: (id: string) => boolean
-  getPreviewSrc: (model: any) => string | undefined
+  getPreviewSrc: (model: DisplayModel) => string | undefined
   loadingPreviews: Record<string, boolean>
   downloadingModelId: string | null
   mapFormatRenderer: Record<DisplayModelFormat, string>
@@ -146,7 +146,9 @@ function handleModelClick(model: DisplayModel, offset: number) {
 
 // Fallback to 750px before first DOM measurement
 const effectiveWidth = computed(() => {
-  return containerWidth.value > 0 ? containerWidth.value : 750
+  return containerWidth.value > 0
+    ? containerWidth.value
+    : 750
 })
 
 // Dynamic item capacity: fit 3 on phone, 5 on tablet/narrow, 7 on desktop, 9 on wide desktop
@@ -175,7 +177,11 @@ const stepX = computed(() => {
   const count = halfCount.value
   if (count <= 0)
     return 0
-  const targetRatio = w < 500 ? 0.44 : w < 780 ? 0.40 : 0.38
+  const targetRatio = w < 500
+    ? 0.44
+    : w < 780
+      ? 0.40
+      : 0.38
   const ideal = (w * targetRatio) / count
   return Math.round(Math.max(110, Math.min(ideal, 220)))
 })
@@ -210,9 +216,15 @@ const visibleSlots = computed<VisibleSlot[]>(() => {
 
 function getSlotStyle(offset: number) {
   const abs = Math.abs(offset)
-  const x = offset * stepX.value + (isDragging.value ? dragDeltaX.value * 0.35 : 0)
-  const scale = abs === 0 ? 1.15 : Math.max(0.52, 0.90 - (abs - 1) * 0.12)
-  const opacity = abs === 0 ? 1 : Math.max(0.3, 0.85 - (abs - 1) * 0.18)
+  const x = offset * stepX.value + (isDragging.value
+    ? dragDeltaX.value * 0.35
+    : 0)
+  const scale = abs === 0
+    ? 1.15
+    : Math.max(0.52, 0.90 - (abs - 1) * 0.12)
+  const opacity = abs === 0
+    ? 1
+    : Math.max(0.3, 0.85 - (abs - 1) * 0.18)
   const zIndex = 30 - abs * 5
 
   return {
@@ -260,7 +272,9 @@ function onWheel(e: WheelEvent) {
   if (now - lastWheelTime.value < 220)
     return
 
-  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+    ? e.deltaX
+    : e.deltaY
   if (Math.abs(delta) > 18) {
     lastWheelTime.value = now
     if (delta > 0) {

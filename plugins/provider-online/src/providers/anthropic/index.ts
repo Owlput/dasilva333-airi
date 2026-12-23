@@ -19,7 +19,7 @@ const anthropicFields = {
 } satisfies ProviderFormFields<AnthropicConfig>
 
 function createAnthropic(apiKey: string, baseURL: string = 'https://api.anthropic.com/v1/') {
-  const anthropicFetch = async (input: any, init: any) => {
+  const anthropicFetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
     init.headers ??= {}
     if (Array.isArray(init.headers))
       init.headers.push(['anthropic-dangerous-direct-browser-access', 'true'])

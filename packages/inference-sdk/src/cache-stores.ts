@@ -37,7 +37,9 @@ async function opfsDirectory(name: string): Promise<FileSystemDirectoryHandle | 
 }
 
 function selectorMatches(selector: ModelSelector, url: string): boolean {
-  return typeof selector === 'function' ? selector(url) : url.includes(selector)
+  return typeof selector === 'function'
+    ? selector(url)
+    : url.includes(selector)
 }
 
 /** Bytes of one Cache Storage scope, read from `content-length` where present. */
@@ -436,7 +438,9 @@ export function createNativeStore(options: NativeStoreOptions): ModelStore {
         return
       try {
         const listed = await bridge.list()
-        const wanted = typeof selector === 'string' ? selector : undefined
+        const wanted = typeof selector === 'string'
+          ? selector
+          : undefined
         for (const entry of listed.models) {
           if (!wanted || entry.modelId.includes(wanted))
             await bridge.delete(entry.modelId)

@@ -48,7 +48,9 @@ export const useStageWindowLifecycleStore = defineStore('stageWindowLifecycle', 
 
   const isSuspended = computed(() => windowLifecycle.value.reason === 'suspend')
   const suspendDurationMs = computed(() =>
-    suspendStartedAt.value == null ? 0 : Math.max(0, clockNow.value - suspendStartedAt.value),
+    suspendStartedAt.value == null
+      ? 0
+      : Math.max(0, clockNow.value - suspendStartedAt.value),
   )
   const deepStandby = computed(() => shouldEnterDeepStandby(suspendStartedAt.value, clockNow.value))
 

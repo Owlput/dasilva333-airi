@@ -6,8 +6,8 @@ const props = defineProps<{
 }>()
 
 defineSlots<{
-  title: (props: any) => any
-  content: (props: any) => any
+  title: (props: unknown) => unknown
+  content: (props: unknown) => unknown
 }>()
 
 const slots = useSlots()

@@ -26,7 +26,7 @@ const emit = defineEmits<{
 const displayModelsStore = useDisplayModelsStore()
 const providersStore = useProvidersStore()
 
-const modelInfo = ref<any>(null)
+const modelInfo = ref<unknown>(null)
 const previewImage = ref<string | null>(null)
 const loadingModel = ref(false)
 const processingImage = ref(false)
@@ -85,7 +85,7 @@ async function runTagExtraction() {
     }
 
     // 2. Fetch the local vision provider instance
-    const providerInstance = await providersStore.getProviderInstance<any>(providerId)
+    const providerInstance = await providersStore.getProviderInstance<unknown>(providerId)
     if (!providerInstance) {
       throw new Error('Failed to initialize local vision provider.')
     }
@@ -93,7 +93,7 @@ async function runTagExtraction() {
     // 3. Ensure the model is loaded (and report progress)
     loadingModel.value = true
     await providerInstance.loadModel({
-      onProgress: (progress: any) => {
+      onProgress: (progress: unknown) => {
         if (progress?.percent) {
           modelLoadProgress.value = Math.round(progress.percent * 100)
         }
@@ -106,7 +106,7 @@ async function runTagExtraction() {
     const result = await providerInstance.captionImage(previewImage.value)
     extractedTags.value = result
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[TagExtractorModal] Extraction failed:', err)
     errorMessage.value = err.message || 'Failed to extract tags.'
   }

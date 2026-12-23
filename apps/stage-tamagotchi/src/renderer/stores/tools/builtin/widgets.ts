@@ -16,14 +16,14 @@ type WidgetActionInput
     action: 'spawn'
     id: string
     componentName: string
-    componentProps: string | Record<string, any>
+    componentProps: string | Record<string, unknown>
     size: SizePreset
     ttlSeconds: number
   }
   | {
     action: 'update'
     id: string
-    componentProps: string | Record<string, any>
+    componentProps: string | Record<string, unknown>
     componentName?: string
     size?: SizePreset
     ttlSeconds?: number
@@ -32,7 +32,7 @@ type WidgetActionInput
     action: 'remove'
     id: string
     componentName?: string
-    componentProps?: string | Record<string, any>
+    componentProps?: string | Record<string, unknown>
     size?: SizePreset
     ttlSeconds?: number
   }
@@ -40,7 +40,7 @@ type WidgetActionInput
     action: 'clear'
     id: string
     componentName?: string
-    componentProps?: string | Record<string, any>
+    componentProps?: string | Record<string, unknown>
     size?: SizePreset
     ttlSeconds?: number
   }
@@ -48,7 +48,7 @@ type WidgetActionInput
     action: 'open'
     id: string
     componentName?: string
-    componentProps?: string | Record<string, any>
+    componentProps?: string | Record<string, unknown>
     size?: SizePreset
     ttlSeconds?: number
   }
@@ -79,7 +79,13 @@ function resolveInvokers(override?: WidgetInvokers): WidgetInvokers {
 }
 
 const widgetParams = z.object({
-  action: z.enum(['spawn', 'update', 'remove', 'clear', 'open']).describe('Choose one: spawn, update, remove, clear, open'),
+  action: z.enum([
+    'spawn',
+    'update',
+    'remove',
+    'clear',
+    'open',
+  ]).describe('Choose one: spawn, update, remove, clear, open'),
   id: z.string().describe('Widget id; required for update/remove, optional for spawn/open'),
   componentName: z.string().describe('Widget component to render, e.g. weather (required for spawn)'),
   componentProps: z.string().describe('Widget props as JSON string (e.g. {"city":"Tokyo"})'),
@@ -87,7 +93,7 @@ const widgetParams = z.object({
   ttlSeconds: z.number().int().nonnegative().describe('Auto-close timer in seconds (spawn only)'),
 }).strict()
 
-export function normalizeComponentProps(raw?: string | Record<string, any>) {
+export function normalizeComponentProps(raw?: string | Record<string, unknown>) {
   if (raw === undefined || raw === null)
     return {}
 
@@ -97,7 +103,9 @@ export function normalizeComponentProps(raw?: string | Record<string, any>) {
       return {}
     try {
       const parsed = JSON.parse(payload)
-      return typeof parsed === 'object' && parsed !== null ? parsed : {}
+      return typeof parsed === 'object' && parsed !== null
+        ? parsed
+        : {}
     }
     catch (error) {
       throw new Error(`Invalid JSON for componentProps: ${(error as Error).message}`)
@@ -142,8 +150,13 @@ export async function executeWidgetAction(input: WidgetActionInput, deps?: { inv
         rawProps.status = 'generating'
       }
 
-      const componentProps = { ...rawProps, _artistryConfig: getArtistryConfig() }
-      const ttlMs = input.ttlSeconds ? Math.floor(input.ttlSeconds * 1000) : 0
+      const componentProps = {
+        ...rawProps,
+        _artistryConfig: getArtistryConfig(),
+      }
+      const ttlMs = input.ttlSeconds
+        ? Math.floor(input.ttlSeconds * 1000)
+        : 0
       const id = await invokers.addWidget({
         id: normalizedId,
         componentName: input.componentName,
@@ -152,13 +165,18 @@ export async function executeWidgetAction(input: WidgetActionInput, deps?: { inv
         ttlMs,
       })
 
-      return `Spawned widget${id ? ` (${id})` : ''}.`
+      return `Spawned widget${id
+        ? ` (${id})`
+        : ''}.`
     }
     case 'update': {
       if (!normalizedId)
         throw new Error('id is required to update a widget.')
 
-      const componentProps = { ...normalizeComponentProps(input.componentProps), _artistryConfig: getArtistryConfig() }
+      const componentProps = {
+        ...normalizeComponentProps(input.componentProps),
+        _artistryConfig: getArtistryConfig(),
+      }
       const looksLikeArtistryGeneration = componentProps.prompt
         || componentProps.remixId
         || componentProps.payload?.prompt
@@ -187,9 +205,15 @@ export async function executeWidgetAction(input: WidgetActionInput, deps?: { inv
       return 'Cleared all widgets.'
     }
     case 'open': {
-      const id = await invokers.prepareWindow(normalizedId ? { id: normalizedId } : {})
-      await invokers.openWindow(normalizedId ? { id: normalizedId } : {})
-      return `Opened widget window${id ? ` (${id})` : ''}.`
+      const id = await invokers.prepareWindow(normalizedId
+        ? { id: normalizedId }
+        : {})
+      await invokers.openWindow(normalizedId
+        ? { id: normalizedId }
+        : {})
+      return `Opened widget window${id
+        ? ` (${id})`
+        : ''}.`
     }
     default:
       return 'No action performed.'

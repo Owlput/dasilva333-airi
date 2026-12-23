@@ -146,7 +146,9 @@ export function createSpeechPipelineRuntime(): SpeechPipelineRuntime {
   function createRemoteIntent(options?: IntentOptions): IntentHandle {
     const intentId = options?.intentId ?? createId('intent')
     const streamId = options?.streamId ?? createId('stream')
-    const priority = typeof options?.priority === 'number' ? options?.priority : undefined
+    const priority = typeof options?.priority === 'number'
+      ? options?.priority
+      : undefined
     const behavior = options?.behavior
     const ownerId = options?.ownerId
 
@@ -163,7 +165,12 @@ export function createSpeechPipelineRuntime(): SpeechPipelineRuntime {
       behavior,
     })
 
-    debug('[Speech Runtime] Creating intent', { intentId, ownerId, behavior, streamId })
+    debug('[Speech Runtime] Creating intent', {
+      intentId,
+      ownerId,
+      behavior,
+      streamId,
+    })
     const handle: IntentHandle = {
       intentId,
       streamId,
@@ -173,8 +180,19 @@ export function createSpeechPipelineRuntime(): SpeechPipelineRuntime {
       writeLiteral(value: string) {
         if (closed)
           return
-        debug('[Speech Intent] writeLiteral', { intentId, streamId, value: value.slice(0, 120) })
-        write({ type: 'literal', value, streamId, intentId, sequence, createdAt: Date.now() })
+        debug('[Speech Intent] writeLiteral', {
+          intentId,
+          streamId,
+          value: value.slice(0, 120),
+        })
+        write({
+          type: 'literal',
+          value,
+          streamId,
+          intentId,
+          sequence,
+          createdAt: Date.now(),
+        })
         context.emit(speechIntentLiteralEvent, {
           originId,
           intentId,
@@ -187,7 +205,14 @@ export function createSpeechPipelineRuntime(): SpeechPipelineRuntime {
         if (closed)
           return
         debug('[Speech Intent] writeSpecial', { intentId, streamId, value })
-        write({ type: 'special', value, streamId, intentId, sequence, createdAt: Date.now() })
+        write({
+          type: 'special',
+          value,
+          streamId,
+          intentId,
+          sequence,
+          createdAt: Date.now(),
+        })
         context.emit(speechIntentSpecialEvent, {
           originId,
           intentId,
@@ -200,7 +225,13 @@ export function createSpeechPipelineRuntime(): SpeechPipelineRuntime {
         if (closed)
           return
         debug('[Speech Intent] writeFlush', { intentId, streamId })
-        write({ type: 'flush', streamId, intentId, sequence, createdAt: Date.now() })
+        write({
+          type: 'flush',
+          streamId,
+          intentId,
+          sequence,
+          createdAt: Date.now(),
+        })
         context.emit(speechIntentFlushEvent, {
           originId,
           intentId,

@@ -53,7 +53,7 @@ async function handleToggleDock() {
       class="rounded-lg px-4 py-3"
       bg="neutral-50 dark:neutral-800"
     >
-      <div flex="~ items-center gap-2" text-sm>
+      <div flex="~ gap-2 items-center" text-sm>
         <div
           class="size-2 rounded-full"
           :class="status.active ? 'bg-green-500' : 'bg-neutral-400'"
@@ -77,7 +77,7 @@ async function handleToggleDock() {
       class="rounded-lg px-4 py-3"
       bg="neutral-50 dark:neutral-800"
     >
-      <div flex="~ items-center justify-between" mb-2>
+      <div flex="~ justify-between items-center" mb-2>
         <span text="sm neutral-700 dark:neutral-300">
           {{ t('tamagotchi.dock-mode.select-window') }}
         </span>
@@ -159,7 +159,7 @@ async function handleToggleDock() {
       bg="neutral-50 dark:neutral-800"
     >
       <div flex="~ gap-4">
-        <label flex="~ col gap-1 1">
+        <label flex="~ 1 col gap-1">
           <span text="xs neutral-500">{{ t('tamagotchi.dock-mode.offset-x') }}</span>
           <input
             v-model.number="savedOffsetX"
@@ -169,7 +169,7 @@ async function handleToggleDock() {
             text="neutral-700 dark:neutral-300"
           >
         </label>
-        <label flex="~ col gap-1 1">
+        <label flex="~ 1 col gap-1">
           <span text="xs neutral-500">{{ t('tamagotchi.dock-mode.offset-y') }}</span>
           <input
             v-model.number="savedOffsetY"

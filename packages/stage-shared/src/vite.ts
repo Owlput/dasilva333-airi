@@ -1,3 +1,5 @@
+import { errorMessageFrom } from '@moeru/std'
+
 /**
  * Helper to retry an async function multiple times with optional backoff.
  */
@@ -18,18 +20,22 @@ export async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 10
  * Wraps a Vite plugin's configResolved hook to make it resilient to failures.
  * If the hook fails (e.g. download error), it will retry and ultimately let the build proceed.
  */
-export function resilient(plugin: any) {
-  const originalHook = plugin.configResolved
+export function resilient<T extends object>(plugin: T): T {
+  const resilientPlugin = plugin as T & {
+    name?: string
+    configResolved?: (this: T, config: unknown) => unknown
+  }
+  const originalHook = resilientPlugin.configResolved
   if (!originalHook)
     return plugin
 
-  plugin.configResolved = async (config: any) => {
+  resilientPlugin.configResolved = async (config) => {
     try {
-      await withRetry(() => originalHook.call(plugin, config), 3, 2000)
+      await withRetry(async () => originalHook.call(resilientPlugin, config), 3, 2000)
     }
-    catch (error: any) {
-      console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, error.message)
-      console.warn(`[ResilientPlugin] Proceeding without ${plugin.name} assets.`)
+    catch (error: unknown) {
+      console.error(`[ResilientPlugin] ${resilientPlugin.name} failed after all retries:`, errorMessageFrom(error) ?? String(error))
+      console.warn(`[ResilientPlugin] Proceeding without ${resilientPlugin.name} assets.`)
     }
   }
   return plugin

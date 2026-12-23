@@ -4,6 +4,7 @@ import type { MicToggleHotkey } from '@proj-airi/stage-shared/shortcuts'
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 import type { ProgressPayload } from '../../v2/whisper-loader'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import { WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
@@ -296,10 +297,6 @@ function handleConfigured(config?: Record<string, unknown>) {
   }
 }
 
-function handleCancelConfig() {
-  selectWebSpeech()
-}
-
 // --- Cloud Model Picker ---
 const providerModels = computed(() => {
   if (!selectedCloudProviderId.value)
@@ -315,7 +312,7 @@ const activeCloudModel = computed({
 })
 
 // --- Push-to-Talk (Desktop Electron Only) ---
-const isElectron = typeof window !== 'undefined' && !!(window as any).electron
+const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
 const getHotkeyInvoke = isElectron
   ? useElectronEventaInvoke(electronGetMicToggleHotkey)
   : null
@@ -446,9 +443,7 @@ async function startTest() {
     }
   }
   catch (err) {
-    testError.value = err instanceof Error
-      ? err.message
-      : String(err)
+    testError.value = errorMessageFrom(err) ?? (String(err))
     verification.value = 'idle'
     testStatusMessage.value = ''
     isTesting.value = false
@@ -527,7 +522,7 @@ onMounted(() => {
       const hotkey = await getHotkeyInvoke?.()
       if (hotkey)
         draft.setHearing({ triggerKey: hotkey })
-      ;(window as any).electron?.ipcRenderer?.on('toggle-mic-from-shortcut', () => {
+      ;(window as unknown).electron?.ipcRenderer?.on('toggle-mic-from-shortcut', () => {
         lastPressAt.value = Date.now()
         clearTimeout(pressFlashTimer)
         pressFlashTimer = setTimeout(() => (lastPressAt.value = 0), 1600)
@@ -954,7 +949,7 @@ watch(selectedAudioInput, async () => {
           :selected-provider-id="inlineConfigProvider.id"
           :selected-provider="inlineConfigProvider"
           :on-next="handleConfigured"
-          :on-previous="handleCancelConfig"
+          :on-previous="selectWebSpeech"
         />
       </div>
 

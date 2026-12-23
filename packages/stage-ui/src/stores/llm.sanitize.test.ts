@@ -25,7 +25,10 @@ describe('sanitizeMessages', () => {
         role: 'user',
         content: [
           { type: 'text', text: 'What is this?' },
-          { type: 'image_url', image_url: { url: 'data:image/png;base64,...' } },
+          {
+            type: 'image_url',
+            image_url: { url: 'data:image/png;base64,...' },
+          },
         ],
       },
     ]
@@ -41,7 +44,10 @@ describe('sanitizeMessages', () => {
         role: 'user',
         content: [
           { type: 'text', text: 'Look at this:' },
-          { type: 'image_url', image_url: { url: 'data:image/png;base64,...' } },
+          {
+            type: 'image_url',
+            image_url: { url: 'data:image/png;base64,...' },
+          },
           { type: 'text', text: 'Nice, right?' },
         ],
       },
@@ -58,7 +64,10 @@ describe('sanitizeMessages', () => {
         role: 'assistant',
         content: [
           { type: 'text', text: 'I see an image:' },
-          { type: 'image_url', image_url: { url: '...' } },
+          {
+            type: 'image_url',
+            image_url: { url: '...' },
+          },
         ],
       },
     ]

@@ -132,7 +132,17 @@ export function computeQuantizedMomentumPose(
       velocities: [0, 0, 0],
       scales: [1.0, 0.65, 0.33],
       opacities: [0.35, 0.70, 1.0],
-      dashFrequencies: [toDepth >= 1 ? 4 : 0, toDepth >= 2 ? 8 : 4, toDepth >= 3 ? 16 : 8],
+      dashFrequencies: [
+        toDepth >= 1
+          ? 4
+          : 0,
+        toDepth >= 2
+          ? 8
+          : 4,
+        toDepth >= 3
+          ? 16
+          : 8,
+      ],
       recoils: [0, 0, 0],
       facets: toFacets,
       depth: toDepth,
@@ -192,9 +202,25 @@ export function computeQuantizedMomentumPose(
   }
 
   // Dash subdivision frequencies (fractures on impact frame)
-  const d1 = toDepth >= 1 ? 4 : 0
-  const d2 = t >= t1ImpactMs ? (toDepth >= 2 ? 8 : 4) : (fromDepth >= 2 ? 8 : (fromDepth >= 1 ? 4 : 0))
-  const d3 = t >= t2ImpactMs ? (toDepth >= 3 ? 16 : 8) : (fromDepth >= 3 ? 16 : 8)
+  const d1 = toDepth >= 1
+    ? 4
+    : 0
+  const d2 = t >= t1ImpactMs
+    ? (toDepth >= 2
+        ? 8
+        : 4)
+    : (fromDepth >= 2
+        ? 8
+        : (fromDepth >= 1
+            ? 4
+            : 0))
+  const d3 = t >= t2ImpactMs
+    ? (toDepth >= 3
+        ? 16
+        : 8)
+    : (fromDepth >= 3
+        ? 16
+        : 8)
 
   // Rollover scale expansion for deep routes (Depth >= 4)
   const isRollover = toDepth >= 4 && fromDepth < toDepth

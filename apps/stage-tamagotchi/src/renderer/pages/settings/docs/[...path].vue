@@ -20,7 +20,7 @@ const loading = ref(true)
 const diagnostics = ref('')
 
 const segments = computed(() => {
-  const path = (route.params as any).path as string[] | string
+  const path = (route.params as unknown).path as string[] | string
   if (Array.isArray(path)) {
     return path.filter(Boolean)
   }
@@ -88,7 +88,7 @@ async function loadContent() {
 
       diagnostics.value = `Lang: ${lang} | Found: ${finalPath} | Title: ${title || 'NONE'}`
     }
-    catch (e: any) {
+    catch (e: unknown) {
       content.value = `# Error\n${e.message}`
       diagnostics.value = `Load Error: ${e.message}`
     }
@@ -104,7 +104,7 @@ watch([segments, locale], loadContent, { immediate: true })
 </script>
 
 <template>
-  <div v-if="loading" flex="~ col items-center justify-center gap-4" h-64 text-sky-400>
+  <div v-if="loading" flex="~ col gap-4 justify-center items-center" h-64 text-sky-400>
     <div i-svg-spinners:90-ring-with-bg text-3xl />
     <span class="text-xs font-black tracking-widest uppercase">Syncing Node...</span>
   </div>

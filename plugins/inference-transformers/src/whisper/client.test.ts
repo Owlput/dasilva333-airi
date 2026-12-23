@@ -62,7 +62,9 @@ vi.mock('@proj-airi/inference-sdk/runtime', () => ({
 }))
 
 const recordDeviceLoss = vi.fn()
-const runMock = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+const runMock = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+  yield: async () => {},
+}))
 vi.mock('@proj-airi/inference-sdk/coordinator', () => ({
   getGPUCoordinator: () => ({
     requestAllocation: vi.fn(() => ({ modelId: 'test', estimatedBytes: 0 })),
@@ -88,7 +90,9 @@ vi.mock('@proj-airi/stage-shared', () => ({
 // The cache eviction helper touches the host's model store; the load path only
 // fires it in the background, so stand it in rather than exercising storage here.
 vi.mock('@proj-airi/inference-sdk/cache-registry', () => ({
-  getModelStore: () => ({ clear: vi.fn(async () => {}) }),
+  getModelStore: () => ({
+    clear: vi.fn(async () => {}),
+  }),
 }))
 
 const WORKER_URL = 'mock://whisper-worker'
@@ -130,7 +134,10 @@ describe('whisper provider - lifecycle', () => {
     const { createWhisperProvider } = await import('./client')
     const provider = createWhisperProvider(WORKER_URL)
 
-    await expect(settle(provider.invoke({ audioFloat32: new Float32Array(), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
+    await expect(settle(provider.invoke({
+      audioFloat32: new Float32Array(),
+      language: 'en',
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ message: 'Model not loaded. Call activate() first.' })
     expect(provider.state).toBe('idle')
@@ -152,7 +159,9 @@ describe('whisper provider - device loss resilience', () => {
   beforeEach(() => {
     recordDeviceLoss.mockClear()
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -176,7 +185,10 @@ describe('whisper provider - device loss resilience', () => {
 
     const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal })
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'CANCELLED' },
+    })
   })
 
   it('should pass the caller abort signal through to the GPU executor', async () => {
@@ -253,7 +265,10 @@ function bridgeWorker(mockWorker: MockWorker, transcribe: TranscribeGen): void {
 
   const { context } = createContext(workerEndpoint)
   defineStreamInvokeHandler(context, whisperLoadEvent, async function* (req) {
-    yield { kind: 'ready', info: { device: req.device } } satisfies LoadStreamItem
+    yield {
+      kind: 'ready',
+      info: { device: req.device },
+    } satisfies LoadStreamItem
   })
   defineStreamInvokeHandler(context, whisperTranscribeEvent, transcribe)
 }
@@ -261,7 +276,9 @@ function bridgeWorker(mockWorker: MockWorker, transcribe: TranscribeGen): void {
 describe('whisper provider - transcribe stream completion', () => {
   beforeEach(() => {
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -272,8 +289,14 @@ describe('whisper provider - transcribe stream completion', () => {
 
   it('should resolve with the terminal result text when the stream completes normally', async () => {
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
-      yield { kind: 'progress', payload: { phase: 'inference', percent: -1, numTokens: 1 } } satisfies WhisperTranscribeItem
-      yield { kind: 'result', text: ['hello world'] } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'inference', percent: -1, numTokens: 1 },
+      } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'result',
+        text: ['hello world'],
+      } satisfies WhisperTranscribeItem
     })
 
     const { createWhisperProvider } = await import('./client')
@@ -290,7 +313,10 @@ describe('whisper provider - transcribe stream completion', () => {
         results.push(...event.output.text)
     })
 
-    const result = await settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
+    const result = await settle(provider.invoke({
+      audioFloat32: new Float32Array([0, 0.5]),
+      language: 'en',
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     expect(result).toBe('hello world')
     // The UI stream still fires the terminal event the contract does not carry.
     expect(results).toEqual(['hello world'])
@@ -322,7 +348,10 @@ describe('whisper provider - transcribe stream completion', () => {
     // event. A genuine empty transcription still arrives as a `result` item, so
     // this does not break blank transcripts.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
-      yield { kind: 'progress', payload: { phase: 'inference', percent: -1, numTokens: 1 } } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'inference', percent: -1, numTokens: 1 },
+      } satisfies WhisperTranscribeItem
       // No `result` item: stream just closes.
     })
 
@@ -338,9 +367,15 @@ describe('whisper provider - transcribe stream completion', () => {
         errors.push(event.payload)
     })
 
-    await expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
+    await expect(settle(provider.invoke({
+      audioFloat32: new Float32Array([0, 0.5]),
+      language: 'en',
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
-      .toMatchObject({ code: 'INFERENCE_FAILED', message: expect.stringContaining('whisper transcribe stream ended without a result') })
+      .toMatchObject({
+        code: 'INFERENCE_FAILED',
+        message: expect.stringContaining('whisper transcribe stream ended without a result'),
+      })
     expect(provider.state).toBe('error')
     expect(errors).toHaveLength(1)
     expect(errors[0].code).toBe('INFERENCE_FAILED')
@@ -351,7 +386,9 @@ describe('whisper provider - transcribe worker crash', () => {
   beforeEach(() => {
     recordDeviceLoss.mockClear()
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -377,7 +414,10 @@ describe('whisper provider - transcribe worker crash', () => {
     // OR-combined (AbortSignal.any) into the stream signal, so the stream errors
     // and the transcribe settles right away, freeing the slot.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
-      yield { kind: 'progress', payload: { phase: 'inference', percent: -1, numTokens: 1 } } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'inference', percent: -1, numTokens: 1 },
+      } satisfies WhisperTranscribeItem
       // Never emits a `result`; the worker "hangs" mid-transcription.
       await new Promise<never>(() => {})
     })
@@ -394,7 +434,10 @@ describe('whisper provider - transcribe worker crash', () => {
         errors.push(event.payload)
     })
 
-    const converting = settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
+    const converting = settle(provider.invoke({
+      audioFloat32: new Float32Array([0, 0.5]),
+      language: 'en',
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     // Wait until the progress chunk has drained and the stream is genuinely
     // parked awaiting the (never-arriving) result before the crash lands.
@@ -422,7 +465,9 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     vi.useFakeTimers()
     recordDeviceLoss.mockClear()
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -460,7 +505,10 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     // The expectation is attached before the clock moves: the deadline rejects the
     // invoke inside `advanceTimersByTimeAsync`, and a rejection observed only
     // afterwards is reported as an unhandled one.
-    const timedOut = expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
+    const timedOut = expect(settle(provider.invoke({
+      audioFloat32: new Float32Array([0, 0.5]),
+      language: 'en',
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ code: 'TIMEOUT' })
 
@@ -497,8 +545,14 @@ describe('whisper provider - transcribe inactivity timeout', () => {
         await new Promise<never>(() => {})
         return
       }
-      yield { kind: 'progress', payload: { phase: 'inference', percent: -1, numTokens: 1 } } satisfies WhisperTranscribeItem
-      yield { kind: 'result', text: ['recovered'] } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'inference', percent: -1, numTokens: 1 },
+      } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'result',
+        text: ['recovered'],
+      } satisfies WhisperTranscribeItem
     })
 
     const { createWhisperProvider } = await import('./client')
@@ -508,7 +562,10 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     expect(provider.state).toBe('ready')
     expect(MockWorker.instances.length).toBe(1)
 
-    const timedOut = expect(settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
+    const timedOut = expect(settle(provider.invoke({
+      audioFloat32: new Float32Array([0, 0.5]),
+      language: 'en',
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
       .toMatchObject({ code: 'TIMEOUT' })
     await vi.advanceTimersByTimeAsync(TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK)
@@ -522,7 +579,10 @@ describe('whisper provider - transcribe inactivity timeout', () => {
     expect(provider.state).toBe('idle')
 
     // The next transcribe re-acquires the model on demand, then transcribes.
-    const result = await settle(provider.invoke({ audioFloat32: new Float32Array([0, 0.5]), language: 'en' }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
+    const result = await settle(provider.invoke({
+      audioFloat32: new Float32Array([0, 0.5]),
+      language: 'en',
+    }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
     expect(result).toBe('recovered')
     expect(provider.state).toBe('ready')
 

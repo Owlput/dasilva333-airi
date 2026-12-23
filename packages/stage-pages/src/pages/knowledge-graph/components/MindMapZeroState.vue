@@ -17,7 +17,7 @@ const showPermissionModal = ref(false)
 
 const characterName = computed(() => activeCard.value?.name || 'Character')
 const cognitionConfig = computed(() => {
-  const airiExt = activeCard.value?.extensions?.airi as Record<string, any> | undefined
+  const airiExt = activeCard.value?.extensions?.airi as Record<string, unknown> | undefined
   return airiExt?.modules?.cognition ?? airiExt?.cognition
 })
 const isGroundingActive = computed(() => Boolean(cognitionConfig.value?.searchEngine?.universeRagEnabled ?? true))

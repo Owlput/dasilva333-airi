@@ -1,6 +1,5 @@
 import type { ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
 import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
-import type { Plugin } from 'vue'
 import type { Router, RouteRecordRaw } from 'vue-router'
 
 import NProgress from 'nprogress'
@@ -52,17 +51,10 @@ import 'uno.css'
 // eslint-disable-next-line antfu/no-top-level-await
 await startMultimodalRuntimeHost({ entries: WEB_MULTIMODAL_RUNTIME_RECORDS })
 
-// The provider packages arrive through the plugin platform, the same seam the desktop
-// renderer uses (handover §6.2.3, web mirror): `startServedPluginHost` registers the
-// bundled records plus the served `/api/plugins` tree and flips the stage-ui catalogue
-// seams to acquisition-backed. Nothing is evaluated at boot: the engines are pulled by
-// the feature that needs one, the catalogue by the surface that lists it.
-//
-// The driver host (redesign v27) rides the SAME platform: the `model-drivers` hook takes
-// its table from the records this platform hands off, and the loopback service+adapter is
-// composed once the lane is up. The app instance already carries the host key when the
-// first page mounts — surfaces read the adapter ref when it fills (P3-D26: the key marks
-// the window, not the resolved adapter).
+// Provider packages arrive through the plugin platform (handover §6.2.3), like
+// desktop: `startServedPluginHost` registers bundled records and the served
+// `/api/plugins` tree. Engines and catalogues load on demand. The model-driver
+// host shares the platform; its loopback service and adapter compose on start.
 const inferenceHost = createInferenceHost()
 
 /** The window's host pair, filled after boot; the injection value every host surface reads. */
@@ -167,8 +159,7 @@ const app = createApp(App)
 app.provide(modelDriverHostKey, modelDriverHost)
 app
   .use(MotionPlugin)
-  // TODO: Fix autoAnimatePlugin type error
-  .use(autoAnimatePlugin as unknown as Plugin)
+  .use(autoAnimatePlugin)
   .use(router)
   .use(pinia)
   .use(i18n)

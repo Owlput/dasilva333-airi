@@ -76,9 +76,15 @@ export const auraUniforms = {
   uAuraBaseY: { value: 0 },
   uAuraHeight: { value: 1.8 },
 
-  uAuraColorRim: { value: new Color(0.5, 0.79, 1.0) },
-  uAuraColorCore: { value: new Color(0.92, 0.97, 1.0) },
-  uAuraColorVein: { value: new Color(0.29, 0.57, 1.0) },
+  uAuraColorRim: {
+    value: new Color(0.5, 0.79, 1.0),
+  },
+  uAuraColorCore: {
+    value: new Color(0.92, 0.97, 1.0),
+  },
+  uAuraColorVein: {
+    value: new Color(0.29, 0.57, 1.0),
+  },
 }
 
 interface AuraClaim {
@@ -116,7 +122,10 @@ export function syncFresnelAura(
 }
 
 function applyClaim({ strength, baseY, height, config }: AuraClaim) {
-  const c = { ...defaultAuraConfig, ...config }
+  const c = {
+    ...defaultAuraConfig,
+    ...config,
+  }
 
   auraUniforms.uAuraStrength.value = Math.max(0, strength) * (c.fresnel ?? 1.0)
   auraUniforms.uAuraPower.value = c.fresnelPower ?? 2.5

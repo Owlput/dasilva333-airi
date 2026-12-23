@@ -94,7 +94,7 @@ async function generateSuggestion(isRefining = false) {
   errorMessage.value = ''
 
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as any
+    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }
@@ -170,7 +170,7 @@ End the instruction block with multiple concrete, realistic multi-role dialogue 
       throw new Error('Empty response received from LLM.')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     errorMessage.value = err.message || 'An error occurred during prompt generation.'
     console.error('[ModelPromptGeneratorModal] Generation failed:', err)
   }

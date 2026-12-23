@@ -1,3 +1,5 @@
+import process from 'node:process'
+
 import { execSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -109,7 +111,9 @@ if (args.includes('--upload') || process.env.UPLOAD_RELEASE === 'true') {
   catch {
     console.info(`[build:ipa] Release ${tag} not found, creating release with ${ipaFileName}...`)
     const notesFile = join(rootDir, 'release-notes.md')
-    const notesArg = existsSync(notesFile) ? `--notes-file "${notesFile}"` : `--notes "Release ${tag}"`
+    const notesArg = existsSync(notesFile)
+      ? `--notes-file "${notesFile}"`
+      : `--notes "Release ${tag}"`
     execSync(`env GITHUB_TOKEN="" gh release create "${tag}" "${ipaOutputPath}" --repo dasilva333/airi --title "AIRI ${tag}" ${notesArg}`, {
       cwd: rootDir,
       stdio: 'inherit',

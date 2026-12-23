@@ -29,27 +29,39 @@ const repo = resolve(import.meta.dirname, '..', '..')
 
 export default defineConfig({
   resolve: {
-    // A Node run is a *host*, and a host binds one runtime entry per build: this
-    // is the binding that says "onnxruntime-node" instead of the browser's
-    // `?url` artifacts. The providers import `@proj-airi/onnx-runner` and never
-    // learn which entry answered, which is the whole point of the seam. `find:
-    // /…$/` keeps the match exact so the sibling `./node-device` entry — the
-    // provider policy this lane also reads — is not rewritten into a subpath of
-    // the runtime.
+    // A Node run is a *host*: this alias binds one runtime entry per build, so
+    // providers import `@proj-airi/onnx-runner` without learning which entry
+    // answered. The exact `find` regex keeps `./node-device` (read by this lane too)
+    // from being rewritten as a runtime subpath.
     alias: [
       // The binding: a provider writes `@proj-airi/onnx-runner` and this lane
       // answers with the Node package, so no provider learns which half ran. The
       // host's own import of the Node package is aliased for the same reason the
       // other source-only packages are.
-      { find: /^@proj-airi\/onnx-runner$/, replacement: resolve(repo, 'packages', 'onnx-runner-node', 'src', 'index.ts') },
-      { find: /^@proj-airi\/onnx-runner-node$/, replacement: resolve(repo, 'packages', 'onnx-runner-node', 'src', 'index.ts') },
+      {
+        find: /^@proj-airi\/onnx-runner$/,
+        replacement: resolve(repo, 'packages', 'onnx-runner-node', 'src', 'index.ts'),
+      },
+      {
+        find: /^@proj-airi\/onnx-runner-node$/,
+        replacement: resolve(repo, 'packages', 'onnx-runner-node', 'src', 'index.ts'),
+      },
       // The provider policy stays in the browser package: it imports no runtime,
       // and both halves of the lane read it from one place.
-      { find: /^@proj-airi\/onnx-runner\/node-device$/, replacement: resolve(repo, 'packages', 'onnx-runner', 'src', 'node-device.ts') },
+      {
+        find: /^@proj-airi\/onnx-runner\/node-device$/,
+        replacement: resolve(repo, 'packages', 'onnx-runner', 'src', 'node-device.ts'),
+      },
       // Two engine packages whose model stages are browser-free, so their real
       // modules (not copies of them) run here.
-      { find: '@proj-airi/inference-onnxruntime', replacement: resolve(repo, 'plugins', 'inference-onnxruntime', 'src') },
-      { find: '@proj-airi/inference-transformers', replacement: resolve(repo, 'plugins', 'inference-transformers', 'src') },
+      {
+        find: '@proj-airi/inference-onnxruntime',
+        replacement: resolve(repo, 'plugins', 'inference-onnxruntime', 'src'),
+      },
+      {
+        find: '@proj-airi/inference-transformers',
+        replacement: resolve(repo, 'plugins', 'inference-transformers', 'src'),
+      },
     ],
   },
   test: {

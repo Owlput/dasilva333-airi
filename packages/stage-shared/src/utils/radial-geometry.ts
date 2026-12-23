@@ -154,7 +154,9 @@ export function describeAnnularSector(
   if (sweep >= 360)
     sweep = 359.999
 
-  const largeArcFlag = sweep > 180 ? 1 : 0
+  const largeArcFlag = sweep > 180
+    ? 1
+    : 0
 
   const startOuter = polarToCartesian(cx, cy, outerR, startAngleDeg)
   const endOuter = polarToCartesian(cx, cy, outerR, startAngleDeg + sweep)

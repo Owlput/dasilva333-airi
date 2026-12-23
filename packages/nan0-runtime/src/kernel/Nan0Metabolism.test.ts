@@ -37,12 +37,18 @@ function harness(observatory?: Nan0KernelObservatory) {
     reasoningClient: {
       async generate(_request: Nan0ReasoningRequest) {
         calls++
-        return { text: privateSilence() }
+        return {
+          text: privateSilence(),
+        }
       },
     },
     observatory,
   })
-  return { kernel, clock, calls: () => calls }
+  return {
+    kernel,
+    clock,
+    calls: () => calls,
+  }
 }
 
 describe('nan0 metabolism integration', () => {
@@ -51,12 +57,19 @@ describe('nan0 metabolism integration', () => {
     await subject.kernel.boot()
     const result = await subject.kernel.evaluateMetabolism({ reason: 'interval', hostReady: true })
     expect(result.outcome).toBe('skipped')
-    expect(result.terminal).toMatchObject({ result: 'NO_COGNITION', reasonCodes: ['heartbeat.session-unavailable'] })
+    expect(result.terminal).toMatchObject({
+      result: 'NO_COGNITION',
+      reasonCodes: ['heartbeat.session-unavailable'],
+    })
     expect(subject.calls()).toBe(0)
     await subject.kernel.notifyExternalInputPresence({ at: 2_000, actorId: 'kyo' })
     expect(subject.kernel.getStateSnapshot()).toMatchObject({
       heartbeat: { lastExternalInputAt: 2_000, lastKyoInteractionAt: 2_000 },
-      temporal: { engine: { lived: { lastExternalInputAt: 2_000 } } },
+      temporal: {
+        engine: {
+          lived: { lastExternalInputAt: 2_000 },
+        },
+      },
     })
   })
 
@@ -64,7 +77,10 @@ describe('nan0 metabolism integration', () => {
     const subject = harness()
     await subject.kernel.boot()
     const sessionId = await subject.kernel.openSession({ source: 'chat' })
-    await subject.kernel.notifyExternalInputPresence({ at: subject.clock.utcNow(), actorId: 'kyo' })
+    await subject.kernel.notifyExternalInputPresence({
+      at: subject.clock.utcNow(),
+      actorId: 'kyo',
+    })
     subject.clock.advance({ wallMs: 3 * 60 * 60_000, monotonicMs: 3 * 60 * 60_000 })
 
     const result = await subject.kernel.evaluateMetabolism({ reason: 'interval', hostReady: true, sessionId })
@@ -90,16 +106,24 @@ describe('nan0 metabolism integration', () => {
   })
 
   it('continues cognition when the asynchronous diagnostic sink fails', async () => {
-    const diagnosticConsole = { info: vi.fn(), error: vi.fn() }
+    const diagnosticConsole = {
+      info: vi.fn(),
+      error: vi.fn(),
+    }
     const observatory = createNan0KernelObservatory({
       configuration: { enabled: true },
-      sink: { async write() { throw new Error('disk unavailable') } },
+      sink: {
+        async write() { throw new Error('disk unavailable') },
+      },
       console: diagnosticConsole,
     })
     const subject = harness(observatory)
     await subject.kernel.boot()
     const sessionId = await subject.kernel.openSession({ source: 'chat' })
-    await subject.kernel.notifyExternalInputPresence({ at: subject.clock.utcNow(), actorId: 'kyo' })
+    await subject.kernel.notifyExternalInputPresence({
+      at: subject.clock.utcNow(),
+      actorId: 'kyo',
+    })
     subject.clock.advance({ wallMs: 3 * 60 * 60_000, monotonicMs: 3 * 60 * 60_000 })
 
     const result = await subject.kernel.evaluateMetabolism({ reason: 'interval', hostReady: true, sessionId })

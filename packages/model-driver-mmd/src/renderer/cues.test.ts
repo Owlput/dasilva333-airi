@@ -42,7 +42,14 @@ interface Fixture {
 }
 
 function fixture(overrides: Partial<MMDRenderer> = {}): Fixture {
-  const calls: Calls = { load: [], expressions: [], profiles: [], motions: [], gaze: [], resets: [] }
+  const calls: Calls = {
+    load: [],
+    expressions: [],
+    profiles: [],
+    motions: [],
+    gaze: [],
+    resets: [],
+  }
   const rejected: Fixture['rejected'] = []
   const finished: number[] = []
   const renderer = {
@@ -57,7 +64,9 @@ function fixture(overrides: Partial<MMDRenderer> = {}): Fixture {
     },
     async applyProfile(profileId: string, options: { adopt?: boolean }) {
       calls.profiles.push({ profileId, adopt: options.adopt !== false })
-      return profileId === 'profile_1' || profileId === 'profile_2' ? 'applied' as const : 'unknown' as const
+      return profileId === 'profile_1' || profileId === 'profile_2'
+        ? 'applied' as const
+        : 'unknown' as const
     },
     async playMotion(key: string, repeat?: number) {
       calls.motions.push({ key, repeat })
@@ -102,7 +111,9 @@ const statusOf = (results: Array<{ status: string }>) => results.map(result => r
 
 describe('readiness gating', () => {
   it('refuses every non-LOAD slot before a model exists and reports each to the observer', async () => {
-    const f = fixture({ state: () => ({ readiness: Readiness.READY_FOR_MODEL }) } as Partial<MMDRenderer> as MMDRenderer)
+    const f = fixture({
+      state: () => ({ readiness: Readiness.READY_FOR_MODEL }),
+    } as Partial<MMDRenderer> as MMDRenderer)
     const answer = await send(f, [
       { kind: CueKind.EXPRESSION, key: 'smile' },
       { kind: CueKind.MOTION, key: 'wave' },
@@ -116,7 +127,11 @@ describe('readiness gating', () => {
   it('a LOAD in the same envelope unlocks the slots after it', async () => {
     let ready = false
     const f = fixture({
-      state: () => ({ readiness: ready ? Readiness.MODEL_LOADED : Readiness.READY_FOR_MODEL, modelId: 'model_1', profileId: 'profile_1' }),
+      state: () => ({
+        readiness: ready ? Readiness.MODEL_LOADED : Readiness.READY_FOR_MODEL,
+        modelId: 'model_1',
+        profileId: 'profile_1',
+      }),
       async load() {
         ready = true
         return { ok: true, value: undefined }
@@ -138,10 +153,16 @@ describe('readiness gating', () => {
     ] as const) {
       const f = fixture({
         async load() {
-          return { ok: false, refusal: { code, message: 'nope' } }
+          return {
+            ok: false,
+            refusal: { code, message: 'nope' },
+          }
         },
       })
-      const answer = await send(f, [{ kind: CueKind.LOAD, modelId: 'gone' }, { kind: CueKind.EXPRESSION, key: 'smile' }])
+      const answer = await send(f, [
+        { kind: CueKind.LOAD, modelId: 'gone' },
+        { kind: CueKind.EXPRESSION, key: 'smile' },
+      ])
       expect(!answer.ok && answer.error.code).toBe(expected)
     }
   })
@@ -150,20 +171,31 @@ describe('readiness gating', () => {
 describe('eXPRESSION', () => {
   it('applies with intensity and a default hold when the cue states none', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.EXPRESSION, key: 'smile' }])
+    const answer = await send(f, [
+      { kind: CueKind.EXPRESSION, key: 'smile' },
+    ])
     expect(answer.ok && answer.value.results[0]?.status).toBe('resolved')
     expect(f.calls.expressions[0]?.options).toEqual({ holdMs: DEFAULT_EXPRESSION_HOLD_MS })
   })
 
   it('passes value and resetAfterMs through when stated', async () => {
     const f = fixture()
-    await send(f, [{ kind: CueKind.EXPRESSION, key: 'sad', value: 0.5, resetAfterMs: 500 }])
+    await send(f, [
+      {
+        kind: CueKind.EXPRESSION,
+        key: 'sad',
+        value: 0.5,
+        resetAfterMs: 500,
+      },
+    ])
     expect(f.calls.expressions[0]?.options).toEqual({ intensity: 0.5, holdMs: 500 })
   })
 
   it('refuses a key the model cannot draw as unknown-key', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.EXPRESSION, key: 'ghost-face' }])
+    const answer = await send(f, [
+      { kind: CueKind.EXPRESSION, key: 'ghost-face' },
+    ])
     expect(answer.ok && answer.value.results[0]?.status).toBe('rejected')
     expect(answer.ok && answer.value.results[0]?.status === 'rejected' && answer.value.results[0].reason).toBe(CueRejection.UNKNOWN_KEY)
     expect(f.rejected[0]?.kind).toBe(CueKind.EXPRESSION)
@@ -173,21 +205,27 @@ describe('eXPRESSION', () => {
 describe('mOTION', () => {
   it('echoes the transaction nonce when a one-shot finished', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.MOTION, key: 'wave' }])
+    const answer = await send(f, [
+      { kind: CueKind.MOTION, key: 'wave' },
+    ])
     expect(answer.ok && answer.value.handled).toBe(true)
     expect(f.finished).toEqual([7])
   })
 
   it('a looping play resolves without ever echoing a completion', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.MOTION, key: 'idle-loop', repeat: 0 }])
+    const answer = await send(f, [
+      { kind: CueKind.MOTION, key: 'idle-loop', repeat: 0 },
+    ])
     expect(answer.ok && answer.value.results[0]?.status).toBe('resolved')
     expect(f.finished).toEqual([])
   })
 
   it('an unknown one-shot is unknown-key', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.MOTION, key: 'ghost-motion' }])
+    const answer = await send(f, [
+      { kind: CueKind.MOTION, key: 'ghost-motion' },
+    ])
     expect(answer.ok && answer.value.results[0]?.status === 'rejected'
       && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.UNKNOWN_KEY)
   })
@@ -196,7 +234,9 @@ describe('mOTION', () => {
 describe('aCT', () => {
   it('applies a combined face+motion token and echoes when the motion finished', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.ACT, actToken: '<|ACT:emotion="happy" motion="wave" intensity=0.8 duration=3|>' }])
+    const answer = await send(f, [
+      { kind: CueKind.ACT, actToken: '<|ACT:emotion="happy" motion="wave" intensity=0.8 duration=3|>' },
+    ])
     expect(answer.ok && answer.value.handled).toBe(true)
     expect(f.calls.expressions[0]?.key).toBe('happy')
     expect(f.calls.expressions[0]?.options).toEqual({ intensity: 0.8, holdMs: 3000 })
@@ -206,16 +246,22 @@ describe('aCT', () => {
 
   it('refuses when any action fails to land (all-or-nothing)', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.ACT, actToken: '<|ACT:emotion="ghost-face" motion="wave"|>' }])
+    const answer = await send(f, [
+      { kind: CueKind.ACT, actToken: '<|ACT:emotion="ghost-face" motion="wave"|>' },
+    ])
     expect(answer.ok && answer.value.results[0]?.status === 'rejected'
       && (answer.value.results[0] as { message: string }).message).toContain('ghost-face')
-    const other = await send(f, [{ kind: CueKind.ACT, actToken: '<|ACT:motion="ghost-motion"|>' }])
+    const other = await send(f, [
+      { kind: CueKind.ACT, actToken: '<|ACT:motion="ghost-motion"|>' },
+    ])
     expect(other.ok && other.value.results[0]?.status).toBe('rejected')
   })
 
   it('refuses an unprojectable token as unknown-key, naming it', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.ACT, actToken: '<|ACT:costume="swimsuit"|>' }])
+    const answer = await send(f, [
+      { kind: CueKind.ACT, actToken: '<|ACT:costume="swimsuit"|>' },
+    ])
     expect(answer.ok && answer.value.results[0]?.status === 'rejected'
       && (answer.value.results[0] as { message: string }).message).toContain('costume')
   })
@@ -224,20 +270,30 @@ describe('aCT', () => {
 describe('pROFILE', () => {
   it('adopts for persistent envelopes and try-ons for transient ones', async () => {
     const f = fixture()
-    await send(f, [{ kind: CueKind.PROFILE, profileId: 'profile_2' }], { persistent: true })
-    await send(f, [{ kind: CueKind.PROFILE, profileId: 'profile_2' }], { persistent: false })
+    await send(f, [
+      { kind: CueKind.PROFILE, profileId: 'profile_2' },
+    ], { persistent: true })
+    await send(f, [
+      { kind: CueKind.PROFILE, profileId: 'profile_2' },
+    ], { persistent: false })
     expect(f.calls.profiles.map(call => call.adopt)).toEqual([true, false])
   })
 
   it('refuses an unknown profile as unknown-key', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.PROFILE, profileId: 'nope' }])
+    const answer = await send(f, [
+      { kind: CueKind.PROFILE, profileId: 'nope' },
+    ])
     expect(answer.ok && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.UNKNOWN_KEY)
   })
 
   it('refuses without a model (the state read is per slot, after a possible LOAD)', async () => {
-    const f = fixture({ state: () => ({ readiness: Readiness.MODEL_LOADED, profileId: 'profile_1' }) } as Partial<MMDRenderer> as MMDRenderer)
-    const answer = await send(f, [{ kind: CueKind.PROFILE, profileId: 'profile_1' }])
+    const f = fixture({
+      state: () => ({ readiness: Readiness.MODEL_LOADED, profileId: 'profile_1' }),
+    } as Partial<MMDRenderer> as MMDRenderer)
+    const answer = await send(f, [
+      { kind: CueKind.PROFILE, profileId: 'profile_1' },
+    ])
     expect(answer.ok && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.NO_MODEL)
   })
 })
@@ -245,23 +301,41 @@ describe('pROFILE', () => {
 describe('gAZE and RESET', () => {
   it('a mode the renderer declines is unsupported-cue', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.GAZE, mode: 'poi' as never, point: { x: 0, y: 0 } }])
+    const answer = await send(f, [
+      {
+        kind: CueKind.GAZE,
+        mode: 'poi' as never,
+        point: { x: 0, y: 0 },
+      },
+    ])
     expect(answer.ok && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.UNSUPPORTED_CUE)
-    const supported = await send(f, [{ kind: CueKind.GAZE, mode: GazeMode.TARGET, point: { x: 0.2, y: 0.1 } }])
+    const supported = await send(f, [
+      {
+        kind: CueKind.GAZE,
+        mode: GazeMode.TARGET,
+        point: { x: 0.2, y: 0.1 },
+      },
+    ])
     expect(supported.ok && supported.value.results[0]?.status).toBe('resolved')
     expect(f.calls.gaze[1]?.point).toEqual({ x: 0.2, y: 0.1 })
   })
 
   it('profile-scope reset needs a shown profile', async () => {
-    const f = fixture({ state: () => ({ readiness: Readiness.MODEL_LOADED, modelId: 'model_1' }) } as Partial<MMDRenderer> as MMDRenderer)
-    const answer = await send(f, [{ kind: CueKind.RESET, scope: ResetScope.PROFILE }])
+    const f = fixture({
+      state: () => ({ readiness: Readiness.MODEL_LOADED, modelId: 'model_1' }),
+    } as Partial<MMDRenderer> as MMDRenderer)
+    const answer = await send(f, [
+      { kind: CueKind.RESET, scope: ResetScope.PROFILE },
+    ])
     expect(answer.ok && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.UNSUPPORTED_CUE)
     expect(f.calls.resets).toEqual([])
   })
 
   it('a scope the renderer cannot perform is unsupported-cue', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.RESET, scope: 'session' as never }])
+    const answer = await send(f, [
+      { kind: CueKind.RESET, scope: 'session' as never },
+    ])
     expect(answer.ok && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.UNSUPPORTED_CUE)
   })
 })
@@ -269,15 +343,23 @@ describe('gAZE and RESET', () => {
 describe('cAPTURE', () => {
   it('returns the frame in the slot value', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.CAPTURE }])
+    const answer = await send(f, [
+      { kind: CueKind.CAPTURE },
+    ])
     const slot = answer.ok ? answer.value.results[0] : undefined
     expect(slot?.status).toBe('resolved')
-    expect(slot && slot.status === 'resolved' ? (slot.value as CueResult & { width: number }).width : 0).toBe(100)
+    expect(slot && slot.status === 'resolved'
+      ? (slot.value as CueResult & { width: number }).width
+      : 0).toBe(100)
   })
 
   it('a null capture fails the whole send as internal (no half-frame acks)', async () => {
-    const f = fixture({ async capture() { return null } } as Partial<MMDRenderer> as MMDRenderer)
-    const answer = await send(f, [{ kind: CueKind.CAPTURE }])
+    const f = fixture({
+      async capture() { return null },
+    } as Partial<MMDRenderer> as MMDRenderer)
+    const answer = await send(f, [
+      { kind: CueKind.CAPTURE },
+    ])
     expect(!answer.ok && answer.error.code).toBe(ContractFailureCode.INTERNAL)
   })
 })
@@ -285,7 +367,9 @@ describe('cAPTURE', () => {
 describe('undeclared kinds and the ack shape', () => {
   it('refuses CAPTION — MMD declares no text surface', async () => {
     const f = fixture()
-    const answer = await send(f, [{ kind: CueKind.CAPTION, text: 'hello', utteranceId: 'u1' }])
+    const answer = await send(f, [
+      { kind: CueKind.CAPTION, text: 'hello', utteranceId: 'u1' },
+    ])
     expect(answer.ok && answer.value.results[0]?.status === 'rejected'
       && (answer.value.results[0] as { reason: string }).reason).toBe(CueRejection.UNSUPPORTED_CUE)
     expect(answer.ok && answer.value.handled).toBe(false)
@@ -300,7 +384,12 @@ describe('undeclared kinds and the ack shape', () => {
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
-    expect(answer.value).toMatchObject({ nonce: 7, modelDriverId: MMD_DRIVER_ID, mountId: 'mount_1', handled: false })
+    expect(answer.value).toMatchObject({
+      nonce: 7,
+      modelDriverId: MMD_DRIVER_ID,
+      mountId: 'mount_1',
+      handled: false,
+    })
     expect(answer.value.results).toHaveLength(2)
   })
 })

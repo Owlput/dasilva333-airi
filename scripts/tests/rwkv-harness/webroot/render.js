@@ -11,7 +11,9 @@
  * covers cases where the attribute did not stick.
  */
 
-function sleep(ms) { return new Promise(r => setTimeout(r, ms)) }
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms))
+}
 
 /** Ink/color analysis: draw the sketch canvas into a 2D canvas and sample it. */
 function captureAndAnalyze(srcCanvas, size) {
@@ -28,10 +30,17 @@ function captureAndAnalyze(srcCanvas, size) {
   for (let y = 0; y < size; y += 2) {
     for (let x = 0; x < size; x += 2) {
       const i = (y * size + x) * 4
-      const r = data[i]; const g = data[i + 1]; const b = data[i + 2]
+      const r = data[i]
+      const g = data[i + 1]
+      const b = data[i + 2]
       const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
       const e = buckets.get(key)
-      if (e) { e.count++; e.r += r; e.g += g; e.b += b }
+      if (e) {
+        e.count++
+        e.r += r
+        e.g += g
+        e.b += b
+      }
       else {
         buckets.set(key, { count: 1, r, g, b })
       }
@@ -39,11 +48,9 @@ function captureAndAnalyze(srcCanvas, size) {
     }
   }
 
-  // Background = MODAL bucket (the dominant region), NOT a corner average.
-  // Corner averaging fabricates a mid-tone reference when the artwork paints
-  // dark washes near some corners and paper near others; soft watercolor
-  // pixels then cluster near that fake midpoint and fail the delta threshold,
-  // falsely scoring a painted canvas as blank (user-identified, 2026-08-24).
+  // Use the MODAL bucket (dominant region), not a corner average: dark washes
+  // can fake a mid-tone reference, clustering watercolor pixels near it and
+  // scoring a painted canvas blank (user-identified, 2026-08-24).
   let mode = null
   for (const e of buckets.values()) {
     if (!mode || e.count > mode.count)
@@ -64,9 +71,13 @@ function captureAndAnalyze(srcCanvas, size) {
 
   return {
     dataUrl: c2.toDataURL('image/png'),
-    inkCoverage: sampled ? ink / sampled : 0,
+    inkCoverage: sampled
+      ? ink / sampled
+      : 0,
     uniqueColors: buckets.size,
-    structureScore: sampled ? 1 - mode.count / sampled : 0,
+    structureScore: sampled
+      ? 1 - mode.count / sampled
+      : 0,
   }
 }
 
@@ -78,7 +89,7 @@ window.__renderReady = false
  * setup(); looping sketches paint into this window); `timeoutMs`: hard cap.
  * `frames`: reserved for a future per-frame budget (currently unused).
  */
-window.__renderSketch = async ({ code, size = 600, frames = 150, settleMs = 2000, timeoutMs = 30000 }) => {
+window.__renderSketch = async ({ code, size = 600, frames: _frames = 150, settleMs = 2000, timeoutMs = 30000 }) => {
   const t0 = Date.now()
   const outcome = {
     ok: false,
@@ -155,10 +166,14 @@ ${safeCode}
 
     const canvas = doc.querySelector('canvas')
     if (!canvas) {
-      outcome.error = win.__sketchError ? `sketch error before canvas: ${win.__sketchError}` : 'no canvas created (missing setup/createCanvas?)'
+      outcome.error = win.__sketchError
+        ? `sketch error before canvas: ${win.__sketchError}`
+        : 'no canvas created (missing setup/createCanvas?)'
     }
     else {
-      outcome.sketchError = win.__sketchError ? String(win.__sketchError).slice(0, 500) : null
+      outcome.sketchError = win.__sketchError
+        ? String(win.__sketchError).slice(0, 500)
+        : null
 
       const first = captureAndAnalyze(canvas, size)
       outcome.inkCoverage = first.inkCoverage
@@ -170,7 +185,9 @@ ${safeCode}
       if (first.inkCoverage <= 0.005 && typeof win.redraw === 'function') {
         // Buffer may have been composited away — force one draw and re-capture
         // synchronously in this task.
-        try { win.redraw() }
+        try {
+          win.redraw()
+        }
         catch { /* non-fatal */ }
         const second = captureAndAnalyze(canvas, size)
         if (second.inkCoverage > outcome.inkCoverage) {

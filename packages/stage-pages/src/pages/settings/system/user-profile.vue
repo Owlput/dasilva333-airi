@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
 import { Button, Select } from '@proj-airi/ui'

@@ -43,4 +43,9 @@ export const WEB_DRIVER_RECORDS: BundledPluginEntry[] = [
 ]
 
 /** §8.2 identity: the plugin id equals the driver id, so the addresses to ensure are the driver ids. */
-export const WEB_DRIVER_IDS = [LIVE2D_DRIVER_ID, VRM_DRIVER_ID, MMD_DRIVER_ID, SPINE_DRIVER_ID]
+export const WEB_DRIVER_IDS = [
+  LIVE2D_DRIVER_ID,
+  VRM_DRIVER_ID,
+  MMD_DRIVER_ID,
+  SPINE_DRIVER_ID,
+]

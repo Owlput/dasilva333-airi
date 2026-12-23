@@ -37,7 +37,9 @@ export function createArcaneRibbonMaterial(pass: RibbonPassType = RibbonPass.BAN
   const glow = pass === RibbonPass.GLOW
 
   const material = new ShaderMaterial({
-    defines: glow ? { RIBBON_GLOW: '' } : {},
+    defines: glow
+      ? { RIBBON_GLOW: '' }
+      : {},
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -49,9 +51,15 @@ export function createArcaneRibbonMaterial(pass: RibbonPassType = RibbonPass.BAN
       uStrength: { value: 0 },
       uCount: { value: 7 },
 
-      uBase: { value: new Vector3() },
-      uRight: { value: new Vector3(1, 0, 0) },
-      uForward: { value: new Vector3(0, 0, 1) },
+      uBase: {
+        value: new Vector3(),
+      },
+      uRight: {
+        value: new Vector3(1, 0, 0),
+      },
+      uForward: {
+        value: new Vector3(0, 0, 1),
+      },
       uHeight: { value: 1.8 },
 
       uRadius: { value: 1.15 },
@@ -79,7 +87,9 @@ export function createArcaneRibbonMaterial(pass: RibbonPassType = RibbonPass.BAN
       uLife: { value: 0.92 },
 
       uWidth: { value: 0.42 },
-      uWidthScale: { value: glow ? 2.4 : 1 },
+      uWidthScale: {
+        value: glow ? 2.4 : 1,
+      },
       uWidthVary: { value: 0.4 },
       uTaper: { value: 0.75 },
       uBank: { value: 0.35 },
@@ -100,18 +110,28 @@ export function createArcaneRibbonMaterial(pass: RibbonPassType = RibbonPass.BAN
       uFlicker: { value: 0.12 },
       uFlickerSpeed: { value: 9 },
       uStrandFade: { value: 0.55 },
-      uPassOpacity: { value: glow ? 0.35 : 1 },
+      uPassOpacity: {
+        value: glow ? 0.35 : 1,
+      },
       uOpacity: { value: 1 },
       uGlow: { value: 2.2 },
       uSoftFade: { value: 0.5 },
 
-      uColorCore: { value: new Color(1, 0.86, 1) },
-      uColorInner: { value: new Color(0.85, 0.35, 1) },
-      uColorOuter: { value: new Color(0.45, 0.09, 0.85) },
-      uColorHalo: { value: new Color(0.16, 0.02, 0.36) },
+      uColorCore: {
+        value: new Color(1, 0.86, 1),
+      },
+      uColorInner: {
+        value: new Color(0.85, 0.35, 1),
+      },
+      uColorOuter: {
+        value: new Color(0.45, 0.09, 0.85),
+      },
+      uColorHalo: {
+        value: new Color(0.16, 0.02, 0.36),
+      },
     }),
-    vertexShader: RIBBON_VERTEX,
-    fragmentShader: RIBBON_FRAGMENT,
+    vertexShader: getRibbonVertexShader(),
+    fragmentShader: getRibbonFragmentShader(),
   })
 
   material.userData.sync = (state: ArcaneRibbonSyncState) => {
@@ -141,7 +161,8 @@ export function createArcaneRibbonMaterial(pass: RibbonPassType = RibbonPass.BAN
   return material
 }
 
-const RIBBON_VERTEX = /* glsl */ `
+function getRibbonVertexShader(): string {
+  return /* glsl */ `
   #define PI  3.141592653589793
   #define TAU 6.283185307179586
 
@@ -271,8 +292,10 @@ const RIBBON_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * mv;
   }
 `
+}
 
-const RIBBON_FRAGMENT = /* glsl */ `
+function getRibbonFragmentShader(): string {
+  return /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
   uniform float uStrength;
@@ -359,3 +382,4 @@ const RIBBON_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(color, alpha);
   }
 `
+}

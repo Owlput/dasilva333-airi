@@ -141,7 +141,7 @@ watch(
         })
       }
       if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-        (window as any).requestIdleCallback(scheduleExtraction, { timeout: 4000 })
+        (window as unknown).requestIdleCallback(scheduleExtraction, { timeout: 4000 })
       }
       else {
         setTimeout(scheduleExtraction, 1500)

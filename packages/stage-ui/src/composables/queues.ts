@@ -36,54 +36,81 @@ export function normalizeDuration(value: unknown): number | undefined {
   return undefined
 }
 
-export function extractEmotions(payload: any): EmotionPayload[] {
+export function extractEmotions(payload: unknown): EmotionPayload[] {
   const results: EmotionPayload[] = []
-  const globalDuration = normalizeDuration(payload?.duration)
+  if (!isRecord(payload))
+    return results
+
+  const globalDuration = normalizeDuration(payload.duration)
 
   // 1. Emotion object or string
-  if (payload?.emotion && typeof payload.emotion === 'object' && !Array.isArray(payload.emotion)) {
+  if (isRecord(payload.emotion) && !Array.isArray(payload.emotion)) {
     if (typeof payload.emotion.name === 'string') {
       const normalized = normalizeEmotionName(payload.emotion.name)
       if (normalized) {
         const intensity = normalizeIntensity(payload.emotion.intensity)
         const duration = normalizeDuration(payload.emotion.duration) ?? globalDuration
-        results.push({ name: normalized, intensity, duration, kind: 'emotion' })
+        results.push({
+          name: normalized,
+          intensity,
+          duration,
+          kind: 'emotion',
+        })
       }
     }
   }
-  else if (typeof payload?.emotion === 'string') {
+  else if (typeof payload.emotion === 'string') {
     const normalized = normalizeEmotionName(payload.emotion)
     if (normalized) {
-      results.push({ name: normalized, intensity: 1, duration: globalDuration, kind: 'emotion' })
+      results.push({
+        name: normalized,
+        intensity: 1,
+        duration: globalDuration,
+        kind: 'emotion',
+      })
     }
   }
 
   // 2. Motion string
-  if (typeof payload?.motion === 'string') {
+  if (typeof payload.motion === 'string') {
     const normalized = normalizeEmotionName(payload.motion)
     if (normalized && !results.some(r => r.name === normalized)) {
-      results.push({ name: normalized, intensity: 1, duration: globalDuration, kind: 'motion' })
+      results.push({
+        name: normalized,
+        intensity: 1,
+        duration: globalDuration,
+        kind: 'motion',
+      })
     }
   }
 
   // 3. VFX / Aura string
-  const vfxVal = payload?.vfx || payload?.aura
+  const vfxVal = payload.vfx || payload.aura
   if (typeof vfxVal === 'string') {
     const normalized = normalizeEmotionName(vfxVal)
     if (normalized && !results.some(r => r.name === normalized)) {
-      results.push({ name: normalized, intensity: 1, duration: globalDuration, kind: 'vfx' })
+      results.push({
+        name: normalized,
+        intensity: 1,
+        duration: globalDuration,
+        kind: 'vfx',
+      })
     }
   }
 
   return results
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 export function parseActEmotion(content: string) {
-  const match = /<\|ACT\s*(?::\s*)?([\s\S]*?)(?:\|>|>)/i.exec(content)
+  const match = /<\|ACT([\s\S]*?)(?:\|>|>)/i.exec(content)
   if (!match)
     return { ok: false, emotions: [] as EmotionPayload[] }
 
-  const payloadText = match[1].trim()
+  const payloadText = match[1].replace(/^\s*:?/, '').trim()
   let emotions: EmotionPayload[] = []
 
   // Attempt 1: Strict JSON parse
@@ -105,12 +132,16 @@ export function parseActEmotion(content: string) {
   // Attempt 3: Regex fallback for raw key-value pairs (short-form)
   if (emotions.length === 0) {
     const durationMatch = /"?duration"?\s*[:=]\s*(?:"([^"]+)"|'([^']+)'|([\d.]+))/i.exec(payloadText)
-    const parsedDuration = durationMatch ? normalizeDuration(durationMatch[1] || durationMatch[2] || durationMatch[3]) : undefined
+    const parsedDuration = durationMatch
+      ? normalizeDuration(durationMatch[1] || durationMatch[2] || durationMatch[3])
+      : undefined
 
     const intensityMatch = /"?intensity"?\s*[:=]\s*(?:"([^"]+)"|'([^']+)'|([\d.]+))/i.exec(payloadText)
-    const parsedIntensity = intensityMatch ? normalizeIntensity(Number.parseFloat(intensityMatch[1] || intensityMatch[2] || intensityMatch[3])) : 1
+    const parsedIntensity = intensityMatch
+      ? normalizeIntensity(Number.parseFloat(intensityMatch[1] || intensityMatch[2] || intensityMatch[3]))
+      : 1
 
-    const emotionMatch = /"?(?:emotion|motion|vfx|aura)"?\s*[:=]\s*(?:\{?[\s\S]*?"name"\s*[:=]\s*)?(?:"([^"]+)"|'([^']+)'|([^"}\s,]+))/gi
+    const emotionMatch = /"?(?:emotion|motion|vfx|aura)"?\s*[:=]\s*(?:\{[\s\S]*?"name"\s*[:=]\s*)?(?:"([^"]+)"|'([^']+)'|([^"}\s,]+))/gi
     let m
     while ((m = emotionMatch.exec(payloadText)) !== null) {
       const tagText = m[0].trim().toLowerCase().replace(/^"/, '')
@@ -122,7 +153,12 @@ export function parseActEmotion(content: string) {
       const name = m[1] || m[2] || m[3]
       const normalized = normalizeEmotionName(name)
       if (normalized && !emotions.some(e => e.name === normalized)) {
-        emotions.push({ name: normalized, intensity: parsedIntensity, duration: parsedDuration, kind })
+        emotions.push({
+          name: normalized,
+          intensity: parsedIntensity,
+          duration: parsedDuration,
+          kind,
+        })
       }
     }
   }
@@ -207,7 +243,7 @@ export function getActorColor(id: string): string {
       return assets[id].textColor
     }
   }
-  catch (e) {
+  catch {
     // Pinia not initialized
   }
 

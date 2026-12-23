@@ -7,6 +7,63 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import { burnCoordinateGridToCanvas } from './utils/grid-overlay'
 
+interface DosCommandInterface {
+  exit: () => Promise<void> | void
+  persist: () => Promise<Uint8Array | Blob | ArrayBuffer>
+  simulateKeyPress?: (key: number | string) => void
+  sendKeyEvent?: (keyCode: number, pressed: boolean) => void
+  sendMouseMotion?: (x: number, y: number) => void
+  sendMouseButton?: (button: number, pressed: boolean) => void
+  mute?: () => void
+  unmute?: () => void
+  sound?: {
+    setVolume?: (volume: number) => void
+  }
+}
+
+interface DosPlayerInstance {
+  stop: () => void
+}
+
+interface DosOptions {
+  url: string
+  pathPrefix?: string
+  theme?: string
+  autoStart?: boolean
+  kiosk?: boolean
+  renderAspect?: string
+  mouseCapture?: boolean
+  fsChanges?: {
+    local?: boolean
+    urlToKey?: () => Promise<string>
+  }
+  onEvent?: (event: string, ci: DosCommandInterface) => void
+}
+
+type DosConstructor = (container: HTMLElement, options: DosOptions) => DosPlayerInstance
+
+interface ArchiveOrgFile {
+  name: string
+  format?: string
+}
+
+interface ArchiveOrgMetadataResponse {
+  files?: ArchiveOrgFile[]
+  result?: ArchiveOrgFile[]
+  metadata?: {
+    emulator_start?: string
+  }
+}
+
+declare global {
+  interface Window {
+    Dos?: DosConstructor
+    __AIRI_ARCADE_CI__?: DosCommandInterface | null
+    __AIRI_ARCADE_CLICK__?: (x: number, y: number, button?: 'left' | 'right' | 'middle') => Promise<void>
+    __AIRI_ARCADE_DRAG__?: (fromX: number, fromY: number, toX: number, toY: number) => Promise<void>
+  }
+}
+
 export interface ArchiveOrgResolvedGame {
   bundleUrl: string
   splashUrl?: string
@@ -17,11 +74,11 @@ export interface ArchiveOrgResolvedGame {
 export function useDosEngine(options?: {
   onGameReady?: (title: string) => void
   onLoadingProgress?: (progress: string) => void
-  onError?: (err: any) => void
+  onError?: (err: unknown) => void
 }) {
   const dosContainerRef = ref<HTMLDivElement | null>(null)
-  let dosPlayerInstance: any = null
-  let currentCommandInterface: any = null
+  let dosPlayerInstance: DosPlayerInstance | null = null
+  let currentCommandInterface: DosCommandInterface | null = null
   let isJsDosLoaded = false
 
   const isDosEngineLoading = ref(false)
@@ -58,12 +115,12 @@ export function useDosEngine(options?: {
     storeName: 'states',
   })
 
-  async function ensureJsDosLoaded(): Promise<any> {
-    if (typeof (window as any).Dos === 'function') {
-      return (window as any).Dos
+  async function ensureJsDosLoaded(): Promise<DosConstructor> {
+    if (typeof window.Dos === 'function') {
+      return window.Dos
     }
-    if (isJsDosLoaded) {
-      return (window as any).Dos
+    if (isJsDosLoaded && typeof window.Dos === 'function') {
+      return window.Dos
     }
 
     if (typeof document !== 'undefined') {
@@ -92,7 +149,9 @@ export function useDosEngine(options?: {
       }
     }
 
-    return (window as any).Dos
+    if (typeof window.Dos !== 'function')
+      throw new Error('JS-DOS runtime is unavailable')
+    return window.Dos
   }
 
   async function fetchWithProgress(url: string, onProgress?: (pct: number) => void): Promise<ArrayBuffer> {
@@ -101,7 +160,9 @@ export function useDosEngine(options?: {
       throw new Error(`HTTP ${response.status} fetching ${url}`)
 
     const contentLength = response.headers.get('content-length')
-    const total = contentLength ? Number.parseInt(contentLength, 10) : 0
+    const total = contentLength
+      ? Number.parseInt(contentLength, 10)
+      : 0
 
     if (!response.body || total === 0) {
       return await response.arrayBuffer()
@@ -138,8 +199,8 @@ export function useDosEngine(options?: {
     const res = await fetch(metaUrl)
     if (!res.ok)
       throw new Error(`Failed to fetch metadata for ${identifier} (HTTP ${res.status})`)
-    const data = await res.json()
-    const manifest: any[] = data?.files || data?.result || []
+    const data: ArchiveOrgMetadataResponse = await res.json()
+    const manifest = data.files || data.result || []
     const emulatorStart: string | undefined = data?.metadata?.emulator_start
 
     if (!manifest.length) {
@@ -173,7 +234,7 @@ export function useDosEngine(options?: {
     }
   }
 
-  async function mountDosGame(buffer: ArrayBuffer | ArrayBufferLike, gameTitle: string, emulatorStart?: string): Promise<ArrayBuffer | ArrayBufferLike> {
+  async function mountDosGame(buffer: ArrayBuffer, gameTitle: string, emulatorStart?: string): Promise<ArrayBuffer> {
     const Dos = await ensureJsDosLoaded()
 
     if (currentCommandInterface) {
@@ -200,7 +261,7 @@ export function useDosEngine(options?: {
 
     let effectiveBuffer = buffer
     try {
-      const zip = await JSZip.loadAsync(buffer as any)
+      const zip = await JSZip.loadAsync(buffer)
       let needsCustomConf = false
       let confContent = ''
 
@@ -229,7 +290,9 @@ export function useDosEngine(options?: {
           }
         }
 
-        const autoexecCmd = exeToLaunch ? `${exeToLaunch}\n` : ''
+        const autoexecCmd = exeToLaunch
+          ? `${exeToLaunch}\n`
+          : ''
         confContent = `[dosbox]\nmemsize=32\n\n[cpu]\ncycles=max\n\n[render]\naspect=true\n\n[autoexec]\nmount c .\nc:\n${autoexecCmd}`
         zip.file('.jsdos/dosbox.conf', confContent)
         effectiveBuffer = await zip.generateAsync({ type: 'arraybuffer', compression: 'STORE' })
@@ -239,7 +302,7 @@ export function useDosEngine(options?: {
       console.error('[useDosEngine] Error verifying/synthesizing bundle:', err)
     }
 
-    const blob = new Blob([effectiveBuffer as BlobPart], { type: 'application/zip' })
+    const blob = new Blob([effectiveBuffer], { type: 'application/zip' })
     const bundleUrl = URL.createObjectURL(blob)
 
     dosPlayerInstance = Dos(dosContainerRef.value, {
@@ -254,14 +317,13 @@ export function useDosEngine(options?: {
         local: true,
         urlToKey: async () => currentGameIdentifier.value,
       },
-      onEvent: (event: string, ci: any) => {
+      onEvent: (event, ci) => {
         if (event === 'ci-ready') {
           currentCommandInterface = ci
           if (typeof window !== 'undefined') {
-            const win = window as any
-            win.__AIRI_ARCADE_CI__ = ci
-            win.__AIRI_ARCADE_CLICK__ = executeClick
-            win.__AIRI_ARCADE_DRAG__ = executeDrag
+            window.__AIRI_ARCADE_CI__ = ci
+            window.__AIRI_ARCADE_CLICK__ = executeClick
+            window.__AIRI_ARCADE_DRAG__ = executeDrag
           }
           isGameReady.value = true
           isDosEngineLoading.value = false
@@ -324,7 +386,7 @@ export function useDosEngine(options?: {
       options?.onLoadingProgress?.(dosLoadingProgress.value)
       await mountDosGame(gameBuffer, game.title, emulatorStart)
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.error('[useDosEngine] Failed to load game:', err)
       isDosEngineLoading.value = false
       dosLoadingProgress.value = ''
@@ -351,7 +413,7 @@ export function useDosEngine(options?: {
       const readyBuffer = await mountDosGame(buffer, currentGameTitle.value)
       await arcadeCacheStore.setItem(customId, readyBuffer)
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.error('[useDosEngine] Failed to launch custom file:', err)
       isDosEngineLoading.value = false
       dosLoadingProgress.value = ''
@@ -436,24 +498,18 @@ export function useDosEngine(options?: {
 
       let rawBaseBuffer: ArrayBuffer
       if (baseBuffer instanceof Blob) {
-        rawBaseBuffer = await (baseBuffer as Blob).arrayBuffer()
-      }
-      else if ((baseBuffer as any) instanceof ArrayBuffer) {
-        rawBaseBuffer = baseBuffer as ArrayBuffer
+        rawBaseBuffer = await baseBuffer.arrayBuffer()
       }
       else {
-        rawBaseBuffer = (baseBuffer as any).buffer
+        rawBaseBuffer = baseBuffer
       }
 
       let stateBytes: Uint8Array | ArrayBuffer
       if (state instanceof Blob) {
-        stateBytes = await (state as Blob).arrayBuffer()
-      }
-      else if ((state as any) instanceof Uint8Array) {
-        stateBytes = state as Uint8Array
+        stateBytes = await state.arrayBuffer()
       }
       else {
-        stateBytes = (state as any).buffer || state
+        stateBytes = state
       }
 
       dosLoadingProgress.value = 'Merging savestate...'
@@ -512,8 +568,12 @@ export function useDosEngine(options?: {
     const charCode = k.toUpperCase().charCodeAt(0)
     return {
       key: k,
-      code: /^\d$/.test(k) ? `Digit${k}` : `Key${k.toUpperCase()}`,
-      keyCode: Number.isNaN(charCode) ? 0 : charCode,
+      code: /^\d$/.test(k)
+        ? `Digit${k}`
+        : `Key${k.toUpperCase()}`,
+      keyCode: Number.isNaN(charCode)
+        ? 0
+        : charCode,
     }
   }
 
@@ -569,7 +629,9 @@ export function useDosEngine(options?: {
     const clampedX = Math.max(0, Math.min(1000, normX))
     const clampedY = Math.max(0, Math.min(1000, normY))
 
-    const ci = currentCommandInterface || (typeof window !== 'undefined' ? (window as any).__AIRI_ARCADE_CI__ : null)
+    const ci = currentCommandInterface || (typeof window !== 'undefined'
+      ? window.__AIRI_ARCADE_CI__
+      : null)
     if (!ci)
       return
 
@@ -593,7 +655,11 @@ export function useDosEngine(options?: {
       ci.sendMouseMotion?.(gameX, gameY)
       await new Promise(r => setTimeout(r, 60))
 
-      const btn = button === 'right' ? 2 : button === 'middle' ? 1 : 0
+      const btn = button === 'right'
+        ? 2
+        : button === 'middle'
+          ? 1
+          : 0
       ci.sendMouseButton?.(btn, true)
       await new Promise(r => setTimeout(r, 120))
       ci.sendMouseButton?.(btn, false)
@@ -609,7 +675,9 @@ export function useDosEngine(options?: {
     const normEndX = Math.max(0, Math.min(1000, toNormX))
     const normEndY = Math.max(0, Math.min(1000, toNormY))
 
-    const ci = currentCommandInterface || (typeof window !== 'undefined' ? (window as any).__AIRI_ARCADE_CI__ : null)
+    const ci = currentCommandInterface || (typeof window !== 'undefined'
+      ? window.__AIRI_ARCADE_CI__
+      : null)
     if (!ci)
       return
 

@@ -11,7 +11,15 @@
 
 import type { VarFloat, VarFloatCondition, VarFloatMutation } from './types'
 
-export const CONDITION_OPS = ['equal', 'not_equal', 'greater', 'greater_equal', 'less', 'lower', 'lower_equal'] as const
+export const CONDITION_OPS = [
+  'equal',
+  'not_equal',
+  'greater',
+  'greater_equal',
+  'less',
+  'lower',
+  'lower_equal',
+] as const
 export type ConditionOp = typeof CONDITION_OPS[number]
 
 export type MutationOp = 'assign' | 'add' | 'subtract' | 'init'
@@ -161,5 +169,8 @@ function parseOpAndValue(code: string): { op: string, value: number } | null {
   if (!opToken || Number.isNaN(value))
     return null
   // Normalize a couple of benign aliases that show up in creator packs.
-  return { op: opToken.toLowerCase(), value }
+  return {
+    op: opToken.toLowerCase(),
+    value,
+  }
 }

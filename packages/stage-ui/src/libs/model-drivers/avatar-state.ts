@@ -65,7 +65,9 @@ export interface CardAvatarState {
 export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState {
   const read = computed<CardBindingRead | undefined>(() => {
     const card = input.card()
-    return card ? readCardBinding(card) : undefined
+    return card
+      ? readCardBinding(card)
+      : undefined
   })
 
   /** Identity of the binding the facts describe; `''` for "no new-path binding". */
@@ -101,7 +103,9 @@ export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState
     try {
       if (adapter && binding) {
         const host = await adapter.hostState()
-        next = { driver: driverStatusOf(host.drivers, binding.driverId) }
+        next = {
+          driver: driverStatusOf(host.drivers, binding.driverId),
+        }
       }
     }
     catch {
@@ -147,12 +151,16 @@ export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState
     if (!card)
       return undefined
 
-    const reported = refusal.value?.key === key.value ? refusal.value.reason : undefined
+    const reported = refusal.value?.key === key.value
+      ? refusal.value.reason
+      : undefined
 
     return resolveCardAvatarState(card, {
       legacyRendererAvailable: input.legacyRendererAvailable(),
       driver: facts.value.driver,
-      ...(reported ? { reportedFailure: reported } : {}),
+      ...(reported
+        ? { reportedFailure: reported }
+        : {}),
     })
   })
 

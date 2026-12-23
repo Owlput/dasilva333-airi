@@ -7,6 +7,8 @@
  * - process is a unary invoke that returns the generated caption or tags.
  */
 
+import type { BlipLoadRequest, LoadStreamItem } from '@proj-airi/inference-sdk/contract'
+
 import { AutoModel, AutoProcessor, env, pipeline, RawImage, Tensor } from '@huggingface/transformers'
 import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/webworkers/worker'
@@ -25,9 +27,9 @@ let activeModelId: string = DEFAULT_LOCAL_VISION_MODEL
 let resolvedDevice: 'webgpu' | 'wasm' | 'cpu' = 'webgpu'
 
 // Pipelines & Models
-let imageToTextPipeline: any = null
-let taggerModel: any = null
-let taggerProcessor: any = null
+let imageToTextPipeline: Awaited<ReturnType<typeof pipeline<'image-to-text'>>> | null = null
+let taggerModel: Awaited<ReturnType<typeof AutoModel.from_pretrained>> | null = null
+let taggerProcessor: Awaited<ReturnType<typeof AutoProcessor.from_pretrained>> | null = null
 let taggerTags: TaggerTag[] = []
 
 interface TaggerTag {
@@ -104,7 +106,9 @@ async function loadTaggerTags(modelId: string): Promise<TaggerTag[]> {
         if (rawName.startsWith('"') && rawName.endsWith('"')) {
           rawName = rawName.slice(1, -1)
         }
-        const name = kaomojis.includes(rawName) ? rawName : rawName.replace(/_/g, ' ')
+        const name = kaomojis.includes(rawName)
+          ? rawName
+          : rawName.replace(/_/g, ' ')
         const category = Number.parseInt(parts[2], 10)
         tags.push({ name, category })
       }
@@ -117,7 +121,7 @@ async function loadTaggerTags(modelId: string): Promise<TaggerTag[]> {
   }
 }
 
-defineStreamInvokeHandler(context, blipLoadEvent, toStreamHandler<any, any>(async ({ payload, emit }) => {
+defineStreamInvokeHandler(context, blipLoadEvent, toStreamHandler<BlipLoadRequest, LoadStreamItem>(async ({ payload, emit }) => {
   const modelId = payload.model || DEFAULT_LOCAL_VISION_MODEL
   activeModelId = modelId
 
@@ -132,7 +136,7 @@ defineStreamInvokeHandler(context, blipLoadEvent, toStreamHandler<any, any>(asyn
   env.backends.onnx.wasm!.proxy = false
   const hfToken = payload.hfToken
   if (hfToken) {
-    (env as any).customHeaders = {
+    (env as typeof env & { customHeaders?: Record<string, string> }).customHeaders = {
       Authorization: `Bearer ${hfToken}`,
     }
   }
@@ -142,13 +146,14 @@ defineStreamInvokeHandler(context, blipLoadEvent, toStreamHandler<any, any>(asyn
   taggerModel = null
   taggerProcessor = null
 
-  const progressCallback = (progress: any) => {
+  const progressCallback = (progress: unknown) => {
+    const p = progress as { progress?: number, status?: string }
     emit({
       kind: 'progress',
       payload: {
         phase: 'download',
-        percent: progress?.progress ?? -1,
-        message: progress?.status || 'Downloading model files...',
+        percent: p?.progress ?? -1,
+        message: p?.status || 'Downloading model files...',
       },
     })
   }
@@ -188,7 +193,10 @@ defineStreamInvokeHandler(context, blipLoadEvent, toStreamHandler<any, any>(asyn
     })
   }
 
-  emit({ kind: 'ready', info: { device: resolvedDevice } })
+  emit({
+    kind: 'ready',
+    info: { device: resolvedDevice },
+  })
 }))
 
 defineInvokeHandler(context, blipProcessEvent, async ({ imageUrl, generalThreshold: customGeneralThreshold, characterThreshold: customCharacterThreshold }) => {
@@ -199,7 +207,9 @@ defineInvokeHandler(context, blipProcessEvent, async ({ imageUrl, generalThresho
       throw new Error('Tagger model not loaded. Call load() first.')
 
     const img = await RawImage.fromURL(imageUrl)
-    console.info(`[Vision Worker Debug] img: width=${img.width}, height=${img.height}, channels=${img.channels}, dataLength=${img.data ? img.data.length : 0}, sampleData=[${img.data ? Array.from(img.data.slice(0, 12)).join(', ') : ''}]`)
+    console.info(`[Vision Worker Debug] img: width=${img.width}, height=${img.height}, channels=${img.channels}, dataLength=${img.data ? img.data.length : 0}, sampleData=[${img.data
+      ? Array.from(img.data.slice(0, 12)).join(', ')
+      : ''}]`)
 
     // Composite alpha on white
     const canvas = new RawImage(new Uint8ClampedArray(img.width * img.height * 4), img.width, img.height, 4)
@@ -254,7 +264,13 @@ defineInvokeHandler(context, blipProcessEvent, async ({ imageUrl, generalThresho
     const paddedImage = new RawImage(paddedData, maxDim, maxDim, 4)
     const resized = await paddedImage.resize(448, 448, { resample: 3 })
     const resizedData = resized.data
-    console.info(`[Vision Worker Debug] resizedData: width=${resized.width}, height=${resized.height}, channels=${resized.channels}, min=${(resizedData as any).reduce((a: number, b: number) => Math.min(a, b), 255)}, max=${(resizedData as any).reduce((a: number, b: number) => Math.max(a, b), 0)}, sampleData=[${Array.from(resizedData.slice(0, 12)).join(', ')}]`)
+    let minValue = 255
+    let maxValue = 0
+    for (const value of resizedData) {
+      minValue = Math.min(minValue, value)
+      maxValue = Math.max(maxValue, value)
+    }
+    console.info(`[Vision Worker Debug] resizedData: width=${resized.width}, height=${resized.height}, channels=${resized.channels}, min=${minValue}, max=${maxValue}, sampleData=[${Array.from(resizedData.slice(0, 12)).join(', ')}]`)
 
     const data = new Float32Array(448 * 448 * 3)
 
@@ -305,9 +321,15 @@ defineInvokeHandler(context, blipProcessEvent, async ({ imageUrl, generalThresho
     // Slice general tags to top 25
     const slicedGeneral = generalTags.slice(0, 25)
 
-    const allTags = [...characterTags.map(c => c.tag), ...slicedGeneral.map(g => g.tag)]
+    const allTags = [
+      ...characterTags.map(c => c.tag),
+      ...slicedGeneral.map(g => g.tag),
+    ]
 
-    console.info('[Vision Worker] Top 25 Predictions:', [...characterTags, ...slicedGeneral]
+    console.info('[Vision Worker] Top 25 Predictions:', [
+      ...characterTags,
+      ...slicedGeneral,
+    ]
       .sort((a, b) => b.prob - a.prob)
       .map(t => `${t.tag}: ${(t.prob * 100).toFixed(1)}%`))
 

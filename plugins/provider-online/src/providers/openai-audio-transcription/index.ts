@@ -26,7 +26,12 @@ export const providerOpenAIAudioTranscription = defineProvider<OpenAIAudioTransc
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.openai.title'),
   description: 'Industry Standard - Reliable and widely compatible Whisper API',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.openai-audio-transcription.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
   icon: 'i-lobe-icons:openai',
   business: () => ({
     consoleUrl: 'https://platform.openai.com/api-keys',

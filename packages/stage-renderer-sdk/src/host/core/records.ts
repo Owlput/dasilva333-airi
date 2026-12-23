@@ -16,7 +16,10 @@ import { ContractFailureCode } from '../../contract'
 import { HOST_STORAGE_KEYS } from './keys'
 
 function failure(code: ContractFailureCode, message: string): { ok: false, error: { code: ContractFailureCode, message: string } } {
-  return { ok: false, error: { code, message } }
+  return {
+    ok: false,
+    error: { code, message },
+  }
 }
 
 /** Derive the catalog filter key from the fields the filter matches. */
@@ -40,7 +43,10 @@ export function buildSearchKey(input: {
 
 /** Apply the derived `searchKey` to a record. */
 export function withDerivedSearchKey<T extends { displayName: string, tags?: string[], groups?: string[] }>(record: T): T {
-  return { ...record, searchKey: buildSearchKey(record) }
+  return {
+    ...record,
+    searchKey: buildSearchKey(record),
+  }
 }
 
 /** The named models the host knows, with their annotations. */
@@ -144,7 +150,10 @@ export function createHostRecordStores(port: WindowStorage): HostRecordStores {
       const current = await port.get<HostNamedModelRecord>(HOST_STORAGE_KEYS.model(modelId))
       if (!current)
         return undefined
-      const next = withDerivedSearchKey({ ...current, ...patch })
+      const next = withDerivedSearchKey({
+        ...current,
+        ...patch,
+      })
       await port.set(HOST_STORAGE_KEYS.model(modelId), next)
       return next
     },
@@ -230,5 +239,11 @@ export function createHostRecordStores(port: WindowStorage): HostRecordStores {
     },
   }
 
-  return { models, profiles, tombstones, pending, markers }
+  return {
+    models,
+    profiles,
+    tombstones,
+    pending,
+    markers,
+  }
 }

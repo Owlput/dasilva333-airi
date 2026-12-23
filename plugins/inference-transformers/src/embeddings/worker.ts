@@ -1,4 +1,5 @@
 import { env, pipeline } from '@huggingface/transformers'
+import { errorMessageFrom } from '@moeru/std'
 import { resolveInferenceDevice } from '@proj-airi/inference-sdk/hardware'
 import { configureOrt } from '@proj-airi/onnx-runner'
 
@@ -36,7 +37,7 @@ interface SearchSnapshot {
   documents: SearchDocument[]
 }
 
-let embedder: any = null
+let embedder: Awaited<ReturnType<typeof pipeline<'feature-extraction'>>> | null = null
 // The device the embedder actually landed on, which the load reply reports so the
 // status sink does not have to assume the one it asked for.
 let embedderDevice: 'webgpu' | 'wasm' | 'cpu' | 'unknown' = 'unknown'
@@ -153,9 +154,7 @@ async function getVector(text: string) {
     return Array.from(output.data as number[])
   }
   finally {
-    if (typeof (output as any)?.dispose === 'function') {
-      ;(output as any).dispose()
-    }
+    output.dispose()
   }
 }
 
@@ -202,7 +201,9 @@ function rebuildKeywordStats() {
       documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1)
   }
 
-  averageDocumentLength = documents.size ? totalLength / documents.size : 0
+  averageDocumentLength = documents.size
+    ? totalLength / documents.size
+    : 0
 }
 
 function cosineSimilarity(a: number[], b: number[]) {
@@ -226,7 +227,9 @@ function cosineSimilarity(a: number[], b: number[]) {
 }
 
 function getVectorCandidates(queryVector: number[], limit: number, characterId?: string) {
-  const results = [...documents.values()]
+  const results = [
+    ...documents.values(),
+  ]
     .filter(doc => !characterId || doc.characterId === characterId)
     .map((document) => {
       const embedding = document.embedding
@@ -249,7 +252,9 @@ function getKeywordCandidates(query: string, limit: number, characterId?: string
   if (!queryTerms.length)
     return []
 
-  const filteredDocs = [...documents.values()].filter(doc => !characterId || doc.characterId === characterId)
+  const filteredDocs = [
+    ...documents.values(),
+  ].filter(doc => !characterId || doc.characterId === characterId)
   const totalDocuments = filteredDocs.length || 1
   const k1 = 1.5
   const b = 0.75
@@ -304,7 +309,9 @@ function getTemporalCandidates(
   if (!temporalHooks || !temporalHooks.length)
     return []
 
-  const filteredDocs = [...documents.values()].filter(doc => !characterId || doc.characterId === characterId)
+  const filteredDocs = [
+    ...documents.values(),
+  ].filter(doc => !characterId || doc.characterId === characterId)
   const matchedDocs: { id: string, score: number }[] = []
 
   for (const doc of filteredDocs) {
@@ -377,15 +384,16 @@ function hydrateDocuments(nextDocuments: SearchDocument[] = []) {
   rebuildKeywordStats()
 }
 
-function normalizeSnapshot(snapshot: any): SearchSnapshot | null {
+function normalizeSnapshot(snapshot: unknown): SearchSnapshot | null {
   if (!snapshot)
     return null
 
-  if (Array.isArray(snapshot.documents))
-    return snapshot as SearchSnapshot
-
   if (Array.isArray(snapshot)) {
-    return { documents: snapshot }
+    return { documents: snapshot as SearchDocument[] }
+  }
+
+  if (typeof snapshot === 'object' && 'documents' in snapshot && Array.isArray(snapshot.documents)) {
+    return { documents: snapshot.documents as SearchDocument[] }
   }
 
   return {
@@ -475,7 +483,9 @@ globalThis.addEventListener('message', async (e) => {
           keywordHits,
           temporalHits,
           queryVector,
-          documents: [...documents.values()]
+          documents: [
+            ...documents.values(),
+          ]
             .filter(document => candidateIds.has(document.id))
             .map(document => ({
               id: document.id,
@@ -496,7 +506,9 @@ globalThis.addEventListener('message', async (e) => {
         // lowest-value embedding set (re-embedded lazily on next index cycle),
         // and full float64 JSON arrays bloat swap/compressor with MBs of text.
         const snapshot: SearchSnapshot = {
-          documents: [...documents.values()].map((doc) => {
+          documents: [
+            ...documents.values(),
+          ].map((doc) => {
             const { tokens, tokenFreqs, embedding, ...persistedDoc } = doc
             if (doc.kind === 'raw_turn' || !embedding?.length)
               return persistedDoc
@@ -526,7 +538,7 @@ globalThis.addEventListener('message', async (e) => {
     globalThis.postMessage({
       id,
       type: 'error',
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessageFrom(err) ?? (String(err)),
     })
   }
 })

@@ -108,7 +108,9 @@ export function driverContributionOf(namespace: unknown): ModelDriverContributio
     return null
   }
 
-  return from(ns) ?? (ns.default && typeof ns.default === 'object' ? from(ns.default as Record<string, unknown>) : null)
+  return from(ns) ?? (ns.default && typeof ns.default === 'object'
+    ? from(ns.default as Record<string, unknown>)
+    : null)
 }
 
 export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHandle {
@@ -160,7 +162,12 @@ export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHand
         return
       }
 
-      contributions.set(info.address, { address: info.address, pluginId: info.id ?? manifest.id, manifest, createManager })
+      contributions.set(info.address, {
+        address: info.address,
+        pluginId: info.id ?? manifest.id,
+        manifest,
+        createManager,
+      })
       log.info('model driver contributed', { address: info.address, driverId: manifest.id })
 
       // Late hand-off (a record enabled after `registry.load` ran): the registry
@@ -191,7 +198,9 @@ export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHand
   return {
     hook,
 
-    tableEntries: () => [...contributions.values()].map(cell => ({
+    tableEntries: () => [
+      ...contributions.values(),
+    ].map(cell => ({
       driverId: cell.manifest.id,
       // Diagnostic labels (§7.1): the contribution's own pair, never a specifier a
       // renderer must resolve — those stay the app's loader table (§7.3).
@@ -208,17 +217,25 @@ export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHand
     },
 
     reconcile: async (isAddressEnabled) => {
-      for (const cell of [...contributions.values()]) {
+      for (const cell of [
+        ...contributions.values(),
+      ]) {
         const wanted = isAddressEnabled(cell.address)
         if (registry && registry.isEnabled(cell.manifest.id) !== wanted)
           await registry.setEnabled(cell.manifest.id, wanted)
       }
     },
 
-    isSourced: driverId => [...contributions.values()].some(cell => cell.manifest.id === driverId),
+    isSourced: driverId => [
+      ...contributions.values(),
+    ].some(cell => cell.manifest.id === driverId),
 
-    addressOf: driverId => [...contributions.values()].find(cell => cell.manifest.id === driverId)?.address,
+    addressOf: driverId => [
+      ...contributions.values(),
+    ].find(cell => cell.manifest.id === driverId)?.address,
 
-    contributions: () => [...contributions.values()].map(({ address, manifest }) => ({ address, driverId: manifest.id, manifest })),
+    contributions: () => [
+      ...contributions.values(),
+    ].map(({ address, manifest }) => ({ address, driverId: manifest.id, manifest })),
   }
 }

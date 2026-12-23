@@ -1,5 +1,3 @@
-import type { RemovableRef } from '@vueuse/core'
-
 import { errorMessageFrom } from '@moeru/std'
 import { useDebounceFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -9,18 +7,31 @@ import { useRouter } from 'vue-router'
 
 import { useProvidersStore } from '../stores/providers'
 
+function getStringField(config: Record<string, unknown>, key: string): string {
+  const value = config[key]
+  return typeof value === 'string' ? value : ''
+}
+
+function trimStringFields(config: Record<string, unknown>, ...keys: string[]) {
+  for (const key of keys) {
+    const value = config[key]
+    if (typeof value === 'string')
+      config[key] = value.trim()
+  }
+}
+
 export function useProviderValidation(providerId: string) {
   const { t } = useI18n()
   const router = useRouter()
   const providersStore = useProvidersStore()
-  const { providers } = storeToRefs(providersStore) as { providers: RemovableRef<Record<string, any>> }
+  const { providers } = storeToRefs(providersStore)
 
   const providerMetadata = computed(() => providersStore.getProviderMetadata(providerId))
 
   const credentials = computed(() => providers.value[providerId] || {})
 
   const apiKey = computed({
-    get: () => credentials.value.apiKey || '',
+    get: () => getStringField(credentials.value, 'apiKey'),
     set: (value) => {
       if (!providers.value[providerId])
         providers.value[providerId] = {}
@@ -29,7 +40,7 @@ export function useProviderValidation(providerId: string) {
   })
 
   const baseUrl = computed({
-    get: () => credentials.value.baseUrl || '',
+    get: () => getStringField(credentials.value, 'baseUrl'),
     set: (value) => {
       if (!providers.value[providerId])
         providers.value[providerId] = {}
@@ -38,7 +49,7 @@ export function useProviderValidation(providerId: string) {
   })
 
   const accountId = computed({
-    get: () => credentials.value.accountId || '',
+    get: () => getStringField(credentials.value, 'accountId'),
     set: (value) => {
       if (!providers.value[providerId])
         providers.value[providerId] = {}
@@ -66,10 +77,7 @@ export function useProviderValidation(providerId: string) {
 
     try {
       const config = { ...credentials.value }
-      if (config.apiKey)
-        config.apiKey = config.apiKey.trim()
-      if (config.baseUrl)
-        config.baseUrl = config.baseUrl.trim()
+      trimStringFields(config, 'apiKey', 'baseUrl')
 
       const validationResult = await providerMetadata.value.validators.validateProviderConfig(config)
       isValid.value = validationResult.valid
@@ -96,9 +104,9 @@ export function useProviderValidation(providerId: string) {
 
   const debouncedValidateConfiguration = useDebounceFn(() => {
     const config = credentials.value
-    const hasApiKey = 'apiKey' in config && !!config.apiKey?.trim()
-    const hasBaseUrl = 'baseUrl' in config && !!config.baseUrl?.trim()
-    const hasAccountId = 'accountId' in config && !!config.accountId?.trim()
+    const hasApiKey = !!getStringField(config, 'apiKey').trim()
+    const hasBaseUrl = !!getStringField(config, 'baseUrl').trim()
+    const hasAccountId = !!getStringField(config, 'accountId').trim()
 
     if (!hasApiKey && !hasBaseUrl && !hasAccountId) {
       isValid.value = false
@@ -131,10 +139,7 @@ export function useProviderValidation(providerId: string) {
 
     try {
       const config = { ...credentials.value }
-      if (config?.apiKey)
-        config.apiKey = config.apiKey.trim()
-      if (config?.baseUrl)
-        config.baseUrl = config.baseUrl.trim()
+      trimStringFields(config, 'apiKey', 'baseUrl')
 
       const result = await providerMetadata.value.validators.runManualValidation(config)
       manualTestPassed.value = result.valid
@@ -151,7 +156,9 @@ export function useProviderValidation(providerId: string) {
   }
 
   function handleResetSettings() {
-    const defaultOptions = providerMetadata.value?.defaultOptions ? providerMetadata.value.defaultOptions() : {}
+    const defaultOptions = providerMetadata.value?.defaultOptions
+      ? providerMetadata.value.defaultOptions()
+      : {}
     providers.value[providerId] = { ...defaultOptions }
     isValid.value = false
     validationMessage.value = ''

@@ -49,15 +49,21 @@ export interface Nan0GoalEngineResult {
 }
 
 function clamp(value: unknown, fallback = 0): number {
-  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value) ? value : fallback))
+  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback))
 }
 
 function bounded(value: unknown, limit = 240): string {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, limit) : ''
+  return typeof value === 'string'
+    ? value.trim().replace(/\s+/g, ' ').slice(0, limit)
+    : ''
 }
 
 function unique(values: readonly unknown[], limit = 24): string[] {
-  return [...new Set(values.filter((value): value is string => typeof value === 'string').map(value => bounded(value, 180)).filter(Boolean))].slice(0, limit)
+  return [
+    ...new Set(values.filter((value): value is string => typeof value === 'string').map(value => bounded(value, 180)).filter(Boolean)),
+  ].slice(0, limit)
 }
 
 export function goalMetabolismMetadata(goal: Readonly<Nan0Goal>): Nan0GoalMetabolismMetadata {
@@ -68,17 +74,35 @@ export function goalMetabolismMetadata(goal: Readonly<Nan0Goal>): Nan0GoalMetabo
     formationEmotion: bounded(raw?.formationEmotion, 80) || null,
     formationEvidenceIds: unique(raw?.formationEvidenceIds ?? []),
     formationObservationIds: unique(raw?.formationObservationIds ?? []),
-    emotionalStateAtFormation: Object.fromEntries(Object.entries(raw?.emotionalStateAtFormation ?? {}).filter((entry): entry is [string, number] => Boolean(entry[0]) && Number.isFinite(entry[1])).map(([key, value]) => [key, clamp(value)])),
+    emotionalStateAtFormation: Object.fromEntries(Object.entries(raw?.emotionalStateAtFormation ?? {}).filter((entry): entry is [string, number] => Boolean(entry[0]) && Number.isFinite(entry[1])).map(([key, value]) => [
+      key,
+      clamp(value),
+    ])),
     progressHistory: (raw?.progressHistory ?? [])
       .filter(entry => entry && Number.isFinite(entry.at) && Number.isFinite(entry.progress))
-      .map(entry => ({ at: Number(entry.at), progress: clamp(entry.progress), cause: bounded(entry.cause, 160), observationId: bounded(entry.observationId, 180) || null }))
+      .map(entry => ({
+        at: Number(entry.at),
+        progress: clamp(entry.progress),
+        cause: bounded(entry.cause, 160),
+        observationId: bounded(entry.observationId, 180) || null,
+      }))
       .sort((left, right) => left.at - right.at)
       .slice(-MAX_PROGRESS_HISTORY),
-    lastProgressAt: Number.isFinite(raw?.lastProgressAt) ? Number(raw?.lastProgressAt) : goal.updatedAt,
-    reviewAt: Number.isFinite(raw?.reviewAt) ? Number(raw?.reviewAt) : null,
-    deadlineAt: Number.isFinite(raw?.deadlineAt) ? Number(raw?.deadlineAt) : null,
-    stalledAt: Number.isFinite(raw?.stalledAt) ? Number(raw?.stalledAt) : null,
-    closedAt: Number.isFinite(raw?.closedAt) ? Number(raw?.closedAt) : null,
+    lastProgressAt: Number.isFinite(raw?.lastProgressAt)
+      ? Number(raw?.lastProgressAt)
+      : goal.updatedAt,
+    reviewAt: Number.isFinite(raw?.reviewAt)
+      ? Number(raw?.reviewAt)
+      : null,
+    deadlineAt: Number.isFinite(raw?.deadlineAt)
+      ? Number(raw?.deadlineAt)
+      : null,
+    stalledAt: Number.isFinite(raw?.stalledAt)
+      ? Number(raw?.stalledAt)
+      : null,
+    closedAt: Number.isFinite(raw?.closedAt)
+      ? Number(raw?.closedAt)
+      : null,
     closedReason: bounded(raw?.closedReason, 180) || null,
   }
 }
@@ -95,7 +119,9 @@ export function withGoalMetabolism(goal: Readonly<Nan0Goal>, patch: Partial<Nan0
         schemaVersion: 1,
         formationEvidenceIds: unique(patch.formationEvidenceIds ?? current.formationEvidenceIds),
         formationObservationIds: unique(patch.formationObservationIds ?? current.formationObservationIds),
-        progressHistory: [...(patch.progressHistory ?? current.progressHistory)].slice(-MAX_PROGRESS_HISTORY),
+        progressHistory: [
+          ...(patch.progressHistory ?? current.progressHistory),
+        ].slice(-MAX_PROGRESS_HISTORY),
       },
     },
   })
@@ -152,11 +178,25 @@ const FORMATION_RULES: readonly FormationRule[] = [
 ]
 
 function topicFromObservation(observation: Readonly<Nan0Observation>): string | null {
-  const text = typeof observation.content === 'string' ? observation.content : ''
+  const text = typeof observation.content === 'string'
+    ? observation.content
+    : ''
   const words = (text.match(/[A-Z0-9][\w-]{3,}/gi) ?? [])
-    .filter(word => !['this', 'that', 'with', 'from', 'have', 'will', 'your', 'what', 'when'].includes(word.toLowerCase()))
+    .filter(word => ![
+      'this',
+      'that',
+      'with',
+      'from',
+      'have',
+      'will',
+      'your',
+      'what',
+      'when',
+    ].includes(word.toLowerCase()))
     .slice(0, 5)
-  return words.length ? words.join(' ').slice(0, 80) : null
+  return words.length
+    ? words.join(' ').slice(0, 80)
+    : null
 }
 
 function formationKey(rule: FormationRule, actorId: string | undefined, title: string): string {
@@ -179,11 +219,16 @@ export function evaluateEmotionDrivenGoalFormation(input: {
   const formingCount = goals.filter(goal => goal.status === 'candidate').length
   for (const event of input.emotionalEvents) {
     const rule = FORMATION_RULES.find(candidate => candidate.emotion === event.targetEmotion && candidate.eventCause.test(event.cause) && Math.abs(event.delta) >= candidate.minimumDelta)
-    if (!rule || rule.kyoOnly && input.observation.actorId !== 'kyo')
+    if (!rule || (rule.kyoOnly && input.observation.actorId !== 'kyo'))
       continue
     const title = rule.title(input.observation)
     const key = formationKey(rule, input.observation.actorId, title)
-    const existingIndex = goals.findIndex(goal => goal.metadata.formationKey === key && !['completed', 'abandoned', 'rejected', 'superseded'].includes(goal.status))
+    const existingIndex = goals.findIndex(goal => goal.metadata.formationKey === key && ![
+      'completed',
+      'abandoned',
+      'rejected',
+      'superseded',
+    ].includes(goal.status))
     if (existingIndex >= 0) {
       const existing = goals[existingIndex]
       const metadata = goalMetabolismMetadata(existing)
@@ -195,8 +240,13 @@ export function evaluateEmotionDrivenGoalFormation(input: {
         updatedAt: input.at,
         status: canCommit ? 'active' : existing.status,
         confidence: clamp(Math.max(existing.confidence, 0.45 + evidenceIds.length * 0.15)),
-        activation: canCommit ? 1 : clamp(existing.activation + 0.1),
-        supportingTurnIds: unique([...existing.supportingTurnIds, bounded(input.observation.metadata.turnId, 180)]),
+        activation: canCommit
+          ? 1
+          : clamp(existing.activation + 0.1),
+        supportingTurnIds: unique([
+          ...existing.supportingTurnIds,
+          bounded(input.observation.metadata.turnId, 180),
+        ]),
       }, {
         formationEvidenceIds: evidenceIds,
         formationObservationIds: observationIds,
@@ -240,21 +290,44 @@ export function evaluateEmotionDrivenGoalFormation(input: {
       completionCriteria: [],
       blockedReason: null,
       deferredUntil: null,
-      metadata: { ownerActorId: 'nan0', formationKey: key, formationRule: 'emotion-consequence-v1', sourceObservationId: input.observation.id },
+      metadata: {
+        ownerActorId: 'nan0',
+        formationKey: key,
+        formationRule: 'emotion-consequence-v1',
+        sourceObservationId: input.observation.id,
+      },
     }, {
       category: rule.category,
       formationEmotion: event.targetEmotion,
       formationEvidenceIds: [event.eventId],
       formationObservationIds: [input.observation.id],
-      emotionalStateAtFormation: Object.fromEntries(Object.entries(input.emotionalState).filter((entry): entry is [string, number] => Number.isFinite(entry[1])).map(([key, value]) => [key, clamp(value)])),
-      progressHistory: [{ at: input.at, progress: 0, cause: 'emotion-driven-formation', observationId: input.observation.id }],
+      emotionalStateAtFormation: Object.fromEntries(Object.entries(input.emotionalState).filter((entry): entry is [string, number] => Number.isFinite(entry[1])).map(([key, value]) => [
+        key,
+        clamp(value),
+      ])),
+      progressHistory: [
+        {
+          at: input.at,
+          progress: 0,
+          cause: 'emotion-driven-formation',
+          observationId: input.observation.id,
+        },
+      ],
       lastProgressAt: input.at,
       reviewAt: input.at + DEFAULT_REVIEW_MS,
     })
     goals.push(goal)
     formed.push(goal)
   }
-  return { goals, formed, committed, progressed: [], stalled: [], abandoned: [], internalObservations: [] }
+  return {
+    goals,
+    formed,
+    committed,
+    progressed: [],
+    stalled: [],
+    abandoned: [],
+    internalObservations: [],
+  }
 }
 
 function hasNegation(text: string): boolean {
@@ -270,7 +343,9 @@ export function updateGoalProgressFromObservation(input: {
   observation: Readonly<Nan0Observation>
   at: number
 }): { goals: Nan0Goal[], progressed: Nan0Goal[] } {
-  const text = typeof input.observation.content === 'string' ? input.observation.content.toLowerCase() : ''
+  const text = typeof input.observation.content === 'string'
+    ? input.observation.content.toLowerCase()
+    : ''
   const progressed: Nan0Goal[] = []
   const goals = input.goals.map((goal) => {
     if (goal.status !== 'active' || !text || hasNegation(text))
@@ -284,8 +359,21 @@ export function updateGoalProgressFromObservation(input: {
       return normalizeNan0Goal(goal)
     const progress = clamp(goal.progress + Math.min(0.15, overlap * 0.04))
     const completed = progress >= 1
-    const updated = withGoalMetabolism({ ...goal, updatedAt: input.at, progress, status: completed ? 'completed' : goal.status }, {
-      progressHistory: [...metadata.progressHistory, { at: input.at, progress, cause: 'attended-observation-relevance', observationId: input.observation.id }],
+    const updated = withGoalMetabolism({
+      ...goal,
+      updatedAt: input.at,
+      progress,
+      status: completed ? 'completed' : goal.status,
+    }, {
+      progressHistory: [
+        ...metadata.progressHistory,
+        {
+          at: input.at,
+          progress,
+          cause: 'attended-observation-relevance',
+          observationId: input.observation.id,
+        },
+      ],
       lastProgressAt: input.at,
       stalledAt: null,
       closedAt: completed ? input.at : metadata.closedAt,
@@ -315,9 +403,16 @@ export function evaluateGoalMetabolism(input: {
     const goal = normalizeNan0Goal(rawGoal)
     const metadata = goalMetabolismMetadata(goal)
     if (goal.status === 'candidate' && metadata.reviewAt != null && input.at >= metadata.reviewAt) {
-      const emotion = metadata.formationEmotion ? clamp(input.emotionalState[metadata.formationEmotion]) : 0
+      const emotion = metadata.formationEmotion
+        ? clamp(input.emotionalState[metadata.formationEmotion])
+        : 0
       if (metadata.formationEvidenceIds.length < 2 && emotion < 0.35) {
-        const updated = withGoalMetabolism({ ...goal, status: 'abandoned', updatedAt: input.at, activation: 0 }, { closedAt: input.at, closedReason: 'formation-evidence-faded-before-commitment' })
+        const updated = withGoalMetabolism({
+          ...goal,
+          status: 'abandoned',
+          updatedAt: input.at,
+          activation: 0,
+        }, { closedAt: input.at, closedReason: 'formation-evidence-faded-before-commitment' })
         abandoned.push(updated)
         return updated
       }
@@ -342,14 +437,33 @@ export function evaluateGoalMetabolism(input: {
         timestamp: input.at,
         relatedGoalId: goal.goalId,
         priority,
-        provenance: { schemaVersion: 1, ownerActorId: 'nan0', producer: 'goal', sourceId: goal.goalId, evidenceKey, references: [goal.goalId, ...goal.supportingThoughtIds, ...goal.supportingTurnIds].slice(0, 12) },
+        provenance: {
+          schemaVersion: 1,
+          ownerActorId: 'nan0',
+          producer: 'goal',
+          sourceId: goal.goalId,
+          evidenceKey,
+          references: [
+            goal.goalId,
+            ...goal.supportingThoughtIds,
+            ...goal.supportingTurnIds,
+          ].slice(0, 12),
+        },
       },
       priority,
       dedupeKey: evidenceKey,
     })
     return updated
   })
-  return { goals, formed, committed, progressed, stalled, abandoned, internalObservations }
+  return {
+    goals,
+    formed,
+    committed,
+    progressed,
+    stalled,
+    abandoned,
+    internalObservations,
+  }
 }
 
 export interface Nan0GoalConflict {
@@ -370,10 +484,22 @@ export function detectGoalConflicts(goals: readonly Nan0Goal[]): Nan0GoalConflic
       const leftMeta = goalMetabolismMetadata(left)
       const rightMeta = goalMetabolismMetadata(right)
       if (left.priority >= 0.8 && right.priority >= 0.8) {
-        conflicts.push({ conflictId: `goal-conflict:priority:${left.goalId}:${right.goalId}`, leftGoalId: left.goalId, rightGoalId: right.goalId, type: 'priority', description: `Two high-priority goals compete: ${left.title} / ${right.title}.` })
+        conflicts.push({
+          conflictId: `goal-conflict:priority:${left.goalId}:${right.goalId}`,
+          leftGoalId: left.goalId,
+          rightGoalId: right.goalId,
+          type: 'priority',
+          description: `Two high-priority goals compete: ${left.title} / ${right.title}.`,
+        })
       }
       if (leftMeta.deadlineAt != null && rightMeta.deadlineAt != null && Math.abs(leftMeta.deadlineAt - rightMeta.deadlineAt) <= 15 * 60_000) {
-        conflicts.push({ conflictId: `goal-conflict:temporal:${left.goalId}:${right.goalId}`, leftGoalId: left.goalId, rightGoalId: right.goalId, type: 'temporal', description: `Goal deadlines overlap: ${left.title} / ${right.title}.` })
+        conflicts.push({
+          conflictId: `goal-conflict:temporal:${left.goalId}:${right.goalId}`,
+          leftGoalId: left.goalId,
+          rightGoalId: right.goalId,
+          type: 'temporal',
+          description: `Goal deadlines overlap: ${left.title} / ${right.title}.`,
+        })
       }
     }
   }
@@ -383,22 +509,56 @@ export function detectGoalConflicts(goals: readonly Nan0Goal[]): Nan0GoalConflic
 export function temporalConditionsFromGoals(goals: readonly Nan0Goal[]): Nan0TemporalCondition[] {
   const conditions: Nan0TemporalCondition[] = []
   for (const goal of goals) {
-    if (!['candidate', 'active', 'deferred', 'blocked'].includes(goal.status))
+    if (![
+      'candidate',
+      'active',
+      'deferred',
+      'blocked',
+    ].includes(goal.status)) {
       continue
+    }
     const metadata = goalMetabolismMetadata(goal)
     if (metadata.reviewAt != null) {
-      conditions.push({ schemaVersion: 1, conditionId: `goal-review:${goal.goalId}:${metadata.reviewAt}`, ownerType: 'goal', ownerId: goal.goalId, dueAt: metadata.reviewAt, status: 'pending', eligibleAt: null, lastEvaluatedAt: null, metadata: { kind: 'goal-review' } })
+      conditions.push({
+        schemaVersion: 1,
+        conditionId: `goal-review:${goal.goalId}:${metadata.reviewAt}`,
+        ownerType: 'goal',
+        ownerId: goal.goalId,
+        dueAt: metadata.reviewAt,
+        status: 'pending',
+        eligibleAt: null,
+        lastEvaluatedAt: null,
+        metadata: { kind: 'goal-review' },
+      })
     }
     if (metadata.deadlineAt != null) {
-      conditions.push({ schemaVersion: 1, conditionId: `goal-deadline:${goal.goalId}:${metadata.deadlineAt}`, ownerType: 'goal', ownerId: goal.goalId, dueAt: metadata.deadlineAt, status: 'pending', eligibleAt: null, lastEvaluatedAt: null, metadata: { kind: 'goal-deadline' } })
+      conditions.push({
+        schemaVersion: 1,
+        conditionId: `goal-deadline:${goal.goalId}:${metadata.deadlineAt}`,
+        ownerType: 'goal',
+        ownerId: goal.goalId,
+        dueAt: metadata.deadlineAt,
+        status: 'pending',
+        eligibleAt: null,
+        lastEvaluatedAt: null,
+        metadata: { kind: 'goal-deadline' },
+      })
     }
   }
   return conditions
 }
 
 export function composeGoalMetabolismContext(goals: readonly Nan0Goal[], at: number): string {
-  const relevant = goals.filter(goal => ['candidate', 'active', 'deferred', 'blocked'].includes(goal.status))
-    .map(goal => ({ goal, metadata: goalMetabolismMetadata(goal) }))
+  const relevant = goals.filter(goal => [
+    'candidate',
+    'active',
+    'deferred',
+    'blocked',
+  ].includes(goal.status))
+    .map(goal => ({
+      goal,
+      metadata: goalMetabolismMetadata(goal),
+    }))
     .sort((left, right) => right.goal.importance + right.goal.urgency - left.goal.importance - left.goal.urgency)
     .slice(0, 5)
     .map(({ goal, metadata }) => ({
@@ -407,7 +567,9 @@ export function composeGoalMetabolismContext(goals: readonly Nan0Goal[], at: num
       status: goal.status,
       category: metadata.category,
       progress: goal.progress,
-      stalledForMs: metadata.stalledAt == null ? null : Math.max(0, at - metadata.lastProgressAt),
+      stalledForMs: metadata.stalledAt == null
+        ? null
+        : Math.max(0, at - metadata.lastProgressAt),
       reviewAt: metadata.reviewAt,
       deadlineAt: metadata.deadlineAt,
       formationEmotion: metadata.formationEmotion,

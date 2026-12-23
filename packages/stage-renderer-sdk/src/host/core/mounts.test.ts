@@ -23,7 +23,9 @@ const BASE: MountRegistrationInput = {
 
 function createHarness() {
   let clock = 1_000
-  const registry = createMountRegistry({ now: () => clock })
+  const registry = createMountRegistry({
+    now: () => clock,
+  })
   return {
     registry,
     advance(by = 10) {
@@ -131,8 +133,13 @@ describe('mount registry: readiness', () => {
   })
 
   it('drops the whole patch — not only the readiness — when a host is not strict', async () => {
-    const strict = createMountRegistry({ now: () => 1_000 })
-    const lenient = createMountRegistry({ now: () => 1_000, strictReadinessTransitions: false })
+    const strict = createMountRegistry({
+      now: () => 1_000,
+    })
+    const lenient = createMountRegistry({
+      now: () => 1_000,
+      strictReadinessTransitions: false,
+    })
     const strictDescriptor = await strict.issue(BASE)
     const lenientDescriptor = await lenient.issue(BASE)
 

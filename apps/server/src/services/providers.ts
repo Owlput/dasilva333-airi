@@ -97,7 +97,10 @@ export function createProviderService(db: Database) {
 
     async updateUserConfig(id: string, data: Partial<schema.NewUserProviderConfig>) {
       const [updated] = await db.update(schema.userProviderConfigs)
-        .set({ ...data, updatedAt: new Date() })
+        .set({
+          ...data,
+          updatedAt: new Date(),
+        })
         .where(and(
           eq(schema.userProviderConfigs.id, id),
           isNull(schema.userProviderConfigs.deletedAt),
@@ -108,7 +111,9 @@ export function createProviderService(db: Database) {
 
     async deleteUserConfig(id: string) {
       return await db.update(schema.userProviderConfigs)
-        .set({ deletedAt: new Date() })
+        .set({
+          deletedAt: new Date(),
+        })
         .where(and(
           eq(schema.userProviderConfigs.id, id),
           isNull(schema.userProviderConfigs.deletedAt),
@@ -139,7 +144,10 @@ export function createProviderService(db: Database) {
 
     async updateSystemConfig(id: string, data: Partial<schema.NewSystemProviderConfig>) {
       const [updated] = await db.update(schema.systemProviderConfigs)
-        .set({ ...data, updatedAt: new Date() })
+        .set({
+          ...data,
+          updatedAt: new Date(),
+        })
         .where(and(
           eq(schema.systemProviderConfigs.id, id),
           isNull(schema.systemProviderConfigs.deletedAt),
@@ -150,7 +158,9 @@ export function createProviderService(db: Database) {
 
     async deleteSystemConfig(id: string) {
       return await db.update(schema.systemProviderConfigs)
-        .set({ deletedAt: new Date() })
+        .set({
+          deletedAt: new Date(),
+        })
         .where(and(
           eq(schema.systemProviderConfigs.id, id),
           isNull(schema.systemProviderConfigs.deletedAt),

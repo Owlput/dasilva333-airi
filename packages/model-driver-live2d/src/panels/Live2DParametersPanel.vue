@@ -19,6 +19,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DParameterOverrides } from '../settings'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout, FieldInput, FieldRange, Input, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -138,9 +139,7 @@ async function load() {
     pinned.value = await readModelParameters(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -153,9 +152,7 @@ function preview(id: string, value: number) {
     pinned.value = previewModelParameters(props.services, props.modelId, { ...pinned.value, [id]: value })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -166,9 +163,7 @@ async function commit() {
     await commitModelParameters(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -181,9 +176,7 @@ async function set(id: string, value: number | undefined) {
     pinned.value = await setModelParameter(props.services, props.modelId, pinned.value, id, value)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 

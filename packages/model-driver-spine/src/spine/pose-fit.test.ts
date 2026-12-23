@@ -27,15 +27,36 @@ describe('resolveOffset', () => {
 })
 
 describe('computePlacement', () => {
-  const bounds = { x: -80, y: 20, width: 160, height: 400 }
+  const bounds = {
+    x: -80,
+    y: 20,
+    width: 160,
+    height: 400,
+  }
 
   it('character models stay root-relative, scale multiplied anyway', () => {
-    const p = computePlacement({ canvasWidth: 800, canvasHeight: 600, bounds, scaleFactor: 1, userScale: 2, offsetX: 10, offsetY: -5 })
+    const p = computePlacement({
+      canvasWidth: 800,
+      canvasHeight: 600,
+      bounds,
+      scaleFactor: 1,
+      userScale: 2,
+      offsetX: 10,
+      offsetY: -5,
+    })
     expect(p).toEqual({ x: 10, y: -5, scale: 2 })
   })
 
   it('scene models center the bbox with the 5% bottom pad', () => {
-    const p = computePlacement({ canvasWidth: 800, canvasHeight: 600, bounds, scaleFactor: 0.25, userScale: 1, offsetX: 0, offsetY: '10%' })
+    const p = computePlacement({
+      canvasWidth: 800,
+      canvasHeight: 600,
+      bounds,
+      scaleFactor: 0.25,
+      userScale: 1,
+      offsetX: 0,
+      offsetY: '10%',
+    })
     // bbCenterX = -80+80 = 0; x = 0; y = -300 + 30 - 20*0.25 + 60
     expect(p.x).toBeCloseTo(0)
     expect(p.y).toBeCloseTo(-300 + 30 - 5 + 60)
@@ -43,7 +64,15 @@ describe('computePlacement', () => {
   })
 
   it('percent offsets on strings resolve against canvas, NaN-safe', () => {
-    const p = computePlacement({ canvasWidth: 1000, canvasHeight: 500, bounds, scaleFactor: 1, userScale: 1, offsetX: '-10%', offsetY: '%' })
+    const p = computePlacement({
+      canvasWidth: 1000,
+      canvasHeight: 500,
+      bounds,
+      scaleFactor: 1,
+      userScale: 1,
+      offsetX: '-10%',
+      offsetY: '%',
+    })
     expect(p.x).toBe(-100)
     expect(p.y).toBe(0)
   })
@@ -94,7 +123,10 @@ describe('framing and fitting', () => {
 })
 
 describe('pickVariantByName', () => {
-  const variants = [{ name: 'base' }, { name: 'swimsuit' }]
+  const variants = [
+    { name: 'base' },
+    { name: 'swimsuit' },
+  ]
   it('empty/unknown names take the primary', () => {
     expect(pickVariantByName(variants, undefined)).toBe(variants[0])
     expect(pickVariantByName(variants, '')).toBe(variants[0])
@@ -108,8 +140,16 @@ describe('parseModel0', () => {
   it('reads scale_factor, hit-area names and motion keys; tolerates junk', () => {
     const m = parseModel0(JSON.stringify({
       options: { scale_factor: 0.35 },
-      hit_areas: [{ name: 'head' }, { name: 'body' }, {}],
-      motions: { tap_head: [{ file: 't1', sound: 's1' }] },
+      hit_areas: [
+        { name: 'head' },
+        { name: 'body' },
+        {},
+      ],
+      motions: {
+        tap_head: [
+          { file: 't1', sound: 's1' },
+        ],
+      },
       sounds: { s1: 'x' },
     }))
     expect(m?.scaleFactor).toBe(0.35)
@@ -118,6 +158,8 @@ describe('parseModel0', () => {
     expect(m?.unused).toContain('sounds')
     expect(parseModel0(undefined)).toBeUndefined()
     expect(parseModel0('[')).toBeUndefined()
-    expect(parseModel0(JSON.stringify({ options: { scale_factor: -2 } }))?.scaleFactor).toBeUndefined()
+    expect(parseModel0(JSON.stringify({
+      options: { scale_factor: -2 },
+    }))?.scaleFactor).toBeUndefined()
   })
 })

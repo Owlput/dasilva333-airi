@@ -48,7 +48,9 @@ export function createStoragePolicyStore(storage: Pick<Storage, 'getItem' | 'set
     async load() {
       try {
         const raw = storage.getItem(key)
-        return raw ? JSON.parse(raw) as Partial<PolicyState> : null
+        return raw
+          ? JSON.parse(raw) as Partial<PolicyState>
+          : null
       }
       catch {
         return null
@@ -115,7 +117,9 @@ export function createPluginsApiSource({ id = 'plugins-api', listUrl, artifactUr
               const entry = resolveEntrypointPath(manifest, runtime)
               // No resolvable entry for this runtime: the record still LISTES
               // (address follows §4.5) and faults at load, like the disk tree (§5.1).
-              const path = entry === null ? `${MISSING_MARK}${slug}` : urlFor(slug, entry)
+              const path = entry === null
+                ? `${MISSING_MARK}${slug}`
+                : urlFor(slug, entry)
               const address = typeof (manifest as { id?: unknown } | null)?.id === 'string'
                 ? (manifest as { id: string }).id
                 : path

@@ -41,7 +41,9 @@ const barcodeLines = computed(() => {
   const lines = []
   for (let i = 0; i < props.barcodeCount; i++) {
     lines.push({
-      width: Math.random() > 0.7 ? 3 : 1,
+      width: Math.random() > 0.7
+        ? 3
+        : 1,
       space: Math.ceil(Math.random() * 2),
     })
   }
@@ -100,15 +102,15 @@ const cssVars = computed(() => {
     :style="cssVars"
     w-fit cursor-pointer rounded-xl shadow-sm
   >
-    <div flex="~ items-center justify-center" w-fit bg="inherit">
+    <div flex="~ justify-center items-center" w-fit bg="inherit">
       <div class="card-container">
         <div h-full flex>
-          <div flex="1 ~ col" class="main-container" h-full rounded-l-xl>
-            <div flex="1 ~ col" relative>
+          <div flex="~ 1 col" class="main-container" h-full rounded-l-xl>
+            <div flex="~ 1 col" relative>
               <!-- Background section -->
               <div
                 class="background-section-container"
-                flex="~ col 1"
+                flex="~ 1 col"
                 relative
                 z-1
                 overflow-hidden

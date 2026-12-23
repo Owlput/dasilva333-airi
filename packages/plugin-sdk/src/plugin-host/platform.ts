@@ -29,7 +29,13 @@ export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs =
   const registry = createRegistry({ log })
   const policy = createPolicy({ store })
   const hooks = createHookStore({ registry, log })
-  const host = createPluginHost({ registry, policy, hooks, log, byteTimeoutMs })
+  const host = createPluginHost({
+    registry,
+    policy,
+    hooks,
+    log,
+    byteTimeoutMs,
+  })
   const bridge = createBridgeHub({ registry, policy, hooks, log })
 
   /**
@@ -63,7 +69,10 @@ export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs =
     await policy.hydrate()
     await host.discover()
     const loadedAtBoot = await host.boot()
-    return { loadedAtBoot, view: registry.view() }
+    return {
+      loadedAtBoot,
+      view: registry.view(),
+    }
   }
 
   /**
@@ -131,7 +140,9 @@ export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs =
         address: entry.address,
         name: entry.name,
         category: entry.category,
-        runtime: entry.category === 'bridge' ? 'out-of-process' as const : 'in-process' as const,
+        runtime: entry.category === 'bridge'
+          ? 'out-of-process' as const
+          : 'in-process' as const,
         phase: entry.state,
         sdkStatuses: Object.fromEntries(Object.entries(entry.sdkStatuses).map(([key, value]) => [key, value.status])) as Record<string, SdkStatusType>,
       }))

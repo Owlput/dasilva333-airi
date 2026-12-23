@@ -94,8 +94,14 @@ describe('latest', () => {
     // A continuous stream has no terminal by definition, so the most recent
     // reading is the answer — a measurement, not an answer to a question.
     const stream = items<'signal'>(
-      { value: { at: -1 as const, value: 0.25 }, done: false },
-      { value: { at: -1 as const, value: 0.5 }, done: false },
+      {
+        value: { at: -1 as const, value: 0.25 },
+        done: false,
+      },
+      {
+        value: { at: -1 as const, value: 0.5 },
+        done: false,
+      },
     )
 
     await expect(latest(stream)).resolves.toEqual({ at: -1, value: 0.5 })

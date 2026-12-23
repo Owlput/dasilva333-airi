@@ -53,7 +53,7 @@ async function handleOpenPruneDialog() {
     selectedPruneIds.value = new Set(res.prunable.map(m => m.id))
     protectedModelsCount.value = res.protectedCount
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error('[CloudSync] Failed to check prunable models:', e)
     toast.error(`Failed to scan prunable models: ${e.message}`)
   }
@@ -90,7 +90,7 @@ async function handleExecutePrune() {
     isPruneDialogOpen.value = false
     toast.success(`Pruned ${prunedCount} unlinked models (${formatSize(freedBytes)} freed). Cloud backups preserved!`)
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error('[CloudSync] Failed to prune models:', e)
     toast.error(`Failed to prune models: ${e.message}`)
   }
@@ -112,7 +112,7 @@ async function handleRestoreFromVault() {
       toast.error(res.error || 'No S3 credentials found in Cloudflare Edge Vault')
     }
   }
-  catch (e: any) {
+  catch (e: unknown) {
     toast.error(e?.message || 'Failed to restore credentials from Edge Vault')
   }
   finally {
@@ -142,7 +142,7 @@ async function onSelectiveSync(checkedIds: string[]) {
   await syncStore.triggerSync()
 }
 
-function getConflictCharacterName(conflict: any): string {
+function getConflictCharacterName(conflict: unknown): string {
   const charId = conflict.sessionDetails?.local?.characterId || conflict.sessionDetails?.remote?.characterId
   if (!charId)
     return ''
@@ -182,6 +182,7 @@ function cleanKeyLabel(key: string): string {
 }
 
 async function handleRestoreFromBackup() {
+  // eslint-disable-next-line no-alert -- Migrating destructive confirmations to AlertDialog is out of scope.
   const confirmed = confirm(
     'WARNING: This will completely wipe all local settings, characters, chat history, and assets, replacing them with the remote backup. This action cannot be undone.\n\nAre you sure you want to proceed?',
   )
@@ -191,6 +192,7 @@ async function handleRestoreFromBackup() {
 }
 
 async function handleRestoreSettingsOnly() {
+  // eslint-disable-next-line no-alert -- Migrating destructive confirmations to AlertDialog is out of scope.
   const confirmed = confirm(
     'WARNING: This will overwrite your local settings and configurations with the versions from your remote backup. Your character models and background assets will not be affected.\n\nAre you sure you want to proceed?',
   )

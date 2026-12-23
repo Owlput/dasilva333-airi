@@ -19,6 +19,7 @@ import type { MMDStoredFormat, StoredMMD } from './storage'
  */
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
 import { basenameOf, extensionOf, isZipBytes, MMD_TEXTURE_EXTENSIONS, modelFormatOf, pickModelPath } from './mmd/paths'
@@ -29,7 +30,12 @@ import { writeModelBytes, writeModelRecord, writeProfile } from './storage'
 export { isZipBytes, MMD_TEXTURE_EXTENSIONS, modelFormatOf, pickModelPath }
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 export interface MMDArchiveInspection {
   /** Model basename without extension. */
@@ -87,7 +93,7 @@ export async function inspectMMDFile(file: File): Promise<ContractResult<MMDArch
     bytes = new Uint8Array(await file.arrayBuffer())
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Could not read the file: ${error instanceof Error ? error.message : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Could not read the file: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
   if (isZipBytes(bytes) || /\.zip$/i.test(file.name)) {
@@ -106,7 +112,7 @@ export async function inspectMMDFile(file: File): Promise<ContractResult<MMDArch
       })
     }
     catch (error) {
-      return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Failed to read ZIP: ${error instanceof Error ? error.message : String(error)}`)
+      return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Failed to read ZIP: ${errorMessageFrom(error) ?? (String(error))}`)
     }
     const paths = Object.keys(zip.files).filter(path => !zip.files[path].dir)
     // NOTICE: `_data` is jszip's undocumented per-entry record; its public type omits the sizes entirely,
@@ -156,7 +162,11 @@ export async function normalizeMMDImportFiles(files: File[]): Promise<ContractRe
   if (files.length === 1) {
     const zip = new JSZip()
     zip.file(basenameOf(first.name).toLowerCase(), firstBytes)
-    return ok({ bytes: new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })), format: single.value.format, inspection: single.value })
+    return ok({
+      bytes: new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })),
+      format: single.value.format,
+      inspection: single.value,
+    })
   }
 
   // Multi-file input: the first file must be the model; pack every recognized file beside it.
@@ -167,7 +177,11 @@ export async function normalizeMMDImportFiles(files: File[]): Promise<ContractRe
     if (modelFormatOf(file.name) !== undefined || MMD_TEXTURE_EXTENSIONS.includes(ext as typeof MMD_TEXTURE_EXTENSIONS[number]))
       zip.file(basenameOf(file.name).toLowerCase(), new Uint8Array(await file.arrayBuffer()))
   }
-  return ok({ bytes: new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })), format: single.value.format, inspection: single.value })
+  return ok({
+    bytes: new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })),
+    format: single.value.format,
+    inspection: single.value,
+  })
 }
 
 export interface MMDProbeOptions {
@@ -217,17 +231,21 @@ export async function probeMMDFile(options: MMDProbeOptions): Promise<ContractRe
   return ok({
     confidence: 1,
     name: inspection.name,
-    parts: [{
-      partIndex: 0,
-      name: inspection.name,
-      meta: {
-        format: inspection.format,
-        // The footprint that matters to the storage gate: what the archive expands to (plan §6.2).
-        sizeBytes: inspection.estimatedSizeBytes,
-        textureCount: inspection.textureCount,
-        ...(inspection.siblingVariants.length > 0 ? { siblingVariants: inspection.siblingVariants } : {}),
+    parts: [
+      {
+        partIndex: 0,
+        name: inspection.name,
+        meta: {
+          format: inspection.format,
+          // The footprint that matters to the storage gate: what the archive expands to (plan §6.2).
+          sizeBytes: inspection.estimatedSizeBytes,
+          textureCount: inspection.textureCount,
+          ...(inspection.siblingVariants.length > 0
+            ? { siblingVariants: inspection.siblingVariants }
+            : {}),
+        },
       },
-    }],
+    ],
     confirmImport: commit,
   })
 }
@@ -271,8 +289,12 @@ async function commitMMDImport(options: CommitOptions): Promise<ContractResult<M
         byteSize: normalized.value.bytes.byteLength,
         format: normalized.value.format,
         textureCount: inspection.textureCount,
-        ...(inspection.siblingVariants.length > 0 ? { siblingVariants: inspection.siblingVariants } : {}),
-        profiles: [{ profileId: selection.profileId, name: 'Default' }],
+        ...(inspection.siblingVariants.length > 0
+          ? { siblingVariants: inspection.siblingVariants }
+          : {}),
+        profiles: [
+          { profileId: selection.profileId, name: 'Default' },
+        ],
         // Runtime discovery: the catalogue is empty until a mount loads and writes it back (`writeModelCatalogue`).
         morphs: [],
         resolvedSlots: [],
@@ -304,7 +326,7 @@ async function commitMMDImport(options: CommitOptions): Promise<ContractResult<M
     catch (error) {
       entries.push({
         selection,
-        result: fail(ContractFailureCode.INTERNAL, `Could not store the MMD model: ${error instanceof Error ? error.message : String(error)}`),
+        result: fail(ContractFailureCode.INTERNAL, `Could not store the MMD model: ${errorMessageFrom(error) ?? (String(error))}`),
       })
     }
   }
@@ -340,7 +362,14 @@ export async function importMMDFile(options: {
     inspection: inspected.value,
     storage: options.storage,
     driverId: options.driverId,
-    selections: [{ partIndex: 0, modelId: options.modelId, profileId: options.profileId, name: inspected.value.name }],
+    selections: [
+      {
+        partIndex: 0,
+        modelId: options.modelId,
+        profileId: options.profileId,
+        name: inspected.value.name,
+      },
+    ],
     notify: options.notify,
   })
   if (!commit.ok)

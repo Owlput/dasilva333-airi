@@ -37,7 +37,10 @@ const MODEL_ID = MODEL_IDS.BG_REMOVAL
 
 defineStreamInvokeHandler(context, backgroundRemovalLoadEvent, toStreamHandler<LoadModelRequest, LoadStreamItem>(async ({ payload, emit }) => {
   if (model && processor) {
-    emit({ kind: 'ready', info: { device: resolvedDevice } })
+    emit({
+      kind: 'ready',
+      info: { device: resolvedDevice },
+    })
     return
   }
 
@@ -52,13 +55,14 @@ defineStreamInvokeHandler(context, backgroundRemovalLoadEvent, toStreamHandler<L
 
   model = await AutoModel.from_pretrained(MODEL_ID, {
     device,
-    progress_callback: (progress: any) => {
+    progress_callback: (progress: unknown) => {
+      const p = progress as { progress?: number, status?: string }
       emit({
         kind: 'progress',
         payload: {
           phase: 'download',
-          percent: progress?.progress ?? -1,
-          message: progress?.status,
+          percent: p?.progress ?? -1,
+          message: p?.status,
         },
       })
     },
@@ -66,7 +70,10 @@ defineStreamInvokeHandler(context, backgroundRemovalLoadEvent, toStreamHandler<L
 
   processor = await AutoProcessor.from_pretrained(MODEL_ID, {})
 
-  emit({ kind: 'ready', info: { device: resolvedDevice } })
+  emit({
+    kind: 'ready',
+    info: { device: resolvedDevice },
+  })
 }))
 
 defineInvokeHandler(context, backgroundRemovalProcessEvent, async ({ imageData, width, height }) => {

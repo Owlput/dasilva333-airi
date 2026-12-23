@@ -10,8 +10,8 @@
 // Platform-agnostic: connections arrive as an injected transport (§5.5) —
 // in-memory, IPC, or WebSocket all carry the same protocol shape (§2 goal 3).
 
-import { validateAnnounce } from './protocol.mjs'
-import { RegistryStates, SdkStatuses } from './registry.mjs'
+import { validateAnnounce } from './protocol'
+import { noopLogger, RegistryStates, SdkStatuses } from './registry'
 
 export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLogger } = {}) {
   // connId -> live link state
@@ -36,7 +36,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
         handleFrame(state, frame)
       }
       catch (error) {
-        log.warn('bridge frame failed', { error: String(error?.message ?? error) })
+        log.warn('bridge frame failed', {
+          error: String(error?.message ?? error),
+        })
       }
     })
 
@@ -44,7 +46,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
       // §7.2 — a bridge peer dropping its connection is NORMAL lifecycle, not
       // a fault: record it, notify the SDKs, keep the record and enablement,
       // no fault prompt. Reconnection re-hands the session if still enabled.
-      const record = state.recordId ? registry.get(state.recordId) : null
+      const record = state.recordId
+        ? registry.get(state.recordId)
+        : null
       state.phase = 'closed'
       links.delete(state.conn.id)
       if (record) {
@@ -67,7 +71,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
       if (state.phase !== 'awaiting-auth') {
         return drop(state, 'unexpected auth frame')
       }
-      const established = authSdk ? authSdk.authenticate(frame, state.conn) : { principal: 'anonymous' }
+      const established = authSdk
+        ? authSdk.authenticate(frame, state.conn)
+        : { principal: 'anonymous' }
       if (!established) {
         state.conn.send({ t: 'auth:fail', reason: 'auth SDK rejected the session' })
         state.conn.close(4001, 'auth failed')
@@ -103,7 +109,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
             validation: { status: validation.status, reasons: validation.reasons },
             // Parity with the host: an invalid manifest is LISTED, not
             // faulted — §5.6 has no invalid lifecycle state.
-            state: validation.status === 'incompatible' ? RegistryStates.Incompatible : RegistryStates.Discovered,
+            state: validation.status === 'incompatible'
+              ? RegistryStates.Incompatible
+              : RegistryStates.Discovered,
             invalid: validation.status === 'invalid',
             conflictWith: [],
             updatedAt: Date.now(),
@@ -139,7 +147,11 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
           updatedAt: Date.now(),
         })
         registry.setState(rejected.recordId, RegistryStates.Conflict, 'bridge announced a taken name')
-        state.conn.send({ t: 'announce:fail', status: 'conflict', reasons: [`name "${name}" is already claimed`] })
+        state.conn.send({
+          t: 'announce:fail',
+          status: 'conflict',
+          reasons: [`name "${name}" is already claimed`],
+        })
         state.conn.close(4003, 'conflict')
         state.phase = 'closed'
         return
@@ -187,10 +199,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
 
       state.conn.send({ t: 'announce:ok', unfulfilled })
 
-      // Step 3 (§9.2): hand-off is gated by enablement — an independent gate
-      // from auth. A disabled peer may hold a live session but is NEVER handed
-      // off; the hub delivers nothing from it to any SDK (§7.2). An enabled
-      // bridge is handed off AT CONNECT — the connection is its own ask (§6).
+      // Step 3 (§9.2): enablement is an independent gate from auth. A disabled peer
+      // may hold a live session but is never handed off, and nothing is delivered
+      // to any SDK (§7.2). An enabled bridge is handed off at connect (§6).
       if (policy.isAllowed(name, 'bridge') || state.overrideHandoff) {
         handoffRecord(state)
       }
@@ -199,7 +210,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
 
     // Everything after hand-off is SDK vocabulary; the hub only gates delivery.
     if (frame?.t === 'sdk') {
-      const record = state.recordId ? registry.get(state.recordId) : null
+      const record = state.recordId
+        ? registry.get(state.recordId)
+        : null
       state.stats.fromPeer += 1
       const enabled = record && (policy.isAllowed(record.name, 'bridge') || state.overrideHandoff)
       if (!record || record.state !== RegistryStates.HandedOff || !enabled) {
@@ -221,7 +234,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
           handler(frame.msg)
         }
         catch (error) {
-          log.warn('SDK message handler failed', { error: String(error?.message ?? error) })
+          log.warn('SDK message handler failed', {
+            error: String(error?.message ?? error),
+          })
         }
       }
     }
@@ -259,7 +274,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
         sessionView = channel.sessionView
       }
       else {
-        channel = { handlers: new Set() }
+        channel = {
+          handlers: new Set(),
+        }
         sessionView = createSessionView(state, record, key, channel)
         channel.sessionView = sessionView
         state.channels.set(key, channel)
@@ -268,7 +285,12 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
       // session crosses the seam and the SDK runs its own handshake over it.
       // Awaited so callers observe settled per-SDK statuses when enable()
       // resolves (hand-off ORDER across SDKs remains unordered, §5.2).
-      await hooks.handoff({ key, record, payload: sessionView, category: 'bridge' })
+      await hooks.handoff({
+        key,
+        record,
+        payload: sessionView,
+        category: 'bridge',
+      })
     }
   }
 
@@ -291,7 +313,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
    * a disabled bridge is cut BOTH ways, not cooperatively.
    */
   function outbound(state, sdkKey, msg) {
-    const record = state.recordId ? registry.get(state.recordId) : null
+    const record = state.recordId
+      ? registry.get(state.recordId)
+      : null
     if (!record) {
       return false
     }
@@ -308,7 +332,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
   /** §7.1/§9.2 — enabling a known, connected peer re-hands the LIVE session. */
   async function onPluginEnabled(name) {
     for (const state of links.values()) {
-      const record = state.recordId ? registry.get(state.recordId) : null
+      const record = state.recordId
+        ? registry.get(state.recordId)
+        : null
       if (record?.name === name && (record.state === RegistryStates.Connected || record.state === RegistryStates.Disabled)) {
         await handoffRecord(state)
         return true
@@ -324,7 +350,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
    */
   function onPluginDisabled(name) {
     for (const state of links.values()) {
-      const record = state.recordId ? registry.get(state.recordId) : null
+      const record = state.recordId
+        ? registry.get(state.recordId)
+        : null
       if (record?.name === name && record.state === RegistryStates.HandedOff) {
         // Channels persist so re-enable re-hands the SAME session (§7.2);
         // delivery is gated by state/enablement checks, not by teardown.
@@ -342,7 +370,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
    */
   function overrideHandoff(name) {
     for (const state of links.values()) {
-      const record = state.recordId ? registry.get(state.recordId) : null
+      const record = state.recordId
+        ? registry.get(state.recordId)
+        : null
       if (record?.name === name && record.state === RegistryStates.Connected) {
         state.overrideHandoff = true
         handoffRecord(state)
@@ -354,7 +384,9 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
 
   function stats(name) {
     for (const state of links.values()) {
-      const record = state.recordId ? registry.get(state.recordId) : null
+      const record = state.recordId
+        ? registry.get(state.recordId)
+        : null
       if (record?.name === name) {
         return { ...state.stats }
       }
@@ -362,11 +394,11 @@ export function createBridgeHub({ registry, policy, hooks, authSdk, log = noopLo
     return null
   }
 
-  return { attach, onPluginEnabled, onPluginDisabled, overrideHandoff, stats }
+  return {
+    attach,
+    onPluginEnabled,
+    onPluginDisabled,
+    overrideHandoff,
+    stats,
+  }
 }
-
-function noop(value) {
-  return value
-}
-
-const noopLogger = { debug: noop, info: noop, warn: noop, error: noop }

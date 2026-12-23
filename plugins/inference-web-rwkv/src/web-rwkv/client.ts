@@ -157,7 +157,12 @@ export function createWebRwkvProvider(): WebRwkvProvider {
     return defaultPerfTracer.withMeasure('inference', 'web-rwkv-load-model', () => host.runExclusive(async () => {
       throwIfAborted(options?.signal)
       host.setPhase('loading')
-      console.info('[web-rwkv] loading model', { model, actualModelUrl, vocab: options?.vocab, quantization: effectiveQuantization })
+      console.info('[web-rwkv] loading model', {
+        model,
+        actualModelUrl,
+        vocab: options?.vocab,
+        quantization: effectiveQuantization,
+      })
       updateInferenceStatus(MODEL_NAMES.WEB_RWKV, { state: 'downloading', device: 'webgpu' })
 
       const rpc = host.ensure()
@@ -165,18 +170,34 @@ export function createWebRwkvProvider(): WebRwkvProvider {
       return host.runOnGpu(MODEL_NAMES.WEB_RWKV, GPU_PRIORITY.LLM_LOAD, options?.signal, async ({ crashSignal }) => {
         throwIfAborted(options?.signal)
 
-        const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+        const hfToken = typeof localStorage !== 'undefined'
+          ? localStorage.getItem('settings/connection/hf-token') || undefined
+          : undefined
         const stream = rpc.load(
-          { device: 'webgpu', model: actualModelUrl, vocab: options?.vocab, hfToken, quantization: effectiveQuantization },
-          { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_TIMEOUT), crashSignal]) },
+          {
+            device: 'webgpu',
+            model: actualModelUrl,
+            vocab: options?.vocab,
+            hfToken,
+            quantization: effectiveQuantization,
+          },
+          {
+            signal: AbortSignal.any([
+              signalWithTimeout(options?.signal, LOAD_TIMEOUT),
+              crashSignal,
+            ]),
+          },
         )
 
         await consumeLoadStream(stream, (progress) => {
           updateInferenceStatus(MODEL_NAMES.WEB_RWKV, { progress })
           options?.onProgress?.(progress)
         }).catch((error) => {
-          if (options?.signal?.aborted)
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+          if (options?.signal?.aborted) {
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
+          }
           throw error
         })
 
@@ -188,15 +209,28 @@ export function createWebRwkvProvider(): WebRwkvProvider {
           vramMB = Math.round(vramMB * 0.65)
 
         host.allocate(MODEL_NAMES.WEB_RWKV, vramMB * 1024 * 1024)
-        loaded = { model, source: actualModelUrl, vocab: options?.vocab ?? '', quantization: effectiveQuantization }
+        loaded = {
+          model,
+          source: actualModelUrl,
+          vocab: options?.vocab ?? '',
+          quantization: effectiveQuantization,
+        }
         lastActivation = { ...options, profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model }
 
         host.setPhase('ready')
-        console.info('[web-rwkv] model loaded', { model, vocab: options?.vocab, vramMB, quantization: effectiveQuantization })
+        console.info('[web-rwkv] model loaded', {
+          model,
+          vocab: options?.vocab,
+          vramMB,
+          quantization: effectiveQuantization,
+        })
         updateInferenceStatus(MODEL_NAMES.WEB_RWKV, { state: 'ready', device: 'webgpu' })
         host.recordSuccess()
 
-        return { model, details: { source: actualModelUrl, vocab: options?.vocab, quantization: effectiveQuantization } }
+        return {
+          model,
+          details: { source: actualModelUrl, vocab: options?.vocab, quantization: effectiveQuantization },
+        }
       })
     }), { quantization: effectiveQuantization })
   }
@@ -207,9 +241,15 @@ export function createWebRwkvProvider(): WebRwkvProvider {
     }
     catch (error) {
       // Cancellation is not a worker failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -253,7 +293,9 @@ export function createWebRwkvProvider(): WebRwkvProvider {
                 signals.push(options.signal)
               const stream = host.rpc!.generate(
                 request,
-                { signal: AbortSignal.any(signals) },
+                {
+                  signal: AbortSignal.any(signals),
+                },
               )
               for await (const chunk of stream) {
                 idle.reset()
@@ -271,11 +313,16 @@ export function createWebRwkvProvider(): WebRwkvProvider {
             // AbortError (the outer catch exempts it from restart logic).
             if (options?.signal?.aborted) {
               host.setPhase('ready')
-              throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+              throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                ? options.signal.reason
+                : undefined)
             }
             // Inactivity timeout: worker wedged → TimeoutError routes through restart.
-            if (idle.signal.aborted)
-              throw idle.signal.reason instanceof Error ? idle.signal.reason : new InferenceTimeoutError()
+            if (idle.signal.aborted) {
+              throw idle.signal.reason instanceof Error
+                ? idle.signal.reason
+                : new InferenceTimeoutError()
+            }
             throw error
           }
           finally {
@@ -291,8 +338,11 @@ export function createWebRwkvProvider(): WebRwkvProvider {
       catch (error) {
         // notReadyError and caller cancellation are request-level — don't tear the
         // worker down or trigger restart logic.
-        if (error !== notReadyError && (error as Error)?.name !== 'AbortError')
-          host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
+        if (error !== notReadyError && (error as Error)?.name !== 'AbortError') {
+          host.handleWorkerError(error instanceof Error
+            ? error
+            : new Error(String(error)))
+        }
         throw error
       }
     })
@@ -314,9 +364,15 @@ export function createWebRwkvProvider(): WebRwkvProvider {
       return { ok: true, value }
     }
     catch (error) {
-      if (error !== notReadyError && (error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error) }
+      if (error !== notReadyError && (error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error),
+      }
     }
   }
 
@@ -327,7 +383,11 @@ export function createWebRwkvProvider(): WebRwkvProvider {
     stateDelta,
     terminate: () => host.terminate(),
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'running' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'running'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

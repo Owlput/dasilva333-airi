@@ -56,7 +56,10 @@ export const tools = [
       }
 
       store.currentAnimation = { name, loop: loop ?? true, nonce: (store.currentAnimation.nonce ?? 0) + 1 }
-      return serialize({ success: true, data: { idle: name, loop: loop ?? true } })
+      return serialize({
+        success: true,
+        data: { idle: name, loop: loop ?? true },
+      })
     },
     parameters: z.object({
       name: z.string().describe('Spine animation name (e.g. "idle", "walk", "celebrate"). Case-insensitive partial match accepted.'),
@@ -95,7 +98,10 @@ export const tools = [
         })
       }
       store.currentSkin = name
-      return serialize({ success: true, data: { skin: name } })
+      return serialize({
+        success: true,
+        data: { skin: name },
+      })
     },
     parameters: z.object({
       name: z.string().describe('Skin name as defined in the skeleton.'),

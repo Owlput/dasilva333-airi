@@ -47,7 +47,9 @@ import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, WEB_BUNDLED_RECO
 const POLICY_STORAGE_KEY = 'airi:plugins:v1'
 
 function createConsoleLogger(): Logger {
-  const line = (message: string, fields?: Record<string, unknown>) => fields ? `${message} ${JSON.stringify(fields)}` : message
+  const line = (message: string, fields?: Record<string, unknown>) => fields
+    ? `${message} ${JSON.stringify(fields)}`
+    : message
   return {
     // no-console bans console.debug; platform debug chatter is not worth a shim.
     debug: () => {},
@@ -107,8 +109,12 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
 
   // The stage-ui seams keep their timing contract; the install route is the
   // platform's (web mirror of desktop's setup; the glob loaders are gone).
-  registerProviderCatalogueAcquisition({ ensure: async () => ({ failed: await ensureRecords(platform, CATALOGUE_ADDRESSES) }) })
-  registerEngineCatalogueAcquisition({ ensure: async () => ({ failed: await ensureRecords(platform, [ENGINE_ADDRESS_ID]) }) })
+  registerProviderCatalogueAcquisition({
+    ensure: async () => ({ failed: await ensureRecords(platform, CATALOGUE_ADDRESSES) }),
+  })
+  registerEngineCatalogueAcquisition({
+    ensure: async () => ({ failed: await ensureRecords(platform, [ENGINE_ADDRESS_ID]) }),
+  })
 
   // `hydrate()` caches, so the start pass below re-uses this read; the capture
   // only has to precede discovery.
@@ -123,5 +129,11 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
   const failedDrivers = await ensureRecords(platform, WEB_DRIVER_IDS)
   if (failedDrivers.length > 0)
     log.warn('driver records did not land', { addresses: failedDrivers })
-  return { platform, log, drivers, failedDrivers, inspector: { root: listUrl, knownAtBoot } }
+  return {
+    platform,
+    log,
+    drivers,
+    failedDrivers,
+    inspector: { root: listUrl, knownAtBoot },
+  }
 }

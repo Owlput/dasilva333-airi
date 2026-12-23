@@ -28,7 +28,9 @@ watch(() => props.text, async (text) => {
   if (!text)
     return
   if (typeof text === 'string') {
-    targets.value = [...segmenter.segment(text)].map(seg => seg.segment)
+    targets.value = [
+      ...segmenter.segment(text),
+    ].map(seg => seg.segment)
   }
   else {
     abortController.value?.abort()
@@ -60,7 +62,10 @@ onMounted(() => {
 
 const lastAnimatedIndex = ref(-1)
 
-watch([targets, () => props.animator], ([targets, animator]) => {
+watch([
+  targets,
+  () => props.animator,
+], ([targets, animator]) => {
   if (typeof props.text === 'string') {
     animatorCleanupFn.value?.()
     animatorCleanupFn.value = animator?.(elements.value)

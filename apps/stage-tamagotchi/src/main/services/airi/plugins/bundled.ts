@@ -38,5 +38,7 @@ export function mainBundledPluginSources() {
       load: async () => await import('@proj-airi/model-driver-spine/manager'),
     },
   ]
-  return [createBundledSource('bundled', entries)]
+  return [
+    createBundledSource('bundled', entries),
+  ]
 }

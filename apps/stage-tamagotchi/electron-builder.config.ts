@@ -1,9 +1,9 @@
-/* eslint-disable no-template-curly-in-string */
-
 import type { Configuration } from 'electron-builder'
+/* eslint-disable no-template-curly-in-string */
 
 import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -111,10 +111,9 @@ export default {
     buildResources: 'build',
   },
   afterPack: async (context) => {
-    const { execSync } = require('node:child_process')
-    const { existsSync } = require('node:fs')
-    const { join } = require('node:path')
-    console.log(`  • cleaning detritus for codesign: xattr -cr ${context.appOutDir}`)
+    const existsSync = fs.existsSync
+    const join = path.join
+    console.info(`  • cleaning detritus for codesign: xattr -cr ${context.appOutDir}`)
     try {
       execSync(`xattr -cr "${context.appOutDir}"`)
       execSync(`find "${context.appOutDir}" -name ".DS_Store" -delete`)
@@ -129,7 +128,7 @@ export default {
         if (existsSync(cand)) {
           execSync(`rm -rf "${cand}/Build"`)
           execSync(`xattr -cr "${cand}"`)
-          console.log(`  • deep signing nested StageMate bundle: ${cand}`)
+          console.info(`  • deep signing nested StageMate bundle: ${cand}`)
           execSync(`codesign --sign - --force --deep "${cand}"`)
         }
       }
@@ -138,30 +137,9 @@ export default {
       console.warn(`  • warning: metadata cleanup failed: ${e.message}`)
     }
   },
-  // // For self-publishing, testing, and distribution after modified the code without access to
-  // // an Apple Developer account, comment and uncomment the following lines.
-  // // Later on when you obtained one, you can set up the necessary certificates and provisioning
-  // // profiles to enable these security features.
-  // //
-  // // https://www.bigbinary.com/blog/code-sign-notorize-mac-desktop-app
-  // // https://kilianvalkhof.com/2019/electron/notarizing-your-electron-application/
-  // afterSign: async (context) => {
-  //   const { electronPlatformName, appOutDir } = context
-  //   if (electronPlatformName !== 'darwin')
-  //     return
-  //   if (env.CI !== 'true') {
-  //     console.warn('Skipping notarizing step. Packaging is not running in CI')
-  //     return
-  //   }
-  //
-  //   const appName = context.packager.appInfo.productFilename
-  //   await notarize({
-  //     appPath: `${appOutDir}/${appName}.app`,
-  //     teamId: env.APPLE_DEVELOPER_TEAM_ID!,
-  //     appleId: env.APPLE_DEVELOPER_APPLE_ID!,
-  //     appleIdPassword: env.APPLE_DEVELOPER_APPLE_APP_SPECIFIC_PASSWORD!,
-  //   })
-  // },
+  // For self-publishing/notarization without an Apple Developer account, see:
+  // https://www.bigbinary.com/blog/code-sign-notorize-mac-desktop-app
+  // https://kilianvalkhof.com/2019/electron/notarizing-your-electron-application/
   files: [
     'out/**',
     'resources/**',

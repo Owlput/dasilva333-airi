@@ -28,7 +28,10 @@ let __engine = null
 const __states = {}
 
 async function fetchRange(url, start, end) {
-  const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, cache: 'no-store' })
+  const res = await fetch(url, {
+    headers: { Range: `bytes=${start}-${end}` },
+    cache: 'no-store',
+  })
   if (res.status !== 206 && res.status !== 200)
     throw new Error(`range ${start}-${end} -> HTTP ${res.status}`)
   return new Uint8Array(await res.arrayBuffer())
@@ -42,7 +45,10 @@ async function boot() {
   await wasm.default({ module_or_path: '/vendor/web-rwkv-wasm/web_rwkv_wasm_bg.wasm' })
   const { Session, SessionType, Tensor, TensorReader, Tokenizer, NucleusSampler } = wasm
 
-  const probe = await fetch(MODEL_URL, { headers: { Range: 'bytes=0-7' }, cache: 'no-store' })
+  const probe = await fetch(MODEL_URL, {
+    headers: { Range: 'bytes=0-7' },
+    cache: 'no-store',
+  })
   const head8 = new Uint8Array(await probe.arrayBuffer())
   const headerLen = Number(new DataView(head8.buffer, head8.byteOffset, head8.byteLength).getBigUint64(0, true))
   const headBytes = await fetchRange(MODEL_URL, 0, 8 + headerLen - 1)
@@ -69,7 +75,16 @@ async function boot() {
   const tokenizer = new Tokenizer(vocab)
   const info = session.info()
 
-  __engine = { ST, STOP, FMT, session, tokenizer, info, numEmb, numTensors: built.length }
+  __engine = {
+    ST,
+    STOP,
+    FMT,
+    session,
+    tokenizer,
+    info,
+    numEmb,
+    numTensors: built.length,
+  }
 
   /**
    * Shared sampler loop over an already-built prompt string. Returns raw text.
@@ -103,10 +118,11 @@ async function boot() {
     const constraint = opts.constrainEnum || null
     let enumDefs = null // [{str, toks:number[]}]
     let triggerRe = null
-    let keyStr = null
     if (constraint) {
-      enumDefs = constraint.values.map(v => ({ str: v, toks: Array.from(tokenizer.encode(enc.encode(v))) }))
-      keyStr = constraint.key
+      enumDefs = constraint.values.map(v => ({
+        str: v,
+        toks: Array.from(tokenizer.encode(enc.encode(v))),
+      }))
       const k = constraint.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       triggerRe = new RegExp(`${k}\\s*:\\s*"?$`)
     }
@@ -133,7 +149,10 @@ async function boot() {
       // Determine allowed next tokens under the constraint.
       let allowed = null
       if (constraint) {
-        if (!inSlot && triggerRe.test(raw)) { inSlot = true; slotText = '' }
+        if (!inSlot && triggerRe.test(raw)) {
+          inSlot = true
+          slotText = ''
+        }
         if (inSlot) {
           // Live enums = those whose full string still starts with what we've emitted in the slot.
           const live = enumDefs.filter(e => e.str !== slotText && e.str.startsWith(slotText))
@@ -152,12 +171,22 @@ async function boot() {
               for (const tid of e.toks) {
                 const piece = new TextDecoder().decode(tokenizer.decode(Uint32Array.of([tid])))
                 const next = acc + piece
-                if (slotText.startsWith(next)) { acc = next; continue } // token fully consumed
-                if (next.startsWith(slotText)) { allowed.add(tid); break } // this token advances slot
+                if (slotText.startsWith(next)) {
+                  acc = next
+                  continue // token fully consumed
+                }
+                if (next.startsWith(slotText)) {
+                  allowed.add(tid)
+                  break // this token advances slot
+                }
                 break
               }
             }
-            if (allowed.size === 0) { inSlot = false; slotText = ''; allowed = null }
+            if (allowed.size === 0) {
+              inSlot = false
+              slotText = ''
+              allowed = null
+            }
           }
         }
       }
@@ -168,14 +197,26 @@ async function boot() {
         let sum = 0
         for (const t of allowed) sum += probs[t]
         if (sum <= 0) {
-          let best = -1; let bestP = -1
-          for (const t of allowed) { if (probs[t] > bestP) { bestP = probs[t]; best = t } }
+          let best = -1
+          let bestP = -1
+          for (const t of allowed) {
+            if (probs[t] > bestP) {
+              bestP = probs[t]
+              best = t
+            }
+          }
           token = best
         }
         else {
           let r = Math.random() * sum
           token = -1
-          for (const t of allowed) { r -= probs[t]; if (r <= 0) { token = t; break } }
+          for (const t of allowed) {
+            r -= probs[t]
+            if (r <= 0) {
+              token = t
+              break
+            }
+          }
           if (token === -1)
             token = [...allowed][0]
         }
@@ -225,7 +266,12 @@ async function boot() {
     const stripper = FMT.createThinkPrefixStripper()
     const text = stripper(raw)
     const completionTokens = (await __engine.tokenizer.encode(new TextEncoder().encode(raw))).length
-    return { text, raw, promptTokens, completionTokens }
+    return {
+      text,
+      raw,
+      promptTokens,
+      completionTokens,
+    }
   }
 
   /**
@@ -239,7 +285,12 @@ async function boot() {
   window.__rwkvGenerateRaw = async (opts) => {
     const { raw, promptTokens } = await runSampler(opts.prompt, opts, [']}', ']}', '\n}\n', '\n\n'])
     const completionTokens = (await __engine.tokenizer.encode(new TextEncoder().encode(raw))).length
-    return { text: raw, raw, promptTokens, completionTokens }
+    return {
+      text: raw,
+      raw,
+      promptTokens,
+      completionTokens,
+    }
   }
 
   /**
@@ -253,7 +304,9 @@ async function boot() {
    * evolving chain (matching Toggle-4 'active session' semantics).
    */
   let __prevRwkvState = null
-  window.__rwkvResetState = () => { __prevRwkvState = null }
+  window.__rwkvResetState = () => {
+    __prevRwkvState = null
+  }
   window.__rwkvStateDelta = async (turns) => {
     const { session, tokenizer, info } = __engine
     const enc = new TextEncoder()
@@ -276,7 +329,10 @@ async function boot() {
 
     // Cosine + L2 over a half-open subslice [a,b) of two equal-length states.
     function sliceDeltas(a0, b0, prev, curVec) {
-      let dot = 0; let na = 0; let nb = 0; let l2 = 0
+      let dot = 0
+      let na = 0
+      let nb = 0
+      let l2 = 0
       for (let i = a0; i < b0; i++) {
         const d = curVec[i] - prev[i]
         l2 += d * d
@@ -284,7 +340,10 @@ async function boot() {
         na += curVec[i] * curVec[i]
         nb += prev[i] * prev[i]
       }
-      return { cos: 1 - (dot / ((Math.sqrt(na) * Math.sqrt(nb)) + 1e-9)), l2: Math.sqrt(l2) }
+      return {
+        cos: 1 - (dot / ((Math.sqrt(na) * Math.sqrt(nb)) + 1e-9)),
+        l2: Math.sqrt(l2),
+      }
     }
 
     for (let idx = 0; idx < turns.length; idx++) {
@@ -310,7 +369,10 @@ async function boot() {
         }
       }
       else {
-        for (let L = 0; L < numLayer; L++) { perLayerCos.push(0); perLayerL2.push(0) }
+        for (let L = 0; L < numLayer; L++) {
+          perLayerCos.push(0)
+          perLayerL2.push(0)
+        }
       }
       out.push({
         turn: idx,
@@ -333,7 +395,12 @@ async function boot() {
   window.__rwkvGenerateCode = async (opts) => {
     const { raw, promptTokens } = await runSampler(opts.prompt, opts, opts.stopSeqs ?? [])
     const completionTokens = (await __engine.tokenizer.encode(new TextEncoder().encode(raw))).length
-    return { text: raw, raw, promptTokens, completionTokens }
+    return {
+      text: raw,
+      raw,
+      promptTokens,
+      completionTokens,
+    }
   }
 
   /**
@@ -375,5 +442,13 @@ async function boot() {
 
 window.__RWkvRunnerReady = false
 boot()
-  .then((r) => { window.__RWkvBootResult = r; window.__RWkvRunnerReady = true })
-  .catch((e) => { window.__RWkvBootResult = { ok: false, error: String((e && e.stack) || e).slice(0, 1500) } })
+  .then((r) => {
+    window.__RWkvBootResult = r
+    window.__RWkvRunnerReady = true
+  })
+  .catch((e) => {
+    window.__RWkvBootResult = {
+      ok: false,
+      error: String((e && e.stack) || e).slice(0, 1500),
+    }
+  })

@@ -42,7 +42,9 @@ export function toPCM16FromFloat32(samples: Float32Array): Uint8Array<ArrayBuffe
 
   for (let i = 0; i < samples.length; i++) {
     const sample = Math.max(-1, Math.min(1, samples[i]))
-    const value = sample < 0 ? sample * 0x8000 : sample * 0x7FFF
+    const value = sample < 0
+      ? sample * 0x8000
+      : sample * 0x7FFF
     dataView.setInt16(i * Int16Array.BYTES_PER_ELEMENT, value, true)
   }
 

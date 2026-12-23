@@ -61,10 +61,12 @@ export function useOptimisticMutation<T, R = T, E = unknown>(options: UseOptimis
       if (onSuccess) {
         return await onSuccess(result)
       }
-      return result as unknown as R
+      return result as R
     }
     catch (err) {
-      const allowRollback = shouldRollback ? await shouldRollback(err as E) : true
+      const allowRollback = shouldRollback
+        ? await shouldRollback(err as E)
+        : true
       if (allowRollback && typeof rollback === 'function') {
         await rollback()
       }

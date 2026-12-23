@@ -6,6 +6,7 @@ import type {
 } from '@proj-airi/platform'
 
 import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
+import { errorMessageFrom } from '@moeru/std'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import { createPlatformInstance } from '@proj-airi/platform'
 
@@ -20,9 +21,7 @@ import { AIRI_PLATFORM_ID } from '../../../shared/platform'
 function wireFailure(error: unknown): PlatformWireReply {
   return {
     outcome: 'unknown',
-    reason: error instanceof Error
-      ? error.message
-      : String(error),
+    reason: errorMessageFrom(error) ?? (String(error)),
   }
 }
 

@@ -116,10 +116,15 @@ const serverBaseUrl = computed(() => {
   // The local server that answers streaming speech, found by the path its definition
   // declares rather than by its name.
   const streamProviderId = listProviderDefinitions()
-    .find(definition => definition.speechStreamPath && definition.business?.({ t: (key: string) => key }).deployment === 'local')?.id ?? ''
+    .find(definition => definition.speechStreamPath && definition.business?.({
+      t: (key: string) => key,
+    }).deployment === 'local')
+    ?.id ?? ''
   const custom = (providersStore.providers[streamProviderId]?.baseUrl as string)?.trim()
   if (custom) {
-    return custom.endsWith('/') ? custom : `${custom}/`
+    return custom.endsWith('/')
+      ? custom
+      : `${custom}/`
   }
   return ''
 })
@@ -192,7 +197,7 @@ function insertStructureTag(tag: string) {
 // --- Generation Lifecycle ---
 const isGenerating = ref(false)
 const elapsedSeconds = ref(0)
-let timerInterval: any = null
+let timerInterval: unknown = null
 const generationError = ref('')
 const activeAbortController = ref<AbortController | null>(null)
 
@@ -248,7 +253,9 @@ function formatTime(sec: number): string {
     return '0:00'
   const m = Math.floor(sec / 60)
   const s = Math.floor(sec % 60)
-  return `${m}:${s < 10 ? '0' : ''}${s}`
+  return `${m}:${s < 10
+    ? '0'
+    : ''}${s}`
 }
 
 function downloadActiveTrack() {
@@ -287,7 +294,9 @@ async function handleGenerateTrack() {
     const payload = {
       model: selectedModel.value,
       prompt: stylePrompt.value.trim(),
-      lyrics: isInstrumental.value ? '[Instrumental]' : lyricsText.value.trim(),
+      lyrics: isInstrumental.value
+        ? '[Instrumental]'
+        : lyricsText.value.trim(),
       duration_seconds: durationSeconds.value,
       temperature: temperature.value,
       cot: cotMode.value,
@@ -381,7 +390,7 @@ async function handleGenerateTrack() {
       track,
     )
   }
-  catch (err: any) {
+  catch (err: unknown) {
     if (err.name === 'AbortError') {
       generationError.value = 'Generation was cancelled.'
     }
@@ -449,7 +458,9 @@ watch(() => chatStream.streamingMessage.content, (newContent) => {
       target.text = typeof newContent === 'string'
         ? newContent
         : Array.isArray(newContent)
-          ? newContent.map(part => 'text' in part ? part.text : '').join('')
+          ? newContent.map(part => 'text' in part
+              ? part.text
+              : '').join('')
           : String(newContent || '')
       target.emotion = 'inspired'
       scrollToChatBottom()

@@ -22,7 +22,12 @@ export const providerCometApiTranscription = defineProvider<CometApiTranscriptio
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.comet-api.title'),
   description: 'Enterprise-grade cloud transcription',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.comet-api-transcription.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
   icon: 'i-lobe-icons:cometapi',
   business: () => ({
     consoleUrl: 'https://cometapi.com',

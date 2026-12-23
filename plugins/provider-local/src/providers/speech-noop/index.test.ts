@@ -9,7 +9,7 @@ describe('providerSpeechNoop', () => {
   })
 
   it('creates a provider whose speech surface has no engine behind it', async () => {
-    const provider = await providerSpeechNoop.createProvider({}) as unknown as {
+    const provider = await providerSpeechNoop.createProvider({}) as {
       speech: () => { baseURL?: string, model?: string }
     }
     const speech = provider.speech()

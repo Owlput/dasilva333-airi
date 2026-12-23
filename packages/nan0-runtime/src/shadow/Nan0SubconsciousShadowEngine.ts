@@ -240,8 +240,16 @@ export class Nan0SubconsciousShadowEngine {
       },
       evidence: {
         ruleIds: activeProposal.evidence.map(e => e.group),
-        sourceSpans: [{ text: snapshot.text.slice(0, 100), start: 0, end: Math.min(100, snapshot.text.length) }],
-        scope: activeProposal.status === 'accepted' ? 'asserted' : 'unresolved',
+        sourceSpans: [
+          {
+            text: snapshot.text.slice(0, 100),
+            start: 0,
+            end: Math.min(100, snapshot.text.length),
+          },
+        ],
+        scope: activeProposal.status === 'accepted'
+          ? 'asserted'
+          : 'unresolved',
         referent: activeProposal.evidence[0]?.referent || 'unresolved',
         reason: activeProposal.reason,
         validationReason: needleProposal ? 'system_one_jev_classified' : 'abstained_no_proposal',

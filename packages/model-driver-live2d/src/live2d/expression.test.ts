@@ -105,7 +105,12 @@ describe('resolving a key against a model\'s expressions', () => {
 
   it('keeps every definition, in the model\'s order, so an index means the same thing on both sides', () => {
     expect(catalogue).toHaveLength(DEFINITIONS.length)
-    expect(catalogue.map(entry => entry.key)).toEqual(['Smile', 'Angry', 'Sleep', 'unknowable'])
+    expect(catalogue.map(entry => entry.key)).toEqual([
+      'Smile',
+      'Angry',
+      'Sleep',
+      'unknowable',
+    ])
     // A definition without a name is recognisable by its file, which is the key the driver publishes for it.
     expect(catalogue[3]).toEqual({ key: 'unknowable', label: 'unknowable', file: 'expressions/unknowable.exp3.json' })
   })
@@ -194,7 +199,10 @@ describe('creating the expression player', () => {
     expect(await player.set('despair')).toBe(false)
     expect(fake.shown).toEqual([])
 
-    const failing = fakeManager({ definitions: DEFINITIONS, accepts: () => false })
+    const failing = fakeManager({
+      definitions: DEFINITIONS,
+      accepts: () => false,
+    })
     const failingPlayer = createExpressionPlayer({ manager: failing.manager })
     // A refused load is a refusal for this key, not a broken renderer: the model is still drawn.
     expect(await failingPlayer.set('Smile')).toBe(false)

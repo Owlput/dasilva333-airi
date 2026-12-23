@@ -8,8 +8,8 @@ export interface DiscordOutboundResult {
 export interface DiscordOutboundInput {
   rawContent?: string
   content?: string
-  slices?: any[]
-  error?: any
+  slices?: unknown[]
+  error?: unknown
 }
 
 /**
@@ -35,7 +35,9 @@ export function formatDiscordOutboundReply(
     return null
   }
 
-  let rawText = typeof ttsText === 'string' ? ttsText : String(ttsText)
+  let rawText = typeof ttsText === 'string'
+    ? ttsText
+    : String(ttsText)
 
   // Convert ACTOR tokens to bold bracketed format (e.g. <|ACTOR:actor_oshino_shinobu|> -> **[oshino_shinobu]**:)
   // Notice: \s* consumes trailing whitespace after the token so we don't end up with double spaces.
@@ -52,13 +54,13 @@ export function formatDiscordOutboundReply(
 
   let cleanedText = stripMarkers(rawText).trim()
 
-  const currentToolSlices = output.slices?.filter((s: any) => s.type === 'tool-call') || []
+  const currentToolSlices = output.slices?.filter((s: unknown) => s.type === 'tool-call') || []
   if (currentToolSlices.length > 0) {
-    const formattedCalls = currentToolSlices.map((slice: any) => {
+    const formattedCalls = currentToolSlices.map((slice: unknown) => {
       const name = slice.toolCall?.toolName || slice.toolCall?.function?.name || 'unknown'
       const rawArgs = slice.toolCall?.args || slice.toolCall?.function?.arguments
 
-      let parsedArgs: any = null
+      let parsedArgs: unknown = null
       if (rawArgs) {
         try {
           parsedArgs = JSON.parse(rawArgs)
@@ -83,8 +85,12 @@ export function formatDiscordOutboundReply(
         const action = parsedArgs?.action
         if (action === 'create') {
           const prompt = parsedArgs?.prompt || ''
-          const titleStr = parsedArgs?.title ? ` (title: "${parsedArgs.title}")` : ''
-          const modeStr = parsedArgs?.mode ? ` (mode: "${parsedArgs.mode}")` : ''
+          const titleStr = parsedArgs?.title
+            ? ` (title: "${parsedArgs.title}")`
+            : ''
+          const modeStr = parsedArgs?.mode
+            ? ` (mode: "${parsedArgs.mode}")`
+            : ''
           return `\n\n🎨 Generating Image: "${prompt}"${titleStr}${modeStr}`
         }
         if (action === 'apply' || action === 'set_as_background') {
@@ -136,7 +142,7 @@ export function formatDiscordSteerInterruption(
   const textStr = typeof partialText === 'string'
     ? partialText
     : Array.isArray(partialText)
-      ? partialText.map((part: any) => part?.text || '').join('')
+      ? partialText.map((part: unknown) => part?.text || '').join('')
       : ''
 
   if (textStr) {

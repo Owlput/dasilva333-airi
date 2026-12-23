@@ -9,9 +9,13 @@ import { RadioCardSimple } from '../../../../../menu'
 
 // V2 onboarding — Electron-only lock-key mic trigger. Hidden on web.
 // Lifted from settings/modules/hearing.vue (including the isFetched race guard).
-const isElectron = typeof window !== 'undefined' && !!(window as any).electron
-const getHotkeyInvoke = isElectron ? useElectronEventaInvoke(electronGetMicToggleHotkey) : null
-const setHotkeyInvoke = isElectron ? useElectronEventaInvoke(electronSetMicToggleHotkey) : null
+const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+const getHotkeyInvoke = isElectron
+  ? useElectronEventaInvoke(electronGetMicToggleHotkey)
+  : null
+const setHotkeyInvoke = isElectron
+  ? useElectronEventaInvoke(electronSetMicToggleHotkey)
+  : null
 
 const selectedHotkey = ref<MicToggleHotkey>('Scroll')
 const lastPressAt = ref(0)
@@ -33,7 +37,7 @@ onMounted(async () => {
   isFetched.value = true
 
   // Live press feedback from the main-process global shortcut.
-  ;(window as any).electron?.ipcRenderer?.on('toggle-mic-from-shortcut', () => {
+  ;(window as unknown).electron?.ipcRenderer?.on('toggle-mic-from-shortcut', () => {
     lastPressAt.value = Date.now()
     clearTimeout(pressFlashTimer)
     pressFlashTimer = setTimeout(() => (lastPressAt.value = 0), 1600)

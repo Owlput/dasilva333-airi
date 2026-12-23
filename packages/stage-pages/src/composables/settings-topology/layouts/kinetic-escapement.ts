@@ -86,7 +86,9 @@ export function computeEscapementPose(
   const p3End = releaseRatio + counterRatio + traversalRatio
 
   const deltaAngle = targetAngle - prevAngle
-  const dir = deltaAngle >= 0 ? 1 : -1
+  const dir = deltaAngle >= 0
+    ? 1
+    : -1
 
   // ── Phase 1: Release (0.00 -> 0.20 beat) ──
   if (progress < p1End) {
@@ -94,7 +96,9 @@ export function computeEscapementPose(
     return {
       primaryAngle: prevAngle - dir * 2.5 * Math.sin(p * Math.PI),
       counterAngle: prevAngle - dir * 6.0 * p,
-      irisScale: hasChildren ? 0.3 * p : 0.0,
+      irisScale: hasChildren
+        ? 0.3 * p
+        : 0.0,
       engagementOffset: -2 * p,
       activeStationIndex: prevPos.index,
       phase: 'release',
@@ -107,7 +111,9 @@ export function computeEscapementPose(
     return {
       primaryAngle: prevAngle - dir * 1.0 * (1 - p),
       counterAngle: prevAngle + dir * 12.0 * p,
-      irisScale: hasChildren ? 0.3 + 0.3 * p : 0.0,
+      irisScale: hasChildren
+        ? 0.3 + 0.3 * p
+        : 0.0,
       engagementOffset: -2.5,
       activeStationIndex: prevPos.index,
       phase: 'counter-strike',
@@ -133,7 +139,9 @@ export function computeEscapementPose(
     return {
       primaryAngle: currentAngle,
       counterAngle: currentAngle + dir * (8.0 * (1 - Math.sin(stepFrac * Math.PI))),
-      irisScale: hasChildren ? 0.6 + 0.4 * p : Math.max(0, 0.5 * (1 - p)),
+      irisScale: hasChildren
+        ? 0.6 + 0.4 * p
+        : Math.max(0, 0.5 * (1 - p)),
       engagementOffset: -1.5,
       activeStationIndex: Math.round(interpolatedIndex),
       phase: 'traversal',

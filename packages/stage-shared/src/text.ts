@@ -105,7 +105,9 @@ export function healMozibake(text: string): string {
 
       // If it's a single-unit character that COULD be a mis-decoded byte (0x80-0xFF or mapping)
       if (char.length === 1 && (code <= 0xFF || WIN1252_TO_BYTE[code] !== undefined)) {
-        const byte = (code <= 0xFF) ? code : WIN1252_TO_BYTE[code]
+        const byte = (code <= 0xFF)
+          ? code
+          : WIN1252_TO_BYTE[code]
         bytes.push(byte)
         if (code !== byte)
           changed = true

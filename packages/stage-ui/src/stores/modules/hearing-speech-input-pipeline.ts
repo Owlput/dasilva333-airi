@@ -1,10 +1,8 @@
 import type { TranscriptionProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
-import type { HearingTranscriptionResult } from './hearing-store'
-
 import vadWorkletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
-import { tryCatch } from '@moeru/std'
+import { errorMessageFrom, tryCatch } from '@moeru/std'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -16,12 +14,19 @@ import { useHearingStore } from './hearing-store'
 import { useLiveSessionStore } from './live-session'
 
 function errorMessage(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err)
+  const msg = errorMessageFrom(err) ?? (String(err))
   // Browsers hide the real reason (CORS, timeout, DNS, …) behind this generic string.
   if (msg === 'Failed to fetch' || msg === 'Load failed') {
     return `${msg} — check the browser console (Network tab) for the exact reason (e.g. CORS, network timeout, DNS failure).`
   }
   return msg
+}
+
+interface HearingSpeechSessionResult {
+  mode?: 'generate' | 'stream'
+  text?: string | Promise<string>
+  textStream?: ReadableStream<string>
+  recognition?: unknown
 }
 
 export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech:audio-input-pipeline', () => {
@@ -34,9 +39,10 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
     audioContext: AudioContext | Record<string, never>
     workletNode: AudioWorkletNode | Record<string, never>
     mediaStreamSource: MediaStreamAudioSourceNode | Record<string, never>
+    mediaStream?: MediaStream
     audioStreamController?: ReadableStreamDefaultController<ArrayBuffer>
     abortController: AbortController
-    result?: HearingTranscriptionResult & { recognition?: any }
+    result?: HearingSpeechSessionResult
     idleTimer?: ReturnType<typeof setTimeout>
     providerId?: string
     callbacks?: {
@@ -67,7 +73,9 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
     const output = new Int16Array(buffer.length)
     for (let i = 0; i < buffer.length; i++) {
       const s = Math.max(-1, Math.min(1, buffer[i]))
-      output[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7FFF)
+      output[i] = s < 0
+        ? Math.round(s * 0x8000)
+        : Math.round(s * 0x7FFF)
     }
 
     return output
@@ -133,8 +141,13 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
         }
 
         // Stop Web Speech API recognition if it exists
-        const result = session.result as any
-        if (result?.recognition) {
+        const result = session.result
+        if (
+          result?.recognition
+          && typeof result.recognition === 'object'
+          && 'stop' in result.recognition
+          && typeof result.recognition.stop === 'function'
+        ) {
           try {
             result.recognition.stop()
           }
@@ -281,14 +294,14 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
           mediaStreamSource: session.mediaStreamSource,
           audioStreamController: session.controller,
           abortController,
-          result: { mode: 'stream' } as any,
+          result: { mode: 'stream' },
           idleTimer: undefined,
           providerId: 'gemini-live',
           callbacks: {
             onSentenceEnd: options?.onSentenceEnd,
             onSpeechEnd: options?.onSpeechEnd,
           },
-        } as any
+        }
 
         // Connect the Live Session subtitles to the caption overlay
         const unwatch = watch(() => liveSessionStore.lastTranscript, (val) => {
@@ -448,7 +461,7 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
             options?.onSentenceEnd?.(delta)
 
             // Transcription feedback toast
-            console.debug('[Hearing Pipeline] Web Speech API delta:', delta)
+            console.info('[Hearing Pipeline] Web Speech API delta:', delta)
             toast.dismiss('transcription-feedback')
             toast.info(`🎤 You said: ${delta}`, {
               id: 'transcription-feedback',
@@ -469,7 +482,7 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
         })
 
         // Store session info for cleanup
-        const recognitionInstance = (result as any).recognition
+        const recognitionInstance = result.recognition
         streamingSession.value = {
           audioContext: {} as AudioContext, // Not used for Web Speech API
           workletNode: {} as AudioWorkletNode, // Not used for Web Speech API
@@ -484,7 +497,7 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
             onSentenceEnd: options?.onSentenceEnd,
             onSpeechEnd: options?.onSpeechEnd,
           },
-        } as any // Type assertion needed because recognition is extra
+        }
 
         // Initial idle timer (only if enabled)
         bumpIdle()
@@ -516,7 +529,7 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
         return
       }
 
-      const provider = await providersStore.getProviderInstance<TranscriptionProviderWithExtraOptions<string, any>>(providerId)
+      const provider = await providersStore.getProviderInstance<TranscriptionProviderWithExtraOptions<string, unknown>>(providerId)
       if (!provider) {
         hearingStore.isTranscribing = false
         throw new Error('Failed to initialize speech provider')
@@ -676,7 +689,7 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
       hearingStore.isTranscribing = true
       if (recording && recording.size > 0) {
         const providerId = options?.providerId ?? activeTranscriptionProvider.value
-        const provider = await providersStore.getProviderInstance<TranscriptionProviderWithExtraOptions<string, any>>(providerId)
+        const provider = await providersStore.getProviderInstance<TranscriptionProviderWithExtraOptions<string, unknown>>(providerId)
         if (!provider) {
           throw new Error('Failed to initialize speech provider')
         }
@@ -693,7 +706,9 @@ export const useHearingSpeechInputPipeline = defineStore('modules:hearing:speech
           model,
           new File([recording], 'recording.wav'),
         )
-        const text = result.mode === 'stream' ? await result.text : result.text
+        const text = result.mode === 'stream'
+          ? await result.text
+          : result.text
         if (!text || !text.trim()) {
           error.value = 'No transcription result returned from provider'
           return

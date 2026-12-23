@@ -2,6 +2,10 @@
  * Main Cloudflare Worker fetch event handler & router for @proj-airi/stage-edge.
  */
 
+import type { DiscordInteraction } from './discord/client'
+
+import { errorMessageFrom } from '@moeru/std'
+
 import { verifyDiscordSignature } from './crypto/ed25519'
 import { jsonResponse } from './discord/client'
 import { generateLlmReply } from './inference/llm'
@@ -18,7 +22,7 @@ export interface Env {
 }
 
 export interface ExecutionContext {
-  waitUntil: (promise: Promise<any>) => void
+  waitUntil: (promise: Promise<unknown>) => void
 }
 
 export default {
@@ -53,7 +57,10 @@ export default {
       if (!targetUrl) {
         return jsonResponse(
           { error: 'Missing target URL parameter. Example: /cors-proxy?url=https://api.cloudflare.com/client/v4/user' },
-          { status: 400, headers: { 'Access-Control-Allow-Origin': '*' } },
+          {
+            status: 400,
+            headers: { 'Access-Control-Allow-Origin': '*' },
+          },
         )
       }
 
@@ -75,7 +82,9 @@ export default {
         const upstreamRes = await fetch(parsedTarget.toString(), {
           method: request.method,
           headers: forwardHeaders,
-          body: (request.method !== 'GET' && request.method !== 'HEAD') ? request.body : undefined,
+          body: (request.method !== 'GET' && request.method !== 'HEAD')
+            ? request.body
+            : undefined,
           redirect: 'follow',
         })
 
@@ -90,10 +99,13 @@ export default {
           headers: responseHeaders,
         })
       }
-      catch (err: any) {
+      catch (err: unknown) {
         return jsonResponse(
-          { error: `Upstream fetch failed: ${err?.message || err}` },
-          { status: 502, headers: { 'Access-Control-Allow-Origin': '*' } },
+          { error: `Upstream fetch failed: ${errorMessageFrom(err) || String(err)}` },
+          {
+            status: 502,
+            headers: { 'Access-Control-Allow-Origin': '*' },
+          },
         )
       }
     }
@@ -108,11 +120,14 @@ export default {
         return new Response('Invalid signature', { status: 401 })
       }
 
-      let interaction: any = null
+      let interaction: DiscordInteraction | null = null
       try {
-        interaction = JSON.parse(bodyText)
+        interaction = JSON.parse(bodyText) as DiscordInteraction
       }
       catch {}
+
+      if (!interaction)
+        return jsonResponse({ error: 'Invalid interaction payload' }, 400)
 
       // Discord PING verification (Type 1)
       if (interaction?.type === 1) {
@@ -122,7 +137,7 @@ export default {
       // Application command interaction (Type 2)
       if (interaction.type === 2) {
         const options = interaction.data?.options || []
-        const messageOpt = options.find((o: any) => o.name === 'message')
+        const messageOpt = options.find(o => o.name === 'message')
         const userPrompt = messageOpt?.value || options[0]?.value || 'Hello!'
 
         let systemPrompt = env.SYSTEM_PROMPT
@@ -206,14 +221,14 @@ export default {
               }
             }
           }
-          catch (err: any) {
+          catch (err: unknown) {
             if (appId && token) {
               const patchUrl = `https://discord.com/api/v10/webhooks/${appId}/${token}/messages/@original`
               await fetch(patchUrl, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  content: `⚠️ Edge Inference Error: ${err.message} | baseUrl=${env.LLM_BASE_URL} | model=${env.LLM_MODEL}`,
+                  content: `⚠️ Edge Inference Error: ${errorMessageFrom(err) ?? String(err)} | baseUrl=${env.LLM_BASE_URL} | model=${env.LLM_MODEL}`,
                 }),
               })
             }

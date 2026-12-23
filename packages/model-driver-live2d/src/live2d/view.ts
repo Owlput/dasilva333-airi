@@ -55,17 +55,11 @@ function registerPixiRuntime(): void {
   // https://guansss.github.io/pixi-live2d-display/#package-importing
   Live2DModel.registerTicker(Ticker)
   extensions.add(TickerPlugin)
-  // NOTICE: PIXI v6 scoped packages never self-register renderer PLUGINS — only the
-  // `pixi.js` umbrella does, and this repo has no `pixi.js` dependency. `BatchRenderer`
-  // is the plugin every `pluginName: 'batch'` child looks up (`renderer.plugins.batch`),
-  // which includes the caption `Text`: without it the first frame that carries a caption
-  // throws `undefined.start()` inside `BatchSystem.setObjectRenderer`, and `capture()` —
-  // a full-stage render — dies with it. Filters are unaffected because `FilterSystem` is
-  // a renderer SYSTEM, wired in the constructor chain, needing no registration at all;
-  // that system/plugin split is why the shadow always looked fine while captions did not
-  // (docs/design-head-tethered-captions.md §8.8 carries the legacy half of this story).
-  // Order matters exactly once: registration reaches renderers constructed AFTER it, and
-  // `start()` constructs the Application below, per mount.
+  // NOTICE: PIXI v6 scoped packages do not register renderer plugins; BatchRenderer is
+  // looked up by caption `Text` and its absence breaks full-stage capture. Register it
+  // before the Application below is created, since registration only reaches later
+  // renderers. FilterSystem is a renderer system and needs no registration.
+  // See docs/design-head-tethered-captions.md §8.8.
   extensions.add(BatchRenderer)
 }
 
@@ -87,7 +81,7 @@ function registerPixiRuntime(): void {
  * InteractionManager, so a live manager was never part of the contract.
  */
 function bridgePixiV6RendererSurface(app: Application): void {
-  const renderer = app.renderer as unknown as {
+  const renderer = app.renderer as {
     plugins?: Record<string, unknown>
     textureGC?: { count: number }
     gc?: { count: number }
@@ -325,7 +319,7 @@ export class Live2DView {
   }
 
   get canvas(): HTMLCanvasElement | undefined {
-    return this.app?.view as unknown as HTMLCanvasElement | undefined
+    return this.app?.view as HTMLCanvasElement | undefined
   }
 
   /** Create the PIXI application and canvas, sized from the host's box. */
@@ -346,7 +340,7 @@ export class Live2DView {
     bridgePixiV6RendererSurface(app)
     app.stage.scale.set(this.resolution)
 
-    const canvas = app.view as unknown as HTMLCanvasElement
+    const canvas = app.view as HTMLCanvasElement
     canvas.style.width = '100%'
     canvas.style.height = '100%'
     canvas.style.display = 'block'
@@ -392,7 +386,8 @@ export class Live2DView {
       // NOTICE: the fork's shipped types extend @pixi/display@6 (its untouched peer), while the host
       // Application is pixi 7; runtime adoption works (the patched fork uses only the 6/7-stable display
       // surface), so the crossing is typed away at the adopt/dispose boundary.
-      this.app.stage.removeChild(this.model as unknown as Container)
+      const staleContainer: unknown = this.model
+      this.app.stage.removeChild(staleContainer as Container)
       this.model.destroy()
       this.model = undefined
     }
@@ -414,7 +409,8 @@ export class Live2DView {
     }
 
     this.model = model
-    this.app.stage.addChild(model as unknown as Container)
+    const modelContainer: unknown = model
+    this.app.stage.addChild(modelContainer as Container)
     model.anchor.set(0.5, 0.5)
     model.update(0)
     this.fit()
@@ -567,7 +563,7 @@ export class Live2DView {
     if (!model)
       return
 
-    const internal = model.internalModel as unknown as Parameters<typeof installRenderPipeline>[0]
+    const internal = model.internalModel as Parameters<typeof installRenderPipeline>[0]
     this.uninstallPipeline = installRenderPipeline(internal, {
       settings: () => this.settings,
       overrides: () => this.overrides,
@@ -591,7 +587,7 @@ export class Live2DView {
     this.releaseMotionAudio?.()
     this.releaseMotionAudio = undefined
 
-    const manager = this.model?.internalModel.motionManager as unknown as {
+    const manager = this.model?.internalModel.motionManager as {
       getSoundFile?: (definition: unknown) => string | undefined
     } | undefined
     const original = manager?.getSoundFile
@@ -626,7 +622,7 @@ export class Live2DView {
       return
 
     this.expressions = createExpressionPlayer({
-      manager: manager as unknown as ExpressionManagerPort,
+      manager: manager as ExpressionManagerPort,
       onChange: () => this.app?.render(),
     })
     // A model swap keeps the profile, so the saved face comes back with it, exactly as the staged atlas edits do.
@@ -819,7 +815,7 @@ export class Live2DView {
     const scale = Math.min(size / canvas.width, size / canvas.height)
     const width = canvas.width * scale
     const height = canvas.height * scale
-    context.drawImage(canvas as unknown as CanvasImageSource, (size - width) / 2, (size - height) / 2, width, height)
+    context.drawImage(canvas as CanvasImageSource, (size - width) / 2, (size - height) / 2, width, height)
     return offscreen.toDataURL('image/webp', 0.8)
   }
 
@@ -1139,7 +1135,7 @@ export class Live2DView {
    * `resetDynamicFlags` and leave the ordering to chance.
    */
   private coreWrapper(): CoreModelWrapper | undefined {
-    const internal = this.model?.internalModel as unknown as { coreModel?: CoreModelWrapper } | undefined
+    const internal = this.model?.internalModel as { coreModel?: CoreModelWrapper } | undefined
     return internal?.coreModel
   }
 

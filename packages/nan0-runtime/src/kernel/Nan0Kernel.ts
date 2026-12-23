@@ -35,6 +35,8 @@ import type {
   Nan0Thought,
 } from '../types'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import {
   beginObservationFocus,
   completeObservationFocus,
@@ -288,7 +290,9 @@ function clamp(value: number, min = 0, max = 1): number {
 }
 
 function uniqueStrings(values: readonly string[]): string[] {
-  return [...new Set(values.filter(Boolean))]
+  return [
+    ...new Set(values.filter(Boolean)),
+  ]
 }
 
 function safeProviderMetadata(value: Record<string, unknown> | undefined): Record<string, string> {
@@ -371,7 +375,9 @@ export class Nan0Kernel {
         ...heartbeat,
         revision: heartbeat.revision + 1,
         lastExternalInputAt: Math.max(heartbeat.lastExternalInputAt ?? 0, at),
-        lastKyoInteractionAt: isOwnerActor(actorId, this.state.identity) ? Math.max(heartbeat.lastKyoInteractionAt ?? 0, at) : heartbeat.lastKyoInteractionAt,
+        lastKyoInteractionAt: isOwnerActor(actorId, this.state.identity)
+          ? Math.max(heartbeat.lastKyoInteractionAt ?? 0, at)
+          : heartbeat.lastKyoInteractionAt,
         consecutiveSilentTicks: 0,
         pressureScore: 0,
         presence: 'thinking',
@@ -380,7 +386,12 @@ export class Nan0Kernel {
         ...this.state.temporal,
         engine: {
           ...this.state.temporal.engine,
-          lived: { ...lived, revision: lived.revision + 1, lastExternalInputAt: Math.max(lived.lastExternalInputAt ?? 0, at), crossedIdleThresholdIds: [] },
+          lived: {
+            ...lived,
+            revision: lived.revision + 1,
+            lastExternalInputAt: Math.max(lived.lastExternalInputAt ?? 0, at),
+            crossedIdleThresholdIds: [],
+          },
         },
       },
       updatedAt: this.now(),
@@ -504,7 +515,12 @@ export class Nan0Kernel {
 
       const at = this.now()
       const interrupted = computation
-        ? { ...computation, status: 'interrupted' as const, finishedAt: at, failureReason: 'thought.interrupted-before-completion' }
+        ? {
+            ...computation,
+            status: 'interrupted' as const,
+            finishedAt: at,
+            failureReason: 'thought.interrupted-before-completion',
+          }
         : {
             schemaVersion: 1 as const,
             requestId: `recovery_${this.createId()}`,
@@ -570,7 +586,10 @@ export class Nan0Kernel {
     this.state = migrateLegacyContinuity(migrateLegacyTimeline({
       ...this.state,
       identity,
-      memories: [...this.state.memories, ...imported],
+      memories: [
+        ...this.state.memories,
+        ...imported,
+      ],
       updatedAt: this.now(),
     }))
 
@@ -610,7 +629,9 @@ export class Nan0Kernel {
       thoughtId,
       turnId,
       source: canonicalObservation.source,
-      provenance: isInternalObservation ? options.internalObservation?.observation.provenance ?? null : null,
+      provenance: isInternalObservation
+        ? options.internalObservation?.observation.provenance ?? null
+        : null,
     }
     this.diagnostic('observation.created', {
       ...diagnosticContext,
@@ -643,7 +664,7 @@ export class Nan0Kernel {
       catch (error) {
         this.diagnostic('memoryRetriever.failed', {
           ...diagnosticContext,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessageFrom(error) ?? (String(error)),
         })
         retrievedMemoryContext = null
       }
@@ -670,7 +691,10 @@ export class Nan0Kernel {
         createId: this.createId,
         systemOneAnswers,
       })
-      this.state = { ...this.state, temporal: { ...this.state.temporal, engine: lived.engine } }
+      this.state = {
+        ...this.state,
+        temporal: { ...this.state.temporal, engine: lived.engine },
+      }
       for (const promise of normalizeTemporalTrackingState(lived.engine.lived).trackedPromises.filter(item => !trackedPromiseIds.has(item.promiseId))) {
         this.diagnostic('temporal.promise.tracked', {
           ...diagnosticContext,
@@ -691,7 +715,9 @@ export class Nan0Kernel {
       const focused = beginObservationFocus({
         attention: currentAttention,
         observation: canonicalObservation,
-        priority: isInternalObservation ? options.internalObservation?.priority ?? metadataPriority : 1,
+        priority: isInternalObservation
+          ? options.internalObservation?.priority ?? metadataPriority
+          : 1,
         at: canonicalObservation.timestamp,
       })
       this.state = { ...this.state, attention: focused.attention }
@@ -703,7 +729,9 @@ export class Nan0Kernel {
       })
       this.diagnostic('observation.selected', {
         ...diagnosticContext,
-        priority: isInternalObservation ? options.internalObservation?.priority ?? metadataPriority : 1,
+        priority: isInternalObservation
+          ? options.internalObservation?.priority ?? metadataPriority
+          : 1,
       })
       if (focused.interruptedObservationId) {
         this.diagnostic('attention.focus.interrupted', {
@@ -727,10 +755,23 @@ export class Nan0Kernel {
       this.applyEmotionalConsequence(prediction.emotionalImpact, `prediction:${canonicalObservation.id}`, canonicalObservation.id, canonicalObservation.timestamp)
       for (const candidate of prediction.internalObservations)
         this.enqueueMetabolismObservation(candidate.observation, candidate.priority, candidate.dedupeKey, canonicalObservation.timestamp)
-      for (const pattern of prediction.detectedPatterns)
-        this.diagnostic('prediction.pattern.detected', { ...diagnosticContext, patternId: pattern.patternId, actorId: pattern.actorId, occurrences: pattern.occurrences, confidence: pattern.confidence })
-      for (const expectation of prediction.formed)
-        this.diagnostic('prediction.expectation.formed', { ...diagnosticContext, expectationId: expectation.expectationId, actorId: expectation.actorId, confidence: expectation.confidence })
+      for (const pattern of prediction.detectedPatterns) {
+        this.diagnostic('prediction.pattern.detected', {
+          ...diagnosticContext,
+          patternId: pattern.patternId,
+          actorId: pattern.actorId,
+          occurrences: pattern.occurrences,
+          confidence: pattern.confidence,
+        })
+      }
+      for (const expectation of prediction.formed) {
+        this.diagnostic('prediction.expectation.formed', {
+          ...diagnosticContext,
+          expectationId: expectation.expectationId,
+          actorId: expectation.actorId,
+          confidence: expectation.confidence,
+        })
+      }
       for (const expectation of prediction.confirmed)
         this.diagnostic('prediction.confirmed', { ...diagnosticContext, expectationId: expectation.expectationId, confidence: expectation.confidence })
       for (const expectation of prediction.violated)
@@ -769,14 +810,26 @@ export class Nan0Kernel {
       })
       const progress = updateGoalProgressFromObservation({ goals: goalFormation.goals, observation: canonicalObservation, at: canonicalObservation.timestamp })
       this.state = { ...this.state, goals: progress.goals }
-      for (const goal of goalFormation.formed)
-        this.diagnostic('goal.formed', { ...diagnosticContext, goalId: goal.goalId, status: goal.status, kind: goal.kind })
+      for (const goal of goalFormation.formed) {
+        this.diagnostic('goal.formed', {
+          ...diagnosticContext,
+          goalId: goal.goalId,
+          status: goal.status,
+          kind: goal.kind,
+        })
+      }
       for (const goal of goalFormation.committed)
         this.diagnostic('goal.committed', { ...diagnosticContext, goalId: goal.goalId, kind: goal.kind })
       for (const goal of progress.progressed)
         this.diagnostic('goal.progressed', { ...diagnosticContext, goalId: goal.goalId, progress: goal.progress })
-      for (const goal of progress.progressed.filter(goal => goal.status === 'completed'))
-        this.diagnostic('goal.completed', { ...diagnosticContext, goalId: goal.goalId, progress: goal.progress, at: canonicalObservation.timestamp })
+      for (const goal of progress.progressed.filter(goal => goal.status === 'completed')) {
+        this.diagnostic('goal.completed', {
+          ...diagnosticContext,
+          goalId: goal.goalId,
+          progress: goal.progress,
+          at: canonicalObservation.timestamp,
+        })
+      }
       this.syncGoalTemporalConditions()
     }
 
@@ -786,7 +839,10 @@ export class Nan0Kernel {
       actorId: ownership.actorId,
       sessionId,
       content: text,
-      tags: [observation.source, isInternalObservation ? 'internal-observation' : 'user-input'],
+      tags: [
+        observation.source,
+        isInternalObservation ? 'internal-observation' : 'user-input',
+      ],
       createdAt: canonicalObservation.timestamp,
       metadata: {
         ...canonicalObservation.metadata,
@@ -874,12 +930,19 @@ export class Nan0Kernel {
         continuityThreadId: continuityResult.thread.threadId,
       },
     }
-    const nextMemories = text ? [...this.state.memories, userEvent] : this.state.memories
+    const nextMemories = text
+      ? [...this.state.memories, userEvent]
+      : this.state.memories
     const nextTurns = [...this.state.turns, turn]
     const temporalThreadId = typeof options.temporalEvent?.metadata.threadId === 'string'
       ? options.temporalEvent.metadata.threadId
       : undefined
-    const preferredContinuityThreadId = [...(options.intention?.continuityThreadIds ?? []), ...(temporalThreadId ? [temporalThreadId] : [])].find(threadId =>
+    const preferredContinuityThreadId = [
+      ...(options.intention?.continuityThreadIds ?? []),
+      ...(temporalThreadId
+        ? [temporalThreadId]
+        : []),
+    ].find(threadId =>
       this.state.continuity.threads.some(thread => thread.threadId === threadId),
     )
     const continuityContext = continuityContextForTurn({
@@ -896,7 +959,9 @@ export class Nan0Kernel {
       .map(relationshipId => Object.values(this.state.relationships.records).find(record => record.relationshipId === relationshipId))
       .find(Boolean)
     const relationshipActorId = intentionRelationship?.actorId
-      ?? (isOwnerActor(options.intention?.originActorId, this.state.identity) ? (this.state.identity.ownerId ?? 'kyo') : ownership.actorId)
+      ?? (isOwnerActor(options.intention?.originActorId, this.state.identity)
+        ? (this.state.identity.ownerId ?? 'kyo')
+        : ownership.actorId)
     const relationshipActor = this.state.identity.actors[relationshipActorId]
     const relationshipContext = relationshipContextForActor(this.state.relationships, {
       actorId: relationshipActorId,
@@ -1091,7 +1156,10 @@ export class Nan0Kernel {
           reject(error)
         }, timeoutPolicy.durationMs ?? 90_000)
       })
-      thought = await Promise.race([generateNan0Thought(thoughtInput), timeout])
+      thought = await Promise.race([
+        generateNan0Thought(thoughtInput),
+        timeout,
+      ])
     }
     catch (error) {
       thought = createFailedNan0Thought(
@@ -1114,7 +1182,9 @@ export class Nan0Kernel {
           : `metabolism.${options.internalObservation!.observation.provenance?.producer ?? 'internal'}`
       thought = {
         ...thought,
-        reasonCodes: [...new Set([...thought.reasonCodes, provenanceReason])].slice(0, 12),
+        reasonCodes: [
+          ...new Set([...thought.reasonCodes, provenanceReason]),
+        ].slice(0, 12),
         metadata: {
           ...thought.metadata,
           intentionId: options.intention?.intentionId,
@@ -1133,14 +1203,18 @@ export class Nan0Kernel {
         ? 'timed-out' as const
         : thought.status === 'generated'
           ? 'completed' as const
-          : thought.status === 'interrupted' ? 'interrupted' as const : 'failed' as const,
+          : thought.status === 'interrupted'
+            ? 'interrupted' as const
+            : 'failed' as const,
       finishedAt: computationFinishedAt,
       finishedMonotonicAt: computationFinishedMonotonicAt,
       elapsedMonotonicMs: this.clock.elapsedMonotonic(computationStartedMonotonicAt, computationFinishedMonotonicAt),
       cognitionPhase: 'complete' as const,
       partialNarrativeLength: thought.narrative?.length ?? 0,
       failureReason: thought.status === 'failed' || thought.status === 'interrupted'
-        ? (timedOut ? 'thought.computation-timeout' : String(thought.metadata.error ?? `thought.${thought.status}`))
+        ? (timedOut
+            ? 'thought.computation-timeout'
+            : String(thought.metadata.error ?? `thought.${thought.status}`))
         : null,
       metadata: {
         ...activeComputation.metadata,
@@ -1174,7 +1248,9 @@ export class Nan0Kernel {
       failureReason: terminalComputation.failureReason,
     })
     this.diagnostic(
-      thought.status === 'generated' ? 'thought.generated' : 'thought.failed',
+      thought.status === 'generated'
+        ? 'thought.generated'
+        : 'thought.failed',
       {
         ...diagnosticContext,
         requestId,
@@ -1182,7 +1258,9 @@ export class Nan0Kernel {
         attentionScore: thought.attentionScore,
         speakability: thought.speakability,
         mood: thought.mood,
-        failureLayer: thought.status === 'generated' ? null : 'thought-generation',
+        failureLayer: thought.status === 'generated'
+          ? null
+          : 'thought-generation',
         reasonCodes: thought.reasonCodes,
       },
       thought,
@@ -1228,9 +1306,17 @@ export class Nan0Kernel {
       identity: this.state.identity,
       additionalConstraints: options.autonomous
         ? [
-            { code: 'autonomy.provenance-valid', passed: Boolean(options.intention || options.temporalEvent || options.internalObservation), hard: true },
+            {
+              code: 'autonomy.provenance-valid',
+              passed: Boolean(options.intention || options.temporalEvent || options.internalObservation),
+              hard: true,
+            },
             { code: 'autonomy.authoritative-owner', passed: true, hard: true },
-            { code: 'attention.focus-authoritative', passed: isObservationFocusAuthoritative(this.state.attention!, canonicalObservation.id), hard: true },
+            {
+              code: 'attention.focus-authoritative',
+              passed: isObservationFocusAuthoritative(this.state.attention!, canonicalObservation.id),
+              hard: true,
+            },
             { code: 'autonomy.host-ready', passed: options.hostReady === true, hard: true },
             { code: 'autonomy.runtime-awake', passed: this.state.temporal.currentPhase === 'running', hard: true },
             { code: 'autonomy.cooldown-clear', passed: (options.intention?.cooldownUntil ?? 0) <= this.now(), hard: true },
@@ -1305,7 +1391,9 @@ export class Nan0Kernel {
           timeoutPolicy: structuredClone(definition.defaultTimeoutPolicy),
           deadline: definition.defaultTimeoutPolicy.deadline,
           resumePolicy: definition.supportsResume ? 'if-supported' : 'never',
-          interruptPolicy: executionMode === 'state-transition' ? 'persist-state' : definition.supportsResume ? 'pause-if-supported' : 'cancel',
+          interruptPolicy: executionMode === 'state-transition'
+            ? 'persist-state'
+            : definition.supportsResume ? 'pause-if-supported' : 'cancel',
           status: 'authorized',
           metadata: { source: canonicalObservation.source },
         }
@@ -1520,7 +1608,7 @@ export class Nan0Kernel {
       turn.metadata.systemOneAnswers as import('../types').Nan0JevSystemOneAnswers | undefined,
       {
         hasVerifiedTaskCompletion: Boolean(turn.metadata.hasVerifiedTaskCompletion),
-        trustedObservations: turn.metadata.trustedObservations as any,
+        trustedObservations: turn.metadata.trustedObservations as import('../shadow/Nan0ShadowTypes').Nan0TurnSnapshot['trustedObservations'],
       },
     )
     const relationshipResult = inputEvent
@@ -1545,7 +1633,9 @@ export class Nan0Kernel {
           jevModel: this.dependencies.jevModel,
         })
       : { relationships: this.state.relationships, record: null, applied: false }
-    const intentionId = typeof turn.metadata.intentionId === 'string' ? turn.metadata.intentionId : null
+    const intentionId = typeof turn.metadata.intentionId === 'string'
+      ? turn.metadata.intentionId
+      : null
     const pendingIntentions = intentionId
       ? settleIntentionEvaluation({
           state: this.state.pendingIntentions,
@@ -1560,7 +1650,9 @@ export class Nan0Kernel {
       : this.state.pendingIntentions
     const temporalEventId = typeof turn.metadata.temporalEventId === 'string'
       ? turn.metadata.temporalEventId
-      : typeof input.metadata?.temporalEventId === 'string' ? input.metadata.temporalEventId : null
+      : typeof input.metadata?.temporalEventId === 'string'
+        ? input.metadata.temporalEventId
+        : null
     const temporalEngine = temporalEventId
       ? settleTemporalEventEvaluation(this.state.temporal.engine, {
           temporalEventId,
@@ -1570,7 +1662,9 @@ export class Nan0Kernel {
           resolution: 'autonomy.expression-persisted',
         })
       : this.state.temporal.engine
-    const focusedObservationId = typeof turn.metadata.observationId === 'string' ? turn.metadata.observationId : null
+    const focusedObservationId = typeof turn.metadata.observationId === 'string'
+      ? turn.metadata.observationId
+      : null
     const completedFocus = focusedObservationId
       ? completeObservationFocus({
           queue: this.state.internalObservations!,
@@ -1584,11 +1678,39 @@ export class Nan0Kernel {
       : { queue: this.state.internalObservations!, attention: this.state.attention! }
     const resumedObservationId = completedFocus.attention.currentFocus?.observationId ?? null
     if (focusedObservationId) {
-      this.diagnostic('attention.completed', { observationId: focusedObservationId, outcome: 'SPEAK', thoughtId: input.thoughtId, decisionId: decision.decisionId })
-      this.diagnostic('observation.completed', { observationId: focusedObservationId, outcome: 'SPEAK', thoughtId: input.thoughtId, decisionId: decision.decisionId, turnId: turn.turnId, sessionId: turn.sessionId })
-      this.diagnostic('attention.focus.released', { observationId: focusedObservationId, outcome: 'SPEAK', thoughtId: input.thoughtId, decisionId: decision.decisionId, turnId: turn.turnId, sessionId: turn.sessionId })
-      if (resumedObservationId && resumedObservationId !== focusedObservationId)
-        this.diagnostic('attention.focus.resumed', { observationId: resumedObservationId, afterObservationId: focusedObservationId, outcome: 'SPEAK', thoughtId: input.thoughtId, decisionId: decision.decisionId, turnId: turn.turnId, sessionId: turn.sessionId })
+      this.diagnostic('attention.completed', {
+        observationId: focusedObservationId,
+        outcome: 'SPEAK',
+        thoughtId: input.thoughtId,
+        decisionId: decision.decisionId,
+      })
+      this.diagnostic('observation.completed', {
+        observationId: focusedObservationId,
+        outcome: 'SPEAK',
+        thoughtId: input.thoughtId,
+        decisionId: decision.decisionId,
+        turnId: turn.turnId,
+        sessionId: turn.sessionId,
+      })
+      this.diagnostic('attention.focus.released', {
+        observationId: focusedObservationId,
+        outcome: 'SPEAK',
+        thoughtId: input.thoughtId,
+        decisionId: decision.decisionId,
+        turnId: turn.turnId,
+        sessionId: turn.sessionId,
+      })
+      if (resumedObservationId && resumedObservationId !== focusedObservationId) {
+        this.diagnostic('attention.focus.resumed', {
+          observationId: resumedObservationId,
+          afterObservationId: focusedObservationId,
+          outcome: 'SPEAK',
+          thoughtId: input.thoughtId,
+          decisionId: decision.decisionId,
+          turnId: turn.turnId,
+          sessionId: turn.sessionId,
+        })
+      }
     }
 
     this.state = {
@@ -1650,10 +1772,15 @@ export class Nan0Kernel {
     const goal = this.state.goals.find(item => item.goalId === input.goalId)
     if (!goal)
       throw new Error(`Unknown Nan0 goal ${input.goalId}.`)
-    const updated = transitionNan0Goal(goal, { ...input, at: this.now() })
+    const updated = transitionNan0Goal(goal, {
+      ...input,
+      at: this.now(),
+    })
     this.state = {
       ...this.state,
-      goals: this.state.goals.map(item => item.goalId === updated.goalId ? updated : item),
+      goals: this.state.goals.map(item => item.goalId === updated.goalId
+        ? updated
+        : item),
       updatedAt: this.now(),
     }
     this.state = await this.dependencies.stateStore.save(this.state)
@@ -1733,7 +1860,11 @@ export class Nan0Kernel {
       metadata: input.metadata,
       status: 'completed',
       decision: input.decision,
-      eventType: input.decision === 'ACT' ? 'act-deferred' : input.decision === 'BODY_EXPRESSION' ? 'body-expression' : 'wait',
+      eventType: input.decision === 'ACT'
+        ? 'act-deferred'
+        : input.decision === 'BODY_EXPRESSION'
+          ? 'body-expression'
+          : 'wait',
       actorId: 'nan0',
     })
   }
@@ -1876,7 +2007,9 @@ export class Nan0Kernel {
         references: [
           ...evaluating.continuityThreadIds,
           ...evaluating.relationshipIds,
-          ...(evaluating.goalId ? [evaluating.goalId] : []),
+          ...(evaluating.goalId
+            ? [evaluating.goalId]
+            : []),
         ],
       }
       const prepared = await this.prepareTurn(observation, {
@@ -2017,7 +2150,9 @@ export class Nan0Kernel {
       source: parameters.source ?? null,
       provenance: structuredClone(parameters.provenance ?? null),
       failureLayer: parameters.failureLayer ?? null,
-      reasonCodes: [...(parameters.reasonCodes ?? [])],
+      reasonCodes: [
+        ...(parameters.reasonCodes ?? []),
+      ],
       queuedObservationCount: queuedCount(),
       mood: deriveMood(this.state.emotionalState).primary,
     })
@@ -2026,12 +2161,22 @@ export class Nan0Kernel {
       || this.state.temporal.currentPhase !== 'running'
       || this.state.turns.some(turn => turn.status === 'prepared')) {
       const reasonCodes = [
-        ...(!input.hostReady ? ['heartbeat.host-not-ready'] : []),
-        ...(!sessionId ? ['heartbeat.session-unavailable'] : []),
-        ...(this.state.temporal.currentPhase !== 'running' ? ['heartbeat.runtime-not-running'] : []),
-        ...(this.state.turns.some(turn => turn.status === 'prepared') ? ['heartbeat.session-transition'] : []),
+        ...(!input.hostReady
+          ? ['heartbeat.host-not-ready']
+          : []),
+        ...(!sessionId
+          ? ['heartbeat.session-unavailable']
+          : []),
+        ...(this.state.temporal.currentPhase !== 'running'
+          ? ['heartbeat.runtime-not-running']
+          : []),
+        ...(this.state.turns.some(turn => turn.status === 'prepared')
+          ? ['heartbeat.session-transition']
+          : []),
       ]
-      const result = !sessionId ? 'NO_COGNITION' as const : 'SUPPRESSED_SILENCE' as const
+      const result = !sessionId
+        ? 'NO_COGNITION' as const
+        : 'SUPPRESSED_SILENCE' as const
       this.diagnostic('heartbeat.tick.skipped', {
         heartbeatTickId,
         sessionId: sessionId ?? null,
@@ -2048,7 +2193,13 @@ export class Nan0Kernel {
         prepared: null,
         outcome: 'skipped',
         nextEvaluationAt: this.state.temporal.nextEvaluationAt,
-        terminal: terminal({ result, failureLayer: result === 'SUPPRESSED_SILENCE' ? 'heartbeat-readiness' : null, reasonCodes }),
+        terminal: terminal({
+          result,
+          failureLayer: result === 'SUPPRESSED_SILENCE'
+            ? 'heartbeat-readiness'
+            : null,
+          reasonCodes,
+        }),
       }
     }
 
@@ -2067,8 +2218,20 @@ export class Nan0Kernel {
     })
     const goalConflicts = detectGoalConflicts(goalMetabolism.goals)
     const goalsWithConflicts = goalMetabolism.goals.map((goal) => {
-      const related = goalConflicts.flatMap(conflict => conflict.leftGoalId === goal.goalId ? [conflict.rightGoalId] : conflict.rightGoalId === goal.goalId ? [conflict.leftGoalId] : [])
-      return related.length ? { ...goal, conflictingGoalIds: uniqueStrings([...goal.conflictingGoalIds, ...related]) } : goal
+      const related = goalConflicts.flatMap(conflict => conflict.leftGoalId === goal.goalId
+        ? [conflict.rightGoalId]
+        : conflict.rightGoalId === goal.goalId
+          ? [conflict.leftGoalId]
+          : [])
+      return related.length
+        ? {
+            ...goal,
+            conflictingGoalIds: uniqueStrings([
+              ...goal.conflictingGoalIds,
+              ...related,
+            ]),
+          }
+        : goal
     })
     this.state = {
       ...this.state,
@@ -2088,14 +2251,31 @@ export class Nan0Kernel {
         actorId: 'nan0',
         displayName: 'Nan0',
         content: conflict.description,
-        metadata: { conflictId: conflict.conflictId, leftGoalId: conflict.leftGoalId, rightGoalId: conflict.rightGoalId, internalOwner: 'nan0' },
+        metadata: {
+          conflictId: conflict.conflictId,
+          leftGoalId: conflict.leftGoalId,
+          rightGoalId: conflict.rightGoalId,
+          internalOwner: 'nan0',
+        },
         timestamp: at,
         relatedGoalId: conflict.leftGoalId,
         triggerType: 'metabolism-event',
         priority: 0.7,
-        provenance: { schemaVersion: 1, ownerActorId: 'nan0', producer: 'goal', sourceId: conflict.conflictId, evidenceKey, references: [conflict.leftGoalId, conflict.rightGoalId] },
+        provenance: {
+          schemaVersion: 1,
+          ownerActorId: 'nan0',
+          producer: 'goal',
+          sourceId: conflict.conflictId,
+          evidenceKey,
+          references: [conflict.leftGoalId, conflict.rightGoalId],
+        },
       }, 0.7, evidenceKey, at)
-      this.diagnostic('goal.conflict', { conflictId: conflict.conflictId, leftGoalId: conflict.leftGoalId, rightGoalId: conflict.rightGoalId, type: conflict.type })
+      this.diagnostic('goal.conflict', {
+        conflictId: conflict.conflictId,
+        leftGoalId: conflict.leftGoalId,
+        rightGoalId: conflict.rightGoalId,
+        type: conflict.type,
+      })
     }
     this.syncGoalTemporalConditions()
     for (const expectation of expired.expired)
@@ -2116,7 +2296,9 @@ export class Nan0Kernel {
         continuityThreads: this.state.continuity.threads,
         relationships: Object.values(this.state.relationships.records),
       },
-      reason: input.reason === 'external-input' ? 'state-change' : input.reason,
+      reason: input.reason === 'external-input'
+        ? 'state-change'
+        : input.reason,
       createId: this.createId,
       configuration: this.dependencies.temporalEngineConfiguration,
     })
@@ -2139,7 +2321,12 @@ export class Nan0Kernel {
       })
     }
     for (const event of objectiveEvidence.created) {
-      this.diagnostic('temporal.event.created', { temporalEventId: event.temporalEventId, eventType: event.eventType, evidenceKey: event.evidenceKey, significance: event.significance })
+      this.diagnostic('temporal.event.created', {
+        temporalEventId: event.temporalEventId,
+        eventType: event.eventType,
+        evidenceKey: event.evidenceKey,
+        significance: event.significance,
+      })
       if (event.eventType === 'absence-threshold') {
         this.diagnostic('temporal.absence.threshold', {
           heartbeatTickId,
@@ -2161,13 +2348,29 @@ export class Nan0Kernel {
         actorId: 'nan0',
         displayName: 'Nan0',
         content: `Temporal evidence ${event.eventType} crossed its persisted eligibility threshold. Objective duration: ${event.observedDurationMs ?? 'not applicable'} ms.`,
-        metadata: { temporalEventId: event.temporalEventId, evidenceKey: event.evidenceKey, eventType: event.eventType, internalOwner: 'nan0' },
+        metadata: {
+          temporalEventId: event.temporalEventId,
+          evidenceKey: event.evidenceKey,
+          eventType: event.eventType,
+          internalOwner: 'nan0',
+        },
         timestamp: at,
         temporalEventId: event.temporalEventId,
         relatedGoalId: event.relatedGoalIds[0] ?? null,
         triggerType: 'metabolism-event',
         priority,
-        provenance: { schemaVersion: 1, ownerActorId: 'nan0', producer: 'temporal', sourceId: event.temporalEventId, evidenceKey: event.evidenceKey, references: uniqueStrings([event.temporalEventId, ...event.relatedGoalIds, ...event.relatedIntentionIds]) },
+        provenance: {
+          schemaVersion: 1,
+          ownerActorId: 'nan0',
+          producer: 'temporal',
+          sourceId: event.temporalEventId,
+          evidenceKey: event.evidenceKey,
+          references: uniqueStrings([
+            event.temporalEventId,
+            ...event.relatedGoalIds,
+            ...event.relatedIntentionIds,
+          ]),
+        },
       }, priority, event.evidenceKey, at)
     }
 
@@ -2188,7 +2391,9 @@ export class Nan0Kernel {
         engine: lived.engine,
         nextEvaluationAt: [this.state.temporal.nextEvaluationAt, lived.nextEvaluationAt]
           .filter((value): value is number => value != null)
-          .reduce<number | null>((minimum, value) => minimum == null ? value : Math.min(minimum, value), null),
+          .reduce<number | null>((minimum, value) => minimum == null
+            ? value
+            : Math.min(minimum, value), null),
       },
     }
     this.applyLivedTemporalCandidates(lived.created)
@@ -2207,7 +2412,9 @@ export class Nan0Kernel {
       this.state.temporal.nextEvaluationAt,
       nextPendingIntentionEvaluationAt(this.state.pendingIntentions, this.state.temporal),
       lived.nextEvaluationAt,
-    ].filter((value): value is number => value != null).reduce<number | null>((minimum, value) => minimum == null ? value : Math.min(minimum, value), null)
+    ].filter((value): value is number => value != null).reduce<number | null>((minimum, value) => minimum == null
+      ? value
+      : Math.min(minimum, value), null)
     this.state = {
       ...this.state,
       attention: selected.attention,
@@ -2218,9 +2425,17 @@ export class Nan0Kernel {
         tickCount: heartbeat.tickCount + 1,
         lastTickAt: at,
         nextTickAt: nextEvaluationAt,
-        consecutiveSilentTicks: selected.selected ? heartbeat.consecutiveSilentTicks : heartbeat.consecutiveSilentTicks + 1,
+        consecutiveSilentTicks: selected.selected
+          ? heartbeat.consecutiveSilentTicks
+          : heartbeat.consecutiveSilentTicks + 1,
         pressureScore: pressure,
-        presence: selected.selected ? 'thinking' : this.state.temporal.engine.lived?.waitingStates.some(wait => wait.status === 'active') ? 'waiting' : (this.state.emotionalState.boredom ?? 0) >= 0.65 ? 'bored' : 'idle',
+        presence: selected.selected
+          ? 'thinking'
+          : this.state.temporal.engine.lived?.waitingStates.some(wait => wait.status === 'active')
+            ? 'waiting'
+            : (this.state.emotionalState.boredom ?? 0) >= 0.65
+                ? 'bored'
+                : 'idle',
       },
       updatedAt: at,
     }
@@ -2240,7 +2455,10 @@ export class Nan0Kernel {
         prepared: null,
         outcome: 'idle',
         nextEvaluationAt,
-        terminal: terminal({ result: 'NO_COGNITION', reasonCodes: ['heartbeat.no-observation-selected'] }),
+        terminal: terminal({
+          result: 'NO_COGNITION',
+          reasonCodes: ['heartbeat.no-observation-selected'],
+        }),
       }
     }
 
@@ -2255,7 +2473,9 @@ export class Nan0Kernel {
       queuedObservationCount: queued.length,
     })
     const temporalEventId = selectedRecord.observation.temporalEventId
-      ?? (typeof selectedRecord.observation.metadata.temporalEventId === 'string' ? selectedRecord.observation.metadata.temporalEventId : null)
+      ?? (typeof selectedRecord.observation.metadata.temporalEventId === 'string'
+        ? selectedRecord.observation.metadata.temporalEventId
+        : null)
     if (temporalEventId) {
       this.state = {
         ...this.state,
@@ -2276,13 +2496,17 @@ export class Nan0Kernel {
       hostReady: input.hostReady,
       heartbeatTickId: input.heartbeatTickId,
     })
-    const outcome = prepared.thought.status === 'failed' ? 'provider-failure' as const : prepared.decision.finalDecision
+    const outcome = prepared.thought.status === 'failed'
+      ? 'provider-failure' as const
+      : prepared.decision.finalDecision
     const result = classifyNan0DiagnosticResult({
       observationId: selectedRecord.observation.id,
       outcome,
       thought: prepared.thought,
       decision: prepared.decision,
-      failureLayer: prepared.thought.status === 'failed' ? 'thought-generation' : null,
+      failureLayer: prepared.thought.status === 'failed'
+        ? 'thought-generation'
+        : null,
     })
     const terminalResult = terminal({
       result,
@@ -2292,7 +2516,9 @@ export class Nan0Kernel {
       turnId: prepared.turnId,
       source: selectedRecord.observation.source,
       provenance: selectedRecord.observation.provenance ?? null,
-      failureLayer: prepared.thought.status === 'failed' ? 'thought-generation' : null,
+      failureLayer: prepared.thought.status === 'failed'
+        ? 'thought-generation'
+        : null,
       reasonCodes: prepared.decision.reasonCodes,
     })
     if ((outcome === 'SPEAK' || outcome === 'BODY_EXPRESSION') && prepared.decision.allowed) {
@@ -2307,7 +2533,13 @@ export class Nan0Kernel {
         expressionType: outcome,
         reasonCodes: prepared.decision.reasonCodes,
       })
-      return { observationId: selectedRecord.observation.id, prepared, outcome, nextEvaluationAt, terminal: terminalResult }
+      return {
+        observationId: selectedRecord.observation.id,
+        prepared,
+        outcome,
+        nextEvaluationAt,
+        terminal: terminalResult,
+      }
     }
     if (outcome === 'SPEAK' || outcome === 'BODY_EXPRESSION')
       throw new Error(`Autonomous metabolism ${outcome} decision ${prepared.decision.decisionId} was not allowed.`)
@@ -2344,7 +2576,13 @@ export class Nan0Kernel {
         suppressionReason: prepared.decision.suppressionReason,
       })
     }
-    return { observationId: selectedRecord.observation.id, prepared: null, outcome, nextEvaluationAt, terminal: terminalResult }
+    return {
+      observationId: selectedRecord.observation.id,
+      prepared: null,
+      outcome,
+      nextEvaluationAt,
+      terminal: terminalResult,
+    }
   }
 
   async evaluateTemporalAutonomy(input: {
@@ -2411,9 +2649,15 @@ export class Nan0Kernel {
       const evaluating = this.state.temporal.engine.events.find(event => event.temporalEventId === current.temporalEventId)!
       const factualReason = [
         `Temporal event ${evaluating.eventType} was recorded.`,
-        evaluating.observedDurationMs == null ? null : `Observed duration: ${evaluating.observedDurationMs} milliseconds.`,
-        evaluating.thresholdMs == null ? null : `Relevant threshold: ${evaluating.thresholdMs} milliseconds.`,
-        evaluating.phase == null ? null : `Local phase: ${evaluating.phase}.`,
+        evaluating.observedDurationMs == null
+          ? null
+          : `Observed duration: ${evaluating.observedDurationMs} milliseconds.`,
+        evaluating.thresholdMs == null
+          ? null
+          : `Relevant threshold: ${evaluating.thresholdMs} milliseconds.`,
+        evaluating.phase == null
+          ? null
+          : `Local phase: ${evaluating.phase}.`,
       ].filter(Boolean).join(' ')
       const observation: import('../types').Nan0InternalObservation = {
         id: observationId,
@@ -2436,7 +2680,9 @@ export class Nan0Kernel {
           relatedIntentionIds: evaluating.relatedIntentionIds,
           relatedRelationshipIds: evaluating.relatedRelationshipIds,
           relatedEventIds: evaluating.relatedEventIds,
-          continuityThreadIds: typeof evaluating.metadata.threadId === 'string' ? [evaluating.metadata.threadId] : [],
+          continuityThreadIds: typeof evaluating.metadata.threadId === 'string'
+            ? [evaluating.metadata.threadId]
+            : [],
           internalOwner: 'nan0',
         },
         timestamp: this.now(),
@@ -2534,8 +2780,12 @@ export class Nan0Kernel {
   }): Promise<void> {
     this.assertBooted()
     const at = input.startedAt ?? this.now()
-    const sleepId = input.status === 'sleeping' ? input.sleepId ?? `sleep_${this.createId()}` : null
-    const conditionId = sleepId ? `sleep-wake:${sleepId}` : null
+    const sleepId = input.status === 'sleeping'
+      ? input.sleepId ?? `sleep_${this.createId()}`
+      : null
+    const conditionId = sleepId
+      ? `sleep-wake:${sleepId}`
+      : null
     let temporal: Nan0TemporalState = {
       ...this.state.temporal,
       engine: {
@@ -2544,9 +2794,15 @@ export class Nan0Kernel {
         sleep: {
           status: input.status,
           sleepId,
-          startedAt: input.status === 'sleeping' ? at : null,
-          expectedWakeAt: input.status === 'sleeping' ? input.expectedWakeAt ?? null : null,
-          maximumWakeAt: input.status === 'sleeping' ? input.maximumWakeAt ?? null : null,
+          startedAt: input.status === 'sleeping'
+            ? at
+            : null,
+          expectedWakeAt: input.status === 'sleeping'
+            ? input.expectedWakeAt ?? null
+            : null,
+          maximumWakeAt: input.status === 'sleeping'
+            ? input.maximumWakeAt ?? null
+            : null,
           wakeConditionId: conditionId,
           metadata: { ...input.metadata, compatibilityOnly: true },
         },
@@ -2565,7 +2821,11 @@ export class Nan0Kernel {
         metadata: { compatibilityOnly: true, expectedWake: true },
       })
     }
-    this.state = { ...this.state, temporal, updatedAt: this.now() }
+    this.state = {
+      ...this.state,
+      temporal,
+      updatedAt: this.now(),
+    }
     this.state = await this.dependencies.stateStore.save(this.state)
   }
 
@@ -2802,7 +3062,7 @@ export class Nan0Kernel {
 
     const prepared = await this.prepareTurn(observation)
     const text = observationText(observation).trim()
-    if (!text || prepared.decision.finalDecision === 'WAIT' && prepared.thought.status === 'failed')
+    if (!text || (prepared.decision.finalDecision === 'WAIT' && prepared.thought.status === 'failed'))
       return
 
     if (prepared.decision.finalDecision !== 'SPEAK') {
@@ -2826,7 +3086,9 @@ export class Nan0Kernel {
 
     const result = await this.dependencies.reasoningClient.generate({
       system: prepared.systemContext,
-      messages: [{ role: 'user', content: text }],
+      messages: [
+        { role: 'user', content: text },
+      ],
       temperature: 0.8,
       maxTokens: 320,
     })
@@ -2931,7 +3193,9 @@ export class Nan0Kernel {
       completedAt,
       elapsedMs: Math.max(0, completedAt - turn.startedAt),
       outputEventId: appended.event.eventId,
-      outputActorId: input.actorId === 'nan0' ? 'nan0' : null,
+      outputActorId: input.actorId === 'nan0'
+        ? 'nan0'
+        : null,
       outputContentReference: null,
       decision: input.decision,
       status: input.status,
@@ -2950,7 +3214,9 @@ export class Nan0Kernel {
       actorId: input.actorId,
       at: completedAt,
     })
-    const intentionId = typeof turn.metadata.intentionId === 'string' ? turn.metadata.intentionId : null
+    const intentionId = typeof turn.metadata.intentionId === 'string'
+      ? turn.metadata.intentionId
+      : null
     const pendingIntentions = intentionId && input.decision !== 'UNKNOWN'
       ? settleIntentionEvaluation({
           state: this.state.pendingIntentions,
@@ -2966,7 +3232,9 @@ export class Nan0Kernel {
       : this.state.pendingIntentions
     const temporalEventId = typeof turn.metadata.temporalEventId === 'string'
       ? turn.metadata.temporalEventId
-      : typeof input.metadata?.temporalEventId === 'string' ? input.metadata.temporalEventId : null
+      : typeof input.metadata?.temporalEventId === 'string'
+        ? input.metadata.temporalEventId
+        : null
     const temporalEngine = temporalEventId
       ? settleTemporalEventEvaluation(this.state.temporal.engine, {
           temporalEventId,
@@ -2976,7 +3244,9 @@ export class Nan0Kernel {
           resolution: input.error,
         })
       : this.state.temporal.engine
-    const focusedObservationId = typeof turn.metadata.observationId === 'string' ? turn.metadata.observationId : null
+    const focusedObservationId = typeof turn.metadata.observationId === 'string'
+      ? turn.metadata.observationId
+      : null
     const completedFocus = focusedObservationId
       ? completeObservationFocus({
           queue: this.state.internalObservations!,
@@ -2990,11 +3260,39 @@ export class Nan0Kernel {
       : { queue: this.state.internalObservations!, attention: this.state.attention! }
     const resumedObservationId = completedFocus.attention.currentFocus?.observationId ?? null
     if (focusedObservationId) {
-      this.diagnostic('attention.completed', { observationId: focusedObservationId, outcome: input.decision, thoughtId: turn.thoughtId, decisionId: input.decisionId ?? null })
-      this.diagnostic('observation.completed', { observationId: focusedObservationId, outcome: input.decision, thoughtId: turn.thoughtId, decisionId: input.decisionId ?? null, turnId: turn.turnId, sessionId: turn.sessionId })
-      this.diagnostic('attention.focus.released', { observationId: focusedObservationId, outcome: input.decision, thoughtId: turn.thoughtId, decisionId: input.decisionId ?? null, turnId: turn.turnId, sessionId: turn.sessionId })
-      if (resumedObservationId && resumedObservationId !== focusedObservationId)
-        this.diagnostic('attention.focus.resumed', { observationId: resumedObservationId, afterObservationId: focusedObservationId, outcome: input.decision, thoughtId: turn.thoughtId, decisionId: input.decisionId ?? null, turnId: turn.turnId, sessionId: turn.sessionId })
+      this.diagnostic('attention.completed', {
+        observationId: focusedObservationId,
+        outcome: input.decision,
+        thoughtId: turn.thoughtId,
+        decisionId: input.decisionId ?? null,
+      })
+      this.diagnostic('observation.completed', {
+        observationId: focusedObservationId,
+        outcome: input.decision,
+        thoughtId: turn.thoughtId,
+        decisionId: input.decisionId ?? null,
+        turnId: turn.turnId,
+        sessionId: turn.sessionId,
+      })
+      this.diagnostic('attention.focus.released', {
+        observationId: focusedObservationId,
+        outcome: input.decision,
+        thoughtId: turn.thoughtId,
+        decisionId: input.decisionId ?? null,
+        turnId: turn.turnId,
+        sessionId: turn.sessionId,
+      })
+      if (resumedObservationId && resumedObservationId !== focusedObservationId) {
+        this.diagnostic('attention.focus.resumed', {
+          observationId: resumedObservationId,
+          afterObservationId: focusedObservationId,
+          outcome: input.decision,
+          thoughtId: turn.thoughtId,
+          decisionId: input.decisionId ?? null,
+          turnId: turn.turnId,
+          sessionId: turn.sessionId,
+        })
+      }
     }
     this.state = {
       ...this.state,
@@ -3045,20 +3343,26 @@ export class Nan0Kernel {
           parts.push('SACRED JOURNAL (LTMM):')
           for (const entry of epistemicGrounding.journalEntries) {
             const header = [entry.date, entry.title].filter(Boolean).join(' - ')
-            parts.push(`- ${header ? `[${header}] ` : ''}${entry.content}`)
+            parts.push(`- ${header
+              ? `[${header}] `
+              : ''}${entry.content}`)
           }
         }
         if (epistemicGrounding.stmmRecaps?.length) {
           parts.push('DAILY RECAPS (STMM):')
           for (const recap of epistemicGrounding.stmmRecaps) {
-            parts.push(`- ${recap.date ? `[${recap.date}] ` : ''}${recap.summary}`)
+            parts.push(`- ${recap.date
+              ? `[${recap.date}] `
+              : ''}${recap.summary}`)
           }
         }
         if (epistemicGrounding.entityDossiers?.length) {
           parts.push('ENTITY DOSSIERS:')
           for (const dossier of epistemicGrounding.entityDossiers) {
             const claimsStr = dossier.claims?.map(c => `(${c.subject})-[${c.predicate}]->(${c.object})`).join('; ')
-            parts.push(`- ${dossier.label}${dossier.type ? ` (${dossier.type})` : ''}: ${claimsStr || 'known entity'}`)
+            parts.push(`- ${dossier.label}${dossier.type
+              ? ` (${dossier.type})`
+              : ''}: ${claimsStr || 'known entity'}`)
           }
         }
         if (epistemicGrounding.facts?.length) {
@@ -3078,21 +3382,27 @@ export class Nan0Kernel {
 
     const memoryText = memories.length > 0
       ? memories.map((memory) => {
-          const actor = memory.actorId ? ` actor=${memory.actorId}` : ''
+          const actor = memory.actorId
+            ? ` actor=${memory.actorId}`
+            : ''
           return `- [${memory.kind}${actor}] ${memory.content}`
         }).join('\n')
       : '- No directly relevant persisted memories were retrieved.'
 
     const continuityText = continuity.threads.length > 0
       ? continuity.threads.map((thread) => {
-          const topics = thread.topicLabels.length ? thread.topicLabels.join(', ') : 'unknown'
+          const topics = thread.topicLabels.length
+            ? thread.topicLabels.join(', ')
+            : 'unknown'
           const unresolved = thread.unresolvedItems.length
             ? thread.unresolvedItems.map(item => `  - ${item}`).join('\n')
             : '  - none'
           const carryover = thread.recentCarryover.length
             ? thread.recentCarryover.map(item => `  - [actor=${item.actorId} turn=${item.turnId} thought=${item.thoughtId}] ${item.content}`).join('\n')
             : '  - none'
-          return `THREAD ${thread.threadId}${thread.threadId === continuity.currentThreadId ? ' (current)' : ''}
+          return `THREAD ${thread.threadId}${thread.threadId === continuity.currentThreadId
+            ? ' (current)'
+            : ''}
 - status=${thread.status} activation=${thread.activation.toFixed(3)} inactive_for_ms=${thread.inactiveForMs} resumed=${thread.resumed}
 - topics=${topics}
 - factual_summary=${thread.summary || 'none'}
@@ -3212,7 +3522,13 @@ Respond only with Nan0's outward expression. Do not output JSON, labels, analysi
     if (decayed.changed)
       this.diagnostic('emotion.decayed', { at: observation.timestamp })
     for (const event of perturbed.events) {
-      this.diagnostic('emotion.perturbed', { eventId: event.eventId, targetEmotion: event.targetEmotion, delta: event.delta, cause: event.cause, actorId: event.actorId })
+      this.diagnostic('emotion.perturbed', {
+        eventId: event.eventId,
+        targetEmotion: event.targetEmotion,
+        delta: event.delta,
+        cause: event.cause,
+        actorId: event.actorId,
+      })
       if (Math.abs(event.delta) >= 0.15) {
         const evidenceKey = `emotion-consequence:${event.eventId}`
         this.enqueueMetabolismObservation({
@@ -3221,11 +3537,23 @@ Respond only with Nan0's outward expression. Do not output JSON, labels, analysi
           actorId: 'nan0',
           displayName: 'Nan0',
           content: `Emotional consequence: ${event.targetEmotion} changed by ${event.delta.toFixed(3)} because ${event.cause}.`,
-          metadata: { emotionalEventId: event.eventId, targetEmotion: event.targetEmotion, emotionalImpactApplied: true, internalOwner: 'nan0' },
+          metadata: {
+            emotionalEventId: event.eventId,
+            targetEmotion: event.targetEmotion,
+            emotionalImpactApplied: true,
+            internalOwner: 'nan0',
+          },
           timestamp: observation.timestamp,
           triggerType: 'metabolism-event',
           priority: clamp(0.4 + Math.abs(event.delta)),
-          provenance: { schemaVersion: 1, ownerActorId: 'nan0', producer: 'emotion', sourceId: event.eventId, evidenceKey, references: [event.eventId, observation.id] },
+          provenance: {
+            schemaVersion: 1,
+            ownerActorId: 'nan0',
+            producer: 'emotion',
+            sourceId: event.eventId,
+            evidenceKey,
+            references: [event.eventId, observation.id],
+          },
         }, clamp(0.4 + Math.abs(event.delta)), evidenceKey, observation.timestamp)
       }
     }
@@ -3323,12 +3651,16 @@ Respond only with Nan0's outward expression. Do not output JSON, labels, analysi
     else if (typeof retrieved === 'object' && retrieved) {
       if (retrieved.facts) {
         for (const fact of retrieved.facts) {
-          evidenceStrings.push(`[${fact.source}] ${fact.content}${fact.relevance !== undefined ? ` (relevance: ${fact.relevance})` : ''}`)
+          evidenceStrings.push(`[${fact.source}] ${fact.content}${fact.relevance !== undefined
+            ? ` (relevance: ${fact.relevance})`
+            : ''}`)
         }
       }
       if (retrieved.journalEntries) {
         for (const entry of retrieved.journalEntries) {
-          evidenceStrings.push(`[journal] ${entry.title ? `${entry.title}: ` : ''}${entry.content}`)
+          evidenceStrings.push(`[journal] ${entry.title
+            ? `${entry.title}: `
+            : ''}${entry.content}`)
         }
       }
       if (retrieved.stmmRecaps) {
@@ -3405,7 +3737,7 @@ Respond only with Nan0's outward expression. Do not output JSON, labels, analysi
     }
     catch (error) {
       this.diagnostic('system_one.jev.fallback_abstention', {
-        reason: error instanceof Error ? error.message : String(error),
+        reason: errorMessageFrom(error) ?? (String(error)),
         observationId: observation.id,
       })
       // Safe abstention on provider failure/timeout: retain decay, apply NO regex perturbation deltas
@@ -3448,8 +3780,15 @@ Respond only with Nan0's outward expression. Do not output JSON, labels, analysi
         emotionalStateSchemaVersion: 1,
         emotionalStateRevision: (this.state.emotionalStateRevision ?? 0) + 1,
       }
-      for (const event of applied.events)
-        this.diagnostic('emotion.perturbed', { eventId: event.eventId, targetEmotion: event.targetEmotion, delta: event.delta, cause: event.cause, sourceId: event.sourceId })
+      for (const event of applied.events) {
+        this.diagnostic('emotion.perturbed', {
+          eventId: event.eventId,
+          targetEmotion: event.targetEmotion,
+          delta: event.delta,
+          cause: event.cause,
+          sourceId: event.sourceId,
+        })
+      }
     }
     return applied.events
   }
@@ -3479,13 +3818,35 @@ Respond only with Nan0's outward expression. Do not output JSON, labels, analysi
     })
     this.state = { ...this.state, internalObservations: enqueued.queue, attention: enqueued.attention }
     if (enqueued.enqueued) {
-      this.diagnostic('observation.created', { observationId: observation.id, source: observation.source, provenance: observation.provenance ?? null, priority, dedupeKey })
-      this.diagnostic('observation.queued', { observationId: observation.id, source: observation.source, provenance: observation.provenance ?? null, priority, dedupeKey })
-      this.diagnostic('attention.queued', { observationId: observation.id, source: observation.source, priority, dedupeKey })
+      this.diagnostic('observation.created', {
+        observationId: observation.id,
+        source: observation.source,
+        provenance: observation.provenance ?? null,
+        priority,
+        dedupeKey,
+      })
+      this.diagnostic('observation.queued', {
+        observationId: observation.id,
+        source: observation.source,
+        provenance: observation.provenance ?? null,
+        priority,
+        dedupeKey,
+      })
+      this.diagnostic('attention.queued', {
+        observationId: observation.id,
+        source: observation.source,
+        priority,
+        dedupeKey,
+      })
       this.diagnostic('attention.queue.changed', { observationId: observation.id, change: 'queued', queuedObservationCount: enqueued.queue.records.filter(record => record.status === 'queued').length })
     }
     else {
-      this.diagnostic('observation.deduplicated', { observationId: observation.id, source: observation.source, provenance: observation.provenance ?? null, dedupeKey })
+      this.diagnostic('observation.deduplicated', {
+        observationId: observation.id,
+        source: observation.source,
+        provenance: observation.provenance ?? null,
+        dedupeKey,
+      })
     }
     if (enqueued.discardedObservationId) {
       this.diagnostic('observation.discarded', { observationId: enqueued.discardedObservationId, reason: 'queue-overflow' })

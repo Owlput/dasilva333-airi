@@ -6,7 +6,7 @@ import { computed, ref, watch } from 'vue'
 const props = defineProps<{
   open: boolean
   messageId?: string
-  messages: any[]
+  messages: unknown[]
 }>()
 
 const emit = defineEmits<{
@@ -55,7 +55,9 @@ function resetTemplate() {
 function handleSubmit() {
   emit('submit', {
     scope: scope.value,
-    turns: scope.value === 'turns' ? turns.value : undefined,
+    turns: scope.value === 'turns'
+      ? turns.value
+      : undefined,
     instructions: instructions.value,
     promptTemplate: customPromptTemplate.value,
   })

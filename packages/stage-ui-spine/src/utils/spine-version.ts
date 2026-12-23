@@ -60,7 +60,7 @@ export function detectSpineVersionFromBinary(data: Uint8Array): SpineVersion | u
   }
   catch {}
 
-  // 3. Robust regex fallback on first 200 bytes (matches python implementation exactly)
+  // 3. Regex fallback on the first 200 bytes (matches the Python implementation)
   try {
     const headerStr = new TextDecoder().decode(data.subarray(0, 200))
     const match = headerStr.match(/(\d+\.\d+\.\d+)/)

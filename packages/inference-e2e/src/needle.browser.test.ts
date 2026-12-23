@@ -38,7 +38,9 @@ let activation: Awaited<ReturnType<typeof provider.activate>>
 beforeAll(async () => {
   const startedAt = Date.now()
   activation = await provider.activate?.({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
-  stamp(`needle prepared: ${JSON.stringify(activation && 'value' in activation ? activation.value.details : activation)}`, startedAt)
+  stamp(`needle prepared: ${JSON.stringify(activation && 'value' in activation
+    ? activation.value.details
+    : activation)}`, startedAt)
 })
 
 describe('needle', () => {
@@ -73,10 +75,10 @@ describe('needle', () => {
   it('declines a prompt that reads as small talk', async () => {
     const run = await probe({ probe: 'reaction', text: IDLE_PROMPT, budgetMs: 5000 })
 
-    // The reaction probe answers with a filler whichever prompt it gets —the
-    // rule provider has no notion of "this turn does not need one". Recording that
-    // here means a future change to the real probe has to update the suite rather
-    // than silently keeping an assertion that no longer describes the provider.
+    // The reaction probe answers with a filler whichever prompt it gets — the rule
+    // provider has no notion of "this turn does not need one". Recording that means
+    // a future change to the real probe must update the suite rather than leave a
+    // stale assertion.
     expect(typeof run.value).toBe('string')
   })
 

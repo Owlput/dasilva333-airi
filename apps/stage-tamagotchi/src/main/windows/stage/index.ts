@@ -1,9 +1,13 @@
+import type { Buffer } from 'node:buffer'
+
 import type { BrowserWindow, Rectangle } from 'electron'
 
 import type { globalAppConfigSchema } from '../../configs/global'
 import type { Config } from '../../libs/electron/persistence'
 import type { I18n } from '../../libs/i18n'
 import type { ServerChannel } from '../../services/airi/channel-server'
+
+import process from 'node:process'
 
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -92,7 +96,7 @@ function ensureStageBoundsHandler() {
 }
 
 function notifyMainWindow(visible: boolean) {
-  const mainWin = ElectronBrowserWindow.getAllWindows().find(w => (w as any).__is_main_window === true)
+  const mainWin = ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
   if (mainWin && !mainWin.isDestroyed()) {
     mainWin.webContents.send('stage-window-state', visible)
   }
@@ -131,7 +135,7 @@ export function setupActorStageWindowManager(params: {
     if (window.isDestroyed())
       return
 
-    if ((window as any).__is_programmatic_resize)
+    if ((window as unknown).__is_programmatic_resize)
       return
 
     const config = getConfig()
@@ -147,7 +151,7 @@ export function setupActorStageWindowManager(params: {
     }
 
     // Always update 'actor' as it represents the active state
-    const existingConfigIndex = config.windows.findIndex((w: any) => w.title === 'AIRI' && w.tag === 'actor')
+    const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'actor')
     if (existingConfigIndex === -1) {
       config.windows.push({
         title: 'AIRI',
@@ -163,8 +167,8 @@ export function setupActorStageWindowManager(params: {
     }
 
     // If dating sim is active, also save to 'actor-dating-sim'
-    if ((window as any).__is_dating_sim_active) {
-      const dsConfigIndex = config.windows.findIndex((w: any) => w.title === 'AIRI' && w.tag === 'actor-dating-sim')
+    if ((window as unknown).__is_dating_sim_active) {
+      const dsConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'actor-dating-sim')
       if (dsConfigIndex === -1) {
         config.windows.push({
           title: 'AIRI',
@@ -183,15 +187,17 @@ export function setupActorStageWindowManager(params: {
     params.appConfig.update(config)
   }
 
+  let inFlightEnsurePromise: Promise<BrowserWindow | null> | null = null
+
   async function createStageWindow(): Promise<BrowserWindow> {
-    const actorConfig = getConfig().windows?.find((w: any) => w.title === 'AIRI' && w.tag === 'actor')
+    const actorConfig = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'actor')
 
     let initialWidth = actorConfig?.width ?? 450.0
     let initialHeight = actorConfig?.height ?? 600.0
     let initialX = actorConfig?.x
     let initialY = actorConfig?.y
 
-    if (initialX !== undefined && initialY !== undefined && !isNaN(initialX) && !isNaN(initialY)) {
+    if (initialX !== undefined && initialY !== undefined && !Number.isNaN(initialX) && !Number.isNaN(initialY)) {
       const valid = ensureWindowInVisibleBounds({
         x: Math.round(initialX),
         y: Math.round(initialY),
@@ -236,19 +242,26 @@ export function setupActorStageWindowManager(params: {
     window.setMovable(true)
     window.setResizable(true)
 
-    ;(window as any).on('maximize', (e: any) => {
+    ;(window as unknown).on('maximize', (e: unknown) => {
       e.preventDefault()
       window.unmaximize()
     })
 
     const { context } = createContext(ipcMain, window)
-    await setupBaseWindowElectronInvokes({ context, window, serverChannel: params.serverChannel, i18n: params.i18n })
+    await setupBaseWindowElectronInvokes({
+      context,
+      window,
+      serverChannel: params.serverChannel,
+      i18n: params.i18n,
+    })
 
     if (!isLinux) {
-      defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions: any) => {
+      defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions: unknown) => {
         try {
           const sender = handlerOptions?.raw?.ipcMainEvent?.sender
-          const win = sender ? (ElectronBrowserWindow.fromWebContents(sender) ?? window) : window
+          const win = sender
+            ? (ElectronBrowserWindow.fromWebContents(sender) ?? window)
+            : window
           const windowId = win.getNativeWindowHandle()
           clickDragPlugin.startDrag(windowId)
         }
@@ -260,12 +273,12 @@ export function setupActorStageWindowManager(params: {
 
     function restoreBounds() {
       const config = getConfig()
-      const currentActorConfig = config.windows?.find((w: any) => w.title === 'AIRI' && w.tag === 'actor')
+      const currentActorConfig = config.windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'actor')
       const x = currentActorConfig?.x
       const y = currentActorConfig?.y
       const width = currentActorConfig?.width ?? 450.0
       const height = currentActorConfig?.height ?? 600.0
-      if (x !== undefined && y !== undefined && !isNaN(x) && !isNaN(y)) {
+      if (x !== undefined && y !== undefined && !Number.isNaN(x) && !Number.isNaN(y)) {
         const valid = ensureWindowInVisibleBounds({
           x: Math.round(x),
           y: Math.round(y),
@@ -294,7 +307,7 @@ export function setupActorStageWindowManager(params: {
       if (isStageVisible && !window.isDestroyed()) {
         window.show()
       }
-      setTimeout(() => restoreBounds(), 500)
+      setTimeout(restoreBounds, 500)
     }
     const onClose = (event: Electron.Event) => {
       if (isAppQuitting) {
@@ -358,8 +371,6 @@ export function setupActorStageWindowManager(params: {
     return window
   }
 
-  let inFlightEnsurePromise: Promise<BrowserWindow | null> | null = null
-
   async function ensureWindow(): Promise<BrowserWindow | null> {
     if (isStageDisabledByFlag()) {
       console.info('[@proj-airi/stage-tamagotchi] [Stage] WebGL Actor Stage disabled via --disable-webgl-stage flag.')
@@ -387,7 +398,9 @@ export function setupActorStageWindowManager(params: {
   return {
     ensureWindow,
     hasWindow: () => !!currentWindow && !currentWindow.isDestroyed(),
-    getExistingWindow: () => (currentWindow && !currentWindow.isDestroyed() ? currentWindow : undefined),
+    getExistingWindow: () => (currentWindow && !currentWindow.isDestroyed()
+      ? currentWindow
+      : undefined),
     isDestroyed: () => !currentWindow || currentWindow.isDestroyed(),
     isVisible: () => !!currentWindow && !currentWindow.isDestroyed() && currentWindow.isVisible(),
     show: () => {
@@ -405,7 +418,7 @@ export function setupActorStageWindowManager(params: {
     setAlwaysOnTop: (flag, level = 'screen-saver', relativeLevel = 1) => {
       if (currentWindow && !currentWindow.isDestroyed()) {
         if (flag) {
-          currentWindow.setAlwaysOnTop(true, level as any, relativeLevel)
+          currentWindow.setAlwaysOnTop(true, level as unknown, relativeLevel)
         }
         else {
           currentWindow.setAlwaysOnTop(false)
@@ -423,15 +436,15 @@ export function setupActorStageWindowManager(params: {
     },
     on: (event, listener) => {
       if (currentWindow && !currentWindow.isDestroyed())
-        currentWindow.on(event as any, listener as any)
+        currentWindow.on(event as unknown, listener as unknown)
       return () => {
         if (currentWindow && !currentWindow.isDestroyed())
-          currentWindow.removeListener(event as any, listener as any)
+          currentWindow.removeListener(event as unknown, listener as unknown)
       }
     },
     removeListener: (event, listener) => {
       if (currentWindow && !currentWindow.isDestroyed())
-        currentWindow.removeListener(event as any, listener as any)
+        currentWindow.removeListener(event as unknown, listener as unknown)
     },
     onWindowCreated: (listener) => {
       createdListeners.add(listener)

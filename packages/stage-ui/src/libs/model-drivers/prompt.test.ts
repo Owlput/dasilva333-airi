@@ -6,8 +6,7 @@
  * (`prompt-service.test.ts`, `prompt-flow.test.ts`), and what this suite is about is *the card* — which object is
  * rewritten, when, and that a conflict rewrites nothing.
  */
-import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
-import type { PromptConflict } from '@proj-airi/stage-renderer-sdk/host'
+import type { HostPromptService, PromptConflict } from '@proj-airi/stage-renderer-sdk/host'
 
 import { PromptReconciliation as Outcome } from '@proj-airi/stage-renderer-sdk/host'
 import { describe, expect, it } from 'vitest'
@@ -36,42 +35,77 @@ const CARD = {
 }
 
 function card() {
-  return { extensions: { airi: { avatar: { ...BINDING, prompt: CARD } } } }
+  return {
+    extensions: {
+      airi: {
+        avatar: { ...BINDING, prompt: CARD },
+      },
+    },
+  }
 }
 
 function fakeService(overrides: Partial<HostPromptService> = {}): HostPromptService {
   const base = {
     publish: async () => ({ ok: true, value: 'published' }),
-    reconcile: async () => ({ outcome: Outcome.STORE, publication: { ...DEVICE, ...BINDING, modelDriverId: BINDING.driverId } }),
+    reconcile: async () => ({
+      outcome: Outcome.STORE,
+      publication: {
+        ...DEVICE,
+        ...BINDING,
+        modelDriverId: BINDING.driverId,
+      },
+    }),
     injectable: async () => DEVICE,
-    arbitrate: async () => ({ ok: true, value: { publication: { ...DEVICE, version: 8 } } }),
+    arbitrate: async () => ({
+      ok: true,
+      value: {
+        publication: { ...DEVICE, version: 8 },
+      },
+    }),
     stateFor: async () => 'published',
   }
-  return { ...base, ...overrides } as unknown as HostPromptService
+  return {
+    ...base,
+    ...overrides,
+  } as HostPromptService
 }
 
 describe('prompt assembly', () => {
   it('injects the store pair, never the card snapshot', async () => {
     const service = fakeService()
-    const resolved = await resolveModelPromptForCard({ service, card: card() })
+    const resolved = await resolveModelPromptForCard({
+      service,
+      card: card(),
+    })
     expect(resolved?.text).toBe('From the driver.')
     expect(resolved?.tokens).toEqual(['happy'])
   })
 
   it('injects nothing for an unbound card', async () => {
-    const resolved = await resolveModelPromptForCard({ service: fakeService(), card: {} })
+    const resolved = await resolveModelPromptForCard({
+      service: fakeService(),
+      card: {},
+    })
     expect(resolved).toBeUndefined()
   })
 
   it('injects nothing while a conflict stands', async () => {
-    const service = fakeService({ injectable: async () => undefined })
-    expect(await resolveModelPromptForCard({ service, card: card() })).toBeUndefined()
+    const service = fakeService({
+      injectable: async () => undefined,
+    })
+    expect(await resolveModelPromptForCard({
+      service,
+      card: card(),
+    })).toBeUndefined()
   })
 })
 
 describe('reconciliation', () => {
   it('rewrites the card when the store supplied a newer pair', async () => {
-    const result = await reconcileModelPromptForCard({ service: fakeService(), card: card() })
+    const result = await reconcileModelPromptForCard({
+      service: fakeService(),
+      card: card(),
+    })
     expect(result.outcome).toBe('store')
     const avatar = result.card.extensions?.airi?.avatar as { prompt?: { text: string, version: number } }
     expect(avatar.prompt?.text).toBe('From the driver.')
@@ -98,7 +132,12 @@ describe('arbitration', () => {
     const service = fakeService({
       arbitrate: async ({ winner }: { winner: 'device' | 'card' }) => {
         chosen = winner
-        return { ok: true, value: { publication: { ...DEVICE, version: 8 } } }
+        return {
+          ok: true,
+          value: {
+            publication: { ...DEVICE, version: 8 },
+          },
+        }
       },
     })
 
@@ -132,14 +171,20 @@ describe('binding a pair', () => {
   const MODEL_B = { driverId: BINDING.driverId, modelId: 'model_b', profileId: 'profile_b' }
 
   it('drops the previous model\'s snapshot when the pair changes, so no foreign text is carried over', async () => {
-    const next = await bindCardModel({ card: card(), binding: MODEL_B })
+    const next = await bindCardModel({
+      card: card(),
+      binding: MODEL_B,
+    })
     const avatar = next.extensions?.airi?.avatar as { modelId: string, prompt?: unknown }
     expect(avatar.modelId).toBe('model_b')
     expect(avatar.prompt).toBeUndefined()
   })
 
   it('keeps a card-only snapshot when the same pair is rebound', async () => {
-    const next = await bindCardModel({ card: card(), binding: BINDING })
+    const next = await bindCardModel({
+      card: card(),
+      binding: BINDING,
+    })
     const avatar = next.extensions?.airi?.avatar as { prompt?: { version: number } }
     expect(avatar.prompt?.version).toBe(7)
   })
@@ -148,11 +193,19 @@ describe('binding a pair', () => {
     const service = fakeService({
       reconcile: async () => ({
         outcome: Outcome.STORE,
-        publication: { ...DEVICE, ...MODEL_B, modelDriverId: MODEL_B.driverId },
+        publication: {
+          ...DEVICE,
+          ...MODEL_B,
+          modelDriverId: MODEL_B.driverId,
+        },
       }),
     })
 
-    const next = await bindCardModel({ card: card(), binding: MODEL_B, service })
+    const next = await bindCardModel({
+      card: card(),
+      binding: MODEL_B,
+      service,
+    })
     const avatar = next.extensions?.airi?.avatar as { prompt?: { modelId: string, version: number } }
     expect(avatar.prompt?.modelId).toBe('model_b')
     expect(avatar.prompt?.version).toBe(4)
@@ -165,7 +218,11 @@ describe('binding a pair', () => {
       },
     })
 
-    const next = await bindCardModel({ card: card(), binding: MODEL_B, service })
+    const next = await bindCardModel({
+      card: card(),
+      binding: MODEL_B,
+      service,
+    })
     expect((next.extensions?.airi?.avatar as { modelId: string }).modelId).toBe('model_b')
   })
 })

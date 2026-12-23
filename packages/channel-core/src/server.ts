@@ -27,7 +27,9 @@ export function createChannelServer(options: ChannelServerOptions): ChannelServe
   const clock = options.now ?? Date.now
 
   function notifyPeers() {
-    options.onPeerChange?.([...peers.values()])
+    options.onPeerChange?.([
+      ...peers.values(),
+    ])
   }
 
   function sendTo(peerId: string, envelope: ChannelEnvelope) {
@@ -35,7 +37,10 @@ export function createChannelServer(options: ChannelServerOptions): ChannelServe
   }
 
   function sendError(peerId: string, message: string) {
-    sendTo(peerId, { type: ChannelControlEvent.Error, data: { message } })
+    sendTo(peerId, {
+      type: ChannelControlEvent.Error,
+      data: { message },
+    })
   }
 
   async function handleAuthenticate(peer: ChannelPeer, envelope: ChannelEnvelope) {
@@ -65,7 +70,10 @@ export function createChannelServer(options: ChannelServerOptions): ChannelServe
     peer.authenticated = true
     peer.caller = payload.caller
     peer.purpose = payload.purpose
-    sendTo(peer.id, { type: ChannelControlEvent.Authenticated, data: { authenticated: true } })
+    sendTo(peer.id, {
+      type: ChannelControlEvent.Authenticated,
+      data: { authenticated: true },
+    })
     notifyPeers()
   }
 
@@ -100,7 +108,9 @@ export function createChannelServer(options: ChannelServerOptions): ChannelServe
     if (decision?.type === 'drop')
       return
 
-    const targets = decision?.type === 'targets' ? new Set(decision.targetIds) : undefined
+    const targets = decision?.type === 'targets'
+      ? new Set(decision.targetIds)
+      : undefined
     for (const [id, other] of peers) {
       if (!other.authenticated)
         continue
@@ -156,7 +166,11 @@ export function createChannelServer(options: ChannelServerOptions): ChannelServe
       return
 
     connections.set(connection.id, connection)
-    peers.set(connection.id, { id: connection.id, authenticated: false, connectedAt: clock() })
+    peers.set(connection.id, {
+      id: connection.id,
+      authenticated: false,
+      connectedAt: clock(),
+    })
     notifyPeers()
   }
 
@@ -182,7 +196,9 @@ export function createChannelServer(options: ChannelServerOptions): ChannelServe
     closeAll,
     connect,
     disconnect,
-    getPeers: () => [...peers.values()],
+    getPeers: () => [
+      ...peers.values(),
+    ],
     receive,
   }
 }

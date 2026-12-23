@@ -113,17 +113,24 @@ export function createLocalMoondreamProvider(): LocalMoondreamProvider {
     return host.runExclusive(async () => {
       throwIfAborted(options?.signal)
       host.setPhase('loading')
-      updateInferenceStatus(MODEL_NAMES.MOONDREAM, { state: 'downloading', device: requestedDevice as any })
+      updateInferenceStatus(MODEL_NAMES.MOONDREAM, { state: 'downloading', device: requestedDevice })
 
       return host.runOnGpu(MODEL_NAMES.MOONDREAM, GPU_PRIORITY.MOONDREAM_LOAD, options?.signal, async ({ crashSignal }) => {
         throwIfAborted(options?.signal)
         const rpc = host.ensure()
 
-        const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+        const hfToken = typeof localStorage !== 'undefined'
+          ? localStorage.getItem('settings/connection/hf-token') || undefined
+          : undefined
 
         const stream = rpc.load(
           { device: requestedDevice, hfToken },
-          { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_TIMEOUT), crashSignal]) },
+          {
+            signal: AbortSignal.any([
+              signalWithTimeout(options?.signal, LOAD_TIMEOUT),
+              crashSignal,
+            ]),
+          },
         )
 
         let info
@@ -132,8 +139,11 @@ export function createLocalMoondreamProvider(): LocalMoondreamProvider {
             updateInferenceStatus(MODEL_NAMES.MOONDREAM, { progress })
             options?.onProgress?.(progress)
           }).catch((error) => {
-            if (options?.signal?.aborted)
-              throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            if (options?.signal?.aborted) {
+              throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                ? options.signal.reason
+                : undefined)
+            }
             throw error
           })
         }
@@ -147,10 +157,13 @@ export function createLocalMoondreamProvider(): LocalMoondreamProvider {
         host.allocate(MODEL_NAMES.MOONDREAM, estimate)
         loaded = { model: MOONDREAM_MODEL_ID, device: info.device }
         host.setPhase('ready')
-        updateInferenceStatus(MODEL_NAMES.MOONDREAM, { state: 'ready', device: info.device as any })
+        updateInferenceStatus(MODEL_NAMES.MOONDREAM, { state: 'ready', device: info.device })
         host.recordSuccess()
 
-        return { model: MOONDREAM_MODEL_ID, details: { device: info.device } }
+        return {
+          model: MOONDREAM_MODEL_ID,
+          details: { device: info.device },
+        }
       })
     })
   }
@@ -161,9 +174,15 @@ export function createLocalMoondreamProvider(): LocalMoondreamProvider {
     }
     catch (error) {
       // Cancellation is not a worker failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -195,13 +214,20 @@ export function createLocalMoondreamProvider(): LocalMoondreamProvider {
               imageUrl: input.imageUrl,
               prompt: input.prompt,
             },
-            { signal: AbortSignal.any([signalWithTimeout(options?.signal, PROCESS_TIMEOUT), crashSignal]) },
+            {
+              signal: AbortSignal.any([
+                signalWithTimeout(options?.signal, PROCESS_TIMEOUT),
+                crashSignal,
+              ]),
+            },
           ))
         }
         catch (error) {
           if (options?.signal?.aborted) {
             host.setPhase('ready')
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
           }
           throw error
         }
@@ -214,8 +240,11 @@ export function createLocalMoondreamProvider(): LocalMoondreamProvider {
     catch (error) {
       // notReadyError and caller cancellation are request-level — don't tear the
       // worker down or trigger restart logic.
-      if (error !== notReadyError && (error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
+      if (error !== notReadyError && (error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
       throw error
     }
   }
@@ -226,7 +255,11 @@ export function createLocalMoondreamProvider(): LocalMoondreamProvider {
     invoke: fromGenerate<'text', MoondreamGenerateInput, string>(generate),
     terminate: host.terminate,
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'running' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'running'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

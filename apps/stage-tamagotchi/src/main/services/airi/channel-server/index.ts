@@ -57,10 +57,10 @@ function getServerChannelPort() {
 }
 
 async function getChannelServerConfig() {
-  return channelServerConfigStore.get() as { hostname?: string, authToken?: string, tlsConfig?: any } || { hostname: '127.0.0.1', authToken: '', tlsConfig: null }
+  return channelServerConfigStore.get() as { hostname?: string, authToken?: string, tlsConfig?: unknown } || { hostname: '127.0.0.1', authToken: '', tlsConfig: null }
 }
 
-async function normalizeChannelServerOptions(payload: unknown, fallback?: any) {
+async function normalizeChannelServerOptions(payload: unknown, fallback?: unknown) {
   if (!fallback) {
     fallback = await getChannelServerConfig()
   }
@@ -259,18 +259,18 @@ export async function setupServerChannel(params: { on: BuildContext['on'] }): Pr
   channelServerConfigStore.setup()
 
   const storedConfig = await getChannelServerConfig()
-  console.log('[Main/ServerChannel] Loaded stored config. Token exists:', !!storedConfig.authToken)
+  console.info('[Main/ServerChannel] Loaded stored config. Token exists:', !!storedConfig.authToken)
 
   if (!storedConfig.authToken) {
     const newToken = randomUUID()
-    console.log('[Main/ServerChannel] No authToken found. Generating new one:', newToken)
+    console.info('[Main/ServerChannel] No authToken found. Generating new one:', newToken)
     storedConfig.authToken = newToken
     channelServerConfigStore.update(storedConfig)
     channelServerConfigStore.flush()
-    console.log('[Main/ServerChannel] authToken generated and flushed.')
+    console.info('[Main/ServerChannel] authToken generated and flushed.')
   }
   else {
-    console.log('[Main/ServerChannel] Using existing authToken:', storedConfig.authToken)
+    console.info('[Main/ServerChannel] Using existing authToken:', storedConfig.authToken)
   }
 
   // NOTICE: late-bound collections. The hub holds one fixed dispatcher for
@@ -499,13 +499,13 @@ export async function setupServerChannel(params: { on: BuildContext['on'] }): Pr
 
 export async function createServerChannelService(params: { serverChannel: Server }) {
   const { context } = createContext(ipcMain)
-  console.log('[Main/ServerChannel] Registering Eventa invoke handlers')
+  console.info('[Main/ServerChannel] Registering Eventa invoke handlers')
 
   defineInvokeHandler(context, electronGetServerChannelConfig, async () => {
     const startedAt = Date.now()
-    console.log('[Main/ServerChannel] getServerChannelConfig invoked')
+    console.info('[Main/ServerChannel] getServerChannelConfig invoked')
     const config = await getChannelServerConfig()
-    console.log(`[Main/ServerChannel] getServerChannelConfig resolved in ${Date.now() - startedAt}ms`)
+    console.info(`[Main/ServerChannel] getServerChannelConfig resolved in ${Date.now() - startedAt}ms`)
     return {
       websocketTlsConfig: config.tlsConfig || null,
       authToken: config.authToken,

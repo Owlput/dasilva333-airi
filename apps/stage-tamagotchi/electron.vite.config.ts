@@ -22,7 +22,8 @@ import { defineConfig } from 'electron-vite'
 // but TypeScript 7 no longer ships the JS compiler API that SFC imported-type resolution
 // needs (`ts.findConfigFile` crashes under vite 8 builds). Re-register the loader with the
 // full-API TypeScript 6 copy (the same one vue-tsc routes through internally).
-registerTS(() => ts6 as unknown as typeof import('typescript'))
+const ts6Compat: unknown = ts6
+registerTS(() => ts6Compat as typeof import('typescript'))
 
 /**
  * Helper to retry an async function multiple times with optional backoff.
@@ -44,16 +45,16 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 3, delay = 1000): Pr
  * Wraps a Vite plugin's configResolved hook to make it resilient to failures.
  * If the hook fails (e.g. download error), it will retry and ultimately let the build proceed.
  */
-function resilient(plugin: any) {
+function resilient(plugin: unknown) {
   const originalHook = plugin.configResolved
   if (!originalHook)
     return plugin
 
-  plugin.configResolved = async (config: any) => {
+  plugin.configResolved = async (config: unknown) => {
     try {
       await withRetry(() => originalHook.call(plugin, config), 3, 2000)
     }
-    catch (error: any) {
+    catch (error: unknown) {
       console.error(`[ResilientPlugin] ${plugin.name} failed after all retries:`, error.message)
       console.warn(`[ResilientPlugin] Proceeding without ${plugin.name} assets.`)
     }
@@ -75,12 +76,10 @@ export default defineConfig({
           '@proj-airi/electron-vueuse',
           '@proj-airi/platform',
           '@proj-airi/plugin-sdk',
-          // NOTICE: Main loads these drivers' declarations and managers at boot (`services/model-drivers/
-          // driver-table.ts` for Live2D; `services/airi/plugins/bundled.ts` for the VRM, MMD and Spine plugin records),
-          // both lazy `import()`s of `./manifest` and `./manager`. The packages are source-only
-          // (`exports` point at `src/*.ts`), so externalizing them leaves a runtime import of TypeScript that Node
-          // cannot resolve past the SDK's extensionless source imports — the declaration then fails to load and
-          // the driver looks missing. Bundling them into main is what makes the specifiers real code.
+          // NOTICE: Main loads these drivers' declarations via lazy `import()` of
+          // `./manifest` and `./manager`. The packages are source-only (exports point at
+          // `src/*.ts`), so externalizing them leaves Node importing TypeScript that
+          // cannot resolve. Bundling them into main makes the specifiers real code.
           '@proj-airi/model-driver-live2d',
           '@proj-airi/model-driver-vrm',
           '@proj-airi/model-driver-mmd',
@@ -108,28 +107,7 @@ export default defineConfig({
         // declaration with the recommended `codeSplitting` option.
         name: 'manual-chunks',
         outputOptions(options) {
-          // options.codeSplitting = {
-          //   groups: [
-          //     {
-          //       name(moduleId) {
-          //         // https://github.com/lobehub/lobehub/blob/6ecba929b738e1259e15d17e7643941e015324ee/apps/desktop/electron.vite.config.ts#L54
-          //         // Prevent debug package from being bundled into index.js to avoid side-effect pollution
-          //         if (moduleId.includes('node_modules/debug')) {
-          //           return 'vendor-debug'
-          //         }
-          //       },
-          //     },
-          //     {
-          //       name(moduleId) {
-          //         // https://github.com/lobehub/lobehub/blob/6ecba929b738e1259e15d17e7643941e015324ee/apps/desktop/electron.vite.config.ts#L54
-          //         // Prevent debug package from being bundled into index.js to avoid side-effect pollution
-          //         if (moduleId.includes('node_modules/h3')) {
-          //           return 'vendor-h3'
-          //         }
-          //       },
-          //     },
-          //   ],
-          // }
+          // Manual chunk groups for debug/h3 are currently disabled.
 
           return options
         },
@@ -474,7 +452,7 @@ export default defineConfig({
       {
         name: 'proj-airi:defines',
         config(ctx) {
-          const define: Record<string, any> = {
+          const define: Record<string, unknown> = {
             'import.meta.env.RUNTIME_ENVIRONMENT': '\'electron\'',
           }
           if (ctx.mode === 'development') {

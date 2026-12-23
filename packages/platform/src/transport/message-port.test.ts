@@ -9,10 +9,6 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map(cleanup => cleanup()))
 })
 
-function bytes(value: string): Uint8Array {
-  return encoder.encode(value)
-}
-
 describe('message-port platform transport', () => {
   it('joins a master over MessagePort and carries a cloned communication message', async () => {
     const channel = new MessageChannel()
@@ -75,7 +71,7 @@ describe('message-port platform transport', () => {
     if (request.outcome !== 'granted')
       throw new Error(`Expected a grant, got ${request.outcome}: ${request.reason}`)
 
-    const original = bytes('transferred over a MessagePort')
+    const original = encoder.encode('transferred over a MessagePort')
     const mutable = original.slice()
     const pending = request.grant.exchange(mutable)
     mutable.fill(0)
@@ -131,9 +127,9 @@ describe('message-port platform transport', () => {
     })
     if (request.outcome !== 'granted')
       throw new Error(`Expected a grant, got ${request.outcome}: ${request.reason}`)
-    await expect(request.grant.exchange(bytes('now reachable'))).resolves.toEqual({
+    await expect(request.grant.exchange(encoder.encode('now reachable'))).resolves.toEqual({
       outcome: 'message',
-      message: bytes('now reachable'),
+      message: encoder.encode('now reachable'),
     })
   })
 })

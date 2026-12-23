@@ -71,7 +71,7 @@ function fakeCapture(kind: 'audio' | 'video') {
   }
   const stream = {
     getTracks: () => [track],
-  } as unknown as MediaStream
+  } as MediaStream
   return {
     stream,
     end() {

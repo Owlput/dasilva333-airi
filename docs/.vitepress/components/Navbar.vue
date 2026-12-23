@@ -24,7 +24,11 @@ watch(path, () => {
 
 function isNavLinkActive(link: string, path: string) {
   let normalizedLink = link.toLowerCase()
-  normalizedLink = normalizedLink.split(sep).filter(Boolean).length > (site.value.base !== '' ? 3 : 2) ? `${dirname(normalizedLink)}/` : normalizedLink
+  normalizedLink = normalizedLink.split(sep).filter(Boolean).length > (site.value.base !== ''
+    ? 3
+    : 2)
+    ? `${dirname(normalizedLink)}/`
+    : normalizedLink
 
   const normalizedPath = path.toLowerCase()
   return normalizedPath.includes(normalizedLink)
@@ -62,7 +66,7 @@ function isNavLinkActive(link: string, path: string) {
 
     <NavbarLanguage />
 
-    <div flex="~ row items-center justify-between gap-3">
+    <div flex="~ row gap-3 justify-between items-center">
       <MotionToggle />
       <ThemeToggle />
     </div>

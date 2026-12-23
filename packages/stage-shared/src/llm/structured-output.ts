@@ -11,21 +11,21 @@ export interface StructuredOutputOptions<T> extends Partial<CommonRequestOptions
   model: string
   apiKey?: string
   baseURL?: string
-  schema: v.BaseSchema<any, T, any>
+  schema: v.BaseSchema<unknown, T, v.BaseIssue<unknown>>
   schemaName?: string
   maxAttempts?: number
   /**
    * Optional hook to normalize/remap the parsed JSON before final validation.
    * Useful for handling provider-specific alias drift (e.g. 'text' -> 'pill').
    */
-  normalize?: (obj: any) => any
+  normalize?: (obj: unknown) => unknown
 }
 
 /**
  * Strips markdown code fences (backticks) from LLM responses.
  */
 export function stripMarkdown(content: string): string {
-  return content.replace(/```[a-z]*\n?|```$/gi, '').trim()
+  return content.replace(/```[a-z]*\n?/gi, '').trim()
 }
 
 /**
@@ -63,10 +63,11 @@ Output raw JSON only. Do not include markdown backticks or any preamble/postambl
     ...llmOptions,
   })
 
-  const rawText = response.text || (response as any).reasoning || (response as any).reasoning_content || ''
+  const responseWithReasoning = response as typeof response & { reasoning?: string, reasoning_content?: string }
+  const rawText = response.text || responseWithReasoning.reasoning || responseWithReasoning.reasoning_content || ''
   const cleanText = stripMarkdown(rawText)
 
-  let parsed: any
+  let parsed: unknown
   try {
     parsed = JSON.parse(cleanText)
   }

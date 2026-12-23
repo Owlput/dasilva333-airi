@@ -33,7 +33,9 @@ export function unregisterModelStore(id: string): void {
 
 /** Every registered store, in registration order. */
 export function listModelStores(): ReadonlyArray<ModelStore> {
-  return [...stores.values()]
+  return [
+    ...stores.values(),
+  ]
 }
 
 /** One store by id, or `null` when nothing registered it. */

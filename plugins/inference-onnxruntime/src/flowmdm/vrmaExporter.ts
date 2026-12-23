@@ -38,7 +38,12 @@ export function exportFlowMDMToVRMA(motionDataNormalized: Float32Array, seqLen: 
     }
     const yaw = 2.0 * ang
     rootYaws.push(yaw)
-    rootRotations.push([0.0, Math.sin(ang), 0.0, Math.cos(ang)])
+    rootRotations.push([
+      0.0,
+      Math.sin(ang),
+      0.0,
+      Math.cos(ang),
+    ])
 
     if (t > 0) {
       const vx = motionData[prevFrameStart + 1]
@@ -56,7 +61,9 @@ export function exportFlowMDMToVRMA(motionDataNormalized: Float32Array, seqLen: 
   }
 
   // 3. Joint world positions from channels 4-67
-  const worldPos: Vec3[][] = [rootTranslations.map(p => [p[0], p[1], p[2]])]
+  const worldPos: Vec3[][] = [
+    rootTranslations.map(p => [p[0], p[1], p[2]]),
+  ]
   for (let j = 1; j <= 21; j++) {
     const base = 4 + (j - 1) * 3
     const track: Vec3[] = []
@@ -161,10 +168,16 @@ export function exportFlowMDMToVRMA(motionDataNormalized: Float32Array, seqLen: 
   // 6. Build glTF JSON metadata
   const gltf = {
     asset: { version: '2.0', generator: 'AIRI-FlowMDM-ONNX-Exporter' },
-    scenes: [{ nodes: [0] }],
+    scenes: [
+      {
+        nodes: [0],
+      },
+    ],
     scene: 0,
     nodes: refNodes,
-    buffers: [{ byteLength: totalBinSize }],
+    buffers: [
+      { byteLength: totalBinSize },
+    ],
     bufferViews: [
       { buffer: 0, byteOffset: 0, byteLength: timeBytes },
       { buffer: 0, byteOffset: transOffset, byteLength: transBytes },
@@ -172,9 +185,29 @@ export function exportFlowMDMToVRMA(motionDataNormalized: Float32Array, seqLen: 
       { buffer: 0, byteOffset: jointsRotOffset, byteLength: jointsRotBytes },
     ],
     accessors: [
-      { bufferView: 0, byteOffset: 0, componentType: 5126, count: seqLen, type: 'SCALAR', min: [0], max: [timeArray[seqLen - 1]] },
-      { bufferView: 1, byteOffset: 0, componentType: 5126, count: seqLen, type: 'VEC3' },
-      { bufferView: 2, byteOffset: 0, componentType: 5126, count: seqLen, type: 'VEC4' },
+      {
+        bufferView: 0,
+        byteOffset: 0,
+        componentType: 5126,
+        count: seqLen,
+        type: 'SCALAR',
+        min: [0],
+        max: [timeArray[seqLen - 1]],
+      },
+      {
+        bufferView: 1,
+        byteOffset: 0,
+        componentType: 5126,
+        count: seqLen,
+        type: 'VEC3',
+      },
+      {
+        bufferView: 2,
+        byteOffset: 0,
+        componentType: 5126,
+        count: seqLen,
+        type: 'VEC4',
+      },
       ...animatedJointIndices.map((_, idx) => ({
         bufferView: 3,
         byteOffset: idx * seqLen * 16,
@@ -183,26 +216,34 @@ export function exportFlowMDMToVRMA(motionDataNormalized: Float32Array, seqLen: 
         type: 'VEC4',
       })),
     ],
-    animations: [{
-      name: 'flowmdm_motion',
-      samplers: [
-        { input: 0, interpolation: 'LINEAR', output: 1 },
-        { input: 0, interpolation: 'LINEAR', output: 2 },
-        ...animatedJointIndices.map((_, idx) => ({
-          input: 0,
-          interpolation: 'LINEAR',
-          output: 3 + idx,
-        })),
-      ],
-      channels: [
-        { sampler: 0, target: { node: 0, path: 'translation' } },
-        { sampler: 1, target: { node: 0, path: 'rotation' } },
-        ...animatedJointIndices.map((j, idx) => ({
-          sampler: 2 + idx,
-          target: { node: jointToNodeMap[j], path: 'rotation' },
-        })),
-      ],
-    }],
+    animations: [
+      {
+        name: 'flowmdm_motion',
+        samplers: [
+          { input: 0, interpolation: 'LINEAR', output: 1 },
+          { input: 0, interpolation: 'LINEAR', output: 2 },
+          ...animatedJointIndices.map((_, idx) => ({
+            input: 0,
+            interpolation: 'LINEAR',
+            output: 3 + idx,
+          })),
+        ],
+        channels: [
+          {
+            sampler: 0,
+            target: { node: 0, path: 'translation' },
+          },
+          {
+            sampler: 1,
+            target: { node: 0, path: 'rotation' },
+          },
+          ...animatedJointIndices.map((j, idx) => ({
+            sampler: 2 + idx,
+            target: { node: jointToNodeMap[j], path: 'rotation' },
+          })),
+        ],
+      },
+    ],
     extensionsUsed: ['VRMC_vrm_animation'],
     extensions: {
       VRMC_vrm_animation: {

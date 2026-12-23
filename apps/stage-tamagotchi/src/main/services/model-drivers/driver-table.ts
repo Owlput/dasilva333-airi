@@ -27,7 +27,11 @@ import {
 
 export function firstPartyDriverTable(options: { includeStub: boolean }): DriverTableEntry[] {
   return [
-    ...(options.includeStub ? [stubDriverEntry()] : []),
+    ...(options.includeStub
+      ? [
+          stubDriverEntry(),
+        ]
+      : []),
   ]
 }
 

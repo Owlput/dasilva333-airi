@@ -9,8 +9,16 @@ const { x: cursorX, y: cursorY } = useElectronMouse()
 const windowSize = useWindowSize()
 
 const displayBounds = computed(() => {
-  if (!allDisplays.value.length)
-    return { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 }
+  if (!allDisplays.value.length) {
+    return {
+      minX: 0,
+      minY: 0,
+      maxX: 0,
+      maxY: 0,
+      width: 0,
+      height: 0,
+    }
+  }
 
   let minX = Infinity
   let minY = Infinity
@@ -55,7 +63,7 @@ const scale = computed(() => {
 })
 
 // Transform display coordinates
-function transformDisplay(display: any) {
+function transformDisplay(display: unknown) {
   const { minX, minY } = displayBounds.value
   return {
     x: (display.bounds.x - minX) * scale.value,

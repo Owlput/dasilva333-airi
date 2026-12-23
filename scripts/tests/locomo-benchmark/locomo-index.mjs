@@ -107,7 +107,6 @@ export class LocomoMemoryIndex {
     const conversation = convData.conversation || {}
     const observations = convData.observation || {}
     const sessionSummaries = convData.session_summary || {}
-    const eventSummaries = convData.event_summary || {}
 
     // 1. Layer: RAW (Dialogue turns)
     for (const [key, val] of Object.entries(conversation)) {
@@ -117,10 +116,14 @@ export class LocomoMemoryIndex {
 
         for (let tIdx = 0; tIdx < val.length; tIdx++) {
           const turn = val[tIdx]
-          const prevTurn = tIdx > 0 ? val[tIdx - 1] : null
+          const prevTurn = tIdx > 0
+            ? val[tIdx - 1]
+            : null
           const id = turn.dia_id
           // Anaphora-resolution window: prepend immediate prior turn if present in session
-          const contextPrefix = prevTurn ? `${prevTurn.speaker}: ${prevTurn.text}\n` : ''
+          const contextPrefix = prevTurn
+            ? `${prevTurn.speaker}: ${prevTurn.text}\n`
+            : ''
           const text = `${contextPrefix}${turn.speaker}: ${turn.text}`
           const tokens = tokenize(text)
           const freqs = {}
@@ -161,8 +164,14 @@ export class LocomoMemoryIndex {
         for (const [speaker, obsList] of Object.entries(val)) {
           if (Array.isArray(obsList)) {
             obsList.forEach((obsItem, idx) => {
-              const obsText = Array.isArray(obsItem) ? obsItem[0] : (typeof obsItem === 'string' ? obsItem : '')
-              const refDiaId = Array.isArray(obsItem) ? obsItem[1] : ''
+              const obsText = Array.isArray(obsItem)
+                ? obsItem[0]
+                : (typeof obsItem === 'string'
+                    ? obsItem
+                    : '')
+              const refDiaId = Array.isArray(obsItem)
+                ? obsItem[1]
+                : ''
               const docId = `obs_${key}_${speaker}_${idx}`
 
               const tokens = tokenize(obsText)
@@ -233,7 +242,9 @@ export class LocomoMemoryIndex {
       }
     }
 
-    this.averageDocumentLength = this.documents.size > 0 ? totalLength / this.documents.size : 0
+    this.averageDocumentLength = this.documents.size > 0
+      ? totalLength / this.documents.size
+      : 0
   }
 
   /**

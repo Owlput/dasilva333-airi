@@ -4,6 +4,8 @@ import DOMPurify from 'dompurify'
 import { healMozibake } from '@proj-airi/stage-shared'
 import { onMounted, ref, watch, watchPostEffect } from 'vue'
 
+import ConfirmationDialog from '../misc/confirmation-dialog.vue'
+
 import { useMarkdown } from '../../composables/markdown'
 import { useBackgroundStore } from '../../stores/background'
 import { postProcessActorColors } from './actor-colors'
@@ -21,6 +23,8 @@ const props = defineProps<Props>()
 
 const processedContent = ref('')
 const containerRef = ref<HTMLElement | null>(null)
+const pendingExternalHref = ref<string | null>(null)
+const showExternalConfirm = ref(false)
 const { process, processSync } = useMarkdown()
 
 async function processContent() {
@@ -78,7 +82,7 @@ async function processContent() {
       if (matchedBg) {
         const objectUrl = backgroundStore.getBackgroundUrl(matchedBg.id)
         if (objectUrl) {
-          console.log('[MarkdownRenderer] resolved inline image by title:', alt, '->', objectUrl)
+          console.info('[MarkdownRenderer] resolved inline image by title:', alt, '->', objectUrl)
           return `![${alt}](${objectUrl})`
         }
       }
@@ -111,10 +115,22 @@ function handleLinkClick(e: MouseEvent) {
   const href = anchor.getAttribute('href')
   if (href && (href.startsWith('http') || href.startsWith('mailto:'))) {
     e.preventDefault()
-    if (window.confirm(`Open external resource?\n\nThis will take you to:\n${href}`)) {
-      window.open(href, '_blank')
-    }
+    pendingExternalHref.value = href
+    showExternalConfirm.value = true
   }
+}
+
+function handleExternalConfirm(open: boolean) {
+  showExternalConfirm.value = open
+  if (!open)
+    pendingExternalHref.value = null
+}
+
+function openExternalResource() {
+  if (pendingExternalHref.value)
+    window.open(pendingExternalHref.value, '_blank')
+  showExternalConfirm.value = false
+  pendingExternalHref.value = null
 }
 
 let lastMatchIndex = 0
@@ -125,7 +141,7 @@ function applyHighlight(el: HTMLElement, activeText: string, actorColor?: string
     return
   }
 
-  const highlightsRegistry = (CSS as any).highlights
+  const highlightsRegistry = (CSS as unknown).highlights
 
   if (!activeText || !activeText.trim()) {
     lastMatchIndex = 0
@@ -177,7 +193,9 @@ function applyHighlight(el: HTMLElement, activeText: string, actorColor?: string
   const normalizedAccumulated = accumulatedText.toLowerCase()
 
   // 1. Primary forward search: Look ahead starting at lastMatchIndex
-  let matchIndex = normalizedAccumulated.indexOf(searchText, lastMatchIndex > 0 ? lastMatchIndex + 1 : 0)
+  let matchIndex = normalizedAccumulated.indexOf(searchText, lastMatchIndex > 0
+    ? lastMatchIndex + 1
+    : 0)
   let matchedLength = searchText.length
 
   // 2. Sliding window backup: If primary forward match fails, allow search with minor backtrack buffer (e.g. 15 chars)
@@ -253,7 +271,7 @@ function applyHighlight(el: HTMLElement, activeText: string, actorColor?: string
     range.setStart(startNode, startOffset)
     range.setEnd(endNode, endOffset)
 
-    const highlight = new (window as any).Highlight(range)
+    const highlight = new (window as unknown).Highlight(range)
     if (highlightsRegistry) {
       highlightsRegistry.set('spoken-highlight', highlight)
     }
@@ -386,19 +404,17 @@ watch(() => [props.content, props.actorId, props.startsActor], () => {
 const backgroundStore = useBackgroundStore()
 watch(() => backgroundStore.loading, (isLoading) => {
   if (props.content?.startsWith('![')) {
-    console.log('[MarkdownRenderer] background store loading:', isLoading, props.content)
+    console.info('[MarkdownRenderer] background store loading:', isLoading, props.content)
     if (!isLoading) {
       processContent()
     }
   }
 }, { immediate: true })
 
-// FIX: Only watch activeText/activeColor — NOT processedContent.
-// During streaming, processedContent fires on every token. Including it in this watcher
-// means Vue's vdom patching and our raw DOM Range surgery fight over the same subtree
-// dozens of times per second, creating an infinite mutation loop → OOM → kernel panic.
-// Vue's vdom diff will naturally destroy stale highlight spans when content re-renders;
-// the next activeText change re-applies them cleanly via scheduleHighlight.
+// Watch only activeText/activeColor, never processedContent: during streaming the
+// latter changes per token, so DOM Range surgery and vdom patching would fight over
+// the subtree and loop until OOM. Vue removes stale highlight spans on re-render;
+// the next text change reapplies them via scheduleHighlight.
 watchPostEffect(() => {
   // Track reactive dependencies (activeText + activeColor) so Vue re-runs this
   // after the DOM has been patched — eliminating the nextTick race condition.
@@ -419,6 +435,14 @@ onMounted(() => {
     class="markdown-content"
     @click="handleLinkClick"
     v-html="processedContent"
+  />
+  <ConfirmationDialog
+    :model-value="showExternalConfirm"
+    title="Open external resource?"
+    :description="pendingExternalHref ? `This will take you to: ${pendingExternalHref}` : ''"
+    confirm-label="Open"
+    @update:model-value="handleExternalConfirm"
+    @confirm="openExternalResource"
   />
 </template>
 

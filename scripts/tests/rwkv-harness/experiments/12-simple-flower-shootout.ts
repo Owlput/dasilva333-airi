@@ -1,17 +1,17 @@
+import fs from 'node:fs'
 /**
  * Simple Flower Shootout: Benchmarking models against a clean, minimal reference target.
  * Target: A single simple flower with pink petals, yellow center, thin stem, and one leaf.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { startStaticServer } from '../engine/server.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
+import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { startStaticServer } from '../engine/server'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
 
 const SIMPLE_FLOWER_PROMPT = 'A single simple flower with soft pink petals, a warm yellow center, a thin vertical stem, and one small green leaf on a light background.'
 
@@ -47,16 +47,76 @@ interface Candidate {
 }
 
 const CANDIDATES: Candidate[] = [
-  { filename: 'google-gemini-flash-lite.png', name: 'Gemini Flash-Lite', providerKey: 'google', modelId: 'models/gemini-flash-lite-latest', temperature: 0.7 },
-  { filename: 'alibaba-qwen-3-8-27b.png', name: 'Qwen 3.8 27B', providerKey: 'alibaba', modelId: 'qwen3.8-27b', temperature: 0.7 },
-  { filename: 'iamhc-kat-coder-pro-v2-5.png', name: 'Kat Coder Pro v2.5', providerKey: 'iamhc', modelId: 'kat-coder-pro-v2.5', temperature: 0.7 },
-  { filename: 'opencode-minimax-m3.png', name: 'MiniMax M3', providerKey: 'opencode', modelId: 'minimax-m3', temperature: 0.7 },
-  { filename: 'opencode-kimi-k3.png', name: 'Kimi K3', providerKey: 'opencode', modelId: 'kimi-k3', temperature: 1.0 },
-  { filename: 'iamhc-deepseek-v4-pro.png', name: 'DeepSeek V4 Pro', providerKey: 'iamhc', modelId: 'DeepSeek-V4-Pro', temperature: 0.7 },
-  { filename: 'orcarouter-qwen-3-8-free.png', name: 'Qwen 3.8 Free', providerKey: 'orcarouter', modelId: 'qwen/qwen3.8-27b-free', temperature: 0.7 },
-  { filename: 'openrouter-ox-alpha.png', name: 'Stealth Ox-Alpha', providerKey: 'openrouter', modelId: 'stealth/ox-alpha', temperature: 0.7 },
-  { filename: 'kios-nemotron-3-ultra.png', name: 'Nemotron 3 Ultra', providerKey: 'kios', modelId: 'nemotron-3-ultra-550b-a55b', temperature: 0.7 },
-  { filename: 'alibaba-deepseek-v4-pro.png', name: 'DeepSeek V4 Pro 0813', providerKey: 'alibaba', modelId: 'deepseek-v4-pro-0813', temperature: 0.7 },
+  {
+    filename: 'google-gemini-flash-lite.png',
+    name: 'Gemini Flash-Lite',
+    providerKey: 'google',
+    modelId: 'models/gemini-flash-lite-latest',
+    temperature: 0.7,
+  },
+  {
+    filename: 'alibaba-qwen-3-8-27b.png',
+    name: 'Qwen 3.8 27B',
+    providerKey: 'alibaba',
+    modelId: 'qwen3.8-27b',
+    temperature: 0.7,
+  },
+  {
+    filename: 'iamhc-kat-coder-pro-v2-5.png',
+    name: 'Kat Coder Pro v2.5',
+    providerKey: 'iamhc',
+    modelId: 'kat-coder-pro-v2.5',
+    temperature: 0.7,
+  },
+  {
+    filename: 'opencode-minimax-m3.png',
+    name: 'MiniMax M3',
+    providerKey: 'opencode',
+    modelId: 'minimax-m3',
+    temperature: 0.7,
+  },
+  {
+    filename: 'opencode-kimi-k3.png',
+    name: 'Kimi K3',
+    providerKey: 'opencode',
+    modelId: 'kimi-k3',
+    temperature: 1.0,
+  },
+  {
+    filename: 'iamhc-deepseek-v4-pro.png',
+    name: 'DeepSeek V4 Pro',
+    providerKey: 'iamhc',
+    modelId: 'DeepSeek-V4-Pro',
+    temperature: 0.7,
+  },
+  {
+    filename: 'orcarouter-qwen-3-8-free.png',
+    name: 'Qwen 3.8 Free',
+    providerKey: 'orcarouter',
+    modelId: 'qwen/qwen3.8-27b-free',
+    temperature: 0.7,
+  },
+  {
+    filename: 'openrouter-ox-alpha.png',
+    name: 'Stealth Ox-Alpha',
+    providerKey: 'openrouter',
+    modelId: 'stealth/ox-alpha',
+    temperature: 0.7,
+  },
+  {
+    filename: 'kios-nemotron-3-ultra.png',
+    name: 'Nemotron 3 Ultra',
+    providerKey: 'kios',
+    modelId: 'nemotron-3-ultra-550b-a55b',
+    temperature: 0.7,
+  },
+  {
+    filename: 'alibaba-deepseek-v4-pro.png',
+    name: 'DeepSeek V4 Pro 0813',
+    providerKey: 'alibaba',
+    modelId: 'deepseek-v4-pro-0813',
+    temperature: 0.7,
+  },
 ]
 
 function extractJs(raw: string): string {
@@ -68,7 +128,9 @@ function extractJs(raw: string): string {
     const newline = afterFirstFence.indexOf('\n')
     const codeContent = afterFirstFence.slice(newline + 1)
     const lastFence = codeContent.lastIndexOf('```')
-    code = (lastFence >= 0 ? codeContent.slice(0, lastFence) : codeContent).trim()
+    code = (lastFence >= 0
+      ? codeContent.slice(0, lastFence)
+      : codeContent).trim()
   }
   else {
     code = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
@@ -89,11 +151,11 @@ function extractJs(raw: string): string {
   return repairTruncatedProgram(full) || full
 }
 
-async function queryModel(p: any, modelId: string, prompt: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
+async function queryModel(p: unknown, modelId: string, prompt: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
   const url = `${p.baseUrl.replace(/\/+$/, '')}/chat/completions`
   const t0 = Date.now()
 
-  const payload: any = {
+  const payload: unknown = {
     model: modelId,
     messages: [
       { role: 'system', content: 'You are a master generative artist specializing in p5.js and p5.brush.' },
@@ -125,8 +187,8 @@ async function queryModel(p: any, modelId: string, prompt: string, temp = 0.7): 
 }
 
 async function main() {
-  console.log('=== Simple Flower Shootout: 10 Models Head-to-Head ===\n')
-  console.log(`Prompt: "${SIMPLE_FLOWER_PROMPT}"\n`)
+  console.info('=== Simple Flower Shootout: 10 Models Head-to-Head ===\n')
+  console.info(`Prompt: "${SIMPLE_FLOWER_PROMPT}"\n`)
 
   const credsPath = path.resolve(process.cwd(), 'credentials.json')
   const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'))
@@ -146,36 +208,36 @@ async function main() {
   const page = await browser.newPage()
   const renderer = new CanvasRenderer(page)
   await renderer.open(server.baseUrl)
-  console.log('✓ CanvasRenderer ready\n')
+  console.info('✓ CanvasRenderer ready\n')
 
   const prompt = buildPrompt(SIMPLE_FLOWER_PROMPT)
 
   try {
     for (let i = 0; i < CANDIDATES.length; i++) {
       const c = CANDIDATES[i]
-      console.log(`------------------------------------------------------`)
-      console.log(`[${i + 1}/${CANDIDATES.length}] ${c.name} (${c.filename})`)
-      console.log(`------------------------------------------------------`)
+      console.info(`------------------------------------------------------`)
+      console.info(`[${i + 1}/${CANDIDATES.length}] ${c.name} (${c.filename})`)
+      console.info(`------------------------------------------------------`)
 
       const provider = creds[c.providerKey]
       if (!provider) {
-        console.log(`  ✗ Provider "${c.providerKey}" missing`)
+        console.info(`  ✗ Provider "${c.providerKey}" missing`)
         continue
       }
 
       let gen
       try {
-        console.log(`  Calling ${provider.name} (${c.modelId})...`)
+        console.info(`  Calling ${provider.name} (${c.modelId})...`)
         gen = await queryModel(provider, c.modelId, prompt, c.temperature)
-        console.log(`  ✓ Generated in ${(gen.latencyMs / 1000).toFixed(1)}s (${gen.text.length} chars)`)
+        console.info(`  ✓ Generated in ${(gen.latencyMs / 1000).toFixed(1)}s (${gen.text.length} chars)`)
       }
-      catch (err: any) {
-        console.log(`  ✗ Generation failed: ${err.message}`)
+      catch (err: unknown) {
+        console.info(`  ✗ Generation failed: ${err.message}`)
         continue
       }
 
       const jsCode = extractJs(gen.text)
-      console.log('  Rendering sketch on WebGL canvas...')
+      console.info('  Rendering sketch on WebGL canvas...')
       let outcome
       try {
         outcome = await renderer.render({
@@ -185,18 +247,18 @@ async function main() {
           timeoutMs: 30000,
         })
       }
-      catch (err: any) {
-        console.log(`  ✗ Render error: ${err.message}`)
+      catch (err: unknown) {
+        console.info(`  ✗ Render error: ${err.message}`)
         continue
       }
 
       if (outcome.dataUrl && !outcome.blank) {
         const outPath = path.join(outDir, c.filename)
         renderer.savePng(outPath, outcome.dataUrl)
-        console.log(`  ✓ SAVED -> ${outPath} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
+        console.info(`  ✓ SAVED -> ${outPath} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
       }
       else {
-        console.log(`  ✗ Blank canvas or error: ${outcome.error || outcome.sketchError}`)
+        console.info(`  ✗ Blank canvas or error: ${outcome.error || outcome.sketchError}`)
       }
     }
   }
@@ -205,9 +267,9 @@ async function main() {
     await server.close()
   }
 
-  console.log(`\n======================================================`)
-  console.log(`✓ All rendered images are in: ${outDir}`)
-  console.log(`======================================================\n`)
+  console.info(`\n======================================================`)
+  console.info(`✓ All rendered images are in: ${outDir}`)
+  console.info(`======================================================\n`)
 }
 
 main().catch(console.error)

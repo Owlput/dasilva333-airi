@@ -21,10 +21,16 @@ import { SUPPORTED_SPINE_VERSIONS } from './version'
 /** The 4.3 namespace is the declared shape; the older runtimes are cast to it (see header). */
 export type SpineRuntime = typeof spine43
 
+// The older packages share the 4.3 API for the members this driver uses; only
+// their type identities differ, so narrow each module once at this boundary.
+const spine40Runtime: unknown = spine40
+const spine41Runtime: unknown = spine41
+const spine42Runtime: unknown = spine42
+
 const RUNTIMES: Record<string, SpineRuntime> = {
-  '4.0': spine40 as unknown as SpineRuntime,
-  '4.1': spine41 as unknown as SpineRuntime,
-  '4.2': spine42 as unknown as SpineRuntime,
+  '4.0': spine40Runtime as SpineRuntime,
+  '4.1': spine41Runtime as SpineRuntime,
+  '4.2': spine42Runtime as SpineRuntime,
   '4.3': spine43,
 }
 
@@ -45,8 +51,8 @@ export function isRenderableSpineVersion(version: string): boolean {
 export function loadSpineRuntime(version: string): SpineRuntime {
   // The undetectable fallback stays the 4.2 runtime (the legacy rule), not the newest one: an
   // unknown-version skeleton was always rendered by the 4.2 bucket before 4.3 existed.
-  const runtime = RUNTIMES[version] ?? (spine42 as unknown as SpineRuntime)
-  const glTexture = runtime.GLTexture as unknown as { DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL?: boolean }
+  const runtime = RUNTIMES[version] ?? RUNTIMES['4.2']
+  const glTexture = runtime.GLTexture as { DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL?: boolean }
   glTexture.DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL = true
   return runtime
 }

@@ -1535,52 +1535,223 @@ export interface RefNode {
 }
 
 export const refNodes: RefNode[] = [
-  { name: 'J_hips', translation: [0, 0.9, 0], children: [1, 14, 17] },
-  { name: 'J_spine', translation: [0, 0.08, 0], children: [2] },
-  { name: 'J_chest', translation: [0, 0.12, 0], children: [3] },
-  { name: 'J_upperChest', translation: [0, 0.12, 0], children: [4, 6, 10] },
-  { name: 'J_neck', translation: [0, 0.13, 0], children: [5] },
-  { name: 'J_head', translation: [0, 0.08, 0] },
-  { name: 'J_leftShoulder', translation: [0.03, 0.1, 0], children: [7] },
-  { name: 'J_leftUpperArm', translation: [0.06, 0, 0], children: [8] },
-  { name: 'J_leftLowerArm', translation: [0.24, 0, 0], children: [9] },
-  { name: 'J_leftHand', translation: [0.22, 0, 0], children: [20, 23, 26, 29] },
-  { name: 'J_rightShoulder', translation: [-0.03, 0.1, 0], children: [11] },
-  { name: 'J_rightUpperArm', translation: [-0.06, 0, 0], children: [12] },
-  { name: 'J_rightLowerArm', translation: [-0.24, 0, 0], children: [13] },
-  { name: 'J_rightHand', translation: [-0.22, 0, 0], children: [32, 35, 38, 41] },
-  { name: 'J_leftUpperLeg', translation: [0.09, -0.02, 0], children: [15] },
-  { name: 'J_leftLowerLeg', translation: [0, -0.38, 0], children: [16] },
-  { name: 'J_leftFoot', translation: [0, -0.42, 0] },
-  { name: 'J_rightUpperLeg', translation: [-0.09, -0.02, 0], children: [18] },
-  { name: 'J_rightLowerLeg', translation: [0, -0.38, 0], children: [19] },
-  { name: 'J_rightFoot', translation: [0, -0.42, 0] },
-  { name: 'J_leftIndexProximal', translation: [0.09, 0, 0.025], children: [21] },
-  { name: 'J_leftIndexIntermediate', translation: [0.035, 0, 0], children: [22] },
-  { name: 'J_leftIndexDistal', translation: [0.025, 0, 0] },
-  { name: 'J_leftMiddleProximal', translation: [0.09, 0, 0.008], children: [24] },
-  { name: 'J_leftMiddleIntermediate', translation: [0.035, 0, 0], children: [25] },
-  { name: 'J_leftMiddleDistal', translation: [0.025, 0, 0] },
-  { name: 'J_leftRingProximal', translation: [0.09, 0, -0.008], children: [27] },
-  { name: 'J_leftRingIntermediate', translation: [0.035, 0, 0], children: [28] },
-  { name: 'J_leftRingDistal', translation: [0.025, 0, 0] },
-  { name: 'J_leftLittleProximal', translation: [0.09, 0, -0.024], children: [30] },
-  { name: 'J_leftLittleIntermediate', translation: [0.035, 0, 0], children: [31] },
-  { name: 'J_leftLittleDistal', translation: [0.025, 0, 0] },
-  { name: 'J_rightIndexProximal', translation: [-0.09, 0, 0.025], children: [33] },
-  { name: 'J_rightIndexIntermediate', translation: [-0.035, 0, 0], children: [34] },
-  { name: 'J_rightIndexDistal', translation: [-0.025, 0, 0] },
-  { name: 'J_rightMiddleProximal', translation: [-0.09, 0, 0.008], children: [36] },
-  { name: 'J_rightMiddleIntermediate', translation: [-0.035, 0, 0], children: [37] },
-  { name: 'J_rightMiddleDistal', translation: [-0.025, 0, 0] },
-  { name: 'J_rightRingProximal', translation: [-0.09, 0, -0.008], children: [39] },
-  { name: 'J_rightRingIntermediate', translation: [-0.035, 0, 0], children: [40] },
-  { name: 'J_rightRingDistal', translation: [-0.025, 0, 0] },
-  { name: 'J_rightLittleProximal', translation: [-0.09, 0, -0.024], children: [42] },
-  { name: 'J_rightLittleIntermediate', translation: [-0.035, 0, 0], children: [43] },
-  { name: 'J_rightLittleDistal', translation: [-0.025, 0, 0] },
-  { name: 'E_happy', translation: [0, 0, 0] },
-  { name: 'E_blink', translation: [0, 0, 0] },
+  {
+    name: 'J_hips',
+    translation: [0, 0.9, 0],
+    children: [1, 14, 17],
+  },
+  {
+    name: 'J_spine',
+    translation: [0, 0.08, 0],
+    children: [2],
+  },
+  {
+    name: 'J_chest',
+    translation: [0, 0.12, 0],
+    children: [3],
+  },
+  {
+    name: 'J_upperChest',
+    translation: [0, 0.12, 0],
+    children: [4, 6, 10],
+  },
+  {
+    name: 'J_neck',
+    translation: [0, 0.13, 0],
+    children: [5],
+  },
+  {
+    name: 'J_head',
+    translation: [0, 0.08, 0],
+  },
+  {
+    name: 'J_leftShoulder',
+    translation: [0.03, 0.1, 0],
+    children: [7],
+  },
+  {
+    name: 'J_leftUpperArm',
+    translation: [0.06, 0, 0],
+    children: [8],
+  },
+  {
+    name: 'J_leftLowerArm',
+    translation: [0.24, 0, 0],
+    children: [9],
+  },
+  {
+    name: 'J_leftHand',
+    translation: [0.22, 0, 0],
+    children: [20, 23, 26, 29],
+  },
+  {
+    name: 'J_rightShoulder',
+    translation: [-0.03, 0.1, 0],
+    children: [11],
+  },
+  {
+    name: 'J_rightUpperArm',
+    translation: [-0.06, 0, 0],
+    children: [12],
+  },
+  {
+    name: 'J_rightLowerArm',
+    translation: [-0.24, 0, 0],
+    children: [13],
+  },
+  {
+    name: 'J_rightHand',
+    translation: [-0.22, 0, 0],
+    children: [32, 35, 38, 41],
+  },
+  {
+    name: 'J_leftUpperLeg',
+    translation: [0.09, -0.02, 0],
+    children: [15],
+  },
+  {
+    name: 'J_leftLowerLeg',
+    translation: [0, -0.38, 0],
+    children: [16],
+  },
+  {
+    name: 'J_leftFoot',
+    translation: [0, -0.42, 0],
+  },
+  {
+    name: 'J_rightUpperLeg',
+    translation: [-0.09, -0.02, 0],
+    children: [18],
+  },
+  {
+    name: 'J_rightLowerLeg',
+    translation: [0, -0.38, 0],
+    children: [19],
+  },
+  {
+    name: 'J_rightFoot',
+    translation: [0, -0.42, 0],
+  },
+  {
+    name: 'J_leftIndexProximal',
+    translation: [0.09, 0, 0.025],
+    children: [21],
+  },
+  {
+    name: 'J_leftIndexIntermediate',
+    translation: [0.035, 0, 0],
+    children: [22],
+  },
+  {
+    name: 'J_leftIndexDistal',
+    translation: [0.025, 0, 0],
+  },
+  {
+    name: 'J_leftMiddleProximal',
+    translation: [0.09, 0, 0.008],
+    children: [24],
+  },
+  {
+    name: 'J_leftMiddleIntermediate',
+    translation: [0.035, 0, 0],
+    children: [25],
+  },
+  {
+    name: 'J_leftMiddleDistal',
+    translation: [0.025, 0, 0],
+  },
+  {
+    name: 'J_leftRingProximal',
+    translation: [0.09, 0, -0.008],
+    children: [27],
+  },
+  {
+    name: 'J_leftRingIntermediate',
+    translation: [0.035, 0, 0],
+    children: [28],
+  },
+  {
+    name: 'J_leftRingDistal',
+    translation: [0.025, 0, 0],
+  },
+  {
+    name: 'J_leftLittleProximal',
+    translation: [0.09, 0, -0.024],
+    children: [30],
+  },
+  {
+    name: 'J_leftLittleIntermediate',
+    translation: [0.035, 0, 0],
+    children: [31],
+  },
+  {
+    name: 'J_leftLittleDistal',
+    translation: [0.025, 0, 0],
+  },
+  {
+    name: 'J_rightIndexProximal',
+    translation: [-0.09, 0, 0.025],
+    children: [33],
+  },
+  {
+    name: 'J_rightIndexIntermediate',
+    translation: [-0.035, 0, 0],
+    children: [34],
+  },
+  {
+    name: 'J_rightIndexDistal',
+    translation: [-0.025, 0, 0],
+  },
+  {
+    name: 'J_rightMiddleProximal',
+    translation: [-0.09, 0, 0.008],
+    children: [36],
+  },
+  {
+    name: 'J_rightMiddleIntermediate',
+    translation: [-0.035, 0, 0],
+    children: [37],
+  },
+  {
+    name: 'J_rightMiddleDistal',
+    translation: [-0.025, 0, 0],
+  },
+  {
+    name: 'J_rightRingProximal',
+    translation: [-0.09, 0, -0.008],
+    children: [39],
+  },
+  {
+    name: 'J_rightRingIntermediate',
+    translation: [-0.035, 0, 0],
+    children: [40],
+  },
+  {
+    name: 'J_rightRingDistal',
+    translation: [-0.025, 0, 0],
+  },
+  {
+    name: 'J_rightLittleProximal',
+    translation: [-0.09, 0, -0.024],
+    children: [42],
+  },
+  {
+    name: 'J_rightLittleIntermediate',
+    translation: [-0.035, 0, 0],
+    children: [43],
+  },
+  {
+    name: 'J_rightLittleDistal',
+    translation: [-0.025, 0, 0],
+  },
+  {
+    name: 'E_happy',
+    translation: [0, 0, 0],
+  },
+  {
+    name: 'E_blink',
+    translation: [0, 0, 0],
+  },
 ]
 
 export const jointToNodeMap: Record<number, number> = {
@@ -1613,23 +1784,93 @@ export interface NodeBone {
 }
 
 export const NODE_BONES: NodeBone[] = [
-  { node: 1, parent: 0, hml: [3, 6], restDir: [0, 1, 0] }, // J_spine
-  { node: 2, parent: 1, hml: [6, 9], restDir: [0, 1, 0] }, // J_chest
-  { node: 3, parent: 2, hml: [9, 12], restDir: [0, 1, 0] }, // J_upperChest
-  { node: 4, parent: 3, hml: [12, 15], restDir: [0, 1, 0] }, // J_neck
+  {
+    node: 1,
+    parent: 0,
+    hml: [3, 6],
+    restDir: [0, 1, 0],
+  }, // J_spine
+  {
+    node: 2,
+    parent: 1,
+    hml: [6, 9],
+    restDir: [0, 1, 0],
+  }, // J_chest
+  {
+    node: 3,
+    parent: 2,
+    hml: [9, 12],
+    restDir: [0, 1, 0],
+  }, // J_upperChest
+  {
+    node: 4,
+    parent: 3,
+    hml: [12, 15],
+    restDir: [0, 1, 0],
+  }, // J_neck
   { node: 5, parent: 4, hml: null }, // J_head
-  { node: 6, parent: 3, hml: [13, 16], restDir: [1, 0, 0] }, // J_leftShoulder
-  { node: 7, parent: 6, hml: [16, 18], restDir: [1, 0, 0] }, // J_leftUpperArm
-  { node: 8, parent: 7, hml: [18, 20], restDir: [1, 0, 0] }, // J_leftLowerArm
+  {
+    node: 6,
+    parent: 3,
+    hml: [13, 16],
+    restDir: [1, 0, 0],
+  }, // J_leftShoulder
+  {
+    node: 7,
+    parent: 6,
+    hml: [16, 18],
+    restDir: [1, 0, 0],
+  }, // J_leftUpperArm
+  {
+    node: 8,
+    parent: 7,
+    hml: [18, 20],
+    restDir: [1, 0, 0],
+  }, // J_leftLowerArm
   { node: 9, parent: 8, hml: null }, // J_leftHand
-  { node: 10, parent: 3, hml: [14, 17], restDir: [-1, 0, 0] }, // J_rightShoulder
-  { node: 11, parent: 10, hml: [17, 19], restDir: [-1, 0, 0] }, // J_rightUpperArm
-  { node: 12, parent: 11, hml: [19, 21], restDir: [-1, 0, 0] }, // J_rightLowerArm
+  {
+    node: 10,
+    parent: 3,
+    hml: [14, 17],
+    restDir: [-1, 0, 0],
+  }, // J_rightShoulder
+  {
+    node: 11,
+    parent: 10,
+    hml: [17, 19],
+    restDir: [-1, 0, 0],
+  }, // J_rightUpperArm
+  {
+    node: 12,
+    parent: 11,
+    hml: [19, 21],
+    restDir: [-1, 0, 0],
+  }, // J_rightLowerArm
   { node: 13, parent: 12, hml: null }, // J_rightHand
-  { node: 14, parent: 0, hml: [1, 4], restDir: [0, -1, 0] }, // J_leftUpperLeg
-  { node: 15, parent: 14, hml: [4, 7], restDir: [0, -1, 0] }, // J_leftLowerLeg
+  {
+    node: 14,
+    parent: 0,
+    hml: [1, 4],
+    restDir: [0, -1, 0],
+  }, // J_leftUpperLeg
+  {
+    node: 15,
+    parent: 14,
+    hml: [4, 7],
+    restDir: [0, -1, 0],
+  }, // J_leftLowerLeg
   { node: 16, parent: 15, hml: null }, // J_leftFoot
-  { node: 17, parent: 0, hml: [2, 5], restDir: [0, -1, 0] }, // J_rightUpperLeg
-  { node: 18, parent: 17, hml: [5, 8], restDir: [0, -1, 0] }, // J_rightLowerLeg
+  {
+    node: 17,
+    parent: 0,
+    hml: [2, 5],
+    restDir: [0, -1, 0],
+  }, // J_rightUpperLeg
+  {
+    node: 18,
+    parent: 17,
+    hml: [5, 8],
+    restDir: [0, -1, 0],
+  }, // J_rightLowerLeg
   { node: 19, parent: 18, hml: null }, // J_rightFoot
 ]

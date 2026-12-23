@@ -1,5 +1,9 @@
+import type { Card, ccv3 } from '@proj-airi/ccc'
+
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
+
+export type OnboardingCardDraft = Card | ccv3.CharacterCardV3
 
 export type OnboardingArchitecture = 'local' | 'cloud'
 
@@ -32,7 +36,7 @@ export interface OnboardingV3DraftState {
   modules: ModuleBundleConfig
   personaCardId?: string
   personaSource?: 'preset' | 'import' | 'creator'
-  importedCardDraft?: any
+  importedCardDraft?: OnboardingCardDraft
   customCharacterAvatarUrl?: string
   customCharacterTags?: string[]
   customCharacterSeries?: string
@@ -40,8 +44,8 @@ export interface OnboardingV3DraftState {
   customCharacterGuidance?: string
   customCharacterProposals?: StoryProposalItem[]
   selectedProposalId?: string
-  customCharacterCardBundle?: any
-  customCharacterProposal?: any
+  customCharacterCardBundle?: OnboardingCardDraft
+  customCharacterProposal?: unknown
   vesselDisplayModelId?: string
   userName?: string
   userDescription?: string
@@ -267,7 +271,13 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     heartbeatsContextUsageMetrics: true,
     eventLedgerEnabled: true,
     eventLedgerSampleDepth: 6,
-    eventLedgerDomains: ['vision', 'tools', 'chat', 'memory', 'discord'],
+    eventLedgerDomains: [
+      'vision',
+      'tools',
+      'chat',
+      'memory',
+      'discord',
+    ],
     smartSilenceDirectiveEnabled: true,
     memoryShortTermEnabled: true,
     memoryShortTermWindowSize: 3,
@@ -312,7 +322,12 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
       state.value.modules.proactivity = Boolean(state.value.modules.sensory)
     }
     if (state.value.modules.vision === undefined) {
-      state.value.modules.vision = ['casual', 'muse', 'swiss-army', 'performer'].includes(state.value.experienceArchetype)
+      state.value.modules.vision = [
+        'casual',
+        'muse',
+        'swiss-army',
+        'performer',
+      ].includes(state.value.experienceArchetype)
     }
   }
   if (!state.value.personaCardId) {
@@ -364,7 +379,9 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
         ...ARCHETYPE_MODULE_PRESETS[state.value.experienceArchetype || 'casual'],
       }
     }
-    state.value.modules[key] = enabled !== undefined ? enabled : !state.value.modules[key]
+    state.value.modules[key] = enabled !== undefined
+      ? enabled
+      : !state.value.modules[key]
   }
 
   function setUserProfile(profile: {
@@ -407,7 +424,7 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
   function setPersona(persona: {
     cardId?: string
     source?: 'preset' | 'import' | 'creator'
-    importedCardDraft?: any
+    importedCardDraft?: OnboardingCardDraft
   }) {
     if (persona.cardId !== undefined)
       state.value.personaCardId = persona.cardId
@@ -425,8 +442,8 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     guidance?: string
     proposals?: StoryProposalItem[]
     selectedProposalId?: string
-    cardBundle?: any
-    proposal?: any
+    cardBundle?: OnboardingCardDraft
+    proposal?: unknown
   }) {
     if (creator.avatarUrl !== undefined)
       state.value.customCharacterAvatarUrl = creator.avatarUrl

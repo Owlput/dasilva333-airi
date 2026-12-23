@@ -1,8 +1,27 @@
 import type { Live2DFactoryContext, Middleware } from 'pixi-live2d-display/cubism4'
 
-function tryEncode(obj: any, prop: string | number) {
-  if (obj?.[prop] && typeof obj[prop] === 'string') {
-    obj[prop] = encodeURI(obj[prop])
+interface Live2DFileReference {
+  file?: string
+  File?: string
+}
+
+interface SanitizableModelSettings {
+  moc?: string
+  physics?: string
+  url?: string
+  textures?: unknown[]
+  motions?: Record<string, unknown>
+  expressions?: unknown
+  [key: string]: unknown
+}
+
+function tryEncode(obj: object | null | undefined, prop: string | number) {
+  if (!obj)
+    return
+  const record = obj as Record<string | number, unknown>
+  const value = record[prop]
+  if (typeof value === 'string' && value) {
+    record[prop] = encodeURI(value)
   }
 }
 
@@ -12,7 +31,7 @@ export const live2dEncodeFilenamesMiddleware: Middleware<Live2DFactoryContext> =
     return next()
 
   // Be skeptical
-  const settings = context.source.settings as any
+  const settings = context.source.settings as SanitizableModelSettings | null | undefined
   if (!settings)
     return next()
 
@@ -23,11 +42,12 @@ export const live2dEncodeFilenamesMiddleware: Middleware<Live2DFactoryContext> =
       if (Array.isArray(motions)) {
         for (const motion of motions) {
           if (motion && typeof motion === 'object') {
-            if (typeof motion.file === 'string' && motion.file.trim() === '') {
-              delete motion.file
+            const reference = motion as Live2DFileReference
+            if (typeof reference.file === 'string' && reference.file.trim() === '') {
+              delete reference.file
             }
-            if (typeof motion.File === 'string' && motion.File.trim() === '') {
-              delete motion.File
+            if (typeof reference.File === 'string' && reference.File.trim() === '') {
+              delete reference.File
             }
           }
         }
@@ -37,13 +57,14 @@ export const live2dEncodeFilenamesMiddleware: Middleware<Live2DFactoryContext> =
 
   // In-memory sanitization of expressions without shifting indices
   if (settings.expressions && Array.isArray(settings.expressions)) {
-    for (const exp of settings.expressions) {
-      if (exp && typeof exp === 'object') {
-        if (typeof exp.file === 'string' && exp.file.trim() === '') {
-          delete exp.file
+    for (const expression of settings.expressions) {
+      if (expression && typeof expression === 'object') {
+        const reference = expression as Live2DFileReference
+        if (typeof reference.file === 'string' && reference.file.trim() === '') {
+          delete reference.file
         }
-        if (typeof exp.File === 'string' && exp.File.trim() === '') {
-          delete exp.File
+        if (typeof reference.File === 'string' && reference.File.trim() === '') {
+          delete reference.File
         }
       }
     }

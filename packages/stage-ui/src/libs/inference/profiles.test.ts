@@ -47,7 +47,11 @@ function memoryStorage(): ProviderStorage {
   const written = new Map<string, unknown>()
   return {
     async get<T>(key: string) { return written.get(key) as T | undefined },
-    async keys() { return [...written.keys()] },
+    async keys() {
+      return [
+        ...written.keys(),
+      ]
+    },
     async remove(key: string) { written.delete(key) },
     async set<T>(key: string, value: T) { written.set(key, value) },
   }
@@ -57,15 +61,40 @@ function memoryStorage(): ProviderStorage {
 function registerWithProfiles(id: string) {
   const store = createProfileStore(memoryStorage(), {
     fields: [
-      { id: 'baseUrl', label: 'Base URL', kind: 'string', required: true },
-      { id: 'apiKey', label: 'API key', kind: 'string', required: true, secret: true },
+      {
+        id: 'baseUrl',
+        label: 'Base URL',
+        kind: 'string',
+        required: true,
+      },
+      {
+        id: 'apiKey',
+        label: 'API key',
+        kind: 'string',
+        required: true,
+        secret: true,
+      },
     ],
   })
 
   registerProvider({
     manifest: manifest(id),
-    load: () => ({ manifest: manifest(id), terminate: () => {}, invoke: () => { throw new Error('unused') }, ...store }),
-    settings: { fields: [{ id: 'baseUrl', label: 'Base URL', kind: 'string', required: true }] },
+    load: () => ({
+      manifest: manifest(id),
+      terminate: () => {},
+      invoke: () => { throw new Error('unused') },
+      ...store,
+    }),
+    settings: {
+      fields: [
+        {
+          id: 'baseUrl',
+          label: 'Base URL',
+          kind: 'string',
+          required: true,
+        },
+      ],
+    },
   })
 }
 
@@ -73,8 +102,21 @@ function registerWithProfiles(id: string) {
 function registerWithoutProfiles(id: string) {
   registerProvider({
     manifest: manifest(id),
-    load: () => ({ manifest: manifest(id), terminate: () => {}, invoke: () => { throw new Error('unused') } }),
-    settings: { fields: [{ id: 'baseUrl', label: 'Base URL', kind: 'string', required: true }] },
+    load: () => ({
+      manifest: manifest(id),
+      terminate: () => {},
+      invoke: () => { throw new Error('unused') },
+    }),
+    settings: {
+      fields: [
+        {
+          id: 'baseUrl',
+          label: 'Base URL',
+          kind: 'string',
+          required: true,
+        },
+      ],
+    },
   })
 }
 
@@ -104,12 +146,20 @@ describe('provider profiles, as the app sees them', () => {
     expect(saved.ok).toBe(true)
     expect(saved.ok && saved.profile).toEqual({ id, displayName: 'Work' })
 
-    expect(await listProfiles('stub-asr')).toEqual([{ id, displayName: 'Work' }])
+    expect(await listProfiles('stub-asr')).toEqual([
+      { id, displayName: 'Work' },
+    ])
 
     // The secret is the provider's, so it is not echoed back to the form.
-    expect(await readProfile('stub-asr', id)).toEqual({ ok: true, values: { baseUrl: 'https://a.example' } })
+    expect(await readProfile('stub-asr', id)).toEqual({
+      ok: true,
+      values: { baseUrl: 'https://a.example' },
+    })
 
-    expect(await removeProfile('stub-asr', id)).toEqual({ ok: true, profile: { id } })
+    expect(await removeProfile('stub-asr', id)).toEqual({
+      ok: true,
+      profile: { id },
+    })
     expect(await listProfiles('stub-asr')).toEqual([])
   })
 

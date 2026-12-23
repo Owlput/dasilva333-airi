@@ -20,7 +20,7 @@ const { cfOAuthTokens, cfAccountId, cfApiToken, isAuthenticating, isAuthenticate
 const selectedPath = ref<'new' | 'returning'>(isAuthenticated.value ? 'returning' : 'new')
 
 // Platform detection: Electron desktop (isTamagotchi) supports native 1-click localhost PKCE server
-const isElectron = typeof window !== 'undefined' && Boolean((window as any).electron)
+const isElectron = typeof window !== 'undefined' && Boolean((window as unknown).electron)
 
 // Auth method tabs ('auto' is default for Electron; 'token' for Web/Mobile)
 const authMethod = ref<'auto' | 'token' | 'oauth'>(isElectron ? 'auto' : 'token')
@@ -64,7 +64,7 @@ async function handleConnectApiToken() {
     tokenInput.value = ''
     await restoreVaultCredentials()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to verify Cloudflare API token')
   }
   finally {
@@ -78,7 +78,7 @@ async function handleStartOAuth() {
     toast.success('Successfully connected to Cloudflare!')
     await restoreVaultCredentials()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Cloudflare authentication failed')
   }
 }
@@ -96,7 +96,7 @@ async function handleManualCodeSubmit() {
     manualCodeInput.value = ''
     await restoreVaultCredentials()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to exchange authorization code')
   }
   finally {

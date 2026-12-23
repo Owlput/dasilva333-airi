@@ -12,12 +12,20 @@ import { parseSpineActToken } from './act'
 
 describe('parseSpineActToken', () => {
   it('parses a quoted emotion', () => {
-    expect(parseSpineActToken('<|ACT:emotion="happy"|>')).toEqual({ actions: [{ kind: 'emotion', key: 'happy' }] })
+    expect(parseSpineActToken('<|ACT:emotion="happy"|>')).toEqual({
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
+    })
   })
 
   it('parses a quoted motion and a bare-number motion key', () => {
-    expect(parseSpineActToken('<|ACT:motion="wave.jump"|>')?.actions).toEqual([{ kind: 'motion', key: 'wave.jump' }])
-    expect(parseSpineActToken('<|ACT:motion=3|>')?.actions).toEqual([{ kind: 'motion', key: '3' }])
+    expect(parseSpineActToken('<|ACT:motion="wave.jump"|>')?.actions).toEqual([
+      { kind: 'motion', key: 'wave.jump' },
+    ])
+    expect(parseSpineActToken('<|ACT:motion=3|>')?.actions).toEqual([
+      { kind: 'motion', key: '3' },
+    ])
   })
 
   it('parses the combined form with per-action modifiers', () => {
@@ -32,15 +40,21 @@ describe('parseSpineActToken', () => {
     expect(parseSpineActToken('<|ACT:emotion="angry" intensity=3|>')?.actions?.[0]?.intensity).toBe(1)
     // A negative duration is not a hold; the modifier drops and the action stays.
     const token = parseSpineActToken('<|ACT:emotion="sad" duration="-5"|>')
-    expect(token?.actions).toEqual([{ kind: 'emotion', key: 'sad' }])
+    expect(token?.actions).toEqual([
+      { kind: 'emotion', key: 'sad' },
+    ])
   })
 
   it('drops unknown verbs without letting their modifiers leak', () => {
     const parsed = parseSpineActToken('<|ACT:costume="school" emotion="happy"|>')
-    expect(parsed?.actions).toEqual([{ kind: 'emotion', key: 'happy' }])
+    expect(parsed?.actions).toEqual([
+      { kind: 'emotion', key: 'happy' },
+    ])
     // A modifier consumed by a dropped verb is gone: `intensity` belongs to the dropped `expression` verb.
     const leaked = parseSpineActToken('<|ACT:expression="smile" intensity="0.9" emotion="neutral"|>')
-    expect(leaked?.actions).toEqual([{ kind: 'emotion', key: 'neutral' }])
+    expect(leaked?.actions).toEqual([
+      { kind: 'emotion', key: 'neutral' },
+    ])
   })
 
   it('refuses an unquoted word value whole', () => {

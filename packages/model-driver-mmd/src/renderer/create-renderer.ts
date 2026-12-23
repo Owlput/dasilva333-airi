@@ -31,6 +31,7 @@ import type { MMDProfileBody } from '../profile'
 import type { StoredMMD } from '../storage'
 import type { MMDCatalogue, MMDLoadOutcome, MMDProfileOutcome, MMDRenderer, MMDRendererState } from './interface'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   GazeMode as Gaze,
   RendererMountReadinessState as Readiness,
@@ -239,9 +240,7 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
         ok: false,
         refusal: {
           code: 'internal',
-          message: error instanceof Error
-            ? error.message
-            : 'The MMD package could not be parsed',
+          message: errorMessageFrom(error) ?? ('The MMD package could not be parsed'),
         },
       }
     }

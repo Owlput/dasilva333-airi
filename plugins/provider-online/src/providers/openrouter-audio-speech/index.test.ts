@@ -14,7 +14,17 @@ function sseStream(events: string[]): ReadableStream<Uint8Array> {
 }
 
 // 'AQID' is base64 for the three bytes 0x01 0x02 0x03.
-const audioDelta = (data: string) => `data: ${JSON.stringify({ choices: [{ delta: { audio: { data } } }] })}\n\n`
+function audioDelta(data: string) {
+  return `data: ${JSON.stringify({
+    choices: [
+      {
+        delta: {
+          audio: { data },
+        },
+      },
+    ],
+  })}\n\n`
+}
 
 describe('providerOpenRouterAudioSpeech', () => {
   afterEach(() => {
@@ -23,8 +33,14 @@ describe('providerOpenRouterAudioSpeech', () => {
 
   it('asks for a streamed audio completion and returns a playable WAV', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(
-      sseStream([audioDelta('AQID'), 'data: [DONE]\n\n']),
-      { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+      sseStream([
+        audioDelta('AQID'),
+        'data: [DONE]\n\n',
+      ]),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      },
     ))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -62,7 +78,10 @@ describe('providerOpenRouterAudioSpeech', () => {
   it('skips malformed SSE chunks instead of dropping the whole clip', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
-      sseStream(['data: not-json\n\n', audioDelta('AQID')]),
+      sseStream([
+        'data: not-json\n\n',
+        audioDelta('AQID'),
+      ]),
       { status: 200 },
     )))
 

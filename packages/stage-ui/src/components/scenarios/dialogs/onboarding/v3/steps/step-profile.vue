@@ -21,7 +21,15 @@ const { t } = useI18n()
 const draft = useOnboardingV3Draft()
 const userProfileStore = useSettingsUserProfile()
 
-const DEFAULT_NAMES = new Set(['Richy', 'Richie', 'Dave', 'Maya', 'Elena', 'User', ''])
+const DEFAULT_NAMES = new Set([
+  'Richy',
+  'Richie',
+  'Dave',
+  'Maya',
+  'Elena',
+  'User',
+  '',
+])
 
 // Seed draft if not already initialized
 if (!draft.state.userName) {

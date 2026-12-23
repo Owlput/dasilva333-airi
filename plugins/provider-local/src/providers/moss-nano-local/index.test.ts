@@ -23,7 +23,7 @@ describe('providerMossNanoLocal', () => {
       attentionBackend: 'sdpa',
       samplingMode: 'fixed',
       voiceCloneMaxTokens: 75,
-    }) as unknown as {
+    }) as {
       speech: () => { baseURL?: string, model?: string, fetch?: unknown }
     }
     const speech = provider.speech()

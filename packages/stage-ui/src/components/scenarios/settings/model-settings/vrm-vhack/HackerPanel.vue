@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { ARTISTRY_PRESET_GROUPS, artistryGenerateHeadless } from '@proj-airi/stage-shared'
 import { useModelStore } from '@proj-airi/stage-ui-three'
@@ -6,7 +7,6 @@ import { Button } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
-// @ts-ignore
 import * as THREE from 'three'
 
 import { getArtistryDriver, listArtistryDrivers } from '../../../../../libs/artistry/catalog'
@@ -14,6 +14,101 @@ import { useArtistryStore } from '../../../../../stores/modules/artistry'
 import { useArtistryProviderSettingsStore } from '../../../../../stores/modules/artistry-provider-settings'
 import { useSettings } from '../../../../../stores/settings'
 import { useVHackStore } from '../../../../../stores/vhack'
+
+interface VrmPanelTextureImage {
+  uuid?: string
+  src?: string
+  width: number
+  height: number
+}
+
+type VrmPanelTexture = THREE.Texture<VrmPanelTextureImage>
+
+/** Material properties this panel edits, on top of the standard three.js material. */
+interface VrmPanelMaterial extends THREE.Material {
+  map?: VrmPanelTexture | null
+  shadeMultiplyTexture?: VrmPanelTexture | null
+  rimMultiplyTexture?: VrmPanelTexture | null
+  sphereAddTexture?: VrmPanelTexture | null
+  rimWidthFactor?: number
+  shadingShiftFactor?: number
+  shadingToonyFactor?: number
+  rimWidth?: number
+  shadeShift?: number
+  shadeToony?: number
+  uniforms?: Record<string, { value?: number } | undefined>
+}
+
+/** A scene node that may carry one or several materials. */
+interface VrmPanelMesh extends THREE.Object3D {
+  material?: VrmPanelMaterial | VrmPanelMaterial[]
+}
+
+interface NodeRef {
+  name: string
+  uuid: string
+  node: VrmPanelMesh
+}
+
+interface NodeItem extends NodeRef {
+  matName: string
+  type: string
+  visible: boolean
+}
+
+interface TextureDeckItem {
+  id: number
+  name: string
+  type: string
+  url: string
+  texture: VrmPanelTexture
+  hint?: string
+}
+
+interface HackerSnapshot {
+  visible: boolean
+  props?: {
+    rimWidth: number
+    shadeShift: number
+    shadeToony: number
+    map: VrmPanelTexture | null | undefined
+  }
+}
+
+interface GltfNodeJson {
+  name?: string
+  mesh?: number
+  scale?: number[]
+}
+
+interface GltfMeshJson {
+  name?: string
+  primitives: Array<{ material?: number }>
+}
+
+interface GltfJson {
+  nodes: GltfNodeJson[]
+  meshes: GltfMeshJson[]
+  images: Array<{ bufferView?: number }>
+  bufferViews: Array<{ byteOffset: number, byteLength: number }>
+  materials?: Array<Record<string, unknown>>
+}
+
+interface WorkflowGraphNode {
+  _meta?: { title?: string }
+  class_type?: string
+  inputs?: Record<string, unknown>
+}
+
+function traverseVrm(scene: THREE.Object3D, callback: (node: VrmPanelMesh) => void) {
+  scene.traverse(node => callback(node as VrmPanelMesh))
+}
+
+function getNodeMaterials(node: VrmPanelMesh): VrmPanelMaterial[] {
+  if (!node.material)
+    return []
+  return Array.isArray(node.material) ? node.material : [node.material]
+}
 
 const settingsStore = useSettings()
 
@@ -29,9 +124,8 @@ const activeTab = ref<'tree' | 'material' | 'texture'>('tree')
 const scrollContainer = ref<HTMLElement | null>(null)
 
 // Selected State
-const selectedMesh = ref<any>(null)
-const selectedMaterial = ref<any>(null)
-const lastSelectedTextureItem = ref<any>(null)
+const selectedMaterial = ref<VrmPanelMaterial | null>(null)
+const lastSelectedTextureItem = ref<TextureDeckItem | null>(null)
 
 // AI Comparison State
 const sourceTextureUrl = ref<string | null>(null)
@@ -98,7 +192,7 @@ function injectPreset(text: string) {
   showPresets.value = false
 }
 
-function getGltfImageIndex(texture: any) {
+function getGltfImageIndex(texture: VrmPanelTexture | null | undefined) {
   if (!activeVrmParser.value || !texture)
     return null
   const assoc = activeVrmParser.value.associations.get(texture)
@@ -110,7 +204,7 @@ function getGltfImageIndex(texture: any) {
   return null
 }
 
-function getGltfNodeIndex(node: any, gltf?: any) {
+function getGltfNodeIndex(node: VrmPanelMesh, gltf?: GltfJson) {
   if (!activeVrmParser.value || !node)
     return null
   const assoc = activeVrmParser.value.associations.get(node)
@@ -127,19 +221,19 @@ function getGltfNodeIndex(node: any, gltf?: any) {
     const normSceneName = normalize(sceneName)
 
     // Stage 1: Match against GLTF Node Names
-    const nodeIdx = gltf.nodes.findIndex((n: any) => n.name && normalize(stripSuffix(n.name)) === normSceneName)
+    const nodeIdx = gltf.nodes.findIndex(n => n.name && normalize(stripSuffix(n.name)) === normSceneName)
     if (nodeIdx !== -1)
       return nodeIdx
 
     // Stage 2: Match against GLTF Mesh Names (Accounts for Gura-style renaming)
-    const meshIdx = gltf.nodes.findIndex((n: any) => {
+    const meshIdx = gltf.nodes.findIndex((n) => {
       if (n.mesh === undefined)
         return false
       const mesh = gltf.meshes[n.mesh]
       return mesh && mesh.name && normalize(stripSuffix(mesh.name)) === normSceneName
     })
     if (meshIdx !== -1) {
-      console.info(`[VHACK] Mesh-Layer Match: Scene "${node.name}" -> Mesh "${gltf.meshes[gltf.nodes[meshIdx].mesh].name}" (Node ${meshIdx})`)
+      console.info(`[VHACK] Mesh-Layer Match: Scene "${node.name}" -> Mesh "${gltf.meshes[gltf.nodes[meshIdx].mesh!].name}" (Node ${meshIdx})`)
       return meshIdx
     }
   }
@@ -147,7 +241,7 @@ function getGltfNodeIndex(node: any, gltf?: any) {
   return null
 }
 
-function getTextureUrl(tex: any) {
+function getTextureUrl(tex: VrmPanelTexture | null | undefined) {
   if (!tex || !tex.image)
     return null
   try {
@@ -163,7 +257,7 @@ function getTextureUrl(tex: any) {
       return canvas.toDataURL()
     }
   }
-  catch (e) {}
+  catch {}
   return null
 }
 
@@ -171,11 +265,13 @@ function getTextureUrl(tex: any) {
 function takeGlobalSnapshot() {
   if (!activeVrm.value)
     return
-  activeVrm.value.scene.traverse((node: any) => {
+  traverseVrm(activeVrm.value.scene, (node) => {
     if (!vhackStore.snapshotMap.has(node.uuid)) {
-      const snap: any = { visible: node.visible }
+      const snap: HackerSnapshot = { visible: node.visible }
       if (node.material) {
-        const mat = Array.isArray(node.material) ? node.material[0] : node.material
+        const mat = Array.isArray(node.material)
+          ? node.material[0]
+          : node.material
         snap.props = {
           rimWidth: mat.rimWidthFactor ?? mat.rimWidth ?? mat.uniforms?.rimWidth?.value ?? 0,
           shadeShift: mat.shadingShiftFactor ?? mat.shadeShift ?? mat.uniforms?.shadingShift?.value ?? 0,
@@ -196,18 +292,18 @@ watch(() => driverSettings.value.activeWorkflow, (workflowId) => {
     return
   const saved = driverSettings.value.workflows
   const workflow = Array.isArray(saved)
-    ? (saved as Array<{ id: string, exposedFields?: Record<string, string[]>, workflow?: Record<string, any> }>).find(entry => entry.id === workflowId)
+    ? (saved as Array<{ id: string, exposedFields?: Record<string, string[]>, workflow?: Record<string, unknown> }>).find(entry => entry.id === workflowId)
     : undefined
-  const graph = workflow?.workflow
+  const graph = workflow?.workflow as Record<string, WorkflowGraphNode> | undefined
   if (!graph)
     return
 
-  const example: Record<string, any> = {}
+  const example: Record<string, Record<string, unknown>> = {}
   for (const [nodeTitle, fields] of Object.entries(workflow?.exposedFields ?? {})) {
     example[nodeTitle] = {}
     for (const field of fields) {
       const nodeId = Object.keys(graph).find(id => (graph[id]._meta?.title || graph[id].class_type) === nodeTitle)
-      example[nodeTitle][field] = nodeId ? graph[nodeId].inputs[field] : '...'
+      example[nodeTitle][field] = nodeId ? graph[nodeId].inputs?.[field] : '...'
     }
   }
   aiOptions.value = JSON.stringify(example, null, 2)
@@ -217,10 +313,12 @@ watch(() => driverSettings.value.activeWorkflow, (workflowId) => {
 const nodes = computed(() => {
   if (!activeVrm.value)
     return []
-  const result: any[] = []
-  activeVrm.value.scene.traverse((node: any) => {
+  const result: NodeItem[] = []
+  traverseVrm(activeVrm.value.scene, (node) => {
     if (node.type === 'Mesh' || node.type === 'SkinnedMesh') {
-      const mat = Array.isArray(node.material) ? node.material[0] : node.material
+      const mat = Array.isArray(node.material)
+        ? node.material[0]
+        : node.material
       const matName = mat ? mat.name : 'No Material'
 
       const searchTerm = nodeFilter.value.toLowerCase()
@@ -241,7 +339,7 @@ const nodes = computed(() => {
   return result
 })
 
-function toggleVisibility(item: any, event?: MouseEvent) {
+function toggleVisibility(item: NodeItem, event?: MouseEvent) {
   if (event?.ctrlKey) {
     vhackStore.focusNode(item.uuid, nodes.value)
   }
@@ -250,13 +348,9 @@ function toggleVisibility(item: any, event?: MouseEvent) {
   }
 }
 
-function selectNode(item: any) {
+function selectNode(item: NodeRef) {
   vhackStore.selectedNodeName = item.name
-  selectedMesh.value = item.node
-  let mat: any = null
-  if (Array.isArray(item.node.material))
-    mat = item.node.material[0]
-  else mat = item.node.material
+  const mat = getNodeMaterials(item.node)[0] ?? null
   if (mat) {
     selectedMaterial.value = mat
     vhackStore.selectedMaterialName = mat.name
@@ -269,7 +363,7 @@ function selectNode(item: any) {
 function updateProp(prop: string, value: number) {
   if (!selectedMaterial.value)
     return
-  const mat = selectedMaterial.value as any
+  const mat = selectedMaterial.value
   if (prop === 'rimWidth') {
     if ('rimWidthFactor' in mat)
       mat.rimWidthFactor = value
@@ -304,13 +398,20 @@ const currentTextureNodes = computed(() => {
   const targetIdx = getGltfImageIndex(tex)
   const targetFingerprint = tex.image?.uuid || tex.image?.src || tex.uuid
 
-  const result: any[] = []
-  activeVrm.value.scene.traverse((node: any) => {
+  const result: Array<{ name: string, uuid: string }> = []
+  traverseVrm(activeVrm.value.scene, (node) => {
     if (node.material) {
-      const mats = Array.isArray(node.material) ? node.material : [node.material]
-      mats.forEach((m: any) => {
+      const mats = Array.isArray(node.material)
+        ? node.material
+        : [node.material]
+      mats.forEach((m) => {
         // Check ALL texture slots for a shared GLTF source or image identity
-        const slots = [m.map, m.shadeMultiplyTexture, m.rimMultiplyTexture, m.sphereAddTexture]
+        const slots = [
+          m.map,
+          m.shadeMultiplyTexture,
+          m.rimMultiplyTexture,
+          m.sphereAddTexture,
+        ]
         const hasMatch = slots.some((s) => {
           if (!s)
             return false
@@ -334,17 +435,19 @@ const currentTextureNodes = computed(() => {
 })
 
 // Texture Deck Logic
-const textureList = ref<{ id: number, name: string, type: string, url: string, texture: any }[]>([])
+const textureList = ref<TextureDeckItem[]>([])
 
 function extractTextures() {
   if (!activeVrm.value)
     return
-  const found = new Map<number | string, { tex: any, type: string, nodeName: string }>()
+  const found = new Map<number | string, { tex: VrmPanelTexture, type: string, nodeName: string }>()
 
-  activeVrm.value.scene.traverse((node: any) => {
+  traverseVrm(activeVrm.value.scene, (node) => {
     if (node.material) {
-      const mats = Array.isArray(node.material) ? node.material : [node.material]
-      mats.forEach((m: any) => {
+      const mats = Array.isArray(node.material)
+        ? node.material
+        : [node.material]
+      mats.forEach((m) => {
         const slots = [
           { tex: m.map, type: 'Main' },
           { tex: m.shadeMultiplyTexture, type: 'Shade' },
@@ -355,7 +458,9 @@ function extractTextures() {
           if (!slot.tex)
             return
           const idx = getGltfImageIndex(slot.tex)
-          const key = idx !== null ? idx : (slot.tex.image?.uuid || slot.tex.image?.src || slot.tex.uuid)
+          const key = idx !== null
+            ? idx
+            : (slot.tex.image?.uuid || slot.tex.image?.src || slot.tex.uuid)
           if (!found.has(key)) {
             found.set(key, { tex: slot.tex, type: slot.type, nodeName: node.name })
           }
@@ -376,14 +481,16 @@ function extractTextures() {
   })
 }
 
-function findAssociatedNodes(texture: any) {
+function findAssociatedNodes(texture: VrmPanelTexture) {
   if (!activeVrm.value)
     return []
-  const result: any[] = []
-  activeVrm.value.scene.traverse((node: any) => {
+  const result: NodeRef[] = []
+  traverseVrm(activeVrm.value.scene, (node) => {
     if (node.material) {
-      const mats = Array.isArray(node.material) ? node.material : [node.material]
-      const usesTexture = mats.some((m: any) => m.map === texture || m.shadeMultiplyTexture === texture || m.rimMultiplyTexture === texture || m.sphereAddTexture === texture)
+      const mats = Array.isArray(node.material)
+        ? node.material
+        : [node.material]
+      const usesTexture = mats.some(m => m.map === texture || m.shadeMultiplyTexture === texture || m.rimMultiplyTexture === texture || m.sphereAddTexture === texture)
       if (usesTexture)
         result.push({ name: node.name || 'Unnamed Mesh', node, uuid: node.uuid })
     }
@@ -397,7 +504,7 @@ const associatedNodesForTexture = computed(() => {
   return findAssociatedNodes(lastSelectedTextureItem.value.texture)
 })
 
-function selectTexture(item: any) {
+function selectTexture(item: TextureDeckItem) {
   lastSelectedTextureItem.value = item
   if (!aiPrompt.value)
     aiPrompt.value = `Stylize the ${item.name} texture...`
@@ -410,7 +517,10 @@ function selectTexture(item: any) {
     jumpToNode(associated[0])
 }
 
-function jumpToNode(nodeItem: any) { selectNode(nodeItem); activeTab.value = 'material' }
+function jumpToNode(nodeItem: NodeRef) {
+  selectNode(nodeItem)
+  activeTab.value = 'material'
+}
 
 // Unified Artistry Generation
 async function generateAndSwap() {
@@ -437,11 +547,11 @@ async function generateAndSwap() {
     const ctx = canvas.getContext('2d')
     if (!ctx)
       throw new Error('Failed to create canvas context')
-    ctx.drawImage(img, 0, 0)
+    ctx.drawImage(img as CanvasImageSource, 0, 0)
     const base64Data = canvas.toDataURL('image/jpeg', 0.8).split(',')[1]
 
     // 2. Call Headless Artistry Bridge
-    let options: Record<string, any> = {}
+    let options: Record<string, unknown> = {}
     try {
       options = JSON.parse(aiOptions.value || '{}')
     }
@@ -470,7 +580,9 @@ async function generateAndSwap() {
       vhackStore.generationProgress = 90
       vhackStore.generationActionLabel = 'Applying Result'
 
-      const newUrl = result.base64.startsWith('data:') ? result.base64 : `data:image/png;base64,${result.base64}`
+      const newUrl = result.base64.startsWith('data:')
+        ? result.base64
+        : `data:image/png;base64,${result.base64}`
 
       // Capture reference to target before swap
       const targetTex = selectedMaterial.value?.map
@@ -492,8 +604,8 @@ async function generateAndSwap() {
       vhackStore.lastGenerationError = aiError.value
     }
   }
-  catch (e: any) {
-    aiError.value = e.message || 'Generation failed'
+  catch (e: unknown) {
+    aiError.value = (errorMessageFrom(e) || String(e)) || 'Generation failed'
     vhackStore.lastGenerationError = aiError.value
   }
   finally {
@@ -548,7 +660,7 @@ async function handleManualUpload(event: Event) {
   reader.readAsDataURL(file)
 }
 
-function swapTextureByRef(url: string, targetRef?: any) {
+function swapTextureByRef(url: string, targetRef?: VrmPanelTexture | null) {
   console.info('>>> [VHACK] Starting swap sequence (NUCLEAR)...', { url: `${url.substring(0, 40)}...`, targetRef })
   const target = targetRef || selectedMaterial.value?.map
   if (!target || !activeVrm.value)
@@ -558,14 +670,15 @@ function swapTextureByRef(url: string, targetRef?: any) {
   const targetFingerprint = target.image?.uuid || target.image?.src || target.uuid
 
   const loader = new THREE.TextureLoader()
-  loader.load(url, (tex: any) => {
+  loader.load(url, (loaded: THREE.Texture) => {
+    const tex = loaded as VrmPanelTexture
     const img = tex.image
     const canvas = document.createElement('canvas')
     canvas.width = img.width
     canvas.height = img.height
     const ctx = canvas.getContext('2d')
     if (ctx) {
-      ctx.drawImage(img, 0, 0)
+      ctx.drawImage(img as CanvasImageSource, 0, 0)
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
       const data = imageData.data
 
@@ -573,25 +686,34 @@ function swapTextureByRef(url: string, targetRef?: any) {
       let blackCount = 0
       const tolerance = 8 // Key out anything darker than 8/255 (approx 3% gray)
       for (let i = 0; i < data.length; i += 4) {
-        const r = data[i]; const g = data[i + 1]; const b = data[i + 2]
+        const r = data[i]
+        const g = data[i + 1]
+        const b = data[i + 2]
         if (r <= tolerance && g <= tolerance && b <= tolerance) {
           data[i + 3] = 0
           blackCount++
         }
       }
       if (blackCount > 0) {
-        console.log(`[VHACK] Alpha Patch: Keyed out ${blackCount} black pixels.`)
+        console.info(`[VHACK] Alpha Patch: Keyed out ${blackCount} black pixels.`)
         ctx.putImageData(imageData, 0, 0)
         tex.image = canvas
       }
     }
 
-    activeVrm.value!.scene.traverse((node: any) => {
+    traverseVrm(activeVrm.value!.scene, (node) => {
       if (node.material) {
-        const materials = Array.isArray(node.material) ? node.material : [node.material]
-        materials.forEach((mat: any) => {
+        const materials = Array.isArray(node.material)
+          ? node.material
+          : [node.material]
+        materials.forEach((mat) => {
           let updated = false
-          const slots = ['map', 'shadeMultiplyTexture', 'rimMultiplyTexture', 'sphereAddTexture']
+          const slots = [
+            'map',
+            'shadeMultiplyTexture',
+            'rimMultiplyTexture',
+            'sphereAddTexture',
+          ] as const
 
           slots.forEach((slot) => {
             const currentSlotTex = mat[slot]
@@ -604,7 +726,7 @@ function swapTextureByRef(url: string, targetRef?: any) {
               : (currentSlotTex.image?.uuid === targetFingerprint || currentSlotTex.image?.src === targetFingerprint || currentSlotTex.uuid === targetFingerprint)
 
             if (matches) {
-              console.log(`[VHACK] Nuclear Match: ${node.name} [${slot}]. Injecting pixels.`)
+              console.info(`[VHACK] Nuclear Match: ${node.name} [${slot}]. Injecting pixels.`)
 
               currentSlotTex.image = tex.image
               currentSlotTex.colorSpace = tex.colorSpace
@@ -614,9 +736,13 @@ function swapTextureByRef(url: string, targetRef?: any) {
               // PERSISTENCE BAKE: Register this mutation in the store so it survives export
               if (sIdx !== null) {
                 // Determine mime type from URL or default to png
-                const mimeType = url.startsWith('data:image/webp') ? 'image/webp' : 'image/png'
+                const mimeType = url.startsWith('data:image/webp')
+                  ? 'image/webp'
+                  : 'image/png'
                 // Convert current canvas/image back to base64 if it was modified by the alpha patch
-                const finalDataUrl = (tex.image instanceof HTMLCanvasElement) ? tex.image.toDataURL(mimeType) : url
+                const finalDataUrl = (tex.image instanceof HTMLCanvasElement)
+                  ? tex.image.toDataURL(mimeType)
+                  : url
                 const base64Data = finalDataUrl.split(',')[1]
                 vhackStore.registerMutation(sIdx, base64Data, mimeType)
               }
@@ -627,7 +753,7 @@ function swapTextureByRef(url: string, targetRef?: any) {
         })
       }
     })
-    console.log('[VHACK] Swap complete.')
+    console.info('[VHACK] Swap complete.')
   })
 }
 
@@ -668,7 +794,7 @@ function handleEraserClick(e: MouseEvent) {
 
   const pixel = ctx.getImageData(x, y, 1, 1).data
   eraserPickedColor.value = [pixel[0], pixel[1], pixel[2]]
-  console.log('[VHACK] Color Picked:', eraserPickedColor.value)
+  console.info('[VHACK] Color Picked:', eraserPickedColor.value)
 
   // Auto-preview purge
   applyEraserPurge()
@@ -692,7 +818,9 @@ function applyEraserPurge() {
 
     let count = 0
     for (let i = 0; i < data.length; i += 4) {
-      const r = data[i]; const g = data[i + 1]; const b = data[i + 2]
+      const r = data[i]
+      const g = data[i + 1]
+      const b = data[i + 2]
       const diff = Math.sqrt(
         (r - tr) ** 2
         + (g - tg) ** 2
@@ -705,7 +833,7 @@ function applyEraserPurge() {
       }
     }
     ctx.putImageData(imageData, 0, 0)
-    console.log(`[VHACK] Eraser: Purged ${count} pixels.`)
+    console.info(`[VHACK] Eraser: Purged ${count} pixels.`)
   }
   img.src = eraserImageUrl.value
 }
@@ -759,10 +887,10 @@ async function exportVrm() {
     // JSON Chunk
     const jsonLen = dataView.getUint32(12, true)
     const jsonContent = new TextDecoder().decode(new Uint8Array(originalBuffer, 20, jsonLen))
-    const gltf = JSON.parse(jsonContent)
+    const gltf = JSON.parse(jsonContent) as GltfJson
 
     // EXPORT VISIBILITY SURGERY: Permanently disable nodes that are hidden in the UI
-    console.group('>>> [VHACK] Surgical Export (Primitive-Aware Active)')
+    console.info('>>> [VHACK] Surgical Export (Primitive-Aware Active)')
     let unlinkedCount = 0
     let hiddenCandidates = 0
 
@@ -780,13 +908,13 @@ async function exportVrm() {
       alphaMode: 'BLEND',
     })
 
-    activeVrm.value.scene.traverse((node: any) => {
+    traverseVrm(activeVrm.value.scene, (node) => {
       const isRenderable = node.type === 'Mesh' || node.type === 'SkinnedMesh'
       const isRuntimeProxy = node.name?.startsWith('VRMExpression')
 
       if (node.visible === false && isRenderable && !isRuntimeProxy) {
         hiddenCandidates++
-        const assoc = activeVrmParser.value.associations.get(node)
+        const assoc = activeVrmParser.value?.associations.get(node)
         const nodeIdx = getGltfNodeIndex(node, gltf)
 
         // CASE A: Merged Mesh Primitive (Gura Mode)
@@ -795,7 +923,7 @@ async function exportVrm() {
           const meshIdx = assoc.meshes
           const primIdx = assoc.primitives
           if (gltf.meshes[meshIdx] && gltf.meshes[meshIdx].primitives[primIdx]) {
-            console.log(`[VHACK] Primitive Surgery: Neutering Mesh [${meshIdx}] Prim [${primIdx}] ("${node.name}")`)
+            console.info(`[VHACK] Primitive Surgery: Neutering Mesh [${meshIdx}] Prim [${primIdx}] ("${node.name}")`)
             gltf.meshes[meshIdx].primitives[primIdx].material = hiddenMatIdx
             unlinkedCount++
           }
@@ -803,7 +931,7 @@ async function exportVrm() {
         // CASE B: Isolated Node (Maika Mode)
         // If it's a dedicated node for this part, use the scale trick
         else if (nodeIdx !== null && gltf.nodes[nodeIdx]) {
-          console.log(`[VHACK] Node Surgery (Ghost Scale): Hiding Node [${nodeIdx}] ("${node.name}")`)
+          console.info(`[VHACK] Node Surgery (Ghost Scale): Hiding Node [${nodeIdx}] ("${node.name}")`)
           gltf.nodes[nodeIdx].scale = [0, 0, 0]
           unlinkedCount++
         }
@@ -813,8 +941,8 @@ async function exportVrm() {
     if (hiddenCandidates > 0 && unlinkedCount === 0) {
       console.error('[VHACK] CRITICAL FAILURE: Found hidden meshes but could not resolve any GLTF indices.')
     }
-    console.log(`[VHACK] Surgery Complete. Candidates: ${hiddenCandidates}, Unlinked: ${unlinkedCount}`)
-    console.groupEnd()
+    console.info(`[VHACK] Surgery Complete. Candidates: ${hiddenCandidates}, Unlinked: ${unlinkedCount}`)
+    console.info()
 
     // BIN Chunk Info
     const binOffset = 20 + jsonLen + 8
@@ -847,9 +975,9 @@ async function exportVrm() {
     const newBinParts: Uint8Array[] = []
 
     // We need to update ALL bufferViews, not just mutated ones, because their offsets shift
-    const sortedBufferViews = gltf.bufferViews.map((bv: any, idx: number) => ({ ...bv, idx })).sort((a: any, b: any) => a.byteOffset - b.byteOffset)
+    const sortedBufferViews = gltf.bufferViews.map((bv, idx) => ({ ...bv, idx })).sort((a, b) => a.byteOffset - b.byteOffset)
 
-    sortedBufferViews.forEach((bvProxy: any) => {
+    sortedBufferViews.forEach((bvProxy) => {
       const originalBv = gltf.bufferViews[bvProxy.idx]
       const mutation = mutations.find(m => m.offset === originalBv.byteOffset)
 
@@ -938,13 +1066,15 @@ async function exportVrm() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `V-HACK_${activeVrm.value?.meta?.name || 'Surgical'}.vrm`
+    const meta = activeVrm.value?.meta
+    const modelName = meta ? (meta.metaVersion === '1' ? meta.name : meta.title) : undefined
+    link.download = `V-HACK_${modelName || 'Surgical'}.vrm`
     link.click()
     URL.revokeObjectURL(url)
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error('Surgical export failed:', e)
-    aiError.value = `Export failed: ${e.message}`
+    aiError.value = `Export failed: ${errorMessageFrom(e) || String(e)}`
   }
   finally {
     isExporting.value = false
@@ -963,15 +1093,17 @@ function downloadTexture(url: string | null, name: string) {
 function revert() {
   if (!activeVrm.value)
     return
-  activeVrm.value.scene.traverse((node: any) => {
-    const snap = vhackStore.snapshotMap.get(node.uuid)
+  traverseVrm(activeVrm.value.scene, (node) => {
+    const snap = vhackStore.snapshotMap.get(node.uuid) as HackerSnapshot | undefined
     if (snap) {
       node.visible = snap.visible
       if (!snap.visible)
         vhackStore.hiddenNodeUuids.add(node.uuid)
       else vhackStore.hiddenNodeUuids.delete(node.uuid)
       if (node.material && snap.props) {
-        const mat = Array.isArray(node.material) ? node.material[0] : node.material
+        const mat = Array.isArray(node.material)
+          ? node.material[0]
+          : node.material
         if ('rimWidthFactor' in mat)
           mat.rimWidthFactor = snap.props.rimWidth
         else if (mat.uniforms?.rimWidth)
@@ -995,7 +1127,12 @@ function revert() {
     sourceTextureUrl.value = getTextureUrl(selectedMaterial.value.map)
 }
 
-watch(activeVrm, () => { if (activeVrm.value) { extractTextures(); takeGlobalSnapshot() } }, { immediate: true })
+watch(activeVrm, () => {
+  if (activeVrm.value) {
+    extractTextures()
+    takeGlobalSnapshot()
+  }
+}, { immediate: true })
 onMounted(() => {
   if (activeVrm.value)
     takeGlobalSnapshot()

@@ -55,11 +55,47 @@ export interface AuraState {
   }
 }
 
-export const DEFAULT_VFX_MAPPINGS: Record<string, string[]> = {
-  fire: ['angry', 'anger', 'rage', 'furious', 'fire', 'burn'],
-  electric: ['excited', 'focused', 'spark', 'electric', 'shocked', 'energetic'],
-  magic: ['magic', 'mystic', 'arcane', 'wonder', 'spell', 'curious', 'think'],
-  verdant: ['peaceful', 'calm', 'verdant', 'nature', 'healed', 'relax'],
+export const VFX_STYLES = ['fire', 'electric', 'magic', 'verdant'] as const
+export type VfxStyle = typeof VFX_STYLES[number]
+
+export function isVfxStyle(value: string): value is VfxStyle {
+  return (VFX_STYLES as readonly string[]).includes(value)
+}
+
+export const DEFAULT_VFX_MAPPINGS: Record<VfxStyle, string[]> = {
+  fire: [
+    'angry',
+    'anger',
+    'rage',
+    'furious',
+    'fire',
+    'burn',
+  ],
+  electric: [
+    'excited',
+    'focused',
+    'spark',
+    'electric',
+    'shocked',
+    'energetic',
+  ],
+  magic: [
+    'magic',
+    'mystic',
+    'arcane',
+    'wonder',
+    'spell',
+    'curious',
+    'think',
+  ],
+  verdant: [
+    'peaceful',
+    'calm',
+    'verdant',
+    'nature',
+    'healed',
+    'relax',
+  ],
 }
 
 export class AuraController {
@@ -309,7 +345,7 @@ export class AuraController {
     this.resolver = resolver
   }
 
-  triggerAura(type: 'fire' | 'electric' | 'magic' | 'verdant', duration?: number) {
+  triggerAura(type: VfxStyle, duration?: number) {
     const aura = this.state[type]
     aura.active = true
     aura.elapsed = 0
@@ -331,7 +367,9 @@ export class AuraController {
     }
 
     const height = this.resolver?.height || 1.65
-    const rootPos = this.resolver?.root ? this.resolver.root.position : this._tmpPos.set(0, 0, 0)
+    const rootPos = this.resolver?.root
+      ? this.resolver.root.position
+      : this._tmpPos.set(0, 0, 0)
 
     // 1. Fire Boost Lifecycle & Sync
     this._updateFire(dt, time, rootPos, height)
@@ -484,7 +522,9 @@ export class AuraController {
     if (e.strength > 0.1 && this.resolver) {
       const sparkCount = this._electricSparkEmitter.tick(dt, 30, e.strength)
       if (sparkCount > 0) {
-        const socket = Math.random() > 0.5 ? 'leftWrist' : 'rightWrist'
+        const socket = Math.random() > 0.5
+          ? 'leftWrist'
+          : 'rightWrist'
         const tf = this.resolver.getWorldTransform(socket)
         if (tf) {
           this._emitScratch.position = tf.position

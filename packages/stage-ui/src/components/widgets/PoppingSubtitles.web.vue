@@ -12,7 +12,10 @@ onMounted(() => {
   animate('.logo.js', {
     scale: [
       { to: 1.25, ease: 'inOut(3)', duration: 200 },
-      { to: 1, ease: createSpring({ stiffness: 300 }) },
+      {
+        to: 1,
+        ease: createSpring({ stiffness: 300 }),
+      },
     ],
     loop: true,
     loopDelay: 250,

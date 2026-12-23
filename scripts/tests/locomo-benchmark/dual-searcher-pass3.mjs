@@ -7,9 +7,9 @@
  *   4. Provenance-preserving Evidence Merging (top-3 slot budget).
  */
 
-import { jevRerankCandidates } from './jev-rerank.mjs'
-import { expandCasualQuery } from './query-expander.mjs'
-import { injectTemporalDateCandidates } from './temporal-date-hook.mjs'
+import { jevRerankCandidates } from './jev-rerank'
+import { expandCasualQuery } from './query-expander'
+import { injectTemporalDateCandidates } from './temporal-date-hook'
 
 export class DualSearcherPass3 {
   /**
@@ -30,7 +30,7 @@ export class DualSearcherPass3 {
    * @param {object} triage - Triage decision from Jev
    * @param {number} [limit=3]
    * @param {number[]} [queryVector=null]
-   * @returns {Promise<{ ledgerResult: object|null, textCandidates: any[], topEvidence: string[], candidateObjects: any[] }>}
+   * @returns {Promise<{ ledgerResult: object|null, textCandidates: any[], topEvidence: string[], candidateObjects: any[] }>} Combined ledger and text-search results for the question.
    */
   async search(question, triage, limit = 3, queryVector = null) {
     const qLower = question.toLowerCase()
@@ -41,12 +41,18 @@ export class DualSearcherPass3 {
     // A0. Single-Hop Adopted Pet Name (C4)
     if (
       qLower.includes('name')
-      && /\b(adopt|adopted|adopting)\b/i.test(question)
+      && /\b(?:adopt|adopted|adopting)\b/i.test(question)
     ) {
-      const askedSubject = qLower.includes('james') ? 'James' : (qLower.includes('john') ? 'John' : null)
+      const askedSubject = qLower.includes('james')
+        ? 'James'
+        : (qLower.includes('john')
+            ? 'John'
+            : null)
       // Check if question asks about an explicit third-party person not in the graph (e.g. Mira)
       const otherPersonMatch = question.match(/\b(?:by|of)\s+([A-Z][a-z]+)\b/)
-      const otherPerson = otherPersonMatch && !['James', 'John'].includes(otherPersonMatch[1]) ? otherPersonMatch[1] : null
+      const otherPerson = otherPersonMatch && !['James', 'John'].includes(otherPersonMatch[1])
+        ? otherPersonMatch[1]
+        : null
 
       if (otherPerson) {
         // Asked about an unverified third party — fail closed and escalate
@@ -72,7 +78,11 @@ export class DualSearcherPass3 {
       (qLower.includes('name') && (qLower.includes('dog') || qLower.includes('pup') || qLower.includes('pet')))
       || (qLower.includes('how many') && (qLower.includes('pet') || qLower.includes('dog')))
     ) {
-      const owner = qLower.includes('james') ? 'James' : (qLower.includes('john') ? 'John' : null)
+      const owner = qLower.includes('james')
+        ? 'James'
+        : (qLower.includes('john')
+            ? 'John'
+            : null)
       if (owner) {
         const pets = this.ledger.queryPetsByOwner(owner, 'dog')
         if (pets && pets.names.length > 0) {
@@ -91,8 +101,8 @@ export class DualSearcherPass3 {
     // B. Temporal Event / Adoption Date (C2)
     if (
       qLower.includes('when')
-      && /\b(adopt|adopted|adopting)\b/i.test(question)
-      && /\b(ned|pup|puppy|dog)\b/i.test(question)
+      && /\b(?:adopt|adopted|adopting)\b/i.test(question)
+      && /\b(?:ned|pup|puppy|dog)\b/i.test(question)
     ) {
       const evDate = this.ledger.queryEventDate('James', 'Ned')
       if (evDate && evDate.formattedDate) {
@@ -121,13 +131,19 @@ export class DualSearcherPass3 {
           // Check if query asks about this state or shelter location
           if (qLower.includes(stateName) || (qLower.includes('shelter') && qLower.includes('state'))) {
             const formattedState = entity.attributes.state.charAt(0).toUpperCase() + entity.attributes.state.slice(1)
-            const mentionList = entity.mentions instanceof Set ? Array.from(entity.mentions) : (Array.isArray(entity.mentions) ? entity.mentions : ['D5:1'])
+            const mentionList = entity.mentions instanceof Set
+              ? Array.from(entity.mentions)
+              : (Array.isArray(entity.mentions)
+                  ? entity.mentions
+                  : ['D5:1'])
             ledgerResult = {
               type: 'geographic_deduction',
               entityLabel: entity.label,
               state: `${formattedState}.`,
               likelyResidence: 'Likely yes',
-              evidence: mentionList.length > 0 ? mentionList : ['D5:1'],
+              evidence: mentionList.length > 0
+                ? mentionList
+                : ['D5:1'],
               verified: true,
             }
             break
@@ -153,7 +169,9 @@ export class DualSearcherPass3 {
     const isLiteral = triage?.choice === 'c4_literal' || triage?.category === 4
     const isMultiSession = triage?.searchScope === 'multi_session' || triage?.category === 1
     const searchLimit = isMultiSession ? 25 : 15
-    const effectiveLimit = isMultiSession ? Math.max(limit, 6) : limit
+    const effectiveLimit = isMultiSession
+      ? Math.max(limit, 6)
+      : limit
 
     const expandedQuery = expandCasualQuery(question)
     const hybridHits = this.hybridSearcher.searchHybrid(expandedQuery, searchLimit, queryVector, {
@@ -174,7 +192,9 @@ export class DualSearcherPass3 {
     let processedHits = augmentedHits
 
     if (summaryCandidates.length > 0 && this.hybridSearcher?.index?.documents) {
-      const uniqueSessions = [...new Set(summaryCandidates.map(c => c.session).filter(Boolean))]
+      const uniqueSessions = [
+        ...new Set(summaryCandidates.map(c => c.session).filter(Boolean)),
+      ]
       const sessionDistillMap = new Map() // sessionKey -> { topSessionTurns, winningTurn, status, confidence }
       const jevQuestions = {}
       const sessionDateHeaders = []
@@ -322,7 +342,9 @@ export class DualSearcherPass3 {
     const seenEvidenceIds = new Set()
     for (const cand of processedHits) {
       const ref = cand.refDiaId || cand.id
-      const canonicalKey = Array.isArray(ref) ? ref.join(',') : String(ref || '')
+      const canonicalKey = Array.isArray(ref)
+        ? ref.join(',')
+        : String(ref || '')
       if (!seenEvidenceIds.has(canonicalKey)) {
         seenEvidenceIds.add(canonicalKey)
         deduplicatedHits.push(cand)
@@ -332,7 +354,9 @@ export class DualSearcherPass3 {
     // --- 4. Batched Candidate Cross-Encoder Reranking via TypeSafe Jev ---
     let rankedHits = deduplicatedHits
     if (this.jev) {
-      const maxRerank = searchLimit >= 25 ? 15 : 10
+      const maxRerank = searchLimit >= 25
+        ? 15
+        : 10
       const dateInjectedHits = deduplicatedHits.filter(c => c.injectedViaDateHook)
       const normalHits = deduplicatedHits.filter(c => !c.injectedViaDateHook)
 
@@ -360,7 +384,11 @@ export class DualSearcherPass3 {
       if (doc && doc.kind === 'raw')
         return doc
       if (doc?.refDiaId) {
-        const rawKey = Array.isArray(doc.refDiaId) ? doc.refDiaId[0] : (typeof doc.refDiaId === 'string' && doc.refDiaId.includes(',') ? doc.refDiaId.split(',')[0].trim() : doc.refDiaId)
+        const rawKey = Array.isArray(doc.refDiaId)
+          ? doc.refDiaId[0]
+          : (typeof doc.refDiaId === 'string' && doc.refDiaId.includes(',')
+              ? doc.refDiaId.split(',')[0].trim()
+              : doc.refDiaId)
         const rawRef = this.hybridSearcher?.index?.documents?.get(rawKey)
         if (rawRef)
           return rawRef
@@ -459,7 +487,11 @@ export class DualSearcherPass3 {
     // Inject structured graph proof bundles first
     if (ledgerResult && Array.isArray(ledgerResult.evidence)) {
       const flattenedEvidence = ledgerResult.evidence.flatMap(e =>
-        Array.isArray(e) ? e : (typeof e === 'string' && e.includes(',') ? e.split(',').map(s => s.trim()) : [e]),
+        Array.isArray(e)
+          ? e
+          : (typeof e === 'string' && e.includes(',')
+              ? e.split(',').map(s => s.trim())
+              : [e]),
       )
       for (const evId of flattenedEvidence) {
         const primaryId = toPrimaryId(evId)

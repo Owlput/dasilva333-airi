@@ -28,7 +28,12 @@ export const providerMimoAudioTranscription = defineProvider<MimoAudioTranscript
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.mimo.title'),
   description: 'api.xiaomimimo.com',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.mimo.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
   icon: 'i-simple-icons:xiaomi',
 
   // MiMo has no `/audio/transcriptions` route: audio is transcribed by asking the omni
@@ -37,10 +42,18 @@ export const providerMimoAudioTranscription = defineProvider<MimoAudioTranscript
   fields: mimoAudioTranscriptionFields,
 
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-    const rawBaseUrl = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
-    const baseUrl = rawBaseUrl.endsWith('/') ? rawBaseUrl : `${rawBaseUrl}/`
-    const resolvedModel = typeof config.model === 'string' && config.model.trim() ? config.model.trim() : defaultModel
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
+    const rawBaseUrl = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+      ? config.baseUrl.trim()
+      : defaultBaseUrl
+    const baseUrl = rawBaseUrl.endsWith('/')
+      ? rawBaseUrl
+      : `${rawBaseUrl}/`
+    const resolvedModel = typeof config.model === 'string' && config.model.trim()
+      ? config.model.trim()
+      : defaultModel
 
     return {
       transcription: (model: string) => ({
@@ -49,11 +62,11 @@ export const providerMimoAudioTranscription = defineProvider<MimoAudioTranscript
         headers: {},
         fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
           if (!(init?.body instanceof FormData))
-            throw new Error('No audio file provided for transcription.')
+            throw new TypeError('No audio file provided for transcription.')
 
           const file = init.body.get('file')
           if (!(file instanceof Blob))
-            throw new Error('No audio file provided for transcription.')
+            throw new TypeError('No audio file provided for transcription.')
 
           const modelName = String(init.body.get('model') || model || resolvedModel)
           const arrayBuffer = await file.arrayBuffer()
@@ -78,18 +91,25 @@ export const providerMimoAudioTranscription = defineProvider<MimoAudioTranscript
             headers: { 'Content-Type': 'application/json', 'api-key': apiKey },
             body: JSON.stringify({
               model: modelName,
-              messages: [{
-                role: 'user',
-                content: [
-                  { type: 'text', text: 'Transcribe the audio content.' },
-                  { type: 'input_audio', input_audio: { data: base64Data, format } },
-                ],
-              }],
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: 'Transcribe the audio content.' },
+                    {
+                      type: 'input_audio',
+                      input_audio: { data: base64Data, format },
+                    },
+                  ],
+                },
+              ],
             }),
           })
           if (!response.ok) {
             const errorBody = await response.text().catch(() => '')
-            throw new Error(`MiMo transcription failed: ${response.status} ${response.statusText}${errorBody ? ` — ${errorBody}` : ''}`)
+            throw new Error(`MiMo transcription failed: ${response.status} ${response.statusText}${errorBody
+              ? ` — ${errorBody}`
+              : ''}`)
           }
 
           const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> }
@@ -99,13 +119,27 @@ export const providerMimoAudioTranscription = defineProvider<MimoAudioTranscript
           })
         },
       }),
-    } as unknown as TranscriptionProviderWithExtraOptions<string, any>
+    } as TranscriptionProviderWithExtraOptions<string, unknown>
   },
 
   extraMethods: {
     listModels: async (): Promise<ModelInfo[]> => [
-      { id: 'mimo-v2-omni', name: 'MiMo V2 Omni', provider: 'mimo-audio-transcription', description: 'Omni-modal model with native audio understanding and speech-to-text', contextLength: 256000, deprecated: false },
-      { id: 'mimo-v2.5', name: 'MiMo V2.5', provider: 'mimo-audio-transcription', description: 'Latest omni-modal model with audio understanding, 1M context', contextLength: 1_000_000, deprecated: false },
+      {
+        id: 'mimo-v2-omni',
+        name: 'MiMo V2 Omni',
+        provider: 'mimo-audio-transcription',
+        description: 'Omni-modal model with native audio understanding and speech-to-text',
+        contextLength: 256000,
+        deprecated: false,
+      },
+      {
+        id: 'mimo-v2.5',
+        name: 'MiMo V2.5',
+        provider: 'mimo-audio-transcription',
+        description: 'Latest omni-modal model with audio understanding, 1M context',
+        contextLength: 1_000_000,
+        deprecated: false,
+      },
     ],
     listVoices: async (): Promise<VoiceInfo[]> => [],
   },

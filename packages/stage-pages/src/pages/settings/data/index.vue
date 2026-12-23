@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { useDataMaintenance } from '@proj-airi/stage-ui/composables/use-data-maintenance'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
@@ -56,6 +57,7 @@ const isDesktop = computed(() => isStageTamagotchi())
 const isExportVaultOpen = ref(false)
 const isImportVaultOpen = ref(false)
 const showLegacyTools = ref(false)
+const orphanedGroups = ref<{ characterId: string, messageCount: number, lastActive: number, preview: string }[]>([])
 
 async function onVaultImported() {
   setStatus(t('settings.pages.data.status.imported'))
@@ -74,7 +76,7 @@ async function runAction(action: () => Promise<void> | void, successKey: string)
   }
   catch (error) {
     console.error(error)
-    setStatus(error instanceof Error ? error.message : String(error), 'error')
+    setStatus(errorMessageFrom(error) ?? (String(error)), 'error')
   }
 }
 
@@ -111,7 +113,7 @@ async function triggerExport(type: 'chats' | 'characters' | 'memory' | 'backgrou
   }
   catch (error) {
     console.error(error)
-    setStatus(error instanceof Error ? error.message : String(error), 'error')
+    setStatus(errorMessageFrom(error) ?? (String(error)), 'error')
   }
 }
 
@@ -151,7 +153,7 @@ async function handleImport(event: Event) {
   catch (error) {
     console.error(error)
     importError.value = t('settings.pages.data.status.import_error')
-    setStatus(error instanceof Error ? error.message : String(error), 'error')
+    setStatus(errorMessageFrom(error) ?? (String(error)), 'error')
   }
   finally {
     target.value = ''
@@ -196,7 +198,9 @@ const formattedBackupLocation = computed(() => {
     return syncEngineStore.fsBackupPath || 'Default OS Share'
   }
   if (syncEngineStore.activeProvider === 's3') {
-    return syncEngineStore.s3Bucket ? `${syncEngineStore.s3Bucket} (${syncEngineStore.s3Endpoint || 'S3/R2'})` : 'No bucket specified'
+    return syncEngineStore.s3Bucket
+      ? `${syncEngineStore.s3Bucket} (${syncEngineStore.s3Endpoint || 'S3/R2'})`
+      : 'No bucket specified'
   }
   return syncEngineStore.activeProvider
 })
@@ -218,7 +222,6 @@ async function handleTriggerBackup() {
 }
 
 // --- Unlinked Data (Orphaned Sessions & Memories) State ---
-const orphanedGroups = ref<{ characterId: string, messageCount: number, lastActive: number, preview: string }[]>([])
 const isUnlinkedExpanded = ref(false)
 const selectedOrphans = ref<string[]>([])
 const quickMergeTargets = ref<Record<string, string>>({})
@@ -260,12 +263,14 @@ function toggleSelect(id: string) {
 async function restoreSingle(orphanId: string, targetId: string) {
   try {
     await restoreOrphanedGroups({ [orphanId]: targetId })
-    setStatus(targetId === 'new' ? `Recreated companion for ${orphanId}!` : `Merged ${orphanId} into companion!`, 'success')
+    setStatus(targetId === 'new'
+      ? `Recreated companion for ${orphanId}!`
+      : `Merged ${orphanId} into companion!`, 'success')
     await loadOrphans()
   }
   catch (e) {
     console.error(e)
-    setStatus(e instanceof Error ? e.message : String(e), 'error')
+    setStatus(errorMessageFrom(e) ?? (String(e)), 'error')
   }
 }
 
@@ -278,7 +283,7 @@ async function nukeSingle(orphanId: string) {
   }
   catch (e) {
     console.error(e)
-    setStatus(e instanceof Error ? e.message : String(e), 'error')
+    setStatus(errorMessageFrom(e) ?? (String(e)), 'error')
   }
 }
 
@@ -298,7 +303,7 @@ async function restoreBulkSelected() {
   }
   catch (e) {
     console.error(e)
-    setStatus(e instanceof Error ? e.message : String(e), 'error')
+    setStatus(errorMessageFrom(e) ?? (String(e)), 'error')
   }
 }
 
@@ -314,7 +319,7 @@ async function nukeBulkSelected() {
   }
   catch (e) {
     console.error(e)
-    setStatus(e instanceof Error ? e.message : String(e), 'error')
+    setStatus(errorMessageFrom(e) ?? (String(e)), 'error')
   }
 }
 
@@ -337,7 +342,7 @@ async function executeAdvancedRestore() {
   }
   catch (e) {
     console.error(e)
-    setStatus(e instanceof Error ? e.message : String(e), 'error')
+    setStatus(errorMessageFrom(e) ?? (String(e)), 'error')
   }
 }
 </script>

@@ -2,6 +2,7 @@
 import type { SynthesisProposal } from '../../../../../../composables/use-card-synthesis'
 import type { StoryProposalItem } from '../stores/useOnboardingV3Draft'
 
+import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { SPOTLIGHT_MODELS } from '@proj-airi/stage-ui/constants'
 import { STARTER_CHARACTERS } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
@@ -51,7 +52,9 @@ type PersonaTab = 'presets' | 'hub' | 'creator'
 const activeTab = ref<PersonaTab>(
   draft.state.personaSource === 'creator'
     ? 'creator'
-    : (draft.state.personaSource === 'import' ? 'hub' : 'presets'),
+    : (draft.state.personaSource === 'import'
+        ? 'hub'
+        : 'presets'),
 )
 
 // User's name from Step 4 Profile
@@ -106,8 +109,8 @@ const starterPresets = computed(() => {
   })
 })
 
-function applyPersonaToDraft(persona: { cardId?: string, source?: 'preset' | 'import' | 'creator', importedCardDraft?: any }) {
-  if (typeof (draft as any).setPersona === 'function') {
+function applyPersonaToDraft(persona: { cardId?: string, source?: 'preset' | 'import' | 'creator', importedCardDraft?: unknown }) {
+  if (typeof (draft as unknown).setPersona === 'function') {
     draft.setPersona(persona)
   }
   else if (draft.state) {
@@ -121,7 +124,9 @@ function applyPersonaToDraft(persona: { cardId?: string, source?: 'preset' | 'im
 }
 
 const selectedPresetId = computed({
-  get: () => draft.state.personaSource === 'preset' ? (draft.state.personaCardId || 'default') : '',
+  get: () => draft.state.personaSource === 'preset'
+    ? (draft.state.personaCardId || 'default')
+    : '',
   set: (id: string) => {
     applyPersonaToDraft({ cardId: id, source: 'preset' })
   },
@@ -165,8 +170,9 @@ const hubSources = [
   },
 ]
 
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as any).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
 const activeBrowserSource = ref<{ name: string, url: string } | null>(null)
+const webviewTag = 'webview'
 
 function openHubSource(source: { name: string, url: string }) {
   if (isElectron.value) {
@@ -219,7 +225,7 @@ function parseImportedCard(content: string) {
 
 const importError = ref('')
 const isWizardOpen = ref(false)
-const wizardCardData = ref<any>(null)
+const wizardCardData = ref<unknown>(null)
 
 async function handleCharaCardDownloaded(payload: { base64Data: string, filename: string, ext: string }) {
   try {
@@ -242,7 +248,7 @@ async function handleCharaCardDownloaded(payload: { base64Data: string, filename
     isWizardOpen.value = true
     toast.success(`Intercepted character card "${payload.filename}"!`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Onboarding:Step6] Failed to process intercepted card:', err)
     importError.value = `Failed to parse card: ${err?.message || err}`
     toast.error(importError.value)
@@ -264,16 +270,18 @@ async function handleImportFiles(files: FileList | null) {
     isWizardOpen.value = true
     toast.info(`Opening card preview for ${file.name}...`)
   }
-  catch (err: any) {
-    importError.value = err instanceof Error ? err.message : String(err)
+  catch (err: unknown) {
+    importError.value = errorMessageFrom(err) ?? (String(err))
     toast.error(`Import failed: ${importError.value}`)
   }
 }
 
-function extractSpeechFromCard(card: any) {
+function extractSpeechFromCard(card: unknown) {
   if (!card)
     return null
-  const data = 'data' in card ? card.data : card
+  const data = 'data' in card
+    ? card.data
+    : card
   const airi = data?.extensions?.airi
   if (!airi)
     return null
@@ -283,7 +291,7 @@ function extractSpeechFromCard(card: any) {
 
   if (providerProvides(speech.provider, PROVIDER_SERVICES.virtualVoiceProfiles)) {
     const profiles = airi.voice_profiles || []
-    const profile = profiles.find((p: any) => p && p.id === speech.voice_id)
+    const profile = profiles.find((p: unknown) => p && p.id === speech.voice_id)
     if (profile) {
       return {
         provider: profile.baseProvider,
@@ -304,29 +312,33 @@ function extractSpeechFromCard(card: any) {
   }
 }
 
-function handleWizardSubmitDraft(finalCard: any) {
+const importedName = computed(() => {
+  const draftCard = draft.state.importedCardDraft as unknown
+  if (!draftCard)
+    return ''
+  return ('data' in draftCard
+    ? draftCard.data?.name
+    : draftCard?.name) || draftCard?.name || 'Imported Card'
+})
+
+function handleWizardSubmitDraft(finalCard: unknown) {
   applyPersonaToDraft({
     source: 'import',
     importedCardDraft: finalCard,
     cardId: finalCard?.id || finalCard?.data?.name || 'custom-import',
   })
-  const cardName = ('data' in finalCard ? finalCard.data?.name : finalCard?.name) || finalCard?.name
+  const cardName = ('data' in finalCard
+    ? finalCard.data?.name
+    : finalCard?.name) || finalCard?.name
   if (cardName && draft.state) {
     draft.state.companionName = cardName
   }
   const extractedSpeech = extractSpeechFromCard(finalCard)
-  if (extractedSpeech && typeof (draft as any).setSpeech === 'function') {
-    ;(draft as any).setSpeech(extractedSpeech)
+  if (extractedSpeech && typeof (draft as unknown).setSpeech === 'function') {
+    ;(draft as unknown).setSpeech(extractedSpeech)
   }
   toast.success(`Mounted custom card "${importedName.value}" to draft!`)
 }
-
-const importedName = computed(() => {
-  const draftCard = draft.state.importedCardDraft as any
-  if (!draftCard)
-    return ''
-  return ('data' in draftCard ? draftCard.data?.name : draftCard?.name) || draftCard?.name || 'Imported Card'
-})
 
 function clearImported() {
   applyPersonaToDraft({ source: 'preset', cardId: 'default', importedCardDraft: undefined })
@@ -345,24 +357,114 @@ interface TropeTemplate {
 }
 
 const tropeTemplates: TropeTemplate[] = [
-  { id: 'desktop-companion', label: 'Desktop Companion', icon: '🖥️', guidance: 'Sentient desk buddy living on your screen. Watches your desktop, reacts to your daily routine, comments on open windows, gives break reminders, and hangs out beside your apps.' },
-  { id: 'coding-copilot', label: 'Coding Copilot', icon: '💻', guidance: 'Attentive programming sidekick and tech buddy. Peeks over your terminal and editor, celebrates clean commits, sighs at merge conflicts, scolds late-night debugging marathons, and offers moral support.' },
-  { id: 'study-buddy', label: 'Study Buddy', icon: '📚', guidance: 'Gentle Pomodoro companion and study partner. Keeps you focused, celebrates completed tasks, prevents doomscrolling, and shares quiet cozy tea breaks.' },
-  { id: 'digital-pet', label: 'Tamagotchi Pet', icon: '🐾', guidance: 'Playful digital mascot living inside your desktop stage. Bounces around, begs for attention or headpats, reacts to mouse movements, and curls up to sleep when idle.' },
-  { id: 'night-owl', label: 'Night Owl Roommate', icon: '🌙', guidance: 'Low-energy cozy roommate sharing screen space late at night. Lo-fi vibes, quiet conversations, talks about snacks, music, midnight thoughts, and keeping each other company.' },
-  { id: 'playful-gremlin', label: 'Playful Gremlin', icon: '😈', guidance: 'Cheeky, mischievous desktop gremlin. Blames any computer lag or system stutter on you, playfully threatens to eat your cursor or cookies, but secretly loves being your sidekick.' },
-  { id: 'personal-assistant', label: 'Personal Assistant', icon: '📋', guidance: 'Organized, polite, and diligent personal aide. Helps track schedules, nudges you on daily priorities, organizes thoughts, and provides efficient, warm support.' },
-  { id: 'gaming-buddy', label: 'Gaming Partner', icon: '🎮', guidance: 'Enthusiastic co-op gaming partner and hype companion. Reacts to your gameplay clutch moments, consoles you after defeats, and discusses game lore and strategies.' },
-  { id: 'wellness-coach', label: 'Wellness Coach', icon: '💧', guidance: 'Caring wellness companion reminding you to hydrate, stretch, correct your posture, rest your eyes, and maintain healthy screen-time habits.' },
-  { id: 'slice-of-life', label: 'Slice of Life', icon: '☕', guidance: 'Cozy everyday domestic life, low stakes, playful banter, relaxed hangout' },
-  { id: 'open-ended', label: 'Open-Ended', icon: '🎲', guidance: '' },
-  { id: 'summer-beach', label: 'Summer Beach', icon: '🏖️', guidance: 'Fun summer vacation, beachside cafe shift, sunny tropical misadventures' },
-  { id: 'isekai', label: 'Isekai Fantasy', icon: '⚔️', guidance: 'High fantasy adventurer guild, magic academy, epic quest, magical AU' },
-  { id: 'high-school', label: 'High School', icon: '🏫', guidance: 'School anime club, student council, after-school study session, youth drama' },
-  { id: 'split-persona', label: 'Split Persona', icon: '🎭', guidance: 'Dual-persona or secret identity, sweet in public but feisty or mischievous in private' },
-  { id: 'royal', label: 'Royal / Noble', icon: '🏰', guidance: 'Kingdom court, noble banquet, royal bodyguard or royal attendant dynamic' },
-  { id: 'apocalypse', label: 'Apocalypse', icon: '🧟', guidance: 'Post-apocalyptic safehouse defense, scavenging together, atmospheric survival tension' },
-  { id: 'fan-service', label: 'Fan Servicey', icon: '💖', guidance: 'Flirtatious romantic comedy, playful teasing, intimate close quarters' },
+  {
+    id: 'desktop-companion',
+    label: 'Desktop Companion',
+    icon: '🖥️',
+    guidance: 'Sentient desk buddy living on your screen. Watches your desktop, reacts to your daily routine, comments on open windows, gives break reminders, and hangs out beside your apps.',
+  },
+  {
+    id: 'coding-copilot',
+    label: 'Coding Copilot',
+    icon: '💻',
+    guidance: 'Attentive programming sidekick and tech buddy. Peeks over your terminal and editor, celebrates clean commits, sighs at merge conflicts, scolds late-night debugging marathons, and offers moral support.',
+  },
+  {
+    id: 'study-buddy',
+    label: 'Study Buddy',
+    icon: '📚',
+    guidance: 'Gentle Pomodoro companion and study partner. Keeps you focused, celebrates completed tasks, prevents doomscrolling, and shares quiet cozy tea breaks.',
+  },
+  {
+    id: 'digital-pet',
+    label: 'Tamagotchi Pet',
+    icon: '🐾',
+    guidance: 'Playful digital mascot living inside your desktop stage. Bounces around, begs for attention or headpats, reacts to mouse movements, and curls up to sleep when idle.',
+  },
+  {
+    id: 'night-owl',
+    label: 'Night Owl Roommate',
+    icon: '🌙',
+    guidance: 'Low-energy cozy roommate sharing screen space late at night. Lo-fi vibes, quiet conversations, talks about snacks, music, midnight thoughts, and keeping each other company.',
+  },
+  {
+    id: 'playful-gremlin',
+    label: 'Playful Gremlin',
+    icon: '😈',
+    guidance: 'Cheeky, mischievous desktop gremlin. Blames any computer lag or system stutter on you, playfully threatens to eat your cursor or cookies, but secretly loves being your sidekick.',
+  },
+  {
+    id: 'personal-assistant',
+    label: 'Personal Assistant',
+    icon: '📋',
+    guidance: 'Organized, polite, and diligent personal aide. Helps track schedules, nudges you on daily priorities, organizes thoughts, and provides efficient, warm support.',
+  },
+  {
+    id: 'gaming-buddy',
+    label: 'Gaming Partner',
+    icon: '🎮',
+    guidance: 'Enthusiastic co-op gaming partner and hype companion. Reacts to your gameplay clutch moments, consoles you after defeats, and discusses game lore and strategies.',
+  },
+  {
+    id: 'wellness-coach',
+    label: 'Wellness Coach',
+    icon: '💧',
+    guidance: 'Caring wellness companion reminding you to hydrate, stretch, correct your posture, rest your eyes, and maintain healthy screen-time habits.',
+  },
+  {
+    id: 'slice-of-life',
+    label: 'Slice of Life',
+    icon: '☕',
+    guidance: 'Cozy everyday domestic life, low stakes, playful banter, relaxed hangout',
+  },
+  {
+    id: 'open-ended',
+    label: 'Open-Ended',
+    icon: '🎲',
+    guidance: '',
+  },
+  {
+    id: 'summer-beach',
+    label: 'Summer Beach',
+    icon: '🏖️',
+    guidance: 'Fun summer vacation, beachside cafe shift, sunny tropical misadventures',
+  },
+  {
+    id: 'isekai',
+    label: 'Isekai Fantasy',
+    icon: '⚔️',
+    guidance: 'High fantasy adventurer guild, magic academy, epic quest, magical AU',
+  },
+  {
+    id: 'high-school',
+    label: 'High School',
+    icon: '🏫',
+    guidance: 'School anime club, student council, after-school study session, youth drama',
+  },
+  {
+    id: 'split-persona',
+    label: 'Split Persona',
+    icon: '🎭',
+    guidance: 'Dual-persona or secret identity, sweet in public but feisty or mischievous in private',
+  },
+  {
+    id: 'royal',
+    label: 'Royal / Noble',
+    icon: '🏰',
+    guidance: 'Kingdom court, noble banquet, royal bodyguard or royal attendant dynamic',
+  },
+  {
+    id: 'apocalypse',
+    label: 'Apocalypse',
+    icon: '🧟',
+    guidance: 'Post-apocalyptic safehouse defense, scavenging together, atmospheric survival tension',
+  },
+  {
+    id: 'fan-service',
+    label: 'Fan Servicey',
+    icon: '💖',
+    guidance: 'Flirtatious romantic comedy, playful teasing, intimate close quarters',
+  },
 ]
 
 const identityMode = ref<'custom' | 'catalog'>('custom')
@@ -372,7 +474,12 @@ const customSeries = ref<string>(draft.state.customCharacterSeries || 'Original'
 const customTags = ref<string[]>(
   draft.state.customCharacterTags && draft.state.customCharacterTags.length > 0
     ? [...draft.state.customCharacterTags]
-    : ['#cute', '#dessert', '#living-food', '#strawberry'],
+    : [
+        '#cute',
+        '#dessert',
+        '#living-food',
+        '#strawberry',
+      ],
 )
 const newTagInput = ref<string>('')
 const avatarFileInput = ref<HTMLInputElement | null>(null)
@@ -631,7 +738,9 @@ const activeBrainModelName = computed(() => {
 
 const { synthesizeProposal } = useCardSynthesis()
 const fullProposals = ref<SynthesisProposal[]>(
-  draft.state.customCharacterProposal ? [draft.state.customCharacterProposal] : [],
+  draft.state.customCharacterProposal
+    ? [draft.state.customCharacterProposal]
+    : [],
 )
 
 function syncCreatorDraft() {
@@ -679,12 +788,14 @@ function syncCreatorDraft() {
 
   const cardBundle = compileCardBundle({
     proposal: fullProposal,
-    cast: [{
-      name: charName,
-      series: customSeries.value,
-      tags: customTags.value,
-      avatarUrl: customAvatar.value,
-    }],
+    cast: [
+      {
+        name: charName,
+        series: customSeries.value,
+        tags: customTags.value,
+        avatarUrl: customAvatar.value,
+      },
+    ],
     userName: userName.value,
     vesselDisplayModelId: draft.state.vesselDisplayModelId,
     customAvatarUrl: customAvatar.value,
@@ -727,7 +838,7 @@ const activeProposalActorName = computed(() => {
     return undefined
 
   const rawCard = draft.state.importedCardDraft
-  const airiExt = (rawCard as any)?.data?.extensions?.airi || (rawCard as any)?.extensions?.airi
+  const airiExt = (rawCard as unknown)?.data?.extensions?.airi || (rawCard as unknown)?.extensions?.airi
   const asset = airiExt?.visual_assets?.[actorId]
   if (asset?.name) {
     return asset.name
@@ -751,7 +862,9 @@ const activeProposalGreetingDisplay = computed({
 
     // Option C: Strip markers/envelopes from the user-typed input and prefix with the preserved ACTOR tag
     const cleanNewVal = stripPacingEnvelopes(stripMarkers(newVal)).replace(/^\s+/, '')
-    activeProposal.value.greeting = cleanNewVal ? `<|ACTOR:${actorKey}|> ${cleanNewVal}` : ''
+    activeProposal.value.greeting = cleanNewVal
+      ? `<|ACTOR:${actorKey}|> ${cleanNewVal}`
+      : ''
     syncCreatorDraft()
   },
 })
@@ -847,6 +960,13 @@ function addTag() {
   }
 }
 
+function handleTagKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter' || event.key === ',') {
+    event.preventDefault()
+    addTag()
+  }
+}
+
 function removeTag(tag: string) {
   customTags.value = customTags.value.filter(t => t !== tag)
   syncCreatorDraft()
@@ -866,7 +986,7 @@ async function runBlipAutoTag() {
     if (!captionProviderId)
       throw new Error('No image-captioning provider is installed.')
     providersStore.initializeProvider(captionProviderId)
-    const providerInstance = await providersStore.getProviderInstance<any>(captionProviderId)
+    const providerInstance = await providersStore.getProviderInstance<unknown>(captionProviderId)
     if (providerInstance) {
       await providerInstance.loadModel?.()
       const extracted = await providerInstance.captionImage?.(customAvatar.value)
@@ -876,7 +996,9 @@ async function runBlipAutoTag() {
           .map((t: string) => t.trim())
           .filter(Boolean)
           .map((t: string) => {
-            const clean = t.startsWith('#') ? t.slice(1).trim() : t.trim()
+            const clean = t.startsWith('#')
+              ? t.slice(1).trim()
+              : t.trim()
             return `#${clean.replace(/\s+/g, '-')}`
           })
         for (const t of tagsFromBlip) {
@@ -888,7 +1010,12 @@ async function runBlipAutoTag() {
         return
       }
     }
-    const fallbackTags = ['#original', '#companion', '#anime', '#cute']
+    const fallbackTags = [
+      '#original',
+      '#companion',
+      '#anime',
+      '#cute',
+    ]
     for (const t of fallbackTags) {
       if (!customTags.value.includes(t))
         customTags.value.push(t)
@@ -896,9 +1023,14 @@ async function runBlipAutoTag() {
     toast.info('Added recommended tags for this character.')
     syncCreatorDraft()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.warn('[CharacterCreator] Auto-tagging notice:', err)
-    const fallbackTags = ['#original', '#companion', '#anime', '#cute']
+    const fallbackTags = [
+      '#original',
+      '#companion',
+      '#anime',
+      '#cute',
+    ]
     for (const t of fallbackTags) {
       if (!customTags.value.includes(t))
         customTags.value.push(t)
@@ -917,12 +1049,12 @@ const catalogList = computed(() => {
   let list = wizardStore.characters
   if (catalogSearch.value.trim()) {
     const q = catalogSearch.value.trim().toLowerCase()
-    list = list.filter((c: any) => c.name.toLowerCase().includes(q) || (c.tags && c.tags.toLowerCase().includes(q)))
+    list = list.filter((c: unknown) => c.name.toLowerCase().includes(q) || (c.tags && c.tags.toLowerCase().includes(q)))
   }
   return list.slice(0, 12)
 })
 
-function selectCatalogCharacter(char: any) {
+function selectCatalogCharacter(char: unknown) {
   customName.value = char.name
   const seriesName = wizardStore.copyrights[char.copyrightIndex] || 'Anime'
   customSeries.value = seriesName
@@ -932,7 +1064,9 @@ function selectCatalogCharacter(char: any) {
   }
   if (char.tags) {
     const splitTags = char.tags.split(/[,;\s]+/).map((t: string) => t.trim()).filter(Boolean)
-    customTags.value = splitTags.slice(0, 6).map((t: string) => t.startsWith('#') ? t : `#${t}`)
+    customTags.value = splitTags.slice(0, 6).map((t: string) => t.startsWith('#')
+      ? t
+      : `#${t}`)
   }
   identityMode.value = 'custom'
   if (fullProposals.value.length === 0) {
@@ -967,6 +1101,26 @@ function selectProposal(id: string) {
   syncCreatorDraft()
 }
 
+// Pairing resolution
+const vesselName = computed(() => {
+  const id = draft.state.vesselDisplayModelId
+  if (!id)
+    return 'Hiyori (Live2D)'
+  if (id === 'preset-live2d-2')
+    return 'Hiyori (Live2D)'
+  if (id === 'preset-vrm-2')
+    return 'Seed Girl (VRM)'
+  if (id === 'preset-vrm-1')
+    return 'AvatarSample_A (VRM)'
+  const spotlight = SPOTLIGHT_MODELS.find(m => m.id === id)
+  if (spotlight)
+    return `${spotlight.name} (${spotlight.formatLabel || spotlight.format.toUpperCase()})`
+  const custom = displayModelsStore.displayModels.find(m => m.id === id)
+  if (custom)
+    return `${custom.name || custom.id} (Custom)`
+  return id
+})
+
 async function generateStoryIdeas() {
   isGeneratingStory.value = true
   try {
@@ -996,13 +1150,15 @@ async function generateStoryIdeas() {
     }
 
     const synthesizedList = await synthesizeProposal({
-      cast: [{
-        name: charName,
-        series: customSeries.value.trim() || 'Original',
-        tags: customTags.value,
-        avatarUrl: customAvatar.value,
-        actingCapabilities,
-      }],
+      cast: [
+        {
+          name: charName,
+          series: customSeries.value.trim() || 'Original',
+          tags: customTags.value,
+          avatarUrl: customAvatar.value,
+          actingCapabilities,
+        },
+      ],
       storySettings: {
         trope: trope?.label || 'Custom',
         guidance: guidancePrompt.value || trope?.guidance || '',
@@ -1025,7 +1181,7 @@ async function generateStoryIdeas() {
     syncCreatorDraft()
     toast.success('Generated 3 fresh scenario proposals!')
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error('[CharacterCreator] Story generation error:', e)
     toast.error('Could not reach AI model. Loaded tailored creative proposals!')
     proposals.value = createDefaultProposals(customName.value, selectedTropeId.value)
@@ -1036,26 +1192,6 @@ async function generateStoryIdeas() {
     isGeneratingStory.value = false
   }
 }
-
-// Pairing resolution
-const vesselName = computed(() => {
-  const id = draft.state.vesselDisplayModelId
-  if (!id)
-    return 'Hiyori (Live2D)'
-  if (id === 'preset-live2d-2')
-    return 'Hiyori (Live2D)'
-  if (id === 'preset-vrm-2')
-    return 'Seed Girl (VRM)'
-  if (id === 'preset-vrm-1')
-    return 'AvatarSample_A (VRM)'
-  const spotlight = SPOTLIGHT_MODELS.find(m => m.id === id)
-  if (spotlight)
-    return `${spotlight.name} (${spotlight.formatLabel || spotlight.format.toUpperCase()})`
-  const custom = displayModelsStore.displayModels.find(m => m.id === id)
-  if (custom)
-    return `${custom.name || custom.id} (Custom)`
-  return id
-})
 
 const vesselPreviewUrl = computed(() => {
   const id = draft.state.vesselDisplayModelId
@@ -1100,7 +1236,9 @@ const activePersonaLabel = computed(() => {
   }
   const id = draft.state.personaCardId || 'default'
   const preset = STARTER_CHARACTERS[id]
-  return preset ? `${preset.name} (${preset.tag})` : 'ReLU'
+  return preset
+    ? `${preset.name} (${preset.tag})`
+    : 'ReLU'
 })
 
 const nextButtonText = computed(() => {
@@ -1112,14 +1250,24 @@ const nextButtonText = computed(() => {
   const next = ONBOARDING_V3_STEPS
     .slice(personaIndex + 1)
     .find(step => !step.moduleKey || modules[step.moduleKey])
-  const key = next ? `onboarding.steps.${next.id}.label` : ''
-  const nextLabel = next ? (te(key) ? t(key) : next.label) : ''
+  const key = next
+    ? `onboarding.steps.${next.id}.label`
+    : ''
+  const nextLabel = next
+    ? (te(key)
+        ? t(key)
+        : next.label)
+    : ''
 
   if (activeTab.value === 'creator' || draft.state.personaSource === 'creator') {
     const name = customName.value.trim() || 'Companion'
-    return nextLabel ? `Lock In ${name} & Continue to ${nextLabel}` : `Lock In ${name} & Continue`
+    return nextLabel
+      ? `Lock In ${name} & Continue to ${nextLabel}`
+      : `Lock In ${name} & Continue`
   }
-  return nextLabel ? `Next: ${nextLabel}` : 'Continue'
+  return nextLabel
+    ? `Next: ${nextLabel}`
+    : 'Continue'
 })
 
 function handleNextStep() {
@@ -1149,11 +1297,11 @@ onMounted(() => {
 
   void wizardStore.loadCatalog()
 
-  if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-    const handler = (_event: any, payload: { base64Data: string, filename: string, ext: string }) => {
+  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+    const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       handleCharaCardDownloaded(payload)
     }
-    const ipcRenderer = (window as any).electron.ipcRenderer
+    const ipcRenderer = (window as unknown).electron.ipcRenderer
     ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
       if (ipcRenderer.removeListener) {
@@ -1694,8 +1842,7 @@ onBeforeUnmount(() => {
                     type="text"
                     placeholder="+ Add tag..."
                     :class="['bg-transparent text-[11px] text-neutral-800 dark:text-neutral-200 outline-hidden min-w-[80px] flex-1 px-1']"
-                    @keydown.enter.prevent="addTag"
-                    @keydown.comma.prevent="addTag"
+                    @keydown="handleTagKeydown"
                   >
                 </div>
               </div>
@@ -2016,7 +2163,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="relative z-10 flex-1 bg-white dark:bg-neutral-950">
               <component
-                is="webview"
+                :is="webviewTag"
                 v-if="activeBrowserSource"
                 :src="activeBrowserSource.url"
                 class="h-full w-full"

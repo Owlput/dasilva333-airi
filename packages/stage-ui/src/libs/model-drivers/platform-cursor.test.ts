@@ -18,9 +18,18 @@ import { usePlatformCursor } from './platform-cursor'
 function recordingHub(): { host: ModelDriverHost, adapter: ModelDriverAdapter, calls: Array<{ x: number, y: number } | undefined> } {
   const calls: Array<{ x: number, y: number } | undefined> = []
   const adapter = {
-    pointer: { setPlatformCursor: (point?: { x: number, y: number }) => calls.push(point) },
-  } as unknown as ModelDriverAdapter
-  return { host: { adapter: shallowRef<ModelDriverAdapter>(), prompts: shallowRef() }, adapter, calls }
+    pointer: {
+      setPlatformCursor: (point?: { x: number, y: number }) => calls.push(point),
+    },
+  } as ModelDriverAdapter
+  return {
+    host: {
+      adapter: shallowRef<ModelDriverAdapter>(),
+      prompts: shallowRef(),
+    },
+    adapter,
+    calls,
+  }
 }
 
 describe('feeding the platform cursor', () => {
@@ -37,7 +46,9 @@ describe('feeding the platform cursor', () => {
     host.adapter.value = adapter
     await nextTick()
 
-    expect(calls).toEqual([{ x: 10, y: 20 }])
+    expect(calls).toEqual([
+      { x: 10, y: 20 },
+    ])
     scope.stop()
   })
 
@@ -71,10 +82,15 @@ describe('feeding the platform cursor', () => {
     const scope = effectScope()
     scope.run(() => usePlatformCursor(host, () => ({ x: 1, y: 2 })))
     await nextTick()
-    expect(calls).toEqual([{ x: 1, y: 2 }])
+    expect(calls).toEqual([
+      { x: 1, y: 2 },
+    ])
 
     scope.stop()
-    expect(calls).toEqual([{ x: 1, y: 2 }, undefined])
+    expect(calls).toEqual([
+      { x: 1, y: 2 },
+      undefined,
+    ])
   })
 
   it('does nothing in a window that cannot host a driver', () => {

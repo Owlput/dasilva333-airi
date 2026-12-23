@@ -28,7 +28,7 @@ export interface EntityRecord {
   entityId: string
   label: string
   type: EntityType
-  attributes: Record<string, any>
+  attributes: Record<string, unknown>
   mentions: Set<string>
 }
 
@@ -44,7 +44,7 @@ export interface ClaimRecord {
   subject: string
   predicate: string
   object: string
-  qualifiers?: Record<string, any>
+  qualifiers?: Record<string, unknown>
   evidence: string[]
   dateInfo?: DateInfo | null
 }
@@ -52,7 +52,7 @@ export interface ClaimRecord {
 export interface EventRecord {
   eventId: string
   type: string
-  roles: Record<string, any>
+  roles: Record<string, unknown>
   turnId?: string | null
   claimIds: Set<string>
 }
@@ -63,7 +63,7 @@ export interface EntityLedgerJSON {
   mentions: MentionRecord[]
   events: Array<Omit<EventRecord, 'claimIds'> & { claimIds: string[] }>
   claims: ClaimRecord[]
-  ingestion: [string, any][]
+  ingestion: [string, unknown][]
 }
 
 export interface CanonicalEntityResolution {
@@ -71,6 +71,10 @@ export interface CanonicalEntityResolution {
   normalizedKey: string
   raw: string
   aliasVariants: string[]
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 /**
@@ -83,7 +87,12 @@ export interface CanonicalEntityResolution {
 export function normalizeCanonicalEntityLabel(rawLabel: string): CanonicalEntityResolution {
   const trimmed = rawLabel.trim()
   if (!trimmed) {
-    return { canonical: '', normalizedKey: '', raw: rawLabel, aliasVariants: [] }
+    return {
+      canonical: '',
+      normalizedKey: '',
+      raw: rawLabel,
+      aliasVariants: [],
+    }
   }
 
   let cleaned = trimmed
@@ -96,14 +105,16 @@ export function normalizeCanonicalEntityLabel(rawLabel: string): CanonicalEntity
 
   // 2. Strip Japanese honorific suffixes with arbitrary vowel repetitions (e.g. -chan, -chaaaan, -sama, -saaaan, -kuuuun, -senseeei)
   // Hyphenated/underscored suffix: e.g. "Nords-sama", "Evil-chaaaan", "Neuro-chaaaan", "Hiyori-sama", "Neko-sama"
-  const hyphenHonorificRegex = /^(.*?)(?:[-_]+)(?:c+h+a+n+|s+a+m+a+|s+a+n+|k+u+n+|s+e+n+[ps]+a+i+|s+e+n+s+e+i+|d+o+n+o+|t+a+n+)$/i
+  const hyphenHonorificRegex = /[-_]+(?:c+h+a+n+|s+a+m+a+|s+a+n+|k+u+n+|s+e+n+[ps]+a+i+|s+e+n+s+e+i+|d+o+n+o+|t+a+n+)$/i
   const hyphenMatch = cleaned.match(hyphenHonorificRegex)
-  if (hyphenMatch && hyphenMatch[1] && hyphenMatch[1].trim().length >= 2) {
-    cleaned = hyphenMatch[1].trim()
+  if (hyphenMatch?.index !== undefined) {
+    const baseName = cleaned.slice(0, hyphenMatch.index).trim()
+    if (baseName.length >= 2)
+      cleaned = baseName
   }
   else {
     // CamelCase suffix: e.g. "AiriChan", "NordsSama"
-    const camelHonorificRegex = /^(.*?[a-z]{2})(?:C+h+a+n+|S+a+m+a+|S+a+n+|K+u+n+|S+e+n+[ps]+a+i+|S+e+n+s+e+i+|D+o+n+o+|T+a+a*n+)$/
+    const camelHonorificRegex = /^(.*?[a-z]{2})(?:C+h+a+n+|S+a+m+a+|S+a+n+|K+u+n+|S+e+n+[ps]+a+i+|S+e+n+s+e+i+|D+o+n+o+|T+a+n+)$/
     const camelMatch = cleaned.match(camelHonorificRegex)
     if (camelMatch && camelMatch[1] && camelMatch[1].trim().length >= 2) {
       cleaned = camelMatch[1].trim()
@@ -140,7 +151,7 @@ export class EntityLedger {
   byEvent = new Map<string, Set<string>>()
   bySource = new Map<string, Set<string>>()
   byAlias = new Map<string, Set<string>>()
-  ingestion = new Map<string, any>()
+  ingestion = new Map<string, unknown>()
 
   addSource(src: SourceRecord): void {
     this.sources.set(src.turnId, src)
@@ -149,7 +160,7 @@ export class EntityLedger {
     }
   }
 
-  getOrCreateEntity(label: string, type: EntityType = 'unknown', attributes: Record<string, any> = {}): EntityRecord {
+  getOrCreateEntity(label: string, type: EntityType = 'unknown', attributes: Record<string, unknown> = {}): EntityRecord {
     const resolution = normalizeCanonicalEntityLabel(label)
     const norm = label.trim().toLowerCase()
     const canonicalNorm = resolution.normalizedKey
@@ -175,10 +186,10 @@ export class EntityLedger {
         Object.assign(ent.attributes, attributes)
 
         // Register alias in attributes if newly observed
-        if (!ent.attributes.aliases)
-          ent.attributes.aliases = []
-        if (!ent.attributes.aliases.includes(label.trim()))
-          ent.attributes.aliases.push(label.trim())
+        const aliases = Array.isArray(ent.attributes.aliases) ? ent.attributes.aliases : []
+        if (!aliases.includes(label.trim()))
+          aliases.push(label.trim())
+        ent.attributes.aliases = aliases
 
         // Index in byAlias map
         if (!this.byAlias.has(norm)) {
@@ -199,7 +210,9 @@ export class EntityLedger {
       type,
       attributes: {
         ...attributes,
-        aliases: [label.trim()],
+        aliases: [
+          label.trim(),
+        ],
       },
       mentions: new Set(),
     }
@@ -219,7 +232,12 @@ export class EntityLedger {
 
   addMention(mention: { mentionId?: string | null, span: string, turnId: string, entityId: string }): MentionRecord {
     const id = mention.mentionId || `m_${this.mentions.size + 1}`
-    const record: MentionRecord = { mentionId: id, span: mention.span, turnId: mention.turnId, entityId: mention.entityId }
+    const record: MentionRecord = {
+      mentionId: id,
+      span: mention.span,
+      turnId: mention.turnId,
+      entityId: mention.entityId,
+    }
     this.mentions.set(id, record)
     if (mention.entityId && this.entities.has(mention.entityId)) {
       this.entities.get(mention.entityId)!.mentions.add(id)
@@ -232,7 +250,7 @@ export class EntityLedger {
     subject: string
     predicate: string
     object: string
-    qualifiers?: Record<string, any>
+    qualifiers?: Record<string, unknown>
     evidence?: string[]
     dateInfo?: DateInfo | null
   }): ClaimRecord {
@@ -284,7 +302,7 @@ export class EntityLedger {
   addEvent(event: {
     eventId?: string | null
     type: string
-    roles?: Record<string, any>
+    roles?: Record<string, unknown>
     turnId?: string | null
     claimIds?: string[]
   }): EventRecord {
@@ -398,8 +416,12 @@ export class EntityLedger {
           action: 'update',
           supersededPrevious: prior.map(p => p.claimId),
         },
-        evidence: claim.evidenceTurnId ? [claim.evidenceTurnId] : [],
-        dateInfo: claim.date ? { iso_date: claim.date } : null,
+        evidence: claim.evidenceTurnId
+          ? [claim.evidenceTurnId]
+          : [],
+        dateInfo: claim.date
+          ? { iso_date: claim.date }
+          : null,
       })
       return { claimId: newClaimId, actionTaken: 'updated' }
     }
@@ -408,7 +430,9 @@ export class EntityLedger {
       const matching = Array.from(this.claims.values()).filter(c =>
         c.subject.toLowerCase() === sNorm
         && c.predicate.toLowerCase() === pNorm
-        && (oNorm ? c.object.toLowerCase() === oNorm : true)
+        && (oNorm
+          ? c.object.toLowerCase() === oNorm
+          : true)
         && c.qualifiers?.isCurrent !== false,
       )
       for (const c of matching) {
@@ -433,8 +457,12 @@ export class EntityLedger {
         action: 'new',
         reinforcementCount: 1,
       },
-      evidence: claim.evidenceTurnId ? [claim.evidenceTurnId] : [],
-      dateInfo: claim.date ? { iso_date: claim.date } : null,
+      evidence: claim.evidenceTurnId
+        ? [claim.evidenceTurnId]
+        : [],
+      dateInfo: claim.date
+        ? { iso_date: claim.date }
+        : null,
     })
     return { claimId: record.claimId, actionTaken: 'created' }
   }
@@ -472,17 +500,21 @@ export class EntityLedger {
   /**
    * Hydrate ledger from a serialized JSON object.
    */
-  static fromJSON(data: any): EntityLedger {
+  static fromJSON(data: unknown): EntityLedger {
     const ledger = new EntityLedger()
-    if (!data)
+    if (!isRecord(data))
       return ledger
 
     if (Array.isArray(data.sources)) {
-      for (const s of data.sources) ledger.addSource(s)
+      for (const s of data.sources) ledger.addSource(s as SourceRecord)
     }
     if (Array.isArray(data.entities)) {
-      for (const e of data.entities) {
-        ledger.entities.set(e.entityId, { ...e, mentions: new Set(e.mentions || []) })
+      for (const rawEntity of data.entities) {
+        const e = rawEntity as EntityLedgerJSON['entities'][number]
+        ledger.entities.set(e.entityId, {
+          ...e,
+          mentions: new Set(e.mentions || []),
+        })
         const norm = e.label.trim().toLowerCase()
         if (!ledger.byAlias.has(norm))
           ledger.byAlias.set(norm, new Set())
@@ -490,23 +522,31 @@ export class EntityLedger {
       }
     }
     if (Array.isArray(data.mentions)) {
-      for (const m of data.mentions) {
+      for (const rawMention of data.mentions) {
+        const m = rawMention as MentionRecord
         ledger.mentions.set(m.mentionId, m)
       }
     }
     if (Array.isArray(data.events)) {
-      for (const ev of data.events) {
-        ledger.events.set(ev.eventId, { ...ev, claimIds: new Set(ev.claimIds || []) })
+      for (const rawEvent of data.events) {
+        const ev = rawEvent as EntityLedgerJSON['events'][number]
+        ledger.events.set(ev.eventId, {
+          ...ev,
+          claimIds: new Set(ev.claimIds || []),
+        })
         ledger.byEvent.set(ev.eventId, new Set(ev.claimIds || []))
       }
     }
     if (Array.isArray(data.claims)) {
-      for (const c of data.claims) {
-        ledger.addClaim(c)
+      for (const rawClaim of data.claims) {
+        ledger.addClaim(rawClaim as ClaimRecord)
       }
     }
     if (Array.isArray(data.ingestion)) {
-      for (const [k, v] of data.ingestion) ledger.ingestion.set(k, v)
+      for (const entry of data.ingestion) {
+        const [k, v] = entry as [string, unknown]
+        ledger.ingestion.set(k, v)
+      }
     }
 
     return ledger

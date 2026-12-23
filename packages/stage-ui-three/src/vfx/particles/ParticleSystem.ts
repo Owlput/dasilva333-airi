@@ -103,7 +103,20 @@ export class ParticleSystem {
     const geometry = new InstancedBufferGeometry()
     geometry.setAttribute(
       'position',
-      new BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3),
+      new BufferAttribute(new Float32Array([
+        -0.5,
+        -0.5,
+        0,
+        0.5,
+        -0.5,
+        0,
+        0.5,
+        0.5,
+        0,
+        -0.5,
+        0.5,
+        0,
+      ]), 3),
     )
     geometry.setAttribute(
       'uv',
@@ -124,7 +137,7 @@ export class ParticleSystem {
     geometry.boundingSphere = new Sphere(new Vector3(), 1e4)
     this.geometry = geometry
 
-    const defines: Record<string, any> = { SHAPE: shape }
+    const defines: Record<string, unknown> = { SHAPE: shape }
     if (curl)
       defines.USE_CURL = ''
     if (stretch)
@@ -143,7 +156,9 @@ export class ParticleSystem {
       side: DoubleSide,
       toneMapped: false,
       uniforms: sharedUniforms({
-        uGravity: { value: new Vector3(0, -4.5, 0) },
+        uGravity: {
+          value: new Vector3(0, -4.5, 0),
+        },
         uDrag: { value: 0.9 },
         uTurbulence: { value: 0.6 },
         uTurbFrequency: { value: 0.45 },
@@ -161,15 +176,25 @@ export class ParticleSystem {
         uGlow: { value: 1 },
         uStretch: { value: 0.15 },
         uSoftFade: { value: softFade },
-        uColor0: { value: new Color(1, 1, 1) },
-        uColor1: { value: new Color(1, 0.7, 0.3) },
-        uColor2: { value: new Color(0.6, 0.15, 0.05) },
-        uColor3: { value: new Color(0.08, 0.06, 0.06) },
-        uLightDir: { value: new Vector3(0.4, 0.8, 0.35).normalize() },
+        uColor0: {
+          value: new Color(1, 1, 1),
+        },
+        uColor1: {
+          value: new Color(1, 0.7, 0.3),
+        },
+        uColor2: {
+          value: new Color(0.6, 0.15, 0.05),
+        },
+        uColor3: {
+          value: new Color(0.08, 0.06, 0.06),
+        },
+        uLightDir: {
+          value: new Vector3(0.4, 0.8, 0.35).normalize(),
+        },
         uSoftness: { value: 1 },
       }),
-      vertexShader: PARTICLE_VERTEX,
-      fragmentShader: PARTICLE_FRAGMENT,
+      vertexShader: getParticleVertexShader(),
+      fragmentShader: getParticleFragmentShader(),
     })
 
     this.mesh = new Mesh(geometry, this.material)
@@ -334,7 +359,8 @@ export class ParticleSystem {
   }
 }
 
-const PARTICLE_VERTEX = /* glsl */ `
+function getParticleVertexShader(): string {
+  return /* glsl */ `
   uniform float uTime;
   uniform vec3  uGravity;
   uniform float uDrag;
@@ -435,8 +461,10 @@ const PARTICLE_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * mvPosition;
   }
 `
+}
 
-const PARTICLE_FRAGMENT = /* glsl */ `
+function getParticleFragmentShader(): string {
+  return /* glsl */ `
   uniform float uTime;
   uniform float uOpacity;
   uniform float uGlow;
@@ -513,3 +541,4 @@ const PARTICLE_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(color, alpha);
   }
 `
+}

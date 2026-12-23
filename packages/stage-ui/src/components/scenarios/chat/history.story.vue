@@ -22,7 +22,15 @@ const markdownMessages = ref<ChatHistoryItem[]>([
     role: 'assistant',
     content: '',
     slices: [
-      { type: 'tool-call', toolCall: { toolName: 'fetch_tasks', args: JSON.stringify({ limit: 5 }), toolCallId: '1', toolCallType: 'function' } },
+      {
+        type: 'tool-call',
+        toolCall: {
+          toolName: 'fetch_tasks',
+          args: JSON.stringify({ limit: 5 }),
+          toolCallId: '1',
+          toolCallType: 'function',
+        },
+      },
       { type: 'text', text: 'Let me pull the latest tasks from the tracker.' },
     ],
     tool_results: [],
@@ -38,8 +46,24 @@ const toolHeavyMessages = computed<ChatHistoryItem[]>(() => [
     role: 'assistant',
     content: '',
     slices: [
-      { type: 'tool-call', toolCall: { toolName: 'weather', args: JSON.stringify({ location: 'Tokyo' }), toolCallId: '2', toolCallType: 'function' } },
-      { type: 'tool-call', toolCall: { toolName: 'weather', args: JSON.stringify({ location: 'Osaka' }), toolCallId: '3', toolCallType: 'function' } },
+      {
+        type: 'tool-call',
+        toolCall: {
+          toolName: 'weather',
+          args: JSON.stringify({ location: 'Tokyo' }),
+          toolCallId: '2',
+          toolCallType: 'function',
+        },
+      },
+      {
+        type: 'tool-call',
+        toolCall: {
+          toolName: 'weather',
+          args: JSON.stringify({ location: 'Osaka' }),
+          toolCallId: '3',
+          toolCallType: 'function',
+        },
+      },
       { type: 'text', text: 'I will fetch both cities, one sec.' },
     ],
     tool_results: [],

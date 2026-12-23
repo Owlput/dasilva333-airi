@@ -156,7 +156,7 @@ export function createNeedleProvider(): NeedleProvider {
     const requestId = createRequestId()
 
     preparePromise = new Promise<boolean>((resolve, reject) => {
-      let timeoutId: any
+      let timeoutId: ReturnType<typeof setTimeout> | undefined
 
       const cleanup = () => {
         if (timeoutId)
@@ -170,7 +170,9 @@ export function createNeedleProvider(): NeedleProvider {
 
       function onAbort() {
         cleanup()
-        reject(new InferenceAbortError(typeof signal?.reason === 'string' ? signal.reason : undefined))
+        reject(new InferenceAbortError(typeof signal?.reason === 'string'
+          ? signal.reason
+          : undefined))
       }
 
       function handler(event: MessageEvent) {
@@ -229,16 +231,26 @@ export function createNeedleProvider(): NeedleProvider {
       throwIfAborted(options?.signal)
       const progress = options?.onProgress
       const wasm = await prepare(
-        progress ? ratio => progress({ phase: 'download', percent: Math.round(ratio * 100) }) : undefined,
+        progress
+          ? ratio => progress({
+            phase: 'download',
+            percent: Math.round(ratio * 100),
+          })
+          : undefined,
         options?.signal,
       )
       return {
         ok: true,
-        value: { details: { wasm, cached: await isNeedleModelCached() } },
+        value: {
+          details: { wasm, cached: await isNeedleModelCached() },
+        },
       }
     }
     catch (error) {
-      return { ok: false, error: toContractFailure(error, 'load') }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -256,7 +268,7 @@ export function createNeedleProvider(): NeedleProvider {
     activeProbes++
 
     return new Promise<string | null>((resolve) => {
-      let timeoutId: any
+      let timeoutId: ReturnType<typeof setTimeout> | undefined
 
       const cleanup = () => {
         if (timeoutId)

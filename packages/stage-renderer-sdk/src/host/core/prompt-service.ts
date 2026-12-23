@@ -189,7 +189,9 @@ export function createHostPromptService(options: HostPromptServiceOptions): Host
       const device = await store.get(binding.modelDriverId, binding.modelId, binding.profileId)
       const pair = classifyPromptPair({ binding, device, snapshot })
       // Only a store copy is injected: a card-only pair waits for activation, a conflict injects nothing.
-      return pair.kind === 'store' ? pair.device : undefined
+      return pair.kind === 'store'
+        ? pair.device
+        : undefined
     },
 
     async arbitrate({ binding, winner, card }) {
@@ -225,14 +227,21 @@ export function createHostPromptService(options: HostPromptServiceOptions): Host
 
       // The losing copy is reported, not archived: AIRI keeps no history.
       const loser = winner === 'card'
-        ? (device ? { source: 'device' as const, publication: device } : undefined)
-        : { source: 'card' as const, publication: toPublication(binding, card) }
+        ? (device
+            ? { source: 'device' as const, publication: device }
+            : undefined)
+        : {
+            source: 'card' as const,
+            publication: toPublication(binding, card),
+          }
 
       return {
         ok: true,
         value: {
           publication,
-          ...(loser ? { loser } : {}),
+          ...(loser
+            ? { loser }
+            : {}),
         },
       }
     },
@@ -271,8 +280,11 @@ export function classifyPromptPair(input: {
 }): PromptPair {
   const { binding, device, snapshot } = input
 
-  if (!snapshot)
-    return device ? { kind: 'store', device } : { kind: 'none' }
+  if (!snapshot) {
+    return device
+      ? { kind: 'store', device }
+      : { kind: 'none' }
+  }
 
   if (snapshot.modelId !== binding.modelId || snapshot.profileId !== binding.profileId)
     return { kind: 'foreign' }

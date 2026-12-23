@@ -1,3 +1,4 @@
+import process from 'node:process'
 /**
  * The `airi-plugin://` allowlist (§5.5), kept free of Electron so the security rules
  * are testable in Node: the scheme adds only the transport around this function.
@@ -31,7 +32,9 @@ export async function resolvePluginRequest(
 ): Promise<SchemeResolution> {
   let url: URL
   try {
-    url = typeof rawUrl === 'string' ? new URL(rawUrl) : rawUrl
+    url = typeof rawUrl === 'string'
+      ? new URL(rawUrl)
+      : rawUrl
   }
   catch {
     return notFound('unparseable url')
@@ -72,7 +75,9 @@ export async function resolvePluginRequest(
     return notFound('no such record token')
   }
 
-  const ext = relPath.includes('.') ? relPath.slice(relPath.lastIndexOf('.')).toLowerCase() : ''
+  const ext = relPath.includes('.')
+    ? relPath.slice(relPath.lastIndexOf('.')).toLowerCase()
+    : ''
   const mime = MODULE_MIME[ext]
   // §5 artifact model: prebuilt JS modules ONLY — a `.ts` entry point is the contract
   // violation the suites must see rejected, and anything non-JS is not serveable.

@@ -2,8 +2,34 @@
  * Helper utilities for formatting Discord REST & webhook interaction responses.
  */
 
+export interface DiscordApplication {
+  id?: string
+  verify_key?: string
+  public_key?: string
+}
+
+export interface DiscordCommandOption {
+  name: string
+  value?: string
+  options?: DiscordCommandOption[]
+}
+
+export interface DiscordInteraction {
+  type?: number
+  application_id?: string
+  token?: string
+  data?: {
+    options?: DiscordCommandOption[]
+    resolved?: {
+      attachments?: Record<string, { id?: string }>
+    }
+  }
+}
+
 export function jsonResponse(body: unknown, init?: number | ResponseInit): Response {
-  const options: ResponseInit = typeof init === 'number' ? { status: init } : (init || {})
+  const options: ResponseInit = typeof init === 'number'
+    ? { status: init }
+    : (init || {})
   const headers = new Headers(options.headers)
   if (!headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json; charset=utf-8')
@@ -14,11 +40,11 @@ export function jsonResponse(body: unknown, init?: number | ResponseInit): Respo
   })
 }
 
-export function getCommandOption(interaction: any, optionName: string): any {
-  return interaction.data?.options?.find((option: any) => option.name === optionName) ?? null
+export function getCommandOption(interaction: DiscordInteraction, optionName: string): DiscordCommandOption | null {
+  return interaction.data?.options?.find(option => option.name === optionName) ?? null
 }
 
-export function getAttachmentByOption(interaction: any, optionName: string): any {
+export function getAttachmentByOption(interaction: DiscordInteraction, optionName: string): { id?: string } | null {
   const attachmentOption = getCommandOption(interaction, optionName)
   if (!attachmentOption?.value) {
     return null
@@ -27,13 +53,22 @@ export function getAttachmentByOption(interaction: any, optionName: string): any
   return interaction.data?.resolved?.attachments?.[attachmentId] ?? null
 }
 
-export function getMediaAttachment(interaction: any): { kind: string, attachment: any } | null {
+export function getMediaAttachment(interaction: DiscordInteraction): { kind: string, attachment: { id?: string } } | null {
   const candidates = [
-    { kind: 'image', attachment: getAttachmentByOption(interaction, 'image') },
-    { kind: 'audio', attachment: getAttachmentByOption(interaction, 'audio') },
-    { kind: 'video', attachment: getAttachmentByOption(interaction, 'video') },
+    {
+      kind: 'image',
+      attachment: getAttachmentByOption(interaction, 'image'),
+    },
+    {
+      kind: 'audio',
+      attachment: getAttachmentByOption(interaction, 'audio'),
+    },
+    {
+      kind: 'video',
+      attachment: getAttachmentByOption(interaction, 'video'),
+    },
   ]
-  return candidates.find(item => item.attachment !== null) ?? null
+  return candidates.find((item): item is { kind: string, attachment: { id?: string } } => item.attachment !== null) ?? null
 }
 
 /**
@@ -53,12 +88,12 @@ export async function fetchDiscordPublicKey(botToken: string): Promise<string> {
     throw new Error(`Failed to fetch Discord Application info -> HTTP ${response.status}: ${errText}`)
   }
 
-  const appInfo: any = await response.json()
-  if (!appInfo.verify_key && !appInfo.public_key) {
+  const appInfo = await response.json() as DiscordApplication
+  const publicKey = appInfo.verify_key || appInfo.public_key
+  if (!publicKey) {
     throw new Error('Discord API response did not include a valid public key (verify_key).')
   }
 
-  const publicKey = appInfo.verify_key || appInfo.public_key
   console.info(`✓ Successfully auto-resolved Discord Application Public Key: ${publicKey.slice(0, 10)}...`)
   return publicKey
 }
@@ -104,7 +139,7 @@ export async function registerSlashCommands(botToken: string): Promise<void> {
   if (!appRes.ok) {
     throw new Error(`Failed to fetch Application ID -> HTTP ${appRes.status}`)
   }
-  const appInfo: any = await appRes.json()
+  const appInfo = await appRes.json() as DiscordApplication
   const appId = appInfo.id
 
   const commands = [
@@ -138,6 +173,6 @@ export async function registerSlashCommands(botToken: string): Promise<void> {
     throw new Error(`Failed to register slash commands -> HTTP ${res.status}: ${errText}`)
   }
 
-  const registered: any[] = await res.json()
+  const registered = await res.json() as Array<{ name: string }>
   console.info(`✓ ${registered.length} slash command(s) registered successfully: ${registered.map(c => `/${c.name}`).join(', ')}`)
 }

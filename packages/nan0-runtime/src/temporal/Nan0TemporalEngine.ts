@@ -32,9 +32,24 @@ export const DEFAULT_TEMPORAL_PHASES: readonly Nan0TemporalPhaseDefinition[] = [
 ]
 
 export const DEFAULT_ABSENCE_THRESHOLDS: readonly Nan0TemporalAbsenceThreshold[] = [
-  { thresholdId: 'brief', durationMs: 30 * 60_000, severity: 'informational', minimumSignificance: 0.35 },
-  { thresholdId: 'notable', durationMs: 4 * 60 * 60_000, severity: 'notable', minimumSignificance: 0.6 },
-  { thresholdId: 'extended', durationMs: 24 * 60 * 60_000, severity: 'significant', minimumSignificance: 0.75 },
+  {
+    thresholdId: 'brief',
+    durationMs: 30 * 60_000,
+    severity: 'informational',
+    minimumSignificance: 0.35,
+  },
+  {
+    thresholdId: 'notable',
+    durationMs: 4 * 60 * 60_000,
+    severity: 'notable',
+    minimumSignificance: 0.6,
+  },
+  {
+    thresholdId: 'extended',
+    durationMs: 24 * 60 * 60_000,
+    severity: 'significant',
+    minimumSignificance: 0.75,
+  },
 ]
 
 export interface ResolvedTemporalEngineConfiguration {
@@ -71,11 +86,15 @@ function clamp(value: number, min = 0, max = 1): number {
 }
 
 function finiteNonNegative(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : fallback
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, value)
+    : fallback
 }
 
 function unique(values: readonly string[]): string[] {
-  return [...new Set(values.filter(Boolean))]
+  return [
+    ...new Set(values.filter(Boolean)),
+  ]
 }
 
 function eventStatusRank(status: Nan0TemporalEventStatus): number {
@@ -104,10 +123,17 @@ function severityWeight(severity: Nan0TemporalEventSeverity): number {
 export function resolveTemporalEngineConfiguration(
   input: Nan0TemporalEngineConfiguration | undefined,
 ): ResolvedTemporalEngineConfiguration {
-  const phases = [...(input?.phases?.length ? input.phases : DEFAULT_TEMPORAL_PHASES)]
-    .map(item => ({ phase: item.phase, startHour: Math.max(0, Math.min(23, Math.floor(item.startHour))) }))
+  const phases = [
+    ...(input?.phases?.length ? input.phases : DEFAULT_TEMPORAL_PHASES),
+  ]
+    .map(item => ({
+      phase: item.phase,
+      startHour: Math.max(0, Math.min(23, Math.floor(item.startHour))),
+    }))
     .sort((a, b) => a.startHour - b.startHour || a.phase.localeCompare(b.phase))
-  const absenceThresholds = [...(input?.absenceThresholds?.length ? input.absenceThresholds : DEFAULT_ABSENCE_THRESHOLDS)]
+  const absenceThresholds = [
+    ...(input?.absenceThresholds?.length ? input.absenceThresholds : DEFAULT_ABSENCE_THRESHOLDS),
+  ]
     .map(item => ({
       ...item,
       durationMs: finiteNonNegative(item.durationMs, 0),
@@ -171,8 +197,12 @@ function normalizeEvent(event: Partial<Nan0TemporalEvent>): Nan0TemporalEvent | 
     relatedIntentionIds: unique(event.relatedIntentionIds ?? []),
     relatedRelationshipIds: unique(event.relatedRelationshipIds ?? []),
     conditionId: event.conditionId ?? null,
-    observedDurationMs: event.observedDurationMs == null ? null : finiteNonNegative(event.observedDurationMs, 0),
-    thresholdMs: event.thresholdMs == null ? null : finiteNonNegative(event.thresholdMs, 0),
+    observedDurationMs: event.observedDurationMs == null
+      ? null
+      : finiteNonNegative(event.observedDurationMs, 0),
+    thresholdMs: event.thresholdMs == null
+      ? null
+      : finiteNonNegative(event.thresholdMs, 0),
     phase: event.phase ?? null,
     confidence: clamp(event.confidence ?? 0),
     significance: clamp(event.significance ?? 0),
@@ -214,29 +244,59 @@ export function normalizeTemporalEngineState(
       metadata: { ...value?.sleep?.metadata },
     },
     lived: normalizeTemporalTrackingState(value?.lived),
-    events: [...byEvidence.values()].sort((a, b) => a.createdAt - b.createdAt || a.temporalEventId.localeCompare(b.temporalEventId)).slice(-320),
+    events: [
+      ...byEvidence.values(),
+    ].sort((a, b) => a.createdAt - b.createdAt || a.temporalEventId.localeCompare(b.temporalEventId)).slice(-320),
     metadata: { ...value?.metadata },
   }
 }
 
 function mergeEvent(left: Nan0TemporalEvent, right: Nan0TemporalEvent): Nan0TemporalEvent {
-  const primary = eventStatusRank(right.status) >= eventStatusRank(left.status) ? right : left
-  const secondary = primary === right ? left : right
+  const primary = eventStatusRank(right.status) >= eventStatusRank(left.status)
+    ? right
+    : left
+  const secondary = primary === right
+    ? left
+    : right
   return {
     ...secondary,
     ...primary,
-    relatedEventIds: unique([...left.relatedEventIds, ...right.relatedEventIds]),
-    relatedTurnIds: unique([...left.relatedTurnIds, ...right.relatedTurnIds]),
-    relatedThoughtIds: unique([...left.relatedThoughtIds, ...right.relatedThoughtIds]),
-    relatedGoalIds: unique([...left.relatedGoalIds, ...right.relatedGoalIds]),
-    relatedIntentionIds: unique([...left.relatedIntentionIds, ...right.relatedIntentionIds]),
-    relatedRelationshipIds: unique([...left.relatedRelationshipIds, ...right.relatedRelationshipIds]),
-    reasonCodes: unique([...left.reasonCodes, ...right.reasonCodes]),
+    relatedEventIds: unique([
+      ...left.relatedEventIds,
+      ...right.relatedEventIds,
+    ]),
+    relatedTurnIds: unique([
+      ...left.relatedTurnIds,
+      ...right.relatedTurnIds,
+    ]),
+    relatedThoughtIds: unique([
+      ...left.relatedThoughtIds,
+      ...right.relatedThoughtIds,
+    ]),
+    relatedGoalIds: unique([
+      ...left.relatedGoalIds,
+      ...right.relatedGoalIds,
+    ]),
+    relatedIntentionIds: unique([
+      ...left.relatedIntentionIds,
+      ...right.relatedIntentionIds,
+    ]),
+    relatedRelationshipIds: unique([
+      ...left.relatedRelationshipIds,
+      ...right.relatedRelationshipIds,
+    ]),
+    reasonCodes: unique([
+      ...left.reasonCodes,
+      ...right.reasonCodes,
+    ]),
     significance: Math.max(left.significance, right.significance),
     confidence: Math.max(left.confidence, right.confidence),
     evaluationCount: Math.max(left.evaluationCount, right.evaluationCount),
     handledAt: Math.max(left.handledAt ?? 0, right.handledAt ?? 0) || null,
-    metadata: { ...secondary.metadata, ...primary.metadata },
+    metadata: {
+      ...secondary.metadata,
+      ...primary.metadata,
+    },
   }
 }
 
@@ -246,16 +306,30 @@ export function mergeTemporalEngineStates(
 ): Nan0TemporalEngineState {
   const left = normalizeTemporalEngineState(persisted)
   const right = normalizeTemporalEngineState(candidate)
-  const primary = right.revision > left.revision ? right : left
-  const secondary = primary === right ? left : right
+  const primary = right.revision > left.revision
+    ? right
+    : left
+  const secondary = primary === right
+    ? left
+    : right
   const byEvidence = new Map(left.events.map(event => [event.evidenceKey, event]))
   for (const event of right.events) {
     const existing = byEvidence.get(event.evidenceKey)
-    byEvidence.set(event.evidenceKey, existing ? mergeEvent(existing, event) : event)
+    byEvidence.set(event.evidenceKey, existing
+      ? mergeEvent(existing, event)
+      : event)
   }
   const absence = primary.absence.intervalId === secondary.absence.intervalId
-    ? { ...primary.absence, crossedThresholdIds: unique([...secondary.absence.crossedThresholdIds, ...primary.absence.crossedThresholdIds]) }
-    : (primary.absence.startedAt ?? 0) >= (secondary.absence.startedAt ?? 0) ? primary.absence : secondary.absence
+    ? {
+        ...primary.absence,
+        crossedThresholdIds: unique([
+          ...secondary.absence.crossedThresholdIds,
+          ...primary.absence.crossedThresholdIds,
+        ]),
+      }
+    : (primary.absence.startedAt ?? 0) >= (secondary.absence.startedAt ?? 0)
+        ? primary.absence
+        : secondary.absence
   return {
     ...secondary,
     ...primary,
@@ -264,8 +338,13 @@ export function mergeTemporalEngineStates(
     lastEvaluationAt: Math.max(left.lastEvaluationAt ?? 0, right.lastEvaluationAt ?? 0) || null,
     absence: structuredClone(absence),
     lived: mergeTemporalTrackingStates(left.lived, right.lived),
-    events: [...byEvidence.values()].sort((a, b) => a.createdAt - b.createdAt || a.temporalEventId.localeCompare(b.temporalEventId)).slice(-320),
-    metadata: { ...secondary.metadata, ...primary.metadata },
+    events: [
+      ...byEvidence.values(),
+    ].sort((a, b) => a.createdAt - b.createdAt || a.temporalEventId.localeCompare(b.temporalEventId)).slice(-320),
+    metadata: {
+      ...secondary.metadata,
+      ...primary.metadata,
+    },
   }
 }
 
@@ -341,9 +420,16 @@ function appendEvidenceEvent(
   existing: readonly Nan0TemporalEvent[],
   event: Nan0TemporalEvent,
 ): { events: Nan0TemporalEvent[], created: boolean } {
-  if (existing.some(item => item.evidenceKey === event.evidenceKey))
-    return { events: [...existing], created: false }
-  return { events: [...existing, event], created: true }
+  if (existing.some(item => item.evidenceKey === event.evidenceKey)) {
+    return {
+      events: [...existing],
+      created: false,
+    }
+  }
+  return {
+    events: [...existing, event],
+    created: true,
+  }
 }
 
 function buildEvent(input: Omit<Nan0TemporalEvent, 'schemaVersion' | 'evaluationCount' | 'handledAt' | 'observationId' | 'thoughtId' | 'decisionId'>): Nan0TemporalEvent {
@@ -399,14 +485,18 @@ export function evaluateTemporalEvidence(input: {
   const created: Nan0TemporalEvent[] = []
   if (firstEvaluation) {
     const absenceStartedAt = input.temporal.lastKyoInteractionAt
-    const elapsed = absenceStartedAt == null ? 0 : Math.max(0, now - absenceStartedAt)
+    const elapsed = absenceStartedAt == null
+      ? 0
+      : Math.max(0, now - absenceStartedAt)
     engine = {
       ...engine,
       initializedAt: now,
       localPhase: phase,
       lastPhaseEvidenceKey: `phase-baseline:${phase}:${now}`,
       absence: {
-        intervalId: absenceStartedAt == null ? null : `absence-baseline:${absenceStartedAt}`,
+        intervalId: absenceStartedAt == null
+          ? null
+          : `absence-baseline:${absenceStartedAt}`,
         startedAt: absenceStartedAt,
         crossedThresholdIds: config.absenceThresholds.filter(item => item.durationMs <= elapsed).map(item => item.thresholdId),
       },
@@ -414,7 +504,13 @@ export function evaluateTemporalEvidence(input: {
   }
   else if (engine.localPhase !== phase) {
     const evidenceKey = `phase:${engine.localPhase ?? 'unknown'}:${phase}:${now}`
-    const significance = eventSignificance({ severity: 'informational', durationMs: null, thresholdMs: null, newEvidence: true, recentlyEvaluated: false })
+    const significance = eventSignificance({
+      severity: 'informational',
+      durationMs: null,
+      thresholdMs: null,
+      newEvidence: true,
+      recentlyEvaluated: false,
+    })
     const event = buildEvent({
       temporalEventId: `temporal_${input.createId()}`,
       createdAt: now,
@@ -434,13 +530,20 @@ export function evaluateTemporalEvidence(input: {
       phase,
       confidence: input.clock.confidence,
       significance,
-      status: significance >= config.minimumObservationSignificance ? 'eligible' : 'recorded',
+      status: significance >= config.minimumObservationSignificance
+        ? 'eligible'
+        : 'recorded',
       reasonCodes: ['temporal.phase-changed'],
       evidenceKey,
       metadata: { previousPhase: engine.localPhase, localIso: input.clock.toLocal(now).localIso },
     })
     const appended = appendEvidenceEvent(engine.events, event)
-    engine = { ...engine, events: appended.events, localPhase: phase, lastPhaseEvidenceKey: evidenceKey }
+    engine = {
+      ...engine,
+      events: appended.events,
+      localPhase: phase,
+      lastPhaseEvidenceKey: evidenceKey,
+    }
     if (appended.created)
       created.push(event)
   }
@@ -468,7 +571,9 @@ export function evaluateTemporalEvidence(input: {
       createdAt: adjustment.detectedAt,
       eventType: 'clock-adjusted',
       source: 'clock',
-      severity: adjustment.kind.startsWith('wall-clock') ? 'significant' : 'notable',
+      severity: adjustment.kind.startsWith('wall-clock')
+        ? 'significant'
+        : 'notable',
       subjectActorId: null,
       relatedEventIds: [],
       relatedTurnIds: [],
@@ -481,7 +586,13 @@ export function evaluateTemporalEvidence(input: {
       thresholdMs: null,
       phase,
       confidence: adjustment.confidence,
-      significance: eventSignificance({ severity: 'notable', durationMs: Math.abs(adjustment.deltaMs), thresholdMs: null, newEvidence: true, recentlyEvaluated: false }),
+      significance: eventSignificance({
+        severity: 'notable',
+        durationMs: Math.abs(adjustment.deltaMs),
+        thresholdMs: null,
+        newEvidence: true,
+        recentlyEvaluated: false,
+      }),
       status: 'recorded',
       reasonCodes: [`temporal.clock.${adjustment.kind}`],
       evidenceKey,
@@ -520,7 +631,13 @@ export function evaluateTemporalEvidence(input: {
       const duration = Math.max(0, input.temporal.lastResumeAt - shutdownAt)
       if (duration >= config.meaningfulShutdownGapMs) {
         const shutdownEvidence = `shutdown-gap:${shutdownAt}:${input.temporal.lastResumeAt}`
-        const significance = eventSignificance({ severity: 'notable', durationMs: duration, thresholdMs: config.meaningfulShutdownGapMs, newEvidence: true, recentlyEvaluated: false })
+        const significance = eventSignificance({
+          severity: 'notable',
+          durationMs: duration,
+          thresholdMs: config.meaningfulShutdownGapMs,
+          newEvidence: true,
+          recentlyEvaluated: false,
+        })
         append(buildEvent({
           temporalEventId: `temporal_${input.createId()}`,
           createdAt: now,
@@ -540,7 +657,9 @@ export function evaluateTemporalEvidence(input: {
           phase,
           confidence: input.clock.confidence,
           significance,
-          status: trust.trusted && significance >= config.minimumObservationSignificance ? 'eligible' : 'recorded',
+          status: trust.trusted && significance >= config.minimumObservationSignificance
+            ? 'eligible'
+            : 'recorded',
           reasonCodes: ['temporal.shutdown-gap'],
           evidenceKey: shutdownEvidence,
           metadata: { shutdownAt, resumedAt: input.temporal.lastResumeAt },
@@ -576,21 +695,28 @@ export function evaluateTemporalEvidence(input: {
         relatedThoughtIds: [],
         relatedGoalIds: [],
         relatedIntentionIds: [],
-        relatedRelationshipIds: kyoRelationship ? [kyoRelationship.relationshipId] : [],
+        relatedRelationshipIds: kyoRelationship
+          ? [kyoRelationship.relationshipId]
+          : [],
         conditionId: null,
         observedDurationMs: duration,
         thresholdMs: threshold.durationMs,
         phase,
         confidence: input.clock.confidence,
         significance,
-        status: significance >= Math.max(config.minimumObservationSignificance, threshold.minimumSignificance) ? 'eligible' : 'recorded',
+        status: significance >= Math.max(config.minimumObservationSignificance, threshold.minimumSignificance)
+          ? 'eligible'
+          : 'recorded',
         reasonCodes: ['temporal.absence-threshold', `temporal.absence.${threshold.thresholdId}`],
         evidenceKey,
         metadata: { absenceIntervalId: engine.absence.intervalId, thresholdId: threshold.thresholdId, startedAt: engine.absence.startedAt },
       }))
       engine = {
         ...engine,
-        absence: { ...engine.absence, crossedThresholdIds: unique([...engine.absence.crossedThresholdIds, threshold.thresholdId]) },
+        absence: {
+          ...engine.absence,
+          crossedThresholdIds: unique([...engine.absence.crossedThresholdIds, threshold.thresholdId]),
+        },
       }
     }
   }
@@ -612,9 +738,15 @@ export function evaluateTemporalEvidence(input: {
         severity: 'notable',
         subjectActorId: 'nan0',
         relatedEventIds: [],
-        relatedTurnIds: intention.turnId ? [intention.turnId] : [],
-        relatedThoughtIds: intention.thoughtId ? [intention.thoughtId] : [],
-        relatedGoalIds: intention.goalId ? [intention.goalId] : [],
+        relatedTurnIds: intention.turnId
+          ? [intention.turnId]
+          : [],
+        relatedThoughtIds: intention.thoughtId
+          ? [intention.thoughtId]
+          : [],
+        relatedGoalIds: intention.goalId
+          ? [intention.goalId]
+          : [],
         relatedIntentionIds: [intention.intentionId],
         relatedRelationshipIds: intention.relationshipIds,
         conditionId: `intention:${intention.intentionId}`,
@@ -622,7 +754,15 @@ export function evaluateTemporalEvidence(input: {
         thresholdMs: config.intentionOverdueMs,
         phase,
         confidence: input.clock.confidence,
-        significance: eventSignificance({ severity: 'notable', durationMs: duration, thresholdMs: config.intentionOverdueMs, intentionPriority: intention.priority, relationshipImportance: relationshipImportance(input.context, intention.relationshipIds), newEvidence: true, recentlyEvaluated: false }),
+        significance: eventSignificance({
+          severity: 'notable',
+          durationMs: duration,
+          thresholdMs: config.intentionOverdueMs,
+          intentionPriority: intention.priority,
+          relationshipImportance: relationshipImportance(input.context, intention.relationshipIds),
+          newEvidence: true,
+          recentlyEvaluated: false,
+        }),
         status: 'recorded',
         reasonCodes: ['temporal.intention-overdue'],
         evidenceKey,
@@ -635,7 +775,15 @@ export function evaluateTemporalEvidence(input: {
         continue
       const duration = now - goal.updatedAt
       const evidenceKey = `goal-stalled:${goal.goalId}:${goal.updatedAt}`
-      const significance = eventSignificance({ severity: 'notable', durationMs: duration, thresholdMs: config.goalStalledMs, goalImportance: goal.importance, relationshipImportance: relationshipImportance(input.context, goal.relationshipIds), newEvidence: true, recentlyEvaluated: false })
+      const significance = eventSignificance({
+        severity: 'notable',
+        durationMs: duration,
+        thresholdMs: config.goalStalledMs,
+        goalImportance: goal.importance,
+        relationshipImportance: relationshipImportance(input.context, goal.relationshipIds),
+        newEvidence: true,
+        recentlyEvaluated: false,
+      })
       append(buildEvent({
         temporalEventId: `temporal_${input.createId()}`,
         createdAt: now,
@@ -655,7 +803,9 @@ export function evaluateTemporalEvidence(input: {
         phase,
         confidence: input.clock.confidence,
         significance,
-        status: significance >= config.minimumObservationSignificance ? 'eligible' : 'recorded',
+        status: significance >= config.minimumObservationSignificance
+          ? 'eligible'
+          : 'recorded',
         reasonCodes: ['temporal.goal-stalled'],
         evidenceKey,
         metadata: { goalStatus: goal.status, progress: goal.progress, lastProgressAt: goal.updatedAt },
@@ -668,7 +818,14 @@ export function evaluateTemporalEvidence(input: {
         continue
       const duration = now - thread.lastActiveAt
       const evidenceKey = `continuity-lingering:${thread.threadId}:${thread.lastActiveAt}`
-      const significance = eventSignificance({ severity: 'notable', durationMs: duration, thresholdMs: config.continuityLingeringMs, continuityImportance: thread.importance, newEvidence: true, recentlyEvaluated: false })
+      const significance = eventSignificance({
+        severity: 'notable',
+        durationMs: duration,
+        thresholdMs: config.continuityLingeringMs,
+        continuityImportance: thread.importance,
+        newEvidence: true,
+        recentlyEvaluated: false,
+      })
       append(buildEvent({
         temporalEventId: `temporal_${input.createId()}`,
         createdAt: now,
@@ -688,10 +845,16 @@ export function evaluateTemporalEvidence(input: {
         phase,
         confidence: input.clock.confidence,
         significance,
-        status: significance >= config.minimumObservationSignificance ? 'eligible' : 'recorded',
+        status: significance >= config.minimumObservationSignificance
+          ? 'eligible'
+          : 'recorded',
         reasonCodes: ['temporal.continuity-lingering'],
         evidenceKey,
-        metadata: { threadId: thread.threadId, threadStatus: thread.status, unresolvedItemIds: unresolved.map(item => item.itemId) },
+        metadata: {
+          threadId: thread.threadId,
+          threadStatus: thread.status,
+          unresolvedItemIds: unresolved.map(item => item.itemId),
+        },
       }))
     }
   }
@@ -712,8 +875,12 @@ export function evaluateTemporalEvidence(input: {
       relatedIntentionIds: [],
       relatedRelationshipIds: [],
       conditionId: engine.sleep.wakeConditionId,
-      observedDurationMs: engine.sleep.startedAt == null ? null : Math.max(0, now - engine.sleep.startedAt),
-      thresholdMs: engine.sleep.startedAt == null ? null : Math.max(0, engine.sleep.expectedWakeAt - engine.sleep.startedAt),
+      observedDurationMs: engine.sleep.startedAt == null
+        ? null
+        : Math.max(0, now - engine.sleep.startedAt),
+      thresholdMs: engine.sleep.startedAt == null
+        ? null
+        : Math.max(0, engine.sleep.expectedWakeAt - engine.sleep.startedAt),
       phase,
       confidence: input.clock.confidence,
       significance: 0.5,
@@ -736,9 +903,13 @@ export function evaluateTemporalEvidence(input: {
     ...input.context.intentions.map(item => pendingIntentionDueAt(item)).filter((value): value is number => value != null).map(value => value + config.intentionOverdueMs),
     ...input.context.goals.filter(item => item.status === 'active').map(item => item.updatedAt + config.goalStalledMs),
     ...input.context.continuityThreads.filter(item => ['active', 'dormant'].includes(item.status)).map(item => item.lastActiveAt + config.continuityLingeringMs),
-    ...(engine.sleep.status === 'sleeping' && engine.sleep.expectedWakeAt != null ? [engine.sleep.expectedWakeAt] : []),
+    ...(engine.sleep.status === 'sleeping' && engine.sleep.expectedWakeAt != null
+      ? [engine.sleep.expectedWakeAt]
+      : []),
   ].filter(value => value > now)
-  const nextEvaluationAt = dueTimes.length ? Math.min(...dueTimes) : null
+  const nextEvaluationAt = dueTimes.length
+    ? Math.min(...dueTimes)
+    : null
   engine = {
     ...engine,
     revision: engine.revision + 1,
@@ -756,7 +927,9 @@ export function evaluateTemporalEvidence(input: {
       engine,
       nextEvaluationAt: [input.temporal.nextEvaluationAt, nextEvaluationAt]
         .filter((value): value is number => value != null)
-        .reduce<number | null>((minimum, value) => minimum == null ? value : Math.min(minimum, value), null),
+        .reduce<number | null>((minimum, value) => minimum == null
+          ? value
+          : Math.min(minimum, value), null),
     },
     created: structuredClone(created),
     eligible: structuredClone(candidates),
@@ -775,7 +948,13 @@ export function beginTemporalEventEvaluation(
     ...normalized,
     revision: normalized.revision + 1,
     events: normalized.events.map(event => event.temporalEventId === input.temporalEventId && event.status === 'eligible'
-      ? { ...event, status: 'evaluating', evaluationCount: event.evaluationCount + 1, observationId: input.observationId, metadata: { ...event.metadata, evaluationStartedAt: input.at } }
+      ? {
+          ...event,
+          status: 'evaluating',
+          evaluationCount: event.evaluationCount + 1,
+          observationId: input.observationId,
+          metadata: { ...event.metadata, evaluationStartedAt: input.at },
+        }
       : event),
   }
 }

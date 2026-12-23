@@ -42,13 +42,20 @@ export async function preserveBytes(
   extension: string,
   bytes: Uint8Array,
 ): Promise<ArtifactReceipt> {
-  const receipt = await commands.saveArtifact({ suite, name, extension, base64: toBase64(bytes) })
+  const receipt = await commands.saveArtifact({
+    suite,
+    name,
+    extension,
+    base64: toBase64(bytes),
+  })
   console.info(`[inference-e2e] artifact ${receipt.path} (${receipt.bytes} bytes)`)
   return receipt
 }
 
 export function preserveText(suite: string, name: string, text: string): Promise<ArtifactReceipt> {
-  const body = text.endsWith('\n') ? text : `${text}\n`
+  const body = text.endsWith('\n')
+    ? text
+    : `${text}\n`
   return preserveBytes(suite, name, 'txt', new TextEncoder().encode(body))
 }
 
@@ -57,7 +64,9 @@ export function preserveJson(suite: string, name: string, value: unknown): Promi
 }
 
 function asBytes(data: ArrayBuffer | Uint8Array): Uint8Array {
-  return data instanceof Uint8Array ? data : new Uint8Array(data)
+  return data instanceof Uint8Array
+    ? data
+    : new Uint8Array(data)
 }
 
 /**

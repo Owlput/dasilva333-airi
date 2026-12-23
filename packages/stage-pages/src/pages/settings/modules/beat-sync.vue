@@ -151,7 +151,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div flex="~ col md:row gap-6">
+  <div flex="~ col gap-6 md:row">
     <div bg="neutral-100 dark:[rgba(0,0,0,0.3)]" rounded-xl p-4 flex="~ col gap-4" class="h-fit w-full md:w-[60%]">
       <div flex="~ col gap-6">
         <div flex="~ col gap-4">
@@ -164,7 +164,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div max-w-full flex="~ row gap-4 wrap">
+          <div max-w-full flex="~ row wrap gap-4">
             <template v-if="state?.isActive">
               <Button @click="toggleBeatSync(false)">
                 {{ t('settings.pages.modules.beat_sync.sections.audio_source.actions.stop') }}
@@ -207,7 +207,7 @@ onUnmounted(() => {
               flex items-center justify-center rounded-full p-2
               transition="all duration-250 ease-in-out"
               text="neutral-500 dark:neutral-400"
-              bg="transparent dark:transparent hover:neutral-200 dark:hover:neutral-800 active:neutral-300 dark:active:neutral-700"
+              bg="transparent active:neutral-300 dark:transparent dark:active:neutral-700 hover:neutral-200 dark:hover:neutral-800"
               @click="resetDefaultParameters"
             >
               <div i-solar:refresh-bold-duotone text-xl />
@@ -331,7 +331,7 @@ onUnmounted(() => {
         tag="div"
         bg="neutral/10"
         relative box-border aspect-square h-full max-h-400px max-w-400px w-full rounded-2xl
-        flex="~ row gap-2 wrap items-center"
+        flex="~ row wrap gap-2 items-center"
         :css="false"
         @enter="onRippleEnter"
       >

@@ -98,7 +98,10 @@ const runtimeMotions = ref<Array<{ name: string, fullPath: string, displayPath: 
 const showMotionSelector = ref(false)
 
 const fpsOptions = computed(() => [
-  { value: 0, label: t('settings.live2d.fps.options.unlimited') },
+  {
+    value: 0,
+    label: t('settings.live2d.fps.options.unlimited'),
+  },
   { value: 60, label: '60' },
   { value: 30, label: '30' },
 ])

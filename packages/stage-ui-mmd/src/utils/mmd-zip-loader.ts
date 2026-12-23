@@ -40,12 +40,16 @@ const MODEL_EXTS: Record<string, MMDModelFormat> = { '.pmx': 'pmx', '.pmd': 'pmd
 function basename(path: string): string {
   const norm = path.replace(/\\/g, '/')
   const slash = norm.lastIndexOf('/')
-  return slash === -1 ? norm : norm.slice(slash + 1)
+  return slash === -1
+    ? norm
+    : norm.slice(slash + 1)
 }
 
 function stripExt(name: string): string {
   const dot = name.lastIndexOf('.')
-  return dot === -1 ? name : name.slice(0, dot)
+  return dot === -1
+    ? name
+    : name.slice(0, dot)
 }
 
 function modelFormatOf(path: string): MMDModelFormat | undefined {
@@ -64,7 +68,11 @@ export function detectMMDVariants(paths: string[]): MMDModelVariant[] {
     const format = modelFormatOf(path)
     if (!format)
       continue
-    variants.push({ name: stripExt(basename(path)), modelPath: path, format })
+    variants.push({
+      name: stripExt(basename(path)),
+      modelPath: path,
+      format,
+    })
   }
   return variants
 }

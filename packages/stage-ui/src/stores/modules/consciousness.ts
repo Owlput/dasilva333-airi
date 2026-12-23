@@ -98,7 +98,7 @@ export const useConsciousnessStore = defineStore('consciousness', () => {
     if (providerProvides(provider, PROVIDER_SERVICES.nativeModelDownload) && model && NativeAI.isNative()) {
       const isCached = await NativeAI.isModelCached(model)
       if (!isCached) {
-        console.log(`[Consciousness] Starting proactive background download for on-device model: ${model}`)
+        console.info(`[Consciousness] Starting proactive background download for on-device model: ${model}`)
         NativeAI.downloadModel({ modelId: model, repo: model }).catch((err) => {
           console.warn('[Consciousness] Proactive Core AI background download failed:', err)
         })
@@ -113,7 +113,9 @@ export const useConsciousnessStore = defineStore('consciousness', () => {
       return
 
     if (Object.keys(providersStore.providerMetadata).length > 0 && activeProvider.value) {
-      const baseId = activeProvider.value.includes(':') ? activeProvider.value.split(':')[0] : activeProvider.value
+      const baseId = activeProvider.value.includes(':')
+        ? activeProvider.value.split(':')[0]
+        : activeProvider.value
       if (!providersStore.providerMetadata[baseId]) {
         activeProvider.value = ''
         activeModel.value = ''

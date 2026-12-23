@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { AiriCard } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
-import { extractModelIcon, getLatestSelfie } from '@proj-airi/stage-ui/libs/character-media-resolver'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
-import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
+import { extractModelIcon, getLatestSelfie } from '@proj-airi/stage-ui/libs/character-media-resolver'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
 import { Button } from '@proj-airi/ui'
 import {
   DialogContent,
@@ -52,13 +52,19 @@ const activeCard = computed<AiriCard>(() => {
   if (props.card)
     return props.card
 
-  return {
+  const fallback: unknown = {
     name: 'nan0',
     nickname: 'Companion',
     description: 'Autonomous AI companion with expressive dynamic live avatars, multi-modal vision perception, and rich episodic memory.',
     version: '1.0.0',
     creator: 'Moeru AI',
-    tags: ['Companion', 'Assistant', 'Anime', 'Live2D', 'VRM'],
+    tags: [
+      'Companion',
+      'Assistant',
+      'Anime',
+      'Live2D',
+      'VRM',
+    ],
     systemPrompt: 'You are an attentive and insightful digital companion.',
     greetings: [
       'Hello there! Ready to build something great today?',
@@ -70,7 +76,8 @@ const activeCard = computed<AiriCard>(() => {
         proactivity: { heartbeatIntervalSeconds: 30 },
       },
     },
-  } as unknown as AiriCard
+  }
+  return fallback as AiriCard
 })
 
 // Safe filenames based on actual card name
@@ -81,9 +88,11 @@ const safeBaseName = computed(() => {
 
 // ==================== 1. DYNAMIC MODEL DETECTION ====================
 const displayModelInfo = computed(() => {
-  const modelId = (props.cardId ? cardStore.getCardDisplayModelId(props.cardId) : null)
-    || (activeCard.value as any).displayModelId
-    || (activeCard.value.extensions?.airi as any)?.model?.displayModelId
+  const modelId = (props.cardId
+    ? cardStore.getCardDisplayModelId(props.cardId)
+    : null)
+  || (activeCard.value as unknown).displayModelId
+  || (activeCard.value.extensions?.airi as unknown)?.model?.displayModelId
   if (!modelId || modelId === 'none')
     return null
 
@@ -112,8 +121,14 @@ const displayModelInfo = computed(() => {
   // Upstream file extensions: [VRM]: 'vrm', [Live2dZip]: 'zip', [SpineZip]: 'zip'.
   // Upstream manifest literals differ: 'vrm' | 'live2d-zip' | 'spine-zip' (never generic 'zip').
   const upstreamExt = isVrm ? 'vrm' : 'zip'
-  const upstreamFormat = isVrm ? 'vrm' : isLive2d ? 'live2d-zip' : isSpine ? 'spine-zip' : null
-  const ext = isVrm ? 'vrm' : isMmd ? 'pmx' : 'zip'
+  const upstreamFormat = isVrm
+    ? 'vrm'
+    : isLive2d
+      ? 'live2d-zip'
+      : isSpine ? 'spine-zip' : null
+  const ext = isVrm
+    ? 'vrm'
+    : isMmd ? 'pmx' : 'zip'
   const cleanName = (model.name || 'model').toLowerCase().replace(/[^a-z0-9_-]/g, '_')
 
   let formatLabel = '3D/2D'
@@ -273,7 +288,7 @@ const avatarImageUrl = computed(() => {
 // ==================== 2. DYNAMIC VOICE PROFILE DETECTION ====================
 const detectedVoiceProfile = computed(() => {
   // Check bundled profiles from getCardWithExportedBackground
-  const profiles = (activeCard.value.extensions?.airi as any)?.voice_profiles
+  const profiles = (activeCard.value.extensions?.airi as unknown)?.voice_profiles
   if (Array.isArray(profiles) && profiles.length > 0) {
     const first = profiles[0]
     const cleanId = (first.id || 'custom_voice').toLowerCase().replace(/[^a-z0-9_-]/g, '_')
@@ -281,14 +296,14 @@ const detectedVoiceProfile = computed(() => {
       hasVoice: true,
       count: profiles.length,
       name: first.name || first.id || 'Virtual Voice Profile',
-      provider: (first as any).provider || (first as any).engine || providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) || '',
+      provider: (first as unknown).provider || (first as unknown).engine || providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) || '',
       filename: `${cleanId}.json`,
     }
   }
 
   // Check speech config
-  const speech = (activeCard.value.extensions?.airi as any)?.speech
-    || (activeCard.value.extensions?.airi as any)?.modules?.speech
+  const speech = (activeCard.value.extensions?.airi as unknown)?.speech
+    || (activeCard.value.extensions?.airi as unknown)?.modules?.speech
   if (speech && (speech.voice_id || speech.voiceId || speech.model)) {
     const provider = speech.provider || 'Custom'
     const voiceName = speech.voice_id || speech.voiceId || speech.model
@@ -306,8 +321,8 @@ const detectedVoiceProfile = computed(() => {
 
 // ==================== 3. DYNAMIC SCENE BACKGROUND DETECTION ====================
 const detectedBackground = computed(() => {
-  const bgId = (activeCard.value.extensions?.airi as any)?.modules?.activeBackgroundId
-    || (activeCard.value as any).backgroundId
+  const bgId = (activeCard.value.extensions?.airi as unknown)?.modules?.activeBackgroundId
+    || (activeCard.value as unknown).backgroundId
   if (!bgId || bgId === 'none')
     return null
 
@@ -343,14 +358,14 @@ const detectedChatSessions = computed(() => {
   }
 
   // Method 2: Raw index traversal if index object is direct
-  const rawSessions = (chatSessionStore.index as any)?.characters?.[props.cardId]?.sessions
+  const rawSessions = (chatSessionStore.index as unknown)?.characters?.[props.cardId]?.sessions
   if (rawSessions) {
     return Object.values(rawSessions)
   }
 
   // Method 3: Session metas lookup by characterId
   const matchingMetas = Object.values(chatSessionStore.sessionMetas || {}).filter(
-    (meta: any) => meta?.characterId === props.cardId,
+    (meta: unknown) => meta?.characterId === props.cardId,
   )
   if (matchingMetas.length > 0)
     return matchingMetas
@@ -381,7 +396,11 @@ const jsonPretty = ref(true)
 const jsonIncludeMemories = ref(false)
 
 // Synchronize initial checkbox states with detected capabilities
-watch([() => activeCard.value, () => detectedChatSessions.value.length, () => displayModelInfo.value], () => {
+watch([
+  () => activeCard.value,
+  () => detectedChatSessions.value.length,
+  () => displayModelInfo.value,
+], () => {
   includeModels.value = !!displayModelInfo.value?.exportSupported
   includeBackground.value = !!detectedBackground.value
   includeVoiceProfiles.value = !!detectedVoiceProfile.value
@@ -428,7 +447,7 @@ const exportButtonLabel = computed(() => {
 
 // Dynamic JSON manifest string preview
 const previewJsonString = computed(() => {
-  const payload: Record<string, any> = {
+  const payload: Record<string, unknown> = {
     format: 'airi-card',
     version: 1,
     exportedAt: new Date().toISOString(),
@@ -457,7 +476,7 @@ async function handleCopyPayload() {
       toast.info(`Clipboard copy is currently only available for JSON manifest.`)
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CardExportDialog] Failed to copy payload:', err)
     toast.error(`Failed to copy to clipboard: ${err?.message || 'Permission denied'}`)
   }
@@ -503,7 +522,7 @@ async function handleExportDownload() {
       handleClose()
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CardExportDialog] Export failed:', err)
     toast.error(`Export failed: ${err?.message || 'Unknown error'}`)
   }

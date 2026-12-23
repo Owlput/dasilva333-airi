@@ -67,7 +67,7 @@ for (const caps of [
   { maxMessages: -5 },
   { maxChars: 2.5 },
   { maxMessages: null },
-  { maxChars: NaN },
+  { maxChars: Number.NaN },
   { maxMessages: 2, maxChars: -1 },
 ]) {
   try { h.setCaps(caps); console.log('NOT REJECTED', JSON.stringify(caps)) }
@@ -203,7 +203,7 @@ console.log('empty context, empty window:', windowView([], { maxMessages: 3 }).l
 const gc = createContext()
 gc.append({ role: 'tool', text: 'telescope.focus = 1200' }, 24)
 console.log('core accepts what the facade refuses:', JSON.stringify(gc.messages().map(en => [en.message.role, en.size])))
-for (const bad of [NaN, -3, '7', Infinity]) {
+for (const bad of [Number.NaN, -3, '7', Infinity]) {
   try { gc.append('anything', bad); console.log('NOT REJECTED hint', String(bad)) }
   catch (err) { console.log('core refuses hint', String(bad), '::', err.message.slice(0, 44)) }
 }

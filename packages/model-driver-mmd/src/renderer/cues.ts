@@ -70,7 +70,10 @@ function rejected(reason: CueRejection, message: string): CueOutcome {
 function resolved(kind: Exclude<CueKind, CueKind.CAPTURE>): CueOutcome {
   // A union discriminant is not assignable to the contract's distributed `{ kind: K }` union, so the value is
   // narrowed once here rather than cast at each call site.
-  return { status: 'resolved', value: { kind } as CueResult }
+  return {
+    status: 'resolved',
+    value: { kind } as CueResult,
+  }
 }
 
 /**
@@ -81,7 +84,9 @@ function resolved(kind: Exclude<CueKind, CueKind.CAPTURE>): CueOutcome {
  */
 function expressionOptions(intensity: number | undefined, durationMs: number | undefined) {
   return {
-    ...(intensity === undefined ? {} : { intensity }),
+    ...(intensity === undefined
+      ? {}
+      : { intensity }),
     holdMs: durationMs ?? DEFAULT_EXPRESSION_HOLD_MS,
   }
 }
@@ -102,7 +107,12 @@ export async function applyCueEnvelope(
   /** Refuse one slot, and tell an observing host. */
   const refuse = (index: number, kind: CueKind, reason: CueRejection, message: string): void => {
     results.push(rejected(reason, message))
-    hooks.onCueRejected?.({ nonce: envelope.nonce, index, kind, reason })
+    hooks.onCueRejected?.({
+      nonce: envelope.nonce,
+      index,
+      kind,
+      reason,
+    })
   }
 
   const failLoad = (refusal: MMDLoadRefusal): { ok: false, error: ContractFailure } => {
@@ -116,7 +126,9 @@ export async function applyCueEnvelope(
     if (cue.kind === CueKind.LOAD) {
       const outcome = await renderer.load({
         modelId: cue.modelId,
-        ...(cue.profileId ? { profileId: cue.profileId } : {}),
+        ...(cue.profileId
+          ? { profileId: cue.profileId }
+          : {}),
       })
       if (!outcome.ok)
         return failLoad(outcome.refusal)
@@ -241,7 +253,10 @@ export async function applyCueEnvelope(
         const captured = await renderer.capture()
         if (!captured)
           return failLoad({ code: 'internal', message: 'The MMD view could not capture a frame' })
-        results.push({ status: 'resolved', value: { kind: CueKind.CAPTURE, ...captured } })
+        results.push({
+          status: 'resolved',
+          value: { kind: CueKind.CAPTURE, ...captured },
+        })
         break
       }
 

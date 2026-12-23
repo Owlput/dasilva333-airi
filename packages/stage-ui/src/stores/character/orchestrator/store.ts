@@ -78,18 +78,21 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
   }
 
   function enqueueSparkNotify(event: WebSocketEventOf<'spark:notify'>, options?: { reason?: string, nextRunAt?: number, maxAttempts?: number }) {
-    if (!pendingNotifies.value.find(item => item.data.id === event.data.id)) {
+    if (!pendingNotifies.value.some(item => item.data.id === event.data.id)) {
       pendingNotifies.value = [...pendingNotifies.value, event]
     }
 
-    scheduledNotifies.value = [...scheduledNotifies.value, {
-      event,
-      enqueuedAt: Date.now(),
-      nextRunAt: options?.nextRunAt ?? computeNextRunAt(event, 0),
-      attempts: 0,
-      maxAttempts: options?.maxAttempts ?? attentionConfig.value.maxAttempts,
-      reason: options?.reason,
-    }]
+    scheduledNotifies.value = [
+      ...scheduledNotifies.value,
+      {
+        event,
+        enqueuedAt: Date.now(),
+        nextRunAt: options?.nextRunAt ?? computeNextRunAt(event, 0),
+        attempts: 0,
+        maxAttempts: options?.maxAttempts ?? attentionConfig.value.maxAttempts,
+        reason: options?.reason,
+      },
+    ]
   }
 
   async function processSparkNotify(event: WebSocketEventOf<'spark:notify'>) {
@@ -129,7 +132,9 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
           id: `task-${task.id}`,
           eventId: task.id,
           kind: 'reminder',
-          urgency: task.priority === 'critical' ? 'immediate' : 'soon',
+          urgency: task.priority === 'critical'
+            ? 'immediate'
+            : 'soon',
           headline: `Task reminder: ${task.title}`,
           note: task.details,
           destinations: ['character'],
@@ -165,11 +170,14 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
     }
     catch (error) {
       if (next.attempts + 1 < next.maxAttempts) {
-        scheduledNotifies.value = [...scheduledNotifies.value, {
-          ...next,
-          attempts: next.attempts + 1,
-          nextRunAt: computeNextRunAt(next.event, next.attempts + 1),
-        }]
+        scheduledNotifies.value = [
+          ...scheduledNotifies.value,
+          {
+            ...next,
+            attempts: next.attempts + 1,
+            nextRunAt: computeNextRunAt(next.event, next.attempts + 1),
+          },
+        ]
         pendingNotifies.value = [...pendingNotifies.value, next.event]
       }
       else {
@@ -237,7 +245,7 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
       startTicker()
 
       if (typeof window !== 'undefined')
-        (window as any).simulateAssistant = simulateAssistant
+        (window as unknown).simulateAssistant = simulateAssistant
 
       ready.value = true
       debug(`[CharacterOrchestrator] attention runtime started (${reason ?? 'initialize'})`)

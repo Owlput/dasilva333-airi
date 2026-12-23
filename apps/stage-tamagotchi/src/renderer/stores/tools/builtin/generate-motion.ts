@@ -1,5 +1,6 @@
 import type { Tool } from '@xsai/shared-chat'
 
+import { errorMessageFrom } from '@moeru/std'
 import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm/manifest'
 import { useDownload } from '@proj-airi/stage-ui/composables/download'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
@@ -76,12 +77,10 @@ async function executeGenerateMotion(params: { id: string, prompt: string, overw
     return `Error: Active character model format "${format}" is unsupported for motion generation.`
   }
 
-  // --- Ask the VRM driver: it reads its own engine choice and resolves the engine ---
-  // Rewired (redesign v24): the custom-VRMA library was legacy renderer state. Motion catalogues are now
-  // the driver's own (`model.{id}.vrma.*` in driver-VRM), and host code may not write driver storage, so
-  // the tool generates the file and delivers it to disk instead of self-learning it; the user attaches it
-  // through Settings → Model → the VRM Motion panel (its Import .vrma… control), which publishes it into
-  // the acting vocabulary. The existence/overwrite check rode the dead library and is gone with it.
+  // Ask the VRM driver for motion generation. Rewired (redesign v24): motion
+  // catalogues belong to the driver (`model.{id}.vrma.*`), so the tool generates
+  // a file for disk export; the user imports it via Settings → Model → the VRM
+  // Motion panel, which publishes it into the acting vocabulary.
   try {
     const adapter = modelDriverAdapter()
     if (!adapter)
@@ -103,11 +102,9 @@ async function executeGenerateMotion(params: { id: string, prompt: string, overw
 
     return `Success: Motion '${cleanId}' was generated and downloaded as ${cleanId}.vrma. It is NOT on stage yet — the user must import the file in Settings → Model → Motion panel for the active VRM; until then '<|ACT:motion="${cleanId}"|>' names nothing.`
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('generate_motion failed:', err)
-    return `Error: Failed to generate motion spec from prompt: ${err instanceof Error
-      ? err.message
-      : String(err)}`
+    return `Error: Failed to generate motion spec from prompt: ${errorMessageFrom(err) ?? (String(err))}`
   }
 }
 

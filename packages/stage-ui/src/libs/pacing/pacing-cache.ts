@@ -37,7 +37,9 @@ export function createThinkingAudioFingerprintParams(
     pitch: input.pitch ?? 0,
     rate: input.rate ?? 1,
     language: (input.language || 'en-US').trim(),
-    text: (textOverride !== undefined ? textOverride : (input.text || '')).trim(),
+    text: (textOverride !== undefined
+      ? textOverride
+      : (input.text || '')).trim(),
     format: (input.format || 'audio/mp3').trim(),
   }
 }
@@ -73,9 +75,11 @@ function createDefaultStorage(): ThinkingAudioStorage {
   }
 
   // Resilient in-memory storage for headless tests, Node, and SSR
-  const memory = new Map<string, any>()
+  const memory = new Map<string, unknown>()
   return {
-    getItem: async <T>(key: string) => (memory.has(key) ? (memory.get(key) as T) : null),
+    getItem: async <T>(key: string) => (memory.has(key)
+      ? (memory.get(key) as T)
+      : null),
     setItem: async <T>(key: string, value: T) => {
       memory.set(key, value)
       return value

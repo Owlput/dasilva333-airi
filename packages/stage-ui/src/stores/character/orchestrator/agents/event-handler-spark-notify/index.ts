@@ -33,7 +33,7 @@ export interface SparkNotifyAgentDeps {
     provider: ChatProvider,
     messages: Message[],
     options: {
-      tools?: any[]
+      tools?: unknown[]
       supportsTools?: boolean
       waitForTools?: boolean
       onStreamEvent?: (event: StreamEvent) => void | Promise<void>
@@ -76,12 +76,26 @@ export const sparkCommandSchema = z.object({
     destinations: z.array(z.string()).min(1).describe('List of sub-agent IDs to send the command to'),
     interrupt: z.enum(['force', 'soft', 'false']).nullable().describe('Interrupt type: force, soft, or false (no interrupt). A option to control whether this command is urgent enough to preempt ongoing tasks and require immediate attention.'),
     priority: z.enum(['critical', 'high', 'normal', 'low']).nullable().describe('Semantic priority of the command, this affects how sub-agents prioritize it (queues, interruption queues, mq, etc.).'),
-    intent: z.enum(['plan', 'proposal', 'action', 'pause', 'resume', 'reroute', 'context']).nullable().describe('Intent of the command, indicating the nature of the instruction. If you attend to call other tools, use "plan" to reply with quick response to corresponding module / sub-agent.'),
+    intent: z.enum([
+      'plan',
+      'proposal',
+      'action',
+      'pause',
+      'resume',
+      'reroute',
+      'context',
+    ]).nullable().describe('Intent of the command, indicating the nature of the instruction. If you attend to call other tools, use "plan" to reply with quick response to corresponding module / sub-agent.'),
     ack: z.string().describe('Acknowledgment content used to be passed to sub-agents upon command receipt.'),
     guidance: z.object({
       type: z.enum(['proposal', 'instruction', 'memory-recall']),
       persona: z.array(z.object({
-        strength: z.enum(['very-high', 'high', 'medium', 'low', 'very-low']),
+        strength: z.enum([
+          'very-high',
+          'high',
+          'medium',
+          'low',
+          'very-low',
+        ]),
         traits: z.string().describe('Trait name to adjust behavior. For example, "bravery", "cautiousness", "friendliness".'),
       }).strict()).nullable().describe('Personas can be used to adjust the behavior of sub-agents. For example, when using as NPC in games, the persona can help define the character\'s traits and decision-making style.'),
       options: z.array(z.object({
@@ -156,7 +170,9 @@ export function setupAgentSparkNotifyHandler(deps: SparkNotifyAgentDeps) {
               priority: cmd.priority || 'normal',
               intent: cmd.intent || 'action',
               ack: cmd.ack || undefined,
-              interrupt: cmd.interrupt === 'false' || cmd.interrupt == null ? false : cmd.interrupt,
+              interrupt: cmd.interrupt === 'false' || cmd.interrupt == null
+                ? false
+                : cmd.interrupt,
             } satisfies Omit<WebSocketEvents['spark:command'], 'id' | 'eventId' | 'parentEventId' | 'commandId'>
 
             return parsedCmd
@@ -227,11 +243,17 @@ export function setupAgentSparkNotifyHandler(deps: SparkNotifyAgentDeps) {
 
   async function handle(event: WebSocketEventOf<'spark:notify'>) {
     if (event.data.urgency !== 'immediate' && deps.getPending().length > 0) {
-      deps.setPending([...deps.getPending(), event])
+      deps.setPending([
+        ...deps.getPending(),
+        event,
+      ])
       return undefined
     }
     if (deps.getProcessing()) {
-      deps.setPending([...deps.getPending(), event])
+      deps.setPending([
+        ...deps.getPending(),
+        event,
+      ])
       return undefined
     }
 
@@ -248,7 +270,9 @@ export function setupAgentSparkNotifyHandler(deps: SparkNotifyAgentDeps) {
           eventId: nanoid(),
           parentEventId: event.data.id,
           commandId: nanoid(),
-          interrupt: (command.interrupt === true ? 'force' : command.interrupt) ?? false,
+          interrupt: (command.interrupt === true
+            ? 'force'
+            : command.interrupt) ?? false,
           priority: command.priority ?? 'normal',
           intent: command.intent ?? 'action',
           ack: command.ack,

@@ -70,7 +70,9 @@ const ignoredPathPrefixesByPlatform: Record<CapacitorPlatform, string[][]> = {
 }
 
 export function parseCapacitorPlatform(value: string | undefined): CapacitorPlatform | null {
-  return value === 'android' || value === 'ios' ? value : null
+  return value === 'android' || value === 'ios'
+    ? value
+    : null
 }
 
 export function hasCapacitorTargetArg(capArgs: string[]): boolean {

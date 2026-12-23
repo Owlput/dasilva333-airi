@@ -16,15 +16,41 @@ import type { ContractResult, HostStorageInterface, ModelConfirmOptions, ModelDr
 
 import type { StoredVRM, StoredVRMAnimation, StoredVRMExpression } from './storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
 import { writeModelBytes, writeModelRecord, writeProfile } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 const GLB_MAGIC = 0x46546C67 // 'glTF'
 const CHUNK_JSON = 0x4E4F534A // 'JSON'
+
+interface VRM0Extension {
+  blendShapeMaster?: {
+    blendShapeGroups?: Array<{
+      name?: unknown
+      presetName?: unknown
+    }>
+  }
+}
+
+interface VRM1Extension {
+  expressions?: {
+    preset?: Record<string, unknown>
+    custom?: Record<string, unknown>
+  }
+}
+
+interface GltfAnimationJson {
+  name?: unknown
+}
 
 /** Spring-bone helper nodes are geometry-noise, never wardrobe. */
 const isHelperNode = (name: string) => name.startsWith('VRMC_springBone_collider') || name.startsWith('collider') || name.startsWith('characterCollider')
@@ -46,7 +72,7 @@ export interface VRMArchiveInspection {
  * the legacy scanner does; a truncated or reordered file answers `undefined` and the caller turns that into a
  * readable refusal.
  */
-export function readGlbJsonChunk(bytes: Uint8Array): Record<string, any> | undefined {
+export function readGlbJsonChunk(bytes: Uint8Array): Record<string, unknown> | undefined {
   if (bytes.byteLength < 12)
     return undefined
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -64,7 +90,7 @@ export function readGlbJsonChunk(bytes: Uint8Array): Record<string, any> | undef
     if (chunkType === CHUNK_JSON) {
       const text = new TextDecoder().decode(bytes.subarray(dataStart, dataStart + chunkLength))
       try {
-        return JSON.parse(text) as Record<string, any>
+        return JSON.parse(text) as Record<string, unknown>
       }
       catch {
         return undefined
@@ -81,10 +107,10 @@ export function readGlbJsonChunk(bytes: Uint8Array): Record<string, any> | undef
  * Pure over the chunk, so both the probe and its tests feed the same function; `bytes` only supplies the default
  * name and the declared size, as the caller does.
  */
-export function inspectGlb(gltf: Record<string, any>, fileName: string): ContractResult<VRMArchiveInspection> {
-  const extensions = (gltf.extensions ?? {}) as Record<string, any>
-  const vrm0 = extensions.VRM
-  const vrm1 = extensions.VRMC_vrm
+export function inspectGlb(gltf: Record<string, unknown>, fileName: string): ContractResult<VRMArchiveInspection> {
+  const extensions = (gltf.extensions ?? {}) as Record<string, unknown>
+  const vrm0 = extensions.VRM as VRM0Extension | undefined
+  const vrm1 = extensions.VRMC_vrm as VRM1Extension | undefined
   if (!vrm0 && !vrm1)
     return fail(ContractFailureCode.UNSUPPORTED_INPUT, 'This .glb is not a VRM model (no `VRM` or `VRMC_vrm` extension); import VRM 0.x or 1.0 files')
 
@@ -142,11 +168,19 @@ export function inspectGlb(gltf: Record<string, any>, fileName: string): Contrac
 
   const animations: StoredVRMAnimation[] = []
   if (Array.isArray(gltf.animations)) {
-    gltf.animations.forEach((animation: any, index: number) => {
-      const label = typeof animation?.name === 'string' && animation.name.length > 0 ? animation.name : `clip#${index}`
+    gltf.animations.forEach((animation: unknown, index: number) => {
+      const name = (animation as GltfAnimationJson | null | undefined)?.name
+      const label = typeof name === 'string' && name.length > 0
+        ? name
+        : `clip#${index}`
       if (animations.some(item => item.label === label))
         return
-      animations.push({ key: `clip#${index}`, label, source: 'clip', clipIndex: index })
+      animations.push({
+        key: `clip#${index}`,
+        label,
+        source: 'clip',
+        clipIndex: index,
+      })
     })
   }
 
@@ -186,8 +220,10 @@ export interface VRMProbeOptions {
  * each selected entry settles independently (C21).
  */
 export async function probeVRMFile(options: VRMProbeOptions): Promise<ContractResult<ModelProbeResult>> {
-  const file = options.input.files.length === 1 ? options.input.files[0] : undefined
-  if (!file || !/\.(vrm|glb)$/i.test(file.name)) {
+  const file = options.input.files.length === 1
+    ? options.input.files[0]
+    : undefined
+  if (!file || !/\.(?:vrm|glb)$/i.test(file.name)) {
     return ok({
       confidence: 0,
       parts: [],
@@ -216,11 +252,13 @@ export async function probeVRMFile(options: VRMProbeOptions): Promise<ContractRe
   return ok({
     confidence: 1,
     name: inspection.name,
-    parts: [{
-      partIndex: 0,
-      name: inspection.name,
-      meta: { format: `vrm-${inspection.spec}`, sizeBytes: file.size },
-    }],
+    parts: [
+      {
+        partIndex: 0,
+        name: inspection.name,
+        meta: { format: `vrm-${inspection.spec}`, sizeBytes: file.size },
+      },
+    ],
     confirmImport: commit,
   })
 }
@@ -231,7 +269,7 @@ async function inspectVRMArchiveFile(file: File): Promise<ContractResult<VRMArch
     bytes = new Uint8Array(await file.arrayBuffer())
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Could not read the file: ${error instanceof Error ? error.message : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Could not read the file: ${errorMessageFrom(error) ?? (String(error))}`)
   }
   const gltf = readGlbJsonChunk(bytes)
   if (!gltf)
@@ -260,7 +298,9 @@ async function commitVRMImport(options: CommitOptions): Promise<ContractResult<M
         name: selection.name ?? inspection.name,
         importedAt: Date.now(),
         byteSize: file.size,
-        profiles: [{ profileId: selection.profileId, name: 'Default' }],
+        profiles: [
+          { profileId: selection.profileId, name: 'Default' },
+        ],
         expressions: inspection.expressions,
         animations: inspection.animations,
         meshes: inspection.meshes,
@@ -289,7 +329,7 @@ async function commitVRMImport(options: CommitOptions): Promise<ContractResult<M
     catch (error) {
       entries.push({
         selection,
-        result: fail(ContractFailureCode.INTERNAL, `Could not store the VRM model: ${error instanceof Error ? error.message : String(error)}`),
+        result: fail(ContractFailureCode.INTERNAL, `Could not store the VRM model: ${errorMessageFrom(error) ?? (String(error))}`),
       })
     }
   }
@@ -321,7 +361,14 @@ export async function importVRMFile(options: {
     inspection: inspected.value,
     storage: options.storage,
     driverId: options.driverId,
-    selections: [{ partIndex: 0, modelId: options.modelId, profileId: options.profileId, name: inspected.value.name }],
+    selections: [
+      {
+        partIndex: 0,
+        modelId: options.modelId,
+        profileId: options.profileId,
+        name: inspected.value.name,
+      },
+    ],
     notify: options.notify,
   })
   if (!commit.ok)

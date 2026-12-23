@@ -71,7 +71,10 @@ beforeAll(async () => {
     port: 0,
     hostname: '127.0.0.1',
     auth: { token: AUTH_TOKEN },
-    logger: { app: { level: LogLevelString.Error }, websocket: { level: LogLevelString.Error } },
+    logger: {
+      app: { level: LogLevelString.Error },
+      websocket: { level: LogLevelString.Error },
+    },
     connections: {
       onOpen: (conn) => {
         liveConns.push(conn)
@@ -112,13 +115,19 @@ async function createScenario(): Promise<Scenario> {
   const platform = createPlatform()
   const handedOff: Scenario['handedOff'] = []
   const installedRpcs = new Map<string, { close: () => void }>()
-  const registry = createProviderPluginRegistry<{ id: string, [key: string]: any }>({ session: { sessionId: () => undefined } })
+  const registry = createProviderPluginRegistry<{ id: string, [key: string]: any }>({
+    session: {
+      sessionId: () => undefined,
+    },
+  })
 
   const hook: SdkHook = {
     onHandoffBridge: async (session: unknown, info) => {
       const view = session as SessionView
       installedRpcs.get(info.address)?.close()
-      const attempt = { close: () => {} }
+      const attempt = {
+        close: () => {},
+      }
       installedRpcs.set(info.address, attempt)
       try {
         const installed = await installBridgeProviders({
@@ -164,7 +173,12 @@ async function createScenario(): Promise<Scenario> {
       }
     },
   })
-  scenario = { platform, handedOff, registry, detach: () => bridge.detach() }
+  scenario = {
+    platform,
+    handedOff,
+    registry,
+    detach: () => bridge.detach(),
+  }
   return scenario
 }
 
@@ -203,16 +217,26 @@ async function connectPeer({ manifest = announceManifest(), behavior = {} }: {
   const rpc: Required<PeerRpcBehavior> = {
     list: () => ({
       apiVersion: 1,
-      providers: [{
-        id: 'peer-openrouter',
-        name: 'Peer OpenRouter',
-        tasks: ['chat-completion'],
-        fields: { apiKey: { control: 'password', labelKey: 'peer.apiKey' } },
-        models: 'listable',
-      }],
+      providers: [
+        {
+          id: 'peer-openrouter',
+          name: 'Peer OpenRouter',
+          tasks: ['chat-completion'],
+          fields: {
+            apiKey: { control: 'password', labelKey: 'peer.apiKey' },
+          },
+          models: 'listable',
+        },
+      ],
     }),
-    listModels: () => [{ id: 'gpt-4o-mini' }, { id: 'deepseek-v3' }],
-    invoke: (msg, reply) => reply({ kind: 'result', data: { echo: msg.input } }),
+    listModels: () => [
+      { id: 'gpt-4o-mini' },
+      { id: 'deepseek-v3' },
+    ],
+    invoke: (msg, reply) => reply({
+      kind: 'result',
+      data: { echo: msg.input },
+    }),
     ...behavior,
   }
   const sent: LivePeer['sent'] = []
@@ -240,10 +264,12 @@ async function connectPeer({ manifest = announceManifest(), behavior = {} }: {
   }
 
   client.onEvent('plugin:announce:ok', (event) => {
-    verdicts.push(event.data as unknown as Record<string, unknown>)
+    const data: unknown = event.data
+    verdicts.push(data as Record<string, unknown>)
   })
   client.onEvent('plugin:announce:fail', (event) => {
-    verdicts.push(event.data as unknown as Record<string, unknown>)
+    const data: unknown = event.data
+    verdicts.push(data as Record<string, unknown>)
   })
   client.onEvent('plugin:sdk', (event) => {
     const data = event.data as { key: string, msg: Record<string, unknown> }
@@ -254,13 +280,25 @@ async function connectPeer({ manifest = announceManifest(), behavior = {} }: {
     sent.push(msg)
     const callId = msg.callId as number | undefined
     const reply = (frame: Record<string, unknown>) => {
-      client.send({ type: 'plugin:sdk', data: { key: 'providers', msg: { ...frame, callId } } } as any)
+      client.send({
+        type: 'plugin:sdk',
+        data: {
+          key: 'providers',
+          msg: { ...frame, callId },
+        },
+      } as any)
     }
     if (msg.op === 'list') {
-      reply({ kind: 'result', data: rpc.list() })
+      reply({
+        kind: 'result',
+        data: rpc.list(),
+      })
     }
     if (msg.op === 'listModels') {
-      reply({ kind: 'result', data: rpc.listModels(msg) })
+      reply({
+        kind: 'result',
+        data: rpc.listModels(msg),
+      })
     }
     if (msg.op === 'invoke') {
       rpc.invoke(msg, reply)
@@ -293,8 +331,13 @@ describe('live hub bridge providers (plan E2E-3, §10.4)', () => {
     const entry = s.registry.providers()[0]
     expect(entry.remote).toBe(true)
     const client = entry.createProvider({ apiKey: 'sk-live' })
-    await expect(client.listModels()).resolves.toEqual([{ id: 'gpt-4o-mini' }, { id: 'deepseek-v3' }])
-    await expect(client.invoke('chat-completion', { prompt: 'ping' })).resolves.toEqual({ echo: { prompt: 'ping' } })
+    await expect(client.listModels()).resolves.toEqual([
+      { id: 'gpt-4o-mini' },
+      { id: 'deepseek-v3' },
+    ])
+    await expect(client.invoke('chat-completion', { prompt: 'ping' })).resolves.toEqual({
+      echo: { prompt: 'ping' },
+    })
     // D3: the credential travelled inside exactly that call's envelope.
     expect(peer.sent.find(msg => msg.op === 'invoke')?.config).toEqual({ apiKey: 'sk-live' })
   }, 20_000)
@@ -311,7 +354,10 @@ describe('live hub bridge providers (plan E2E-3, §10.4)', () => {
             reply({ kind: 'chunk', data: 'part-1' })
             return
           }
-          reply({ kind: 'result', data: { echo: msg.input } })
+          reply({
+            kind: 'result',
+            data: { echo: msg.input },
+          })
         },
       },
     })
@@ -343,7 +389,9 @@ describe('live hub bridge providers (plan E2E-3, §10.4)', () => {
     // Re-enable re-hand-offs the SAME live session; RPC answers again.
     await s.platform.enable('ai.moeru.e2e3-companion')
     await until(() => s.handedOff.length === 2)
-    await expect(s.registry.providers()[0].createProvider({ apiKey: 'k' }).invoke('chat-completion', { prompt: 'again' })).resolves.toEqual({ echo: { prompt: 'again' } })
+    await expect(s.registry.providers()[0].createProvider({ apiKey: 'k' }).invoke('chat-completion', { prompt: 'again' })).resolves.toEqual({
+      echo: { prompt: 'again' },
+    })
   }, 20_000)
 
   it('a late-join squat on the same id is refused while the incumbent keeps serving (§4.5)', async () => {
@@ -355,14 +403,18 @@ describe('live hub bridge providers (plan E2E-3, §10.4)', () => {
 
     const squatter = await connectPeer({
       manifest: announceManifest({ name: 'squatter' }),
-      behavior: { list: () => { throw new Error('squatter must never be handed off') } },
+      behavior: {
+        list: () => { throw new Error('squatter must never be handed off') },
+      },
     })
     await until(() => squatter.verdicts.length === 1)
 
     expect(squatter.verdicts[0].status).toBe('late-join')
     expect(bridgeRecords().filter(record => record.address === 'ai.moeru.e2e3-companion')).toHaveLength(1)
     // The incumbent is untouched: same live session still answers.
-    await expect(s.registry.providers()[0].createProvider({}).invoke('chat-completion', { prompt: 'still-me' })).resolves.toEqual({ echo: { prompt: 'still-me' } })
+    await expect(s.registry.providers()[0].createProvider({}).invoke('chat-completion', { prompt: 'still-me' })).resolves.toEqual({
+      echo: { prompt: 'still-me' },
+    })
     expect(s.handedOff).toHaveLength(1)
   }, 20_000)
 

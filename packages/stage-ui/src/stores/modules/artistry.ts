@@ -16,7 +16,7 @@ export const useArtistryStore = defineStore('artistry', () => {
 
   // --- Per-character defaults (resolved from card or global fallback) ---
   const defaultPromptPrefix = useLocalStorageManualReset<string>('artistry-prompt-prefix', '')
-  const providerOptions = useLocalStorageManualReset<Record<string, any> | undefined>('artistry-provider-options', undefined)
+  const providerOptions = useLocalStorageManualReset<Record<string, unknown> | undefined>('artistry-provider-options', undefined)
 
   function resetState() {
     activeProvider.reset()
@@ -59,7 +59,7 @@ export interface ResolvedArtistryConfig {
   provider?: string
   model?: string
   promptPrefix?: string
-  options?: Record<string, any>
+  options?: Record<string, unknown>
   /** The chosen driver's own settings, as its declaration described them. */
   settings?: Record<string, unknown>
 }
@@ -69,7 +69,9 @@ export interface ResolvedArtistryConfig {
  * Handles both ref-wrapped and unwrapped properties to safely work across component and non-component contexts.
  */
 export function resolveArtistryConfigFromStore(store: ArtistryStoreSnapshot): ResolvedArtistryConfig {
-  const unwrap = <T>(val: T | import('vue').Ref<T>): T => (isRef(val) ? val.value : val)
+  const unwrap = <T>(val: T | import('vue').Ref<T>): T => (isRef(val)
+    ? val.value
+    : val)
   const providerId = unwrap(store.activeProvider)
 
   return {
@@ -77,6 +79,8 @@ export function resolveArtistryConfigFromStore(store: ArtistryStoreSnapshot): Re
     model: unwrap(store.activeModel),
     promptPrefix: unwrap(store.defaultPromptPrefix),
     options: unwrap(store.providerOptions),
-    settings: providerId ? useArtistryProviderSettingsStore().get(providerId) : {},
+    settings: providerId
+      ? useArtistryProviderSettingsStore().get(providerId)
+      : {},
   }
 }

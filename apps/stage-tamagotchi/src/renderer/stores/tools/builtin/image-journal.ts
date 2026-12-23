@@ -3,6 +3,7 @@ import type { Tool } from '@xsai/shared-chat'
 
 import { defineInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
+import { errorMessageFrom } from '@moeru/std'
 import {
   resolveArtistryConfigFromStore,
   stageArtistryIntrusion,
@@ -54,7 +55,7 @@ function tryGetLastUserMessage(): string | undefined {
         const text = typeof msg.content === 'string'
           ? msg.content
           : Array.isArray(msg.content)
-            ? msg.content.map((p: any) => p?.text || '').join(' ')
+            ? msg.content.map((p: unknown) => p?.text || '').join(' ')
             : ''
         const cleaned = text.trim()
         if (cleaned)
@@ -107,7 +108,9 @@ export async function executeCreateImageJournalEntry(params: {
     const mode = params.mode || spawnMode || 'inline'
 
     const artistryResult = await generateHeadless({
-      prompt: artistryConfig.promptPrefix ? `${artistryConfig.promptPrefix} ${prompt}` : prompt,
+      prompt: artistryConfig.promptPrefix
+        ? `${artistryConfig.promptPrefix} ${prompt}`
+        : prompt,
       model: artistryConfig.model as string,
       provider: artistryConfig.provider as string,
       options: JSON.parse(JSON.stringify(artistryConfig.options || {})),
@@ -185,7 +188,9 @@ export async function executeCreateImageJournalEntry(params: {
 
     // Return structured result for UI rendering
     return JSON.stringify({
-      message: `Image created in ${mode} mode${mode === 'bg' ? ' and set as background' : ''}.`,
+      message: `Image created in ${mode} mode${mode === 'bg'
+        ? ' and set as background'
+        : ''}.`,
       entryId,
       imageUrl: artistryResult.imageUrl || artistryResult.base64,
       title,
@@ -195,7 +200,7 @@ export async function executeCreateImageJournalEntry(params: {
   }
   catch (e) {
     console.error('[ImageJournalTool] Failed to create entry', e)
-    return `Error: ${e instanceof Error ? e.message : String(e)}`
+    return `Error: ${errorMessageFrom(e) ?? (String(e))}`
   }
 }
 
@@ -235,15 +240,17 @@ export async function executeSetAsBackground(params: { query?: string, prompt?: 
       return `Background set to "${entry.title}".`
     }
     catch (e) {
-      return `Error applying "${entry.title}": ${e instanceof Error ? e.message : String(e)}`
+      return `Error applying "${entry.title}": ${errorMessageFrom(e) ?? (String(e))}`
     }
   }
 
   const available = entries.filter(e => e.type === 'journal').map(e => e.title).slice(0, 10)
-  return `No match for "${query}".${available.length > 0 ? ` Try: ${available.join(', ')}` : ''}`
+  return `No match for "${query}".${available.length > 0
+    ? ` Try: ${available.join(', ')}`
+    : ''}`
 }
 
-export async function executeImageJournalAction(params: any) {
+export async function executeImageJournalAction(params: unknown) {
   const rawParams = params || {}
   const action = rawParams.action
     ? String(rawParams.action).toLowerCase().trim()
@@ -259,13 +266,17 @@ export async function executeImageJournalAction(params: any) {
     ?? rawParams.caption
     ?? rawParams.input
     // If action is create or undefined, query can be used as prompt
-    ?? (action !== 'apply' && action !== 'set_as_background' ? rawParams.query : undefined)
+    ?? (action !== 'apply' && action !== 'set_as_background'
+      ? rawParams.query
+      : undefined)
     ?? rawParams.title
   )
 
   const resolvedPrompt = typeof promptCandidate === 'string'
     ? promptCandidate.trim()
-    : (promptCandidate ? String(promptCandidate).trim() : '')
+    : (promptCandidate
+        ? String(promptCandidate).trim()
+        : '')
 
   const resolvedQuery = typeof rawParams.query === 'string'
     ? rawParams.query.trim()
@@ -290,7 +301,9 @@ export async function executeImageJournalAction(params: any) {
     ...rawParams,
     action: effectiveAction,
     prompt: resolvedPrompt || undefined,
-    title: rawParams.title ? String(rawParams.title).trim() : undefined,
+    title: rawParams.title
+      ? String(rawParams.title).trim()
+      : undefined,
     query: resolvedQuery || undefined,
     mode: rawParams.mode ?? undefined,
   }

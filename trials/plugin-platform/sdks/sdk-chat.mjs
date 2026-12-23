@@ -7,10 +7,9 @@ export function createChatSdk() {
   const drivers = new Map()
   const activity = []
   const handoffs = new Map() // name -> namespace[] (identity assertions, §7.2)
-  // §6 law 4 — the chat SDK's HEAVY chain (mock "reply worker" + "voicepack
-  // asset download") lives behind activation: it spawns only on first real
-  // use, never at hand-off. Enablement enforcement at this boundary is what
-  // saves bandwidth — and it is SDK-owned, invisible to the platform.
+  // §6 law 4 — the chat SDK HEAVY chain (mock reply worker + voicepack asset
+  // download) lives behind activation: it spawns only on first real use, never
+  // at hand-off. SDK-owned enablement enforcement saves bandwidth.
   const heavy = new Map() // name -> { workers, assetBytes }
 
   const hook = {
@@ -23,7 +22,10 @@ export function createChatSdk() {
       if (typeof namespace.registerChat !== 'function') {
         throw new TypeError('chat SDK vocabulary: entrypoint must export registerChat(api)')
       }
-      handoffs.set(info.name, [...(handoffs.get(info.name) ?? []), namespace])
+      handoffs.set(info.name, [
+        ...(handoffs.get(info.name) ?? []),
+        namespace,
+      ])
       const driver = await namespace.registerChat({
         plugin: info.name,
         note: line => activity.push({ name: info.name, line }),
@@ -89,5 +91,14 @@ export function createChatSdk() {
       }))
   }
 
-  return { hook, send, activity, handoffs, drivers, heavy, heavyStats, listing }
+  return {
+    hook,
+    send,
+    activity,
+    handoffs,
+    drivers,
+    heavy,
+    heavyStats,
+    listing,
+  }
 }

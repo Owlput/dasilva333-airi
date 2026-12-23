@@ -1,6 +1,9 @@
+import type { InferenceProvider } from '@proj-airi/inference-sdk'
 import type { PlaybackItem } from '@proj-airi/pipelines-audio'
 import type { Ref } from 'vue'
 
+import type { PacingCommitReceipt } from '../libs/pacing/pacing-playback-bridge'
+import type { AiriCard } from '../stores/modules/airi-card'
 import type { AiriThinkingFiller } from '../types/card.schema'
 import type { ChatStreamEventContext } from '../types/chat'
 import type { AsideCandidate, PacingMetrics, PacingPolicyConfig } from '../types/pacing'
@@ -27,6 +30,8 @@ interface NeedleProbeInput {
   budgetMs: number
 }
 
+type NeedleProvider = InferenceProvider<'text', NeedleProbeInput>
+
 /**
  * Ask Needle for a filler or a pivot as a value. The engine streams with a 1-3 s budget
  * and returns empty text on a miss; this settles the stream and never rejects.
@@ -37,7 +42,7 @@ async function probeNeedle(input: NeedleProbeInput): Promise<string | null> {
     await ensureEnginesLoaded()
     // Needle's `null` abstention is folded to empty text at the erased boundary, so
     // the miss this function reports is that empty answer.
-    const needle = await resolveProvider('needle')
+    const needle = await resolveProvider('needle') as NeedleProvider
     return (await settle(needle.invoke(input, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))) || null
   }
   catch {
@@ -46,10 +51,10 @@ async function probeNeedle(input: NeedleProbeInput): Promise<string | null> {
 }
 
 export interface UseTurnPacingOptions {
-  activeCard: Ref<any>
+  activeCard: Ref<AiriCard | undefined>
   playbackManager: {
     schedule: (item: PlaybackItem<AudioBuffer>) => void
-    tryCommitFiller?: (item: PlaybackItem<AudioBuffer>, maxAdmissionLeadMs?: number) => any
+    tryCommitFiller?: (item: PlaybackItem<AudioBuffer>, maxAdmissionLeadMs?: number) => PacingCommitReceipt
     stopByIntent?: (intentId: string, reason: string) => void
     stopAll?: (reason: string) => void
     getCurrentTime?: () => number
@@ -86,7 +91,7 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
   let activeCoordinator: TurnPacingCoordinator | null = null
   let activeBridge: PacingPlaybackBridge<AudioBuffer> | null = null
   let currentGeneration = 0
-  let countdownTimer: any = null
+  let countdownTimer: ReturnType<typeof setInterval> | null = null
   let activeReasoningBuffer = ''
   let lastCotExtractionAtMs = 0
 
@@ -155,6 +160,8 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
       experimentalOrganicPivots: pacingConfig.experimentalOrganicPivots ?? false,
     }
 
+    let bridge!: PacingPlaybackBridge<AudioBuffer>
+
     const coordinator = new TurnPacingCoordinator({
       turnId,
       generation: gen,
@@ -184,7 +191,9 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
           spokenCount: coordinator.spokenCount,
           fillersSpokenCount: coordinator.metrics.fillersSpokenCount,
           maxFillers: policy.maxFillersPerTurn ?? 3,
-          nextOpportunityCountdownSec: nextInMs && nextInMs > 0 ? Math.ceil(nextInMs / 1000) : undefined,
+          nextOpportunityCountdownSec: nextInMs && nextInMs > 0
+            ? Math.ceil(nextInMs / 1000)
+            : undefined,
         }
         activePacingMetrics.value = snapshot
         try {
@@ -200,7 +209,7 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
         activePacingMetrics.value = metrics
         const raw = toRaw(metrics)
         latestPacingMetrics.value = raw
-        console.log('[TurnPacing:Settled] Turn pacing metrics settled:', raw)
+        console.info('[TurnPacing:Settled] Turn pacing metrics settled:', raw)
         try {
           postPacingTelemetry(raw)
         }
@@ -255,14 +264,18 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
       language: speechStore.selectedLanguage,
     })
 
-    const bridge = new PacingPlaybackBridge<AudioBuffer>({
+    bridge = new PacingPlaybackBridge<AudioBuffer>({
       coordinator,
       playback: {
         schedule: item => playbackManager.schedule(item),
-        tryCommitFiller: playbackManager.tryCommitFiller ? item => playbackManager.tryCommitFiller!(item) : undefined,
+        tryCommitFiller: playbackManager.tryCommitFiller
+          ? item => playbackManager.tryCommitFiller!(item)
+          : undefined,
         stopByIntent: (intentId, reason) => playbackManager.stopByIntent?.(intentId, reason),
         stopAll: reason => playbackManager.stopAll?.(reason),
-        getCurrentTime: () => (playbackManager.getCurrentTime ? playbackManager.getCurrentTime() : (getAudioContext()?.currentTime ?? Date.now() / 1000)),
+        getCurrentTime: () => (playbackManager.getCurrentTime
+          ? playbackManager.getCurrentTime()
+          : (getAudioContext()?.currentTime ?? Date.now() / 1000)),
       },
       voiceParams,
       synthesizeAudio: options.synthesizeAudio,
@@ -280,11 +293,13 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
     activeBridge = bridge
 
     // Task 2: Fast-path probe on user prompt at t = 0 racing against TTFT
-    const promptText = userPrompt || (typeof context?.message?.content === 'string' ? context.message.content : '')
+    const promptText = userPrompt || (typeof context?.message?.content === 'string'
+      ? context.message.content
+      : '')
     if (policy.semanticExtractorEnabled && promptText) {
       void probeNeedle({ probe: 'reaction', text: promptText, budgetMs: policy.armMinMs ?? 900 }).then((reaction) => {
         if (reaction && activeCoordinator && activeCoordinator.generation === gen && !activeCoordinator.pacingClosed && activeCoordinator.state !== 'SETTLED') {
-          console.log(`[TurnPacing:Needle] Task 2 probe yielded initial candidate: "${reaction}"`)
+          console.info(`[TurnPacing:Needle] Task 2 probe yielded initial candidate: "${reaction}"`)
           coordinator.submitAsideCandidate({
             cueId: `needle-turn1-${Date.now()}`,
             turn: {
@@ -334,7 +349,7 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
       const currentGen = activeCoordinator.generation
       void probeNeedle({ probe: 'pivot', text: windowSnippet, budgetMs: 1500 }).then((pivot) => {
         if (pivot && activeCoordinator && activeCoordinator.generation === currentGen && !activeCoordinator.pacingClosed && activeCoordinator.state !== 'SETTLED') {
-          console.log(`[TurnPacing:Needle] Task 3 CoT pivot yielded candidate: "${pivot}"`)
+          console.info(`[TurnPacing:Needle] Task 3 CoT pivot yielded candidate: "${pivot}"`)
           activeCoordinator.submitAsideCandidate({
             cueId: `needle-pivot-${Date.now()}`,
             turn: {
@@ -380,11 +395,10 @@ export function useTurnPacing(options: UseTurnPacingOptions) {
     if (!activeCoordinator)
       return
     await activeCoordinator.onAssistantEnd()
-    // NOTICE: Do not null activeCoordinator or activeBridge immediately here.
-    // In typical turn lifecycles, answer TTS synthesis finishes and schedules its first
-    // audio chunk shortly after the assistant text stream finishes. Keeping the coordinator
-    // active allows notifyAnswerAudioScheduled to record answerFirstAudioMs and compute handoffGapMs.
-    // Full teardown occurs upon startTurn, cancel, or speech intent completion.
+    // NOTICE: don't clear activeCoordinator or activeBridge immediately. Answer TTS can
+    // finish and schedule its first chunk after the text stream ends; keeping them active
+    // lets notifyAnswerAudioScheduled record answerFirstAudioMs and handoffGapMs.
+    // Full teardown happens on startTurn, cancel, or speech completion.
   }
 
   function cancel(reason: string) {

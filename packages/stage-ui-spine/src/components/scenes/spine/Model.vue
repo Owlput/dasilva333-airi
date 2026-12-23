@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { AnimationState, AssetManager, Skeleton, SpineCanvas, SpineCanvasApp } from '@esotericsoftware/spine-webgl'
+import type { AnimationState, AssetManager, Bone, Skeleton, SpineCanvas, SpineCanvasApp, Timeline } from '@esotericsoftware/spine-webgl'
 
-import type { SpineAnimationManager } from '../../../composables/spine'
+import type { SpineAnimationManager, SpineHitArea, SpineMotionConfig } from '../../../composables/spine'
 import type { Emotion } from '../../../constants/emotions'
 import type { SpineModelVariant } from '../../../utils/spine-zip-loader'
 
+import { Vector2 } from '@esotericsoftware/spine-webgl'
 import { debug } from '@proj-airi/stage-shared'
 import { Mutex } from 'es-toolkit'
 import { storeToRefs } from 'pinia'
@@ -13,7 +14,7 @@ import { nextTick, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { useSpineAnimationManager, useSpineGestureInteraction } from '../../../composables/spine'
 import { EMOTION_SpineAnimationName_value, SPINE_IDLE_TRACK, SpineAnimationName } from '../../../constants/emotions'
 import { useSpine } from '../../../stores/spine'
-import { loadSpineRuntime } from '../../../utils/spine-runtime'
+import { loadSpineRuntime, updateSkeletonWorldTransform } from '../../../utils/spine-runtime'
 import { detectSpineVersionFromBinary, detectSpineVersionFromJson } from '../../../utils/spine-version'
 import { loadSpineZip } from '../../../utils/spine-zip-loader'
 
@@ -86,8 +87,8 @@ let animationManager: SpineAnimationManager | undefined
 let skeleton: Skeleton | undefined
 let animationState: AnimationState | undefined
 let loadedVariants: SpineModelVariant[] = []
-let model0Motions: Record<string, any> = {}
-let model0HitAreas: any[] = []
+let model0Motions: Record<string, SpineMotionConfig[]> = {}
+let model0HitAreas: SpineHitArea[] = []
 let loadedBlobUrls: Record<string, string> | undefined
 /**
  * Base scale read from model0.json `options.scale_factor`.
@@ -138,7 +139,49 @@ function removeTactileListeners() {
   canvas.value.removeEventListener('pointercancel', gestureEngine.onPointerCancel)
 }
 
-function checkBoneHit(areaName: string, bone: any, targetX: number, targetY: number): boolean {
+interface SpineModel0Data {
+  options?: { scale_factor?: unknown }
+  motions?: Record<string, SpineMotionConfig[]>
+  hit_areas?: SpineHitArea[]
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function parseModel0Config(text: string): SpineModel0Data | undefined {
+  const parsed: unknown = JSON.parse(text)
+  if (!isRecord(parsed))
+    return undefined
+
+  const data: SpineModel0Data = {}
+  if (isRecord(parsed.options))
+    data.options = { scale_factor: parsed.options.scale_factor }
+
+  if (isRecord(parsed.motions)) {
+    data.motions = {}
+    for (const [name, entries] of Object.entries(parsed.motions)) {
+      if (!Array.isArray(entries))
+        continue
+      data.motions[name] = entries.filter(isRecord).map(entry => ({
+        file: typeof entry.file === 'string' ? entry.file : undefined,
+        sound: typeof entry.sound === 'string' ? entry.sound : undefined,
+        audio: typeof entry.audio === 'string' ? entry.audio : undefined,
+      }))
+    }
+  }
+
+  if (Array.isArray(parsed.hit_areas)) {
+    data.hit_areas = parsed.hit_areas
+      .filter((entry): entry is Record<string, unknown> & { name: string } =>
+        isRecord(entry) && typeof entry.name === 'string')
+      .map(entry => ({ ...entry }) as SpineHitArea)
+  }
+
+  return data
+}
+
+function checkBoneHit(areaName: string, bone: Bone, targetX: number, targetY: number): boolean {
   if (!canvas.value || !skeleton)
     return false
 
@@ -156,9 +199,9 @@ function checkBoneHit(areaName: string, bone: any, targetX: number, targetY: num
   const slot = skeleton.findSlot(areaName) || skeleton.findSlot(bone.data.name)
   if (slot && slot.attachment) {
     // If slot has a bounding box or mesh attachment, verify bounding box limits
-    const offset = { x: 0, y: 0 } as any
-    const size = { x: 0, y: 0 } as any
-    skeleton.getBounds?.(offset, size, [])
+    const offset = new Vector2()
+    const size = new Vector2()
+    skeleton.getBounds(offset, size, [])
   }
 
   // Exact fallback threshold for bounds projection
@@ -193,7 +236,12 @@ function onCanvasMouseMove(event: MouseEvent) {
         hoveredArea = area.name
         const cssX = boneCanvasX * (canvas.value.clientWidth / canvas.value.width)
         const cssY = boneCanvasY * (canvas.value.clientHeight / canvas.value.height)
-        emits('hitAreaHover', { name: area.name, x: cssX, y: cssY, hovered: true })
+        emits('hitAreaHover', {
+          name: area.name,
+          x: cssX,
+          y: cssY,
+          hovered: true,
+        })
       }
       break
     }
@@ -291,9 +339,13 @@ async function loadModel() {
       const baseUrl = new URL(modelSrc.value, window.location.href)
       pathPrefix = baseUrl.href.replace(/\/[^/]+$/, '/')
       const baseName = baseUrl.pathname.replace(/^.*\//, '').replace(/\.(?:json|skel|atlas)(?:\.txt)?$/i, '')
-      const skeletonFormat: 'binary' | 'json' = baseUrl.pathname.toLowerCase().endsWith('.json') ? 'json' : 'binary'
+      const skeletonFormat: 'binary' | 'json' = baseUrl.pathname.toLowerCase().endsWith('.json')
+        ? 'json'
+        : 'binary'
       assetPaths = {
-        skeletonPath: `${baseName}.${skeletonFormat === 'binary' ? 'skel' : 'json'}`,
+        skeletonPath: `${baseName}.${skeletonFormat === 'binary'
+          ? 'skel'
+          : 'json'}`,
         atlasPath: `${baseName}.atlas`,
         skeletonFormat,
         texturePaths: [],
@@ -309,7 +361,7 @@ async function loadModel() {
     if (!detectedVersion)
       detectedVersion = '4.2'
     const spine = await loadSpineRuntime(detectedVersion)
-    console.log(`[Spine] Detected skeleton version: ${detectedVersion}`)
+    console.info(`[Spine] Detected skeleton version: ${detectedVersion}`)
 
     if (isUnmounted) {
       assetCleanup?.()
@@ -321,7 +373,7 @@ async function loadModel() {
     // Inspect actual texture dimensions to see if they've been resized from the atlas size.
     const actualDimensions: Record<string, { width: number, height: number }> = {}
     if (blobUrls) {
-      const isTexture = (p: string) => /\.(png|jpg|jpeg|webp)$/i.test(p)
+      const isTexture = (p: string) => /\.(?:png|jpg|jpeg|webp)$/i.test(p)
       await Promise.all(Object.entries(blobUrls).map(([path, url]) => {
         if (!isTexture(path))
           return Promise.resolve()
@@ -329,7 +381,9 @@ async function loadModel() {
           const img = new Image()
           img.onload = () => {
             actualDimensions[path] = { width: img.naturalWidth, height: img.naturalHeight }
-            const bare = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path
+            const bare = path.includes('/')
+              ? path.slice(path.lastIndexOf('/') + 1)
+              : path
             actualDimensions[bare] = { width: img.naturalWidth, height: img.naturalHeight }
             resolve()
           }
@@ -368,7 +422,7 @@ async function loadModel() {
           try {
             if (canvas.value) {
               const rect = canvas.value.getBoundingClientRect()
-              console.log('[Spine] Canvas BBox on load:', {
+              console.info('[Spine] Canvas BBox on load:', {
                 width: rect.width,
                 height: rect.height,
                 top: rect.top,
@@ -385,17 +439,17 @@ async function loadModel() {
 
             // Parse model0.json before positioning so scale_factor is known
             // when applyTransformFromStore() runs below.
-            let model0Data: any
+            let model0Data: SpineModel0Data | undefined
             const model0Str = rawData?.['model0.json']
-            if (model0Str) {
+            if (typeof model0Str === 'string') {
               try {
-                model0Data = JSON.parse(model0Str as string)
+                model0Data = parseModel0Config(model0Str)
                 // Read scale_factor: scene-type models set this to bring
                 // their large atlas coordinate space into a displayable range.
                 const sf = model0Data?.options?.scale_factor
                 if (typeof sf === 'number' && sf > 0) {
                   model0ScaleFactor = sf
-                  console.log(`[Spine] model0 scale_factor=${sf}`)
+                  console.info(`[Spine] model0 scale_factor=${sf}`)
                 }
               }
               catch (e) {
@@ -407,15 +461,20 @@ async function loadModel() {
 
             const talkAnim = skeletonData.animations.find(a => a.name === 'talk_start' || a.name.includes('talk'))
             if (talkAnim) {
-              console.log('[Spine Debug] talk_start timelines:', talkAnim.timelines.map((t: any) => {
+              console.info('[Spine Debug] talk_start timelines:', talkAnim.timelines.map((timeline) => {
+                const t = timeline as Timeline & { boneIndex?: number, slotIndex?: number }
                 const type = t.constructor ? t.constructor.name : 'Unknown'
-                const bone = t.boneIndex !== undefined ? skeletonData.bones[t.boneIndex]?.name : undefined
-                const slot = t.slotIndex !== undefined ? skeletonData.slots[t.slotIndex]?.name : undefined
+                const bone = t.boneIndex !== undefined
+                  ? skeletonData.bones[t.boneIndex]?.name
+                  : undefined
+                const slot = t.slotIndex !== undefined
+                  ? skeletonData.slots[t.slotIndex]?.name
+                  : undefined
                 return { type, bone, slot }
               }))
             }
 
-            console.log('[Spine Debug] Loaded bones:', skeleton.bones.map(b => b.data.name))
+            console.info('[Spine Debug] Loaded bones:', skeleton.bones.map(b => b.data.name))
             skeleton.setToSetupPose()
             applyTransformFromStore()
 
@@ -427,7 +486,7 @@ async function loadModel() {
               event: (_entry, event) => {
                 const eventName = event.data?.name
                 const stringValue = event.stringValue
-                const audioPath = (event as any).audioPath || stringValue || eventName
+                const audioPath = (event as typeof event & { audioPath?: string }).audioPath || stringValue || eventName
                 if (audioPath) {
                   const resolvedUrl = gestureEngine.resolveAudioUrl(audioPath)
                   if (resolvedUrl) {
@@ -455,7 +514,7 @@ async function loadModel() {
               if (model0Data.motions) {
                 model0Motions = model0Data.motions
                 for (const key in model0Data.motions) {
-                  if (key !== 'idle' && !animations.find(a => a.name === key)) {
+                  if (key !== 'idle' && !animations.some(a => a.name === key)) {
                     animations.push({ name: key, duration: 0 }) // virtual motion
                   }
                 }
@@ -482,7 +541,9 @@ async function loadModel() {
             }
 
             // Apply active independent animations.
-            applyActiveAnimations(props.modelId ? activeAnimations.value[props.modelId] || {} : {})
+            applyActiveAnimations(props.modelId
+              ? activeAnimations.value[props.modelId] || {}
+              : {})
 
             if (props.interactionMode === 'tactile') {
               attachTactileListeners()
@@ -493,7 +554,9 @@ async function loadModel() {
             resolve()
           }
           catch (err) {
-            const error = err instanceof Error ? err : new Error(String(err))
+            const error = err instanceof Error
+              ? err
+              : new Error(String(err))
             emits('error', error)
             reject(error)
           }
@@ -512,7 +575,7 @@ async function loadModel() {
 
           // Diagnostic logger exposed to window for console debugging
           if (typeof window !== 'undefined') {
-            (window as any).logSpineEyes = (reason = 'manual') => {
+            (window as Window & { logSpineEyes?: (reason?: string) => void }).logSpineEyes = (reason = 'manual') => {
               if (!skeleton || !animationState) {
                 console.warn('[Spine Eye Diagnostic] Skeleton or animationState is null')
                 return
@@ -522,14 +585,20 @@ async function loadModel() {
                 || s.data.name.toLowerCase().includes('face')
                 || s.data.name.toLowerCase().includes('head'),
               )
-              const tracks: any[] = []
+              const tracks: unknown[] = []
               for (let i = 0; i <= 15; i++) {
                 const t = animationState.getCurrent(i)
                 if (t) {
-                  tracks.push({ track: i, anim: t.animation?.name, time: t.trackTime.toFixed(2), loop: t.loop, alpha: t.alpha })
+                  tracks.push({
+                    track: i,
+                    anim: t.animation?.name,
+                    time: t.trackTime.toFixed(2),
+                    loop: t.loop,
+                    alpha: t.alpha,
+                  })
                 }
               }
-              console.log(`[Spine Eye Diagnostic - ${reason}]`, {
+              console.info(`[Spine Eye Diagnostic - ${reason}]`, {
                 skin: skeleton.skin?.name,
                 tracks,
                 eyeSlots: eyeSlots.map(s => ({ slot: s.data.name, attachment: s.attachment?.name })),
@@ -566,10 +635,7 @@ async function loadModel() {
             }
           }
           // Physics was added in Spine 4.2; older runtimes take no argument.
-          if (spine.Physics && (spine.Physics as any).update)
-            skeleton.updateWorldTransform((spine.Physics as any).update)
-          else
-            (skeleton as any).updateWorldTransform()
+          updateSkeletonWorldTransform(skeleton, spine, 'update')
         },
         render: (sc) => {
           if (!skeleton || !canvas.value)
@@ -588,9 +654,19 @@ async function loadModel() {
           if (!loggedBBoxThisLoad && canvas.value) {
             loggedBBoxThisLoad = true
             const rect = canvas.value.getBoundingClientRect()
-            console.log('[Spine Debug] Stage/Canvas CSS BBox:', { width: rect.width, height: rect.height, left: rect.left, top: rect.top })
-            console.log('[Spine Debug] Canvas Internal Buffer:', { width: canvas.value.width, height: canvas.value.height })
-            console.log('[Spine Debug] Skeleton Origin:', { x: skeleton.x, y: skeleton.y, scaleX: skeleton.scaleX, scaleY: skeleton.scaleY })
+            console.info('[Spine Debug] Stage/Canvas CSS BBox:', {
+              width: rect.width,
+              height: rect.height,
+              left: rect.left,
+              top: rect.top,
+            })
+            console.info('[Spine Debug] Canvas Internal Buffer:', { width: canvas.value.width, height: canvas.value.height })
+            console.info('[Spine Debug] Skeleton Origin:', {
+              x: skeleton.x,
+              y: skeleton.y,
+              scaleX: skeleton.scaleX,
+              scaleY: skeleton.scaleY,
+            })
 
             for (const area of model0HitAreas) {
               const bone = skeleton.findBone(area.id || area.name)
@@ -636,7 +712,9 @@ async function loadModel() {
   }
   catch (err) {
     console.error('[Spine] Failed to load model:', err)
-    emits('error', err instanceof Error ? err : new Error(String(err)))
+    emits('error', err instanceof Error
+      ? err
+      : new Error(String(err)))
   }
   finally {
     modelLoading.value = false
@@ -666,13 +744,11 @@ function patchAssetManagerForZipAssets(
   rawData: Record<string, Uint8Array | string>,
   texturePaths: string[],
 ) {
-  const downloader = (assetManager as unknown as {
-    downloader?: {
-      rawDataUris: Record<string, string>
-      downloadText: (url: string, success: (data: string) => void, error: (status: number, responseText: string) => void) => void
-      downloadBinary: (url: string, success: (data: Uint8Array) => void, error: (status: number, response: unknown) => void) => void
-    }
-  }).downloader
+  const downloader = Reflect.get(assetManager, 'downloader') as {
+    rawDataUris: Record<string, string>
+    downloadText: (url: string, success: (data: string) => void, error: (status: number, responseText: string) => void) => void
+    downloadBinary: (url: string, success: (data: Uint8Array) => void, error: (status: number, response: unknown) => void) => void
+  } | undefined
   if (!downloader)
     return
 
@@ -680,7 +756,9 @@ function patchAssetManagerForZipAssets(
   const textLookup = new Map<string, string>()
   const binaryLookup = new Map<string, Uint8Array>()
   for (const [path, data] of Object.entries(rawData)) {
-    const bare = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path
+    const bare = path.includes('/')
+      ? path.slice(path.lastIndexOf('/') + 1)
+      : path
     if (typeof data === 'string') {
       textLookup.set(path, data)
       textLookup.set(bare, data)
@@ -778,8 +856,8 @@ function applyTransformFromStore() {
   skeleton.scaleY = effectiveScale
 
   // [Spine:Origin] Diagnostic — remove once positioning is confirmed correct.
-  console.group('[Spine:Origin] applyTransformFromStore')
-  console.table({
+  console.info('[Spine:Origin] applyTransformFromStore')
+  console.info({
     'canvas.width': w,
     'canvas.height': h,
     'model0ScaleFactor': model0ScaleFactor,
@@ -797,8 +875,12 @@ function applyTransformFromStore() {
     'props.xOffset': props.xOffset,
     'props.yOffset': props.yOffset,
   })
-  console.log('[Spine:Origin] Bones (first 5 world positions after setToSetupPose):', skeleton.bones.slice(0, 5).map(b => ({ name: b.data.name, worldX: b.worldX.toFixed(1), worldY: b.worldY.toFixed(1) })))
-  console.groupEnd()
+  console.info('[Spine:Origin] Bones (first 5 world positions after setToSetupPose):', skeleton.bones.slice(0, 5).map(b => ({
+    name: b.data.name,
+    worldX: b.worldX.toFixed(1),
+    worldY: b.worldY.toFixed(1),
+  })))
+  console.info()
 }
 
 function applyCurrentAnimation() {
@@ -831,7 +913,9 @@ function playNextIdleCycleAnimation() {
     const currentTrack = animationState.getCurrent(SPINE_IDLE_TRACK)
     const currentName = currentTrack?.animation?.name
     const choices = cycle.filter(name => name !== currentName)
-    const selection = choices.length > 0 ? choices : cycle
+    const selection = choices.length > 0
+      ? choices
+      : cycle
     nextAnim = selection[Math.floor(Math.random() * selection.length)]
   }
 
@@ -892,7 +976,9 @@ function applySkin(skinName: string) {
     return
 
   let targetSkinName = skinName
-  let skin = targetSkinName ? skeleton.data.findSkin(targetSkinName) : null
+  let skin = targetSkinName
+    ? skeleton.data.findSkin(targetSkinName)
+    : null
 
   if (!skin) {
     // NOTICE: Fallback is visual-only. We do NOT write back to currentSkin here
@@ -949,7 +1035,13 @@ watch(canvas, async (next, prev) => {
     await loadModel()
 })
 
-watch([() => props.width, () => props.height, () => props.xOffset, () => props.yOffset, () => props.scale], () => {
+watch([
+  () => props.width,
+  () => props.height,
+  () => props.xOffset,
+  () => props.yOffset,
+  () => props.scale,
+], () => {
   applyTransformFromStore()
 })
 
@@ -978,7 +1070,9 @@ watch(() => props.idleAnimations, (newAnims) => {
 }, { deep: true })
 
 watch(activeAnimations, (newVal) => {
-  const current = props.modelId ? newVal[props.modelId] || {} : {}
+  const current = props.modelId
+    ? newVal[props.modelId] || {}
+    : {}
   applyActiveAnimations(current)
 }, { deep: true })
 
@@ -1012,10 +1106,10 @@ watch(() => props.interactionMode, (newMode) => {
 
   if (newMode === 'tactile') {
     attachTactileListeners()
-    console.log('[Spine] Tactile mode enabled, added listeners')
+    console.info('[Spine] Tactile mode enabled, added listeners')
   }
   else {
-    console.log('[Spine] Tactile mode disabled, removed listeners')
+    console.info('[Spine] Tactile mode disabled, removed listeners')
   }
 })
 
@@ -1158,8 +1252,9 @@ defineExpose({
     const screenX = rawScreenX
     const screenY = rawScreenY - (modelHeightPx * 0.10)
 
-    const rotDeg = (typeof (headBone as any).getWorldRotationX === 'function')
-      ? (headBone as any).getWorldRotationX()
+    const getWorldRotationX = (headBone as { getWorldRotationX?: () => number }).getWorldRotationX
+    const rotDeg = typeof getWorldRotationX === 'function'
+      ? getWorldRotationX.call(headBone)
       : (headBone.arotation ?? headBone.rotation ?? 0)
     const rollRad = rotDeg * (Math.PI / 180)
 

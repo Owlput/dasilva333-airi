@@ -12,7 +12,9 @@ let connectionSeq = 0
 export function wrapSocket(socket) {
   const id = `conn-${(connectionSeq += 1)}`
   const open = socket.readyState === WebSocket.OPEN
-  const outboundQueue = open ? [] : []
+  const outboundQueue = open
+    ? []
+    : []
   const messageHandlers = []
   const closeHandlers = []
   const openHandlers = []
@@ -105,7 +107,9 @@ export function startWebSocketHub({ port = 0, host = '127.0.0.1', onConnection }
     ready,
     get port() {
       const address = server.address()
-      return typeof address === 'object' && address ? address.port : port
+      return typeof address === 'object' && address
+        ? address.port
+        : port
     },
     get url() {
       const address = server.address()

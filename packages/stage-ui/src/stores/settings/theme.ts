@@ -6,7 +6,11 @@ export const DEFAULT_THEME_COLORS_HUE = 220.44
 export const DEFAULT_THEME_COLORS_CHROMA_MULTIPLIER = 1.0
 
 const convert = converter('oklch')
-export const getHueFrom = (color?: string) => color ? convert(color)?.h : DEFAULT_THEME_COLORS_HUE
+export function getHueFrom(color?: string) {
+  return color
+    ? convert(color)?.h
+    : DEFAULT_THEME_COLORS_HUE
+}
 
 export function getEffectiveChroma(hue: number, multiplier = 1.0) {
   return (0.18 + Math.cos((hue * Math.PI) / 180) * 0.04) * multiplier

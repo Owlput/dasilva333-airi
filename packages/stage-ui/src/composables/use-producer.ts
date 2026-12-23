@@ -1,7 +1,9 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
 
 import type { ChatHistoryItem } from '../types/chat'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
@@ -34,29 +36,35 @@ function sanitizeChatContent(text: string) {
     .trim()
 }
 
-function extractPartText(part: any): string {
+function extractPartText(part: unknown): string {
   if (!part)
     return ''
   if (typeof part === 'string')
     return part
-  if (typeof part.text === 'string')
-    return part.text
-  if (typeof part.input === 'string')
-    return part.input
-  if (typeof part.output === 'string')
-    return part.output
+  if (isRecord(part)) {
+    if (typeof part.text === 'string')
+      return part.text
+    if (typeof part.input === 'string')
+      return part.input
+    if (typeof part.output === 'string')
+      return part.output
+  }
   return ''
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 function extractMessageText(message: ChatHistoryItem): string {
-  if (message.role === 'assistant' && Array.isArray((message as any).slices)) {
-    const sliceText = (message as any).slices.filter((slice: any) => slice?.type === 'text' && typeof slice.text === 'string').map((slice: any) => slice.text).join(' ')
+  if (message.role === 'assistant' && Array.isArray(message.slices)) {
+    const sliceText = message.slices.filter(slice => slice.type === 'text').map(slice => slice.text).join(' ')
 
     if (sliceText.trim())
       return sanitizeChatContent(sliceText)
   }
 
-  const content = (message as any).content
+  const content = message.content
   if (typeof content === 'string')
     return sanitizeChatContent(content)
 
@@ -158,7 +166,7 @@ export function useProducer() {
         shortReplies: options.shortReplies,
       })
 
-      let inputMessages: any[] = []
+      let inputMessages: Message[] = []
 
       if (cacheAligned.value) {
         const chatContext = useChatContextStore()
@@ -171,9 +179,9 @@ export function useProducer() {
         )
 
         const formattedHistory = conversationMsgs.map((m) => {
-          let messageContent: any = ''
+          let messageContent: unknown = ''
           if (m.role === 'assistant') {
-            messageContent = (m as any).rawContent || m.content
+            messageContent = m.rawContent || m.content
           }
           else {
             messageContent = m.content
@@ -195,8 +203,12 @@ export function useProducer() {
         const sensorPayload = groundingEnabled ? proactivityStore.sensorPayload : ''
 
         const validModuleEntries = Object.entries(contextsSnapshot).map(([key, messages]) => {
-          const messageTexts = (Array.isArray(messages) ? messages : [messages])
-            .map(m => m && typeof m === 'object' && 'text' in m ? m.text : String(m))
+          const messageTexts = (Array.isArray(messages)
+            ? messages
+            : [messages])
+            .map(m => m && typeof m === 'object' && 'text' in m
+              ? m.text
+              : String(m))
             .filter(t => t && t.trim() && !t.includes('No special expressions or props currently active') && !t.includes('No stickers are currently available') && !t.includes('Current Scene: Unknown Location'))
           return [key, messageTexts] as const
         }).filter(([_, texts]) => texts.length > 0)
@@ -218,7 +230,7 @@ export function useProducer() {
           + `${sensorPayload}\n`
         }
 
-        const systemMessages: any[] = []
+        const systemMessages: Message[] = []
         if (systemMsg) {
           let systemContent = systemMsg.content
           if (Array.isArray(systemContent)) {
@@ -228,7 +240,10 @@ export function useProducer() {
         }
 
         if (contextContent.trim()) {
-          systemMessages.push({ role: 'system', content: contextContent.trim() })
+          systemMessages.push({
+            role: 'system',
+            content: contextContent.trim(),
+          })
         }
 
         const instructionSuffix = `${compiledPrompt}\n\nYou must output the result strictly in this JSON schema format:\n{\n  "options": [\n    { "title": "Option Title/Emotion (e.g. Playful, Bold, Curious)", "message": "The suggested reply text" }\n  ]\n}`
@@ -246,7 +261,9 @@ export function useProducer() {
 
         const chatHistoryText = relevantMessages
           .map((m) => {
-            const speaker = m.role === 'user' ? 'User' : options.characterName
+            const speaker = m.role === 'user'
+              ? 'User'
+              : options.characterName
             const content = extractMessageText(m)
             return `${speaker}: ${content}`
           })
@@ -266,7 +283,7 @@ export function useProducer() {
         {
           messages: inputMessages,
           schema: ProducerResponseSchema,
-          normalize: (parsed: any) => {
+          normalize: (parsed: unknown) => {
             function decodeEscapes(str: string): string {
               try {
                 // If it contains double-escaped backslashes or unicode codes, parse it out.
@@ -299,7 +316,7 @@ export function useProducer() {
 
                 return JSON.parse(`"${rawProcessed}"`)
               }
-              catch (e) {
+              catch {
                 // Fallback: simple replacements if JSON.parse fails
                 return str
                   .replace(/\\n/g, '\n')
@@ -309,11 +326,17 @@ export function useProducer() {
               }
             }
 
-            if (parsed && Array.isArray(parsed.options)) {
-              parsed.options = parsed.options.map((opt: any) => ({
-                title: decodeEscapes(String(opt.title || 'Option')),
-                message: decodeEscapes(String(opt.message || '')),
-              }))
+            if (isRecord(parsed) && Array.isArray(parsed.options)) {
+              return {
+                ...parsed,
+                options: parsed.options.map((opt) => {
+                  const record = isRecord(opt) ? opt : {}
+                  return {
+                    title: decodeEscapes(String(record.title || 'Option')),
+                    message: decodeEscapes(String(record.message || '')),
+                  }
+                }),
+              }
             }
             return parsed
           },
@@ -326,8 +349,8 @@ export function useProducer() {
 
       return res.options
     }
-    catch (err: any) {
-      error.value = err.message || 'Failed to generate suggestions'
+    catch (err: unknown) {
+      error.value = errorMessageFrom(err) ?? 'Failed to generate suggestions'
       console.error('[useProducer] Error generating suggestions:', err)
       throw err
     }

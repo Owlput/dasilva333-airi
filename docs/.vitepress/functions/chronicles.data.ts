@@ -4,7 +4,7 @@ import { createContentLoader } from 'vitepress'
 
 import { formatDate } from '../utils/utils'
 
-const config: SiteConfig = (globalThis as any).VITEPRESS_CONFIG
+const config: SiteConfig = (globalThis as unknown).VITEPRESS_CONFIG
 
 interface ChronicleEntry {
   title: string
@@ -13,7 +13,7 @@ interface ChronicleEntry {
   lang: string
   date: ReturnType<typeof formatDate>
   excerpt: string | undefined
-  frontmatter?: Record<string, any>
+  frontmatter?: Record<string, unknown>
 }
 
 declare const data: ChronicleEntry[]

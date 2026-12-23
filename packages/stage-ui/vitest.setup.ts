@@ -4,7 +4,7 @@ import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-hos
 import { STAGE_UI_TEST_MULTIMODAL_RUNTIME_RECORDS } from './vitest.multimodal-plugin-records'
 
 if (typeof window === 'undefined') {
-  (globalThis as any).window = globalThis
+  (globalThis as unknown).window = globalThis
 }
 
 // Window EventTarget methods for Node.js test environment
@@ -20,14 +20,14 @@ if (!globalThis.window.dispatchEvent) {
 }
 
 // Web Audio API stubs for headless Node.js unit tests (required by wlipsync / audio pipelines)
-if (typeof (globalThis as any).AudioWorkletNode === 'undefined') {
-  (globalThis as any).AudioWorkletNode = class AudioWorkletNode {}
+if (typeof (globalThis as unknown).AudioWorkletNode === 'undefined') {
+  (globalThis as unknown).AudioWorkletNode = class AudioWorkletNode {}
 }
-if (typeof (globalThis as any).AudioNode === 'undefined') {
-  (globalThis as any).AudioNode = class AudioNode {}
+if (typeof (globalThis as unknown).AudioNode === 'undefined') {
+  (globalThis as unknown).AudioNode = class AudioNode {}
 }
-if (typeof (globalThis as any).AudioContext === 'undefined') {
-  (globalThis as any).AudioContext = class AudioContext {}
+if (typeof (globalThis as unknown).AudioContext === 'undefined') {
+  (globalThis as unknown).AudioContext = class AudioContext {}
 }
 
 function createStorageMock() {
@@ -61,7 +61,7 @@ catch {
 if (needsStorageMock) {
   const storage = createStorageMock()
   try {
-    delete (globalThis as any).localStorage
+    delete (globalThis as unknown).localStorage
   }
   catch {}
   Object.defineProperty(globalThis, 'localStorage', {
@@ -71,7 +71,7 @@ if (needsStorageMock) {
   })
   if (globalThis.window) {
     try {
-      delete (globalThis.window as any).localStorage
+      delete (globalThis.window as unknown).localStorage
     }
     catch {}
     Object.defineProperty(globalThis.window, 'localStorage', {
@@ -83,6 +83,8 @@ if (needsStorageMock) {
 }
 
 try {
+  // This setup must finish registering the SSR storage handler before test collection.
+  // eslint-disable-next-line antfu/no-top-level-await
   const { setSSRHandler } = await import('@vueuse/core')
   setSSRHandler('getDefaultStorage', () => globalThis.localStorage)
 }
@@ -103,11 +105,11 @@ if (!globalThis.sessionStorage) {
 }
 
 if (!globalThis.window.Live2DCubismCore) {
-  (globalThis.window as any).Live2DCubismCore = {}
+  (globalThis.window as unknown).Live2DCubismCore = {}
 }
 
 if (!globalThis.window.location) {
-  (globalThis.window as any).location = {
+  (globalThis.window as unknown).location = {
     hash: '',
     pathname: '/',
     search: '',
@@ -117,13 +119,15 @@ if (!globalThis.window.location) {
 }
 
 // DOMParser polyfill for XML parsing in Node test runner
-if (typeof (globalThis as any).DOMParser === 'undefined') {
+if (typeof (globalThis as unknown).DOMParser === 'undefined') {
   try {
+    // DOMParser must exist before tests that parse XML are collected.
+    // eslint-disable-next-line antfu/no-top-level-await
     const { JSDOM } = await import('jsdom')
     const dom = new JSDOM()
-    ;(globalThis as any).DOMParser = dom.window.DOMParser
+    ;(globalThis as unknown).DOMParser = dom.window.DOMParser
     if (globalThis.window) {
-      ;(globalThis.window as any).DOMParser = dom.window.DOMParser
+      ;(globalThis.window as unknown).DOMParser = dom.window.DOMParser
     }
   }
   catch {}

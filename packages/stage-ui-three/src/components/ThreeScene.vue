@@ -31,7 +31,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 // From stage-ui-three package
 import { useRenderTargetRegionAtClientPoint } from '../composables/render-target'
 import { useModelStore } from '../stores/model-store'
-import { AuraController, DEFAULT_VFX_MAPPINGS, frame, VrmSocketResolver } from '../vfx'
+import { AuraController, DEFAULT_VFX_MAPPINGS, frame, isVfxStyle, VFX_STYLES, VrmSocketResolver } from '../vfx'
 import { OrbitControls } from './Controls'
 import { SkyBox } from './Environment'
 import { VRMModel } from './Model'
@@ -114,13 +114,20 @@ const {
 
 const computedModelOffset = computed(() => {
   return {
-    x: props.xOffset !== undefined ? props.xOffset / 100 : modelOffset.value.x,
-    y: props.yOffset !== undefined ? props.yOffset / 100 : modelOffset.value.y,
+    x: props.xOffset !== undefined
+      ? props.xOffset / 100
+      : modelOffset.value.x,
+    y: props.yOffset !== undefined
+      ? props.yOffset / 100
+      : modelOffset.value.y,
     z: modelOffset.value.z,
   }
 })
 
 const modelRef = ref<InstanceType<typeof VRMModel>>()
+
+// === VFX Aura Controller ===
+const auraController = shallowRef<AuraController | null>(null)
 
 const camera = shallowRef(new PerspectiveCamera())
 const controlsRef = shallowRef<InstanceType<typeof OrbitControls>>()
@@ -232,9 +239,6 @@ function onSkyBoxReady(EnvPayload: {
   irrSHTex.value = EnvPayload.irrSH || null
 }
 
-// === VFX Aura Controller ===
-const auraController = shallowRef<AuraController | null>(null)
-
 function initAuraController(scene: Scene) {
   if (auraController.value) {
     auraController.value.dispose()
@@ -265,13 +269,13 @@ onMounted(() => {
   }
   unsubscribeTriggerEmotion = modelStore.onTriggerEmotion((name, intensity) => {
     const lower = name.toLowerCase()
-    if (lower === 'fire' || lower === 'electric' || lower === 'magic' || lower === 'verdant') {
-      auraController.value?.triggerAura(lower as any, 4.0)
+    if (isVfxStyle(lower)) {
+      auraController.value?.triggerAura(lower, 4.0)
     }
     else {
-      for (const [vfxKey, keywords] of Object.entries(DEFAULT_VFX_MAPPINGS)) {
-        if (keywords.includes(lower)) {
-          auraController.value?.triggerAura(vfxKey as any, 4.0)
+      for (const vfxKey of VFX_STYLES) {
+        if (DEFAULT_VFX_MAPPINGS[vfxKey].includes(lower)) {
+          auraController.value?.triggerAura(vfxKey, 4.0)
           break
         }
       }
@@ -289,8 +293,8 @@ onMounted(() => {
     modelRef.value?.playTransientAnimation(name)
   })
   unsubscribeTriggerVfx = modelStore.onTriggerVfx((name, duration) => {
-    if (auraController.value && (name === 'fire' || name === 'electric' || name === 'magic' || name === 'verdant')) {
-      auraController.value.triggerAura(name as any, duration)
+    if (auraController.value && isVfxStyle(name)) {
+      auraController.value.triggerAura(name, duration)
     }
   })
 })
@@ -378,7 +382,9 @@ function updateDirLightOrbit(newRotation: { x: number, y: number, z: number }) {
   const light = dirLightRef.value
   const targetPoint = {
     x: modelOrigin.value?.x || 0,
-    y: (modelOrigin.value?.y || 0) + (modelSize.value?.y ? modelSize.value.y * 0.6 : 1.0),
+    y: (modelOrigin.value?.y || 0) + (modelSize.value?.y
+      ? modelSize.value.y * 0.6
+      : 1.0),
     z: modelOrigin.value?.z || 0,
   }
 

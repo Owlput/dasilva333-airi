@@ -84,7 +84,9 @@ const baseClasses = computed(() => [
   props.block ? 'w-full' : '',
   sizeClasses[props.size],
   variantClasses[props.variant][props.theme].default,
-  props.toggled ? variantClasses[props.variant][props.theme].toggled || '' : variantClasses[props.variant][props.theme].nonToggled || '',
+  props.toggled
+    ? variantClasses[props.variant][props.theme].toggled || ''
+    : variantClasses[props.variant][props.theme].nonToggled || '',
   { 'opacity-50 cursor-not-allowed': isDisabled.value },
   'focus:ring-2',
 ])

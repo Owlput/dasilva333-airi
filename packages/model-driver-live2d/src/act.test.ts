@@ -14,39 +14,59 @@ import { parseLive2DActToken } from './act'
 describe('parsing an ACT token', () => {
   it('projects the two forms the prompt publishes', () => {
     expect(parseLive2DActToken('<|ACT:emotion="happy"|>')).toEqual({
-      actions: [{ kind: 'emotion', key: 'happy' }],
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
     })
     expect(parseLive2DActToken('<|ACT:motion="Idle#0"|>')).toEqual({
-      actions: [{ kind: 'motion', key: 'Idle#0' }],
+      actions: [
+        { kind: 'motion', key: 'Idle#0' },
+      ],
     })
   })
 
   it('keeps a key that contains characters the format uses', () => {
     // Motion keys are `group#index`, and a settings name may contain spaces or punctuation.
     expect(parseLive2DActToken('<|ACT:motion="Tap Body#2"|>')).toEqual({
-      actions: [{ kind: 'motion', key: 'Tap Body#2' }],
+      actions: [
+        { kind: 'motion', key: 'Tap Body#2' },
+      ],
     })
     expect(parseLive2DActToken('<|ACT:emotion="F01 (blush)"|>')).toEqual({
-      actions: [{ kind: 'emotion', key: 'F01 (blush)' }],
+      actions: [
+        { kind: 'emotion', key: 'F01 (blush)' },
+      ],
     })
   })
 
   it('accepts the bare pair form, but only for the two verbs it knows', () => {
-    expect(parseLive2DActToken('emotion="happy"')).toEqual({ actions: [{ kind: 'emotion', key: 'happy' }] })
-    expect(parseLive2DActToken('motion="Idle#0"')).toEqual({ actions: [{ kind: 'motion', key: 'Idle#0' }] })
+    expect(parseLive2DActToken('emotion="happy"')).toEqual({
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
+    })
+    expect(parseLive2DActToken('motion="Idle#0"')).toEqual({
+      actions: [
+        { kind: 'motion', key: 'Idle#0' },
+      ],
+    })
     expect(parseLive2DActToken('expression="happy"')).toBeUndefined()
     expect(parseLive2DActToken('sticker="wave"')).toBeUndefined()
   })
 
   it('tolerates surrounding whitespace around a well-formed token', () => {
     expect(parseLive2DActToken('  <|ACT:emotion="happy"|>\n')).toEqual({
-      actions: [{ kind: 'emotion', key: 'happy' }],
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
     })
   })
 
   it('carries the intensity and the hold the acting prompt documents', () => {
     expect(parseLive2DActToken('<|ACT:emotion="happy",intensity="0.8",duration="3"|>')).toEqual({
-      actions: [{ kind: 'emotion', key: 'happy' }],
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
       intensity: 0.8,
       // Seconds in the token language, milliseconds in the shape the renderer holds.
       durationMs: 3000,
@@ -55,19 +75,26 @@ describe('parsing an ACT token', () => {
 
   it('projects a token that names a face and a motion at once', () => {
     expect(parseLive2DActToken('<|ACT:emotion="happy",motion="wave",duration="3"|>')).toEqual({
-      actions: [{ kind: 'emotion', key: 'happy' }, { kind: 'motion', key: 'wave' }],
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+        { kind: 'motion', key: 'wave' },
+      ],
       durationMs: 3000,
     })
   })
 
   it('reads the parameters in any order and without quotes', () => {
     expect(parseLive2DActToken('<|ACT:intensity=0.5,emotion="happy"|>')).toEqual({
-      actions: [{ kind: 'emotion', key: 'happy' }],
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
       intensity: 0.5,
     })
     // A hold of zero is an expression request too: it is how the documented form says "back to neutral".
     expect(parseLive2DActToken('<|ACT:emotion="happy",duration="0"|>')).toEqual({
-      actions: [{ kind: 'emotion', key: 'happy' }],
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
       durationMs: 0,
     })
   })

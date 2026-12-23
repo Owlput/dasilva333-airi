@@ -73,7 +73,9 @@ export function f32ToHalfBits(value: number): number {
   if (exp > 142) {
     bits |= 0x7C00
     // Preserve NaN-ness (non-zero mantissa) vs Inf (zero mantissa).
-    bits |= (exp === 255 && (x & 0x007FFFFF)) ? 0x0200 : 0
+    bits |= (exp === 255 && (x & 0x007FFFFF))
+      ? 0x0200
+      : 0
     return bits
   }
 

@@ -45,7 +45,9 @@ export interface Nan0DecisionEngineInput {
 }
 
 function clamp(value: number, min = 0, max = 1): number {
-  return Math.min(max, Math.max(min, Number.isFinite(value) ? value : min))
+  return Math.min(max, Math.max(min, Number.isFinite(value)
+    ? value
+    : min))
 }
 
 function privateThoughtViolation(privateText: string): string | null {
@@ -56,9 +58,9 @@ function privateThoughtViolation(privateText: string): string | null {
     return 'private-thought.json-like'
   if (/nan0 kernel context|system prompt|thought[_ -]?id|<\|(?:actor|act|delay):/i.test(privateText))
     return 'private-thought.prompt-leakage'
-  if (/\b(as an ai|how can i help|i(?:'| a)m here to assist|let me know if you need)\b/i.test(privateText))
+  if (/\b(?:as an ai|how can i help|i(?:'| a)m here to assist|let me know if you need)\b/i.test(privateText))
     return 'private-thought.generic-assistant'
-  if (/\b(schema|json object|assistant response|user request)\s*:/i.test(privateText))
+  if (/\b(?:schema|json object|assistant response|user request)\s*:/i.test(privateText))
     return 'private-thought.transport-debris'
   return null
 }
@@ -95,7 +97,9 @@ function coreDecision(proposal: string): Nan0Decision | null {
 }
 
 function finite(value: unknown, fallback = 0): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback
 }
 
 function dynamicSpeakabilityThreshold(input: Nan0DecisionEngineInput): {
@@ -104,7 +108,9 @@ function dynamicSpeakabilityThreshold(input: Nan0DecisionEngineInput): {
 } {
   const policy = input.thoughtPolicy ?? NAN0_DEFAULT_THOUGHT_POLICY
   const thought = input.thought
-  const inputs: Record<string, number> = { baseline: clamp(policy.dynamicThresholdBaseline) }
+  const inputs: Record<string, number> = {
+    baseline: clamp(policy.dynamicThresholdBaseline),
+  }
   let threshold = inputs.baseline
   const add = (key: string, evidence: number, weight: number | undefined) => {
     const boundedEvidence = clamp(evidence)
@@ -123,7 +129,9 @@ function dynamicSpeakabilityThreshold(input: Nan0DecisionEngineInput): {
   add('relationship.familiarity', finite(input.relationship?.dimensions.familiarity), policy.relationshipModifiers.familiarity)
   add('relationship.trust', finite(input.relationship?.dimensions.trust), policy.relationshipModifiers.trust)
   add('relationship.grievance', input.relationship?.activeGrievances.length ? 1 : 0, policy.relationshipModifiers.grievance)
-  add('attention.directlyAddressed', thought.reasonCodes.includes('event.addressed') ? 1 : 0, policy.attentionModifiers.directlyAddressed)
+  add('attention.directlyAddressed', thought.reasonCodes.includes('event.addressed')
+    ? 1
+    : 0, policy.attentionModifiers.directlyAddressed)
   add('attention.score', thought.attentionScore, policy.attentionModifiers.attentionScore)
   add('continuity.pressure', thought.continuityPressure, policy.continuityModifiers.continuityPressure)
 
@@ -138,7 +146,10 @@ function dynamicSpeakabilityThreshold(input: Nan0DecisionEngineInput): {
   const emotionalMetabolismShift = finite(input.emotionalShift?.speakabilityShift)
   inputs['emotion.metabolism-shift'] = emotionalMetabolismShift
   threshold += emotionalMetabolismShift
-  return { threshold: clamp(threshold, 0.05, 0.95), inputs }
+  return {
+    threshold: clamp(threshold, 0.05, 0.95),
+    inputs,
+  }
 }
 
 function emotionalDecisionOverride(
@@ -179,11 +190,14 @@ function emotionalDecisionOverride(
 function moodMismatch(thought: Readonly<Nan0Thought>): Record<string, unknown> | null {
   const mood = thought.mood.trim().toLowerCase()
   const emotion = thought.emotionalSnapshot ?? {}
-  if (/\b(calm|quiet|content|peaceful)\b/.test(mood)
+  if (/\b(?:calm|quiet|content|peaceful)\b/.test(mood)
     && Math.max(finite(emotion.irritation), finite(emotion.offense)) >= 0.75) {
     return {
       claimedMood: thought.mood,
-      relevantVector: { irritation: finite(emotion.irritation), offense: finite(emotion.offense) },
+      relevantVector: {
+        irritation: finite(emotion.irritation),
+        offense: finite(emotion.offense),
+      },
       reason: 'Calm mood label coexists with strong irritation or offense.',
     }
   }
@@ -199,10 +213,22 @@ function constraintsFor(
   const privateViolation = privateThoughtViolation(thought.privateText)
   const extractionFailed = thought.extractionStatus === 'failed'
   return [
-    { code: 'thought.id-present', passed: /^thought_.+/.test(thought.thoughtId), hard: true },
-    { code: 'thought.provenance-matches', passed: Boolean(thought.turnId && thought.sessionId), hard: true },
+    {
+      code: 'thought.id-present',
+      passed: /^thought_.+/.test(thought.thoughtId),
+      hard: true,
+    },
+    {
+      code: 'thought.provenance-matches',
+      passed: Boolean(thought.turnId && thought.sessionId),
+      hard: true,
+    },
     { code: 'thought.status-generated', passed: thought.status === 'generated', hard: true },
-    { code: extractionFailed ? 'thought.extraction-parse-failed' : 'thought.extraction-complete', passed: !extractionFailed, hard: true },
+    {
+      code: extractionFailed ? 'thought.extraction-parse-failed' : 'thought.extraction-complete',
+      passed: !extractionFailed,
+      hard: true,
+    },
     { code: privateViolation ?? 'thought.private-text-valid', passed: privateViolation == null || extractionFailed, hard: true },
     { code: 'speech.capability-available', passed: capabilities.canSpeak, hard: false },
     { code: 'body-expression.intent-present', passed: thought.decision !== 'BODY_EXPRESSION' || thought.bodyExpression != null, hard: false },
@@ -244,7 +270,9 @@ export function evaluateNan0Decision(input: Nan0DecisionEngineInput): Nan0Decisi
   const actionIntent = normalizeActionIntent(thought.actionIntent)
   const constraintResults = constraintsFor(thought, input.capabilities, actionIntent, input.additionalConstraints)
   const hardFailure = constraintResults.find(result => result.hard && !result.passed)
-  const reasonCodes = [...new Set(thought.reasonCodes)]
+  const reasonCodes = [
+    ...new Set(thought.reasonCodes),
+  ]
   let finalDecision: Nan0Decision = effectiveDecision
   let allowed = true
   let suppressionReason: string | null = null
@@ -333,7 +361,9 @@ export function evaluateNan0Decision(input: Nan0DecisionEngineInput): Nan0Decisi
     speakability: clamp(thought.speakability),
     attentionScore: clamp(thought.attentionScore),
     pressureScore: pressureScore(thought),
-    reasonCodes: [...new Set(reasonCodes)].slice(0, 16),
+    reasonCodes: [
+      ...new Set(reasonCodes),
+    ].slice(0, 16),
     constraintResults,
     suppressionReason,
     actionIntent: finalDecision === 'ACT'
@@ -349,7 +379,9 @@ export function evaluateNan0Decision(input: Nan0DecisionEngineInput): Nan0Decisi
     thresholdInputs: dynamicThreshold.inputs,
     emotionalSnapshot: structuredClone(thought.emotionalSnapshot ?? {}),
     override: emotionalInfluence.override,
-    bodyExpression: thought.bodyExpression ? structuredClone(thought.bodyExpression) : null,
+    bodyExpression: thought.bodyExpression
+      ? structuredClone(thought.bodyExpression)
+      : null,
     metadata: {
       policy: input.policy ?? 'nan0-decision-v1',
       policyId: (input.thoughtPolicy ?? NAN0_DEFAULT_THOUGHT_POLICY).policyId,
@@ -371,13 +403,18 @@ export function mergeNan0Decisions(
   candidate: readonly Nan0DecisionRecord[] | null | undefined,
 ): Nan0DecisionRecord[] {
   const byThoughtId = new Map<string, Nan0DecisionRecord>()
-  for (const decision of [...(persisted ?? []), ...(candidate ?? [])]) {
+  for (const decision of [
+    ...(persisted ?? []),
+    ...(candidate ?? []),
+  ]) {
     if ((decision?.schemaVersion !== 1 && decision?.schemaVersion !== 2 && decision?.schemaVersion !== 3) || !decision.decisionId || !decision.thoughtId)
       continue
     if (!byThoughtId.has(decision.thoughtId))
       byThoughtId.set(decision.thoughtId, normalizeNan0Decision(decision))
   }
-  return [...byThoughtId.values()]
+  return [
+    ...byThoughtId.values(),
+  ]
     .sort((a, b) => a.createdAt - b.createdAt || a.decisionId.localeCompare(b.decisionId))
 }
 
@@ -397,8 +434,12 @@ export function normalizeNan0Decision(decision: Nan0DecisionRecord): Nan0Decisio
       Object.entries(decision.emotionalSnapshot ?? {})
         .filter((entry): entry is [string, number] => Number.isFinite(entry[1])),
     ),
-    override: decision.override ? structuredClone(decision.override) : null,
-    bodyExpression: decision.bodyExpression ? structuredClone(decision.bodyExpression) : null,
+    override: decision.override
+      ? structuredClone(decision.override)
+      : null,
+    bodyExpression: decision.bodyExpression
+      ? structuredClone(decision.bodyExpression)
+      : null,
     metadata: {
       ...structuredClone(decision.metadata ?? {}),
       thresholdMode: typeof decision.metadata?.thresholdMode === 'string'

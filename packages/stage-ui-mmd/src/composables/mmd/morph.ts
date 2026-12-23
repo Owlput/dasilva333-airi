@@ -87,12 +87,18 @@ export function createMorphController(
       const influences = mesh.morphTargetInfluences
       if (index === undefined || !influences)
         return
-      influences[index] = weight < 0 ? 0 : weight > 1 ? 1 : weight
+      influences[index] = weight < 0
+        ? 0
+        : weight > 1
+          ? 1
+          : weight
     },
     get(slot) {
       const index = slotIndex.get(slot)
       const influences = mesh.morphTargetInfluences
-      return index === undefined || !influences ? 0 : influences[index] ?? 0
+      return index === undefined || !influences
+        ? 0
+        : influences[index] ?? 0
     },
     override(slot, morphName) {
       slotOverrides[slot] = morphName

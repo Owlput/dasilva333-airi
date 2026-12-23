@@ -36,7 +36,9 @@ function createDeterministicTimer(startAt = 0): DeterministicTimer {
     const id = nextId++
     const at = now + Math.max(0, delayMs)
     queue.push({ id, at, fn })
-    queue.sort((a, b) => a.at === b.at ? a.id - b.id : a.at - b.at)
+    queue.sort((a, b) => a.at === b.at
+      ? a.id - b.id
+      : a.at - b.at)
     return id
   }
 
@@ -247,7 +249,7 @@ export const useMarkdownStressStore = defineStore('markdownStress', () => {
   function buildForFlood() {
     const line = 'for for for for for'
     // 800 lines * 5 words = 4000 tokens
-    return Array.from({ length: 800 }, () => line).join('\n')
+    return Array.from({ length: 800 }).fill(line).join('\n')
   }
 
   function generateScenario(): DevtoolsChatScenario {
@@ -334,7 +336,7 @@ export const useMarkdownStressStore = defineStore('markdownStress', () => {
           apiKey: '',
           headers: {},
           model,
-        } as any
+        } as unknown
       },
     } as ChatProvider
 
@@ -431,7 +433,15 @@ export const useMarkdownStressStore = defineStore('markdownStress', () => {
     if (!target)
       return
 
-    const rows: Array<Array<string | number>> = [['tracerId', 'name', 'ts', 'duration', 'meta']]
+    const rows: Array<Array<string | number>> = [
+      [
+        'tracerId',
+        'name',
+        'ts',
+        'duration',
+        'meta',
+      ],
+    ]
     for (const event of target.events) {
       rows.push([
         event.tracerId,

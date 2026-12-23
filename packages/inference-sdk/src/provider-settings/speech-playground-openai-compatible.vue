@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { FieldCheckbox, FieldInput } from '@proj-airi/ui'
 import { computed, onUnmounted, ref } from 'vue'
@@ -70,9 +71,7 @@ async function handleGenerateTestSpeech() {
   }
   catch (error) {
     console.error('Error generating speech:', error)
-    errorMessage.value = error instanceof Error
-      ? error.message
-      : 'An unknown error occurred'
+    errorMessage.value = errorMessageFrom(error) ?? ('An unknown error occurred')
   }
   finally {
     isGenerating.value = false

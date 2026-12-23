@@ -17,9 +17,27 @@ const formatPercentD1 = (val: number) => `${val.toFixed(1)}%`
 const formatToPercent = (val: number) => `${(val * 100).toFixed(0)}%`
 
 export const controlConfig: Record<SupportedControl, ControlConfig> = {
-  x: { min: -500, max: 500, step: 0.1, default: 0, format: formatPercentD1 },
-  y: { min: -500, max: 500, step: 0.1, default: 0, format: formatPercentD1 },
-  scale: { min: 0.01, max: 3, step: 0.01, default: 1, format: formatToPercent },
+  x: {
+    min: -500,
+    max: 500,
+    step: 0.1,
+    default: 0,
+    format: formatPercentD1,
+  },
+  y: {
+    min: -500,
+    max: 500,
+    step: 0.1,
+    default: 0,
+    format: formatPercentD1,
+  },
+  scale: {
+    min: 0.01,
+    max: 3,
+    step: 0.01,
+    default: 1,
+    format: formatToPercent,
+  },
 }
 
 export function useSpineViewControl() {

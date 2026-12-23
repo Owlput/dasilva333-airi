@@ -1,3 +1,4 @@
+import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { useBroadcastChannel } from '@vueuse/core'
@@ -20,7 +21,7 @@ export function useSpeechCaptionPlayer() {
   const userProfileStore = useSettingsUserProfile()
   const speechStore = useSpeechStore()
   const providersStore = useProvidersStore()
-  const { post: postCaption } = useBroadcastChannel<any, any>({ name: 'airi-caption-overlay' })
+  const { post: postCaption } = useBroadcastChannel<unknown, unknown>({ name: 'airi-caption-overlay' })
 
   const playing = ref(false)
   const loading = ref(false)
@@ -32,7 +33,12 @@ export function useSpeechCaptionPlayer() {
     try {
       postCaption({ type: 'caption-speaker', text: 'User' })
       utteredSegments.value.forEach(s => s.isActive = false)
-      utteredSegments.value.push({ text, color: '#818cf8', actorId: 'user', isActive: true })
+      utteredSegments.value.push({
+        text,
+        color: '#818cf8',
+        actorId: 'user',
+        isActive: true,
+      })
       postCaption({
         type: 'caption-assistant',
         segments: JSON.parse(JSON.stringify(utteredSegments.value)),
@@ -96,11 +102,14 @@ export function useSpeechCaptionPlayer() {
 
       const audioItems = await Promise.all(
         sentences.map(async (sentence) => {
-          const audioData = await speechStore.speech(provider as any, 'virtual', sentence, id)
+          const audioData = await speechStore.speech(provider as unknown, 'virtual', sentence, id)
           if (signal.aborted)
             throw new DOMException('Aborted', 'AbortError')
           const audioUrl = URL.createObjectURL(createAudioBlob(audioData))
-          return { text: sentence, audio: new Audio(audioUrl) }
+          return {
+            text: sentence,
+            audio: new Audio(audioUrl),
+          }
         }),
       )
 
@@ -119,14 +128,14 @@ export function useSpeechCaptionPlayer() {
         item.audio.play()
 
         await new Promise<void>((resolve) => {
-          const cleanup = () => {
+          function onDone() {
+            cleanup()
+            resolve()
+          }
+          function cleanup() {
             item.audio.removeEventListener('ended', onDone)
             item.audio.removeEventListener('pause', onDone)
             item.audio.removeEventListener('error', onDone)
-          }
-          const onDone = () => {
-            cleanup()
-            resolve()
           }
           item.audio.addEventListener('ended', onDone)
           item.audio.addEventListener('pause', onDone)
@@ -143,8 +152,10 @@ export function useSpeechCaptionPlayer() {
       if ((err as DOMException)?.name === 'AbortError')
         return
       console.error('Speech synthesis failed:', err)
-      toast.error(err instanceof Error ? err.message : 'Speech synthesis failed.')
-      callbacks?.onError?.(err instanceof Error ? err : new Error('Speech synthesis failed.'))
+      toast.error(errorMessageFrom(err) ?? ('Speech synthesis failed.'))
+      callbacks?.onError?.(err instanceof Error
+        ? err
+        : new Error('Speech synthesis failed.'))
       clearCaption()
     }
     finally {

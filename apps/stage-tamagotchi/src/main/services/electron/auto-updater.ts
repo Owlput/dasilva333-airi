@@ -21,9 +21,9 @@ import {
 import { MockAutoUpdater } from './mock-auto-updater'
 
 export interface AppUpdaterLike {
-  on: (event: string, listener: (...args: any[]) => void) => any
-  checkForUpdates: () => Promise<any>
-  downloadUpdate: () => Promise<any>
+  on: (event: string, listener: (...args: unknown[]) => void) => unknown
+  checkForUpdates: () => Promise<unknown>
+  downloadUpdate: () => Promise<unknown>
   quitAndInstall: () => Promise<void>
 }
 
@@ -37,7 +37,8 @@ export function fromImported(): AppUpdaterLike {
   // Using destructuring to access autoUpdater due to the CommonJS module of 'electron-updater'.
   // It is a workaround for ESM compatibility issues, see https://github.com/electron-userland/electron-builder/issues/7976.
   const { autoUpdater } = electronUpdater
-  return autoUpdater as unknown as AppUpdaterLike
+  const updater: unknown = autoUpdater
+  return updater as AppUpdaterLike
 }
 
 type MainContext = ReturnType<typeof createContext>['context']
@@ -72,11 +73,21 @@ export function setupAutoUpdater(): AutoUpdater {
     }
   }
 
-  autoUpdater.on('error', error => broadcast({ status: 'error', error: { message: errorMessageFrom(error) || String(error) } }))
+  autoUpdater.on('error', error => broadcast({
+    status: 'error',
+    error: { message: errorMessageFrom(error) || String(error) },
+  }))
   autoUpdater.on('checking-for-update', () => broadcast({ status: 'checking' }))
   autoUpdater.on('update-available', (info: UpdateInfo) => broadcast({ status: 'available', info }))
   autoUpdater.on('update-downloaded', (info: UpdateInfo) => broadcast({ status: 'downloaded', info }))
-  autoUpdater.on('update-not-available', () => broadcast({ status: 'not-available', info: { version: app.getVersion(), files: [], releaseDate: committerDate } }))
+  autoUpdater.on('update-not-available', () => broadcast({
+    status: 'not-available',
+    info: {
+      version: app.getVersion(),
+      files: [],
+      releaseDate: committerDate,
+    },
+  }))
   autoUpdater.on('download-progress', progress => broadcast({
     ...state,
     status: 'downloading',

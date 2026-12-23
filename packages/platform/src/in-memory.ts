@@ -1,5 +1,7 @@
 import type { PlatformTransport, PlatformTransportListener, PlatformWireHandler, PlatformWireReply, PlatformWireRequest } from './transport'
 
+import { errorMessageFrom } from '@moeru/std'
+
 interface InMemoryEndpoint {
   reachable: boolean
   handler: PlatformWireHandler | null
@@ -76,9 +78,7 @@ export function createInMemoryPlatformNetwork(): InMemoryPlatformNetwork {
           catch (error) {
             return {
               outcome: 'unknown',
-              reason: error instanceof Error
-                ? error.message
-                : 'The in-memory transport could not complete the transfer.',
+              reason: errorMessageFrom(error) ?? ('The in-memory transport could not complete the transfer.'),
             }
           }
         },

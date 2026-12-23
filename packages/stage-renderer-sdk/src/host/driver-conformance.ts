@@ -62,9 +62,15 @@ export function driverKitNamespace(manifest: ModelDriverManifest): Record<string
   return {
     manifest,
     createManager: async () => ({
-      deliver: async () => ({ ok: false, error: { code: 'internal', message: 'kit stub manager delivers nothing' } }) as never,
+      deliver: async () => ({
+        ok: false,
+        error: { code: 'internal', message: 'kit stub manager delivers nothing' },
+      }) as never,
       listModels: async () => ({ ok: true, value: [] }) as never,
-      resolveEntrypoint: async () => ({ ok: false, error: { code: 'invalid-entrypoint', message: 'kit' } }) as never,
+      resolveEntrypoint: async () => ({
+        ok: false,
+        error: { code: 'invalid-entrypoint', message: 'kit' },
+      }) as never,
       onModelsChanged: () => () => {},
     }),
   }
@@ -154,7 +160,7 @@ async function racesWithin(run: () => unknown, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const outcome = await Promise.race([
     Promise.resolve(run()).then(() => 'settled', () => 'settled'),
-    new Promise<string>(resolve => timer = setTimeout(() => resolve('hung'), ms)),
+    new Promise<string>(resolve => timer = setTimeout(resolve, ms, 'hung')),
   ])
   if (timer !== undefined)
     clearTimeout(timer)

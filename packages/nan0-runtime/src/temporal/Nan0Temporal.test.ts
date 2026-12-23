@@ -121,7 +121,12 @@ function kernel(input: {
 
 describe('nan0 temporal foundation', () => {
   it('uses a deterministic injected clock for UTC, local time, and conversion', () => {
-    const clock = new ControllableNan0Clock({ wallTime: 1_000, monotonicTime: 50, timezone: 'Test/West', timezoneOffsetMinutes: -360 })
+    const clock = new ControllableNan0Clock({
+      wallTime: 1_000,
+      monotonicTime: 50,
+      timezone: 'Test/West',
+      timezoneOffsetMinutes: -360,
+    })
     expect(clock.utcNow()).toBe(1_000)
     expect(clock.localNow()).toMatchObject({ utcEpochMs: 1_000, timezone: 'Test/West', timezoneOffsetMinutes: -360 })
     clock.advance({ wallMs: 500, monotonicMs: 20 })
@@ -144,7 +149,9 @@ describe('nan0 temporal foundation', () => {
   it('keeps computation timeout duration monotonic when wall time moves backward', async () => {
     const clock = new ControllableNan0Clock({ wallTime: 10_000, monotonicTime: 100 })
     let markStarted!: () => void
-    const started = new Promise<void>((resolve) => { markStarted = resolve })
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
     const client: Nan0ReasoningClient = {
       generate: request => new Promise((_resolve, reject) => {
         markStarted()
@@ -165,29 +172,91 @@ describe('nan0 temporal foundation', () => {
 
   it('records a significant backward wall-clock jump', () => {
     const clock = new ControllableNan0Clock({ wallTime: 20_000, monotonicTime: 100 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'one', createAdjustmentId: () => 'boot' })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'one',
+      createAdjustmentId: () => 'boot',
+    })
     clock.advance({ wallMs: -10_000, monotonicMs: 100 })
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'one', createAdjustmentId: () => 'backward' })
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'one',
+      createAdjustmentId: () => 'backward',
+    })
     expect(temporal.detectedClockAdjustments).toContainEqual(expect.objectContaining({ adjustmentId: 'backward', kind: 'wall-clock-backward' }))
   })
 
   it('records unexpected forward wall movement relative to monotonic process time', () => {
     const clock = new ControllableNan0Clock({ wallTime: 20_000, monotonicTime: 100 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'one', createAdjustmentId: () => 'boot' })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'one',
+      createAdjustmentId: () => 'boot',
+    })
     clock.advance({ wallMs: 60_000, monotonicMs: 100 })
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'one', createAdjustmentId: () => 'forward' })
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'one',
+      createAdjustmentId: () => 'forward',
+    })
     expect(temporal.detectedClockAdjustments).toContainEqual(expect.objectContaining({ adjustmentId: 'forward', kind: 'wall-clock-forward', deltaMs: 59_900 }))
   })
 
   it('records a timezone change without reordering timeline sequence', () => {
-    const clock = new ControllableNan0Clock({ wallTime: 10_000, monotonicTime: 100, timezone: 'Zone/A', timezoneOffsetMinutes: -360 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'one', createAdjustmentId: () => 'boot' })
+    const clock = new ControllableNan0Clock({
+      wallTime: 10_000,
+      monotonicTime: 100,
+      timezone: 'Zone/A',
+      timezoneOffsetMinutes: -360,
+    })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'one',
+      createAdjustmentId: () => 'boot',
+    })
     let timeline = createEmptyTimelineState()
-    timeline = appendTimelineEvent(timeline, { eventId: 'a', eventType: 'input', actorId: 'kyo', source: 'chat', sessionId: 's', turnId: null, thoughtId: null, observedAt: 10, recordedAt: 10, memoryReference: null, metadata: {} }).timeline
-    timeline = appendTimelineEvent(timeline, { eventId: 'b', eventType: 'output', actorId: 'nan0', source: 'chat', sessionId: 's', turnId: null, thoughtId: null, observedAt: 20, recordedAt: 20, memoryReference: null, metadata: {} }).timeline
+    timeline = appendTimelineEvent(timeline, {
+      eventId: 'a',
+      eventType: 'input',
+      actorId: 'kyo',
+      source: 'chat',
+      sessionId: 's',
+      turnId: null,
+      thoughtId: null,
+      observedAt: 10,
+      recordedAt: 10,
+      memoryReference: null,
+      metadata: {},
+    }).timeline
+    timeline = appendTimelineEvent(timeline, {
+      eventId: 'b',
+      eventType: 'output',
+      actorId: 'nan0',
+      source: 'chat',
+      sessionId: 's',
+      turnId: null,
+      thoughtId: null,
+      observedAt: 20,
+      recordedAt: 20,
+      memoryReference: null,
+      metadata: {},
+    }).timeline
     clock.setTimezone('Zone/B', -300)
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'one', createAdjustmentId: () => `adjust-${temporal.detectedClockAdjustments.length}` })
-    expect(timeline.events.map(event => [event.eventId, event.sequence])).toEqual([['a', 1], ['b', 2]])
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'one',
+      createAdjustmentId: () => `adjust-${temporal.detectedClockAdjustments.length}`,
+    })
+    expect(timeline.events.map(event => [event.eventId, event.sequence])).toEqual([
+      ['a', 1],
+      ['b', 2],
+    ])
     expect(temporal.detectedClockAdjustments.map(item => item.kind)).toEqual(expect.arrayContaining(['timezone-change', 'timezone-offset-change']))
   })
 
@@ -226,7 +295,12 @@ describe('nan0 temporal foundation', () => {
     await first.boot()
     const prepared = await first.prepareTurn(observation)
     clock.set(11_000)
-    await first.recordAssistantTurn({ turnId: prepared.turnId, thoughtId: prepared.thoughtId, content: 'Time remained factual.', timestamp: 11_000 })
+    await first.recordAssistantTurn({
+      turnId: prepared.turnId,
+      thoughtId: prepared.thoughtId,
+      content: 'Time remained factual.',
+      timestamp: 11_000,
+    })
     const before = first.getTemporalState()
     await first.shutdown()
     const second = kernel({ clock, store, processId: 'second' }).kernel
@@ -236,9 +310,18 @@ describe('nan0 temporal foundation', () => {
 
   it('allows persisted sleep duration to exceed computation timeout safely', () => {
     const clock = new ControllableNan0Clock({ wallTime: 0 })
-    let temporal = registerTemporalCondition(createEmptyTemporalState(clock), condition({ ownerType: 'sleep', ownerId: 'sleep-1', dueAt: 3_600_000, metadata: { startedAt: 0 } }))
+    let temporal = registerTemporalCondition(createEmptyTemporalState(clock), condition({
+      ownerType: 'sleep',
+      ownerId: 'sleep-1',
+      dueAt: 3_600_000,
+      metadata: { startedAt: 0 },
+    }))
     clock.advance({ wallMs: 180_000 })
-    temporal = evaluateTemporalConditions(temporal, { clock, processId: 'one', createAdjustmentId: () => 'none' }).temporal
+    temporal = evaluateTemporalConditions(temporal, {
+      clock,
+      processId: 'one',
+      createAdjustmentId: () => 'none',
+    }).temporal
     expect(temporal.conditions[0].status).toBe('pending')
     expect(persistedElapsedMs(clock, 0)).toBeGreaterThan(90_000)
   })
@@ -247,14 +330,22 @@ describe('nan0 temporal foundation', () => {
     const clock = new ControllableNan0Clock({ wallTime: 1_000 })
     let temporal = registerTemporalCondition(createEmptyTemporalState(clock), condition({ ownerType: 'job', ownerId: 'art-job', dueAt: 1_801_000 }))
     clock.advance({ wallMs: 90_001, monotonicMs: 90_001 })
-    temporal = evaluateTemporalConditions(temporal, { clock, processId: 'one', createAdjustmentId: () => 'none' }).temporal
+    temporal = evaluateTemporalConditions(temporal, {
+      clock,
+      processId: 'one',
+      createAdjustmentId: () => 'none',
+    }).temporal
     expect(temporal.conditions[0]).toMatchObject({ ownerId: 'art-job', status: 'pending' })
   })
 
   it('keeps a future intention not due and retains nextEvaluationAt', () => {
     const clock = new ControllableNan0Clock({ wallTime: 10_000 })
     const temporal = registerTemporalCondition(createEmptyTemporalState(clock), condition({ dueAt: 20_000 }))
-    const evaluated = evaluateTemporalConditions(temporal, { clock, processId: 'one', createAdjustmentId: () => 'none' })
+    const evaluated = evaluateTemporalConditions(temporal, {
+      clock,
+      processId: 'one',
+      createAdjustmentId: () => 'none',
+    })
     expect(evaluated.eligible).toEqual([])
     expect(evaluated.temporal.conditions[0].status).toBe('pending')
     expect(evaluated.temporal.nextEvaluationAt).toBe(20_000)
@@ -263,8 +354,16 @@ describe('nan0 temporal foundation', () => {
   it('makes an overdue intention eligible exactly once', () => {
     const clock = new ControllableNan0Clock({ wallTime: 30_000 })
     const temporal = registerTemporalCondition(createEmptyTemporalState(clock), condition({ dueAt: 20_000 }))
-    const once = evaluateTemporalConditions(temporal, { clock, processId: 'one', createAdjustmentId: () => 'none' })
-    const twice = evaluateTemporalConditions(once.temporal, { clock, processId: 'one', createAdjustmentId: () => 'none' })
+    const once = evaluateTemporalConditions(temporal, {
+      clock,
+      processId: 'one',
+      createAdjustmentId: () => 'none',
+    })
+    const twice = evaluateTemporalConditions(once.temporal, {
+      clock,
+      processId: 'one',
+      createAdjustmentId: () => 'none',
+    })
     expect(once.eligible.map(item => item.conditionId)).toEqual(['condition-1'])
     expect(twice.eligible).toEqual([])
   })
@@ -300,7 +399,11 @@ describe('nan0 temporal foundation', () => {
     await store.save(state(clock, { temporal }))
     const subject = kernel({ clock, store, processId: 'restart' }).kernel
     await subject.boot()
-    expect(subject.getTemporalState().conditions.map(item => [item.conditionId, item.status])).toEqual([['a', 'eligible'], ['b', 'eligible'], ['c', 'pending']])
+    expect(subject.getTemporalState().conditions.map(item => [item.conditionId, item.status])).toEqual([
+      ['a', 'eligible'],
+      ['b', 'eligible'],
+      ['c', 'pending'],
+    ])
     expect(await subject.evaluateTemporalEligibility()).toEqual([])
   })
 
@@ -315,8 +418,16 @@ describe('nan0 temporal foundation', () => {
 
   it('prevents a stale writer from rolling temporal markers backward', () => {
     const clock = new ControllableNan0Clock({ wallTime: 10_000 })
-    const current = { ...createEmptyTemporalState(clock), revision: 5, lastKyoInteractionAt: 9_000 }
-    const stale = { ...createEmptyTemporalState(clock), revision: 4, lastKyoInteractionAt: 1_000 }
+    const current = {
+      ...createEmptyTemporalState(clock),
+      revision: 5,
+      lastKyoInteractionAt: 9_000,
+    }
+    const stale = {
+      ...createEmptyTemporalState(clock),
+      revision: 4,
+      lastKyoInteractionAt: 1_000,
+    }
     expect(mergeTemporalStates(current, stale, clock, 1).lastKyoInteractionAt).toBe(9_000)
     expect(mergeNan0States(state(clock, { temporal: current }), state(clock, { temporal: stale }), clock).temporal.lastKyoInteractionAt).toBe(9_000)
   })
@@ -330,7 +441,14 @@ describe('nan0 temporal foundation', () => {
       monotonicNow = () => 10
       timezone = () => 'UTC'
       timezoneOffsetMinutes = () => 0
-      toLocal = (utcEpochMs: number) => ({ utcEpochMs, utcIso: new Date(utcEpochMs).toISOString(), localIso: new Date(utcEpochMs).toISOString(), timezone: 'UTC', timezoneOffsetMinutes: 0 })
+      toLocal = (utcEpochMs: number) => ({
+        utcEpochMs,
+        utcIso: new Date(utcEpochMs).toISOString(),
+        localIso: new Date(utcEpochMs).toISOString(),
+        timezone: 'UTC',
+        timezoneOffsetMinutes: 0,
+      })
+
       elapsedWall = (start: number, end = this.utcNow()) => end - start
       elapsedMonotonic = (start: number, end = this.monotonicNow()) => end - start
     }
@@ -351,12 +469,46 @@ describe('nan0 temporal foundation', () => {
 
   it('keeps timeline sequence authoritative under a clock discontinuity', () => {
     const clock = new ControllableNan0Clock({ wallTime: 20_000, monotonicTime: 100 })
-    let temporal = observeTemporalClock(createEmptyTemporalState(clock), { clock, kind: 'boot', processId: 'one', createAdjustmentId: () => 'boot' })
+    let temporal = observeTemporalClock(createEmptyTemporalState(clock), {
+      clock,
+      kind: 'boot',
+      processId: 'one',
+      createAdjustmentId: () => 'boot',
+    })
     let timeline = createEmptyTimelineState()
-    timeline = appendTimelineEvent(timeline, { eventId: 'experienced-first', eventType: 'input', actorId: 'kyo', source: 'chat', sessionId: 's', turnId: null, thoughtId: null, observedAt: 20_000, recordedAt: 20_000, memoryReference: null, metadata: {} }).timeline
+    timeline = appendTimelineEvent(timeline, {
+      eventId: 'experienced-first',
+      eventType: 'input',
+      actorId: 'kyo',
+      source: 'chat',
+      sessionId: 's',
+      turnId: null,
+      thoughtId: null,
+      observedAt: 20_000,
+      recordedAt: 20_000,
+      memoryReference: null,
+      metadata: {},
+    }).timeline
     clock.advance({ wallMs: -10_000, monotonicMs: 100 })
-    temporal = observeTemporalClock(temporal, { clock, kind: 'observe', processId: 'one', createAdjustmentId: () => 'backward' })
-    timeline = appendTimelineEvent(timeline, { eventId: 'experienced-second', eventType: 'temporal-check', actorId: 'nan0', source: 'temporal', sessionId: 's', turnId: null, thoughtId: null, observedAt: 10_000, recordedAt: 10_000, memoryReference: null, metadata: { adjustmentId: 'backward' } }).timeline
+    temporal = observeTemporalClock(temporal, {
+      clock,
+      kind: 'observe',
+      processId: 'one',
+      createAdjustmentId: () => 'backward',
+    })
+    timeline = appendTimelineEvent(timeline, {
+      eventId: 'experienced-second',
+      eventType: 'temporal-check',
+      actorId: 'nan0',
+      source: 'temporal',
+      sessionId: 's',
+      turnId: null,
+      thoughtId: null,
+      observedAt: 10_000,
+      recordedAt: 10_000,
+      memoryReference: null,
+      metadata: { adjustmentId: 'backward' },
+    }).timeline
     expect(timeline.events.map(event => event.eventId)).toEqual(['experienced-first', 'experienced-second'])
     expect(timeline.events.map(event => event.sequence)).toEqual([1, 2])
     expect(temporal.detectedClockAdjustments.at(-1)?.kind).toBe('wall-clock-backward')

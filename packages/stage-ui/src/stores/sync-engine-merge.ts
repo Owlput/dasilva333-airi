@@ -1,26 +1,34 @@
 // Merges two voice-profiles arrays stored in localStorage bridge objects.
-export function mergeVoiceProfiles(localVal: any, remoteVal: any): any {
+export function mergeVoiceProfiles(localVal: unknown, remoteVal: unknown): unknown {
   if (!localVal)
     return remoteVal
   if (!remoteVal)
     return localVal
 
   try {
-    const localRaw = typeof localVal === 'string' ? localVal : (localVal.value || '[]')
-    const remoteRaw = typeof remoteVal === 'string' ? remoteVal : (remoteVal.value || '[]')
+    const localRaw = typeof localVal === 'string'
+      ? localVal
+      : (localVal.value || '[]')
+    const remoteRaw = typeof remoteVal === 'string'
+      ? remoteVal
+      : (remoteVal.value || '[]')
 
-    let localArr: any[] = []
-    let remoteArr: any[] = []
+    let localArr: unknown[] = []
+    let remoteArr: unknown[] = []
 
     try {
-      localArr = typeof localRaw === 'string' ? JSON.parse(localRaw) : localRaw
+      localArr = typeof localRaw === 'string'
+        ? JSON.parse(localRaw)
+        : localRaw
     }
     catch (e) {
       console.error('[SyncEngine] Failed to parse local voice-profiles:', e)
     }
 
     try {
-      remoteArr = typeof remoteRaw === 'string' ? JSON.parse(remoteRaw) : remoteRaw
+      remoteArr = typeof remoteRaw === 'string'
+        ? JSON.parse(remoteRaw)
+        : remoteRaw
     }
     catch (e) {
       console.error('[SyncEngine] Failed to parse remote voice-profiles:', e)
@@ -31,7 +39,7 @@ export function mergeVoiceProfiles(localVal: any, remoteVal: any): any {
     if (!Array.isArray(remoteArr))
       remoteArr = []
 
-    const mergedMap = new Map<string, any>()
+    const mergedMap = new Map<string, unknown>()
 
     for (const item of localArr) {
       if (item && item.id) {
@@ -77,7 +85,7 @@ export function mergeVoiceProfiles(localVal: any, remoteVal: any): any {
  * @param selectiveCheckedIds Array of checked tree node IDs (e.g. ['chat-sylvia', 'metadata'])
  */
 export function extractAllowedSessionIds(
-  chatIndices: any[],
+  chatIndices: unknown[],
   selectiveCheckedIds: string[],
 ): Set<string> {
   const allowed = new Set<string>()
@@ -102,7 +110,7 @@ export function extractAllowedSessionIds(
     const characters = index.characters || {}
     for (const [charId, charData] of Object.entries(characters)) {
       if (allChatsAllowed || checkedSet.has(`chat-${charId}`)) {
-        const data = charData as any
+        const data = charData as unknown
         if (data?.sessions && typeof data.sessions === 'object') {
           for (const sessionId of Object.keys(data.sessions)) {
             if (sessionId)

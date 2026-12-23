@@ -21,7 +21,7 @@ export class DualSearcher {
    * @param {string} question
    * @param {object} triage - Triage decision from Laya
    * @param {number} [limit=3]
-   * @returns {Promise<{ ledgerResult: object|null, textCandidates: any[], topEvidence: string[], combinedCandidates: any[] }>}
+   * @returns {Promise<{ ledgerResult: object|null, textCandidates: any[], topEvidence: string[], combinedCandidates: any[] }>} Combined ledger and text-search results for the question.
    */
   async search(question, triage, limit = 3, queryVector = null) {
     const qLower = question.toLowerCase()
@@ -34,7 +34,11 @@ export class DualSearcher {
       (qLower.includes('name') && (qLower.includes('dog') || qLower.includes('pup') || qLower.includes('pet')))
       || (qLower.includes('how many') && (qLower.includes('pet') || qLower.includes('dog')))
     ) {
-      const owner = qLower.includes('james') ? 'James' : qLower.includes('john') ? 'John' : 'James'
+      const owner = qLower.includes('james')
+        ? 'James'
+        : qLower.includes('john')
+          ? 'John'
+          : 'James'
       const pets = this.ledger.queryPetsByOwner(owner, 'dog')
       if (pets && pets.names.length > 0) {
         ledgerResult = {

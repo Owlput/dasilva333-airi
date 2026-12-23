@@ -61,9 +61,15 @@ async function playChoiceSpeech(idx: number, text: string) {
 
   await playSpeech(text, voiceId, {
     onLoading: () => { loadingIndex.value = idx },
-    onPlaying: () => { loadingIndex.value = null; activePlayingIndex.value = idx },
+    onPlaying: () => {
+      loadingIndex.value = null
+      activePlayingIndex.value = idx
+    },
     onDone: () => { activePlayingIndex.value = null },
-    onError: () => { loadingIndex.value = null; activePlayingIndex.value = null },
+    onError: () => {
+      loadingIndex.value = null
+      activePlayingIndex.value = null
+    },
   })
 }
 

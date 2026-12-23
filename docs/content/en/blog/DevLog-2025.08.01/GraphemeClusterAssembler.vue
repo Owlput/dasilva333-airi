@@ -7,7 +7,7 @@ defineProps<{
 </script>
 
 <template>
-  <div flex="~ row justify-center items-start gap-1">
+  <div flex="~ row gap-1 justify-center items-start">
     <template v-for="(char, i) in characters" :key="i">
       <CharacterShowcase
         :value="char"

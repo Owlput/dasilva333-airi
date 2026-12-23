@@ -1,9 +1,11 @@
+import type JSZip from 'jszip'
+
 import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
 import type { AiriOutfit } from './modules/airi-card'
 
-import type JSZip from 'jszip'
 import localforage from 'localforage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { LIVE2D_MODEL_HIYORI_FREE, LIVE2D_MODEL_HIYORI_PRO } from '@proj-airi/model-driver-live2d/catalog'
 import { VRM_MODEL_AVATAR_SAMPLE_A, VRM_MODEL_AVATAR_SAMPLE_B } from '@proj-airi/model-driver-vrm/catalog'
 import { debug } from '@proj-airi/stage-shared'
@@ -48,16 +50,46 @@ export interface DisplayModelCloud {
   vfxMappings?: Record<string, string[]>
   outfits?: AiriOutfit[]
   _searchKey?: string
+  capabilitiesLoaded?: boolean
 }
 
 // NOTICE (redesign v24): data copy of the aura engine's seed map (`stage-ui-three/vfx`
 // `DEFAULT_VFX_MAPPINGS`). The host must not import a frozen renderer package (guard 1); the island keeps
 // its original, and this copy only seeds the catalog's mappings editor — pure keywords, no renderer code.
 export const DEFAULT_VFX_MAPPINGS: Record<string, string[]> = {
-  fire: ['angry', 'anger', 'rage', 'furious', 'fire', 'burn'],
-  electric: ['excited', 'focused', 'spark', 'electric', 'shocked', 'energetic'],
-  magic: ['magic', 'mystic', 'arcane', 'wonder', 'spell', 'curious', 'think'],
-  verdant: ['peaceful', 'calm', 'verdant', 'nature', 'healed', 'relax'],
+  fire: [
+    'angry',
+    'anger',
+    'rage',
+    'furious',
+    'fire',
+    'burn',
+  ],
+  electric: [
+    'excited',
+    'focused',
+    'spark',
+    'electric',
+    'shocked',
+    'energetic',
+  ],
+  magic: [
+    'magic',
+    'mystic',
+    'arcane',
+    'wonder',
+    'spell',
+    'curious',
+    'think',
+  ],
+  verdant: [
+    'peaceful',
+    'calm',
+    'verdant',
+    'nature',
+    'healed',
+    'relax',
+  ],
 }
 
 /**
@@ -77,13 +109,10 @@ export type DisplayModel
     | DisplayModelURL
     | DisplayModelCloud
 
-// NOTICE (runtime assets): the four preset binaries used to be fetched at **build time** by every app's vite
-// config (a `Download(...)` behind `SKIP_DOWNLOADS`) into `packages/stage-ui/src/assets`. The fetch moved to the
-// runtime: each driver's `src/catalog.ts` is the one source of these URLs, the driver pickers stream the bytes on
-// the user's request and store them in driver storage through the import flow. The legacy `type: 'url'` records
-// below survive for stage-web and Pocket — they have no driver, so their scene loaders fetch the same CDN URLs at
-// runtime (the CDN answers `Access-Control-Allow-Origin: *`, verified 2026-12). Only the preview images stay
-// build-time assets, committed next to this file.
+// NOTICE (runtime assets): preset binaries used to be fetched at build time. Now each
+// driver's `src/catalog.ts` owns the URL and streams its bytes through the import flow.
+// Legacy `type: 'url'` records still serve stage-web and Pocket scene loaders from the
+// CDN (CORS allowed); only preview images remain build-time assets.
 const presetLive2dPreview = new URL('../assets/live2d/models/hiyori/preview.png', import.meta.url).href
 const presetVrmAvatarAPreview = new URL('../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href
 const presetVrmAvatarBPreview = new URL('../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
@@ -105,6 +134,7 @@ export interface DisplayModelFile {
   vfxMappings?: Record<string, string[]>
   outfits?: AiriOutfit[]
   _searchKey?: string
+  capabilitiesLoaded?: boolean
 }
 
 export interface DisplayModelURL {
@@ -124,7 +154,40 @@ export interface DisplayModelURL {
   vfxMappings?: Record<string, string[]>
   outfits?: AiriOutfit[]
   _searchKey?: string
+  capabilitiesLoaded?: boolean
 }
+
+interface Live2DMotion {
+  File: string
+  file?: string
+  FadeIn?: number
+  FadeOut?: number
+}
+
+interface Live2DFileReferences {
+  Moc?: string
+  Expressions?: Array<{ File?: string, file?: string }>
+  Motions?: Record<string, Live2DMotion[]>
+}
+
+interface Live2DModelData {
+  FileReferences?: Live2DFileReferences
+  model?: string
+  moc?: string
+}
+
+interface Live2DModelDetails {
+  manifestPath: string
+  mocFile: string
+  data: Live2DModelData
+}
+
+type DisplayModelLegacyKeys = Partial<Record<
+  'expressions' | 'motions' | 'emotionMappings' | 'motionMappings' | 'hiddenExpressions' | 'hiddenMotions' | 'favoriteExpressions',
+  unknown
+>>
+
+type PersistedDisplayModelFile = DisplayModelFile & DisplayModelLegacyKeys
 
 const displayModelsPresets: DisplayModel[] = [
   {
@@ -169,8 +232,8 @@ const displayModelsPresets: DisplayModel[] = [
 
 // NOTICE: IndexedDB structured clones of File/Blob can lose prototype methods in some
 // environments. Re-wrap degraded clones so callers always receive a usable File.
-function tryRewrapModelFile(file: any, preferredName?: string): File | undefined {
-  const unproxied = toRaw(file)
+function tryRewrapModelFile(file: File | undefined, preferredName?: string): File | undefined {
+  const unproxied = toRaw(file) as Partial<File> | undefined
   const inputInfo = {
     preferredName,
     rawFile: file,
@@ -185,8 +248,12 @@ function tryRewrapModelFile(file: any, preferredName?: string): File | undefined
     isUnproxiedProxy: isProxy(unproxied),
     rawHasArrayBuffer: typeof file?.arrayBuffer === 'function',
     unproxiedHasArrayBuffer: typeof unproxied?.arrayBuffer === 'function',
-    rawKeys: file && typeof file === 'object' ? Object.keys(file) : [],
-    unproxiedKeys: unproxied && typeof unproxied === 'object' ? Object.keys(unproxied) : [],
+    rawKeys: file && typeof file === 'object'
+      ? Object.keys(file)
+      : [],
+    unproxiedKeys: unproxied && typeof unproxied === 'object'
+      ? Object.keys(unproxied)
+      : [],
     rawSize: file?.size,
     unproxiedSize: unproxied?.size,
   }
@@ -194,12 +261,13 @@ function tryRewrapModelFile(file: any, preferredName?: string): File | undefined
 
   if (unproxied && typeof unproxied.arrayBuffer === 'function') {
     debug('[DisplayModels:tryRewrapModelFile:Result] Valid File/Blob with arrayBuffer method present.', preferredName)
-    return unproxied
+    return unproxied as File
   }
 
-  if (unproxied && (unproxied instanceof Blob || (typeof unproxied === 'object' && unproxied.size > 0))) {
+  if (unproxied && (unproxied instanceof Blob || (typeof unproxied === 'object' && (unproxied.size ?? 0) > 0))) {
     try {
-      const res = new File([unproxied], preferredName || unproxied.name || 'model.bin', { type: unproxied.type || 'application/octet-stream' })
+      const blobLike = unproxied as Blob & { name?: string }
+      const res = new File([blobLike], preferredName || blobLike.name || 'model.bin', { type: unproxied.type || 'application/octet-stream' })
       debug('[DisplayModels:tryRewrapModelFile:Result] Successfully re-wrapped degraded object into File instance:', { preferredName, size: res.size, isFile: res instanceof File })
       return res
     }
@@ -225,14 +293,14 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
   const displayModels = shallowRef<DisplayModel[]>([])
   const displayModelsFromIndexedDBLoading = ref(false)
-  const remoteModelsCatalog = ref<any[]>([])
+  const remoteModelsCatalog = ref<DisplayModelCloud[]>([])
   const remoteCatalogLoading = ref(false)
 
   // Load remote catalog cache eagerly on initialization
   void (async () => {
     debug('[DisplayModels] Initializing: Loading remote catalog cache from local storage...')
     try {
-      const cached = await storage.getItemRaw<any>('local:sync-metadata/remote-catalog-cache')
+      const cached = await storage.getItemRaw<DisplayModelCloud[]>('local:sync-metadata/remote-catalog-cache')
       if (cached) {
         remoteModelsCatalog.value = cached
         debug(`[DisplayModels] Initializing: Cache loaded successfully. Found ${cached.length} remote models.`)
@@ -249,11 +317,10 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
   // The catalog load is memoized: the setup below starts it, and a consumer that
   // needs a populated catalog awaits this same promise rather than re-scanning.
   let catalogLoad: Promise<void> | null = null
-  // One catalog scan at a time. Requests arrive from the store's own setup, the model
-  // picker, sync-engine downloads and capability probes, and a silent scan never raises
-  // `displayModelsFromIndexedDBLoading` — so overlapping callers used to scan the same keys
-  // concurrently and each assign `displayModels`. A request that lands mid-scan is
-  // coalesced into one trailing pass, the same shape as the metadata sync further down.
+  // One catalog scan at a time. Callers arrive from setup, pickers, sync downloads,
+  // and capability probes, and silent scans never raise the loading flag. Overlapping
+  // callers used to scan and assign concurrently. A mid-scan request now coalesces
+  // into one trailing pass, like the metadata sync below.
   let scanInFlight: Promise<void> | null = null
   let scanDirty = false
   let scanSilent = true
@@ -352,12 +419,10 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     })
   }
 
-  // Single-flight metadata sync. Previously this Promise.all'd an Image+canvas
-  // decode for EVERY model on every sync (fired on each catalog load, mapping
-  // update, import, and delete) — an unbounded parallel native burst that
-  // rebooted machines via compressor/swap exhaustion. Now: strictly sequential
-  // passes (max 1 decode in flight), coalesced so overlapping triggers collapse
-  // into one trailing run with no lost updates.
+  // Single-flight metadata sync. Previously Promise.all decoded Image+canvas for every
+  // model on each sync, an unbounded native burst that exhausted memory. Now passes
+  // are sequential (one decode at a time) and overlapping triggers coalesce into one
+  // trailing run without losing updates.
   let syncInFlight: Promise<void> | null = null
   let syncDirty = false
 
@@ -394,7 +459,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       })
     }
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      (window as any).requestIdleCallback(run, { timeout: 2000 })
+      window.requestIdleCallback(run, { timeout: 2000 })
     }
     else {
       setTimeout(run, 30)
@@ -408,7 +473,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       for (const m of rawModels.filter(m => m.id.startsWith('display-model-'))) {
         const rawM = toRaw(m)
         const compressedPreview = await compressPreviewDataUrl(rawM.previewImage)
-        const compressedAuthorIcon = rawM.authorIcon ? await compressPreviewDataUrl(rawM.authorIcon, 256, 0.9) : undefined
+        const compressedAuthorIcon = rawM.authorIcon
+          ? await compressPreviewDataUrl(rawM.authorIcon, 256, 0.9)
+          : undefined
         metaList.push({
           id: rawM.id,
           format: rawM.format,
@@ -421,10 +488,18 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           nsfw: rawM.nsfw,
           groups: rawM.groups,
           tags: rawM.tags,
-          expressionCapabilities: rawM.expressionCapabilities ? JSON.parse(JSON.stringify(rawM.expressionCapabilities)) : undefined,
-          motionCapabilities: rawM.motionCapabilities ? JSON.parse(JSON.stringify(rawM.motionCapabilities)) : undefined,
-          vfxMappings: rawM.vfxMappings ? JSON.parse(JSON.stringify(rawM.vfxMappings)) : undefined,
-          outfits: rawM.outfits ? JSON.parse(JSON.stringify(rawM.outfits)) : undefined,
+          expressionCapabilities: rawM.expressionCapabilities
+            ? JSON.parse(JSON.stringify(rawM.expressionCapabilities))
+            : undefined,
+          motionCapabilities: rawM.motionCapabilities
+            ? JSON.parse(JSON.stringify(rawM.motionCapabilities))
+            : undefined,
+          vfxMappings: rawM.vfxMappings
+            ? JSON.parse(JSON.stringify(rawM.vfxMappings))
+            : undefined,
+          outfits: rawM.outfits
+            ? JSON.parse(JSON.stringify(rawM.outfits))
+            : undefined,
         })
       }
       await storage.setItemRaw('local:display-models/metadata-cache', JSON.parse(JSON.stringify(metaList)))
@@ -463,7 +538,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
   async function runCatalogScan(silent = false) {
     const startTime = performance.now()
-    console.log('[DisplayModels:IDBScan] Starting loadDisplayModelsFromIndexedDB...', { silent })
+    console.info('[DisplayModels:IDBScan] Starting loadDisplayModelsFromIndexedDB...', { silent })
     await until(displayModelsFromIndexedDBLoading).toBe(false)
 
     if (!silent)
@@ -473,11 +548,11 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     try {
       const keys = await localforage.keys()
       const modelKeys = keys.filter(key => key.startsWith('display-model-') && !key.endsWith('-textures'))
-      console.log(`[DisplayModels:IDBScan] Found ${modelKeys.length} user model keys in localforage. Checking metadata cache...`)
+      console.info(`[DisplayModels:IDBScan] Found ${modelKeys.length} user model keys in localforage. Checking metadata cache...`)
 
-      let cachedMetadata: any[] = []
+      let cachedMetadata: DisplayModelFile[] = []
       try {
-        const rawCache = await storage.getItemRaw<any[]>('local:display-models/metadata-cache')
+        const rawCache = await storage.getItemRaw<DisplayModelFile[]>('local:display-models/metadata-cache')
         if (Array.isArray(rawCache)) {
           cachedMetadata = rawCache
         }
@@ -486,27 +561,31 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         console.warn('[DisplayModels:IDBScan] Could not read metadata cache from storage:', e)
       }
 
-      const cachedKeySet = new Set(cachedMetadata.map((m: any) => m.id))
-      const hasLegacyFormat = cachedMetadata.some((m: any) => 'expressions' in m || 'emotionMappings' in m || 'hiddenExpressions' in m)
+      const cachedKeySet = new Set(cachedMetadata.map(m => m.id))
+      const hasLegacyFormat = cachedMetadata.some(m => 'expressions' in m || 'emotionMappings' in m || 'hiddenExpressions' in m)
       const isCacheValid = !hasLegacyFormat && modelKeys.length === cachedMetadata.length && modelKeys.every(k => cachedKeySet.has(k))
 
       if (isCacheValid && cachedMetadata.length > 0) {
-        console.log(`[DisplayModels:IDBScan] Metadata cache HIT! Serving ${cachedMetadata.length} user models in < 1ms.`)
-        cachedMetadata.forEach((m: any) => {
+        console.info(`[DisplayModels:IDBScan] Metadata cache HIT! Serving ${cachedMetadata.length} user models in < 1ms.`)
+        cachedMetadata.forEach((m) => {
           models.push({
             ...m,
-            _searchKey: `${m.name || ''} ${Array.isArray(m.tags) ? m.tags.join(' ') : ''} ${Array.isArray(m.groups) ? m.groups.join(' ') : ''}`.toLowerCase(),
+            _searchKey: `${m.name || ''} ${Array.isArray(m.tags)
+              ? m.tags.join(' ')
+              : ''} ${Array.isArray(m.groups)
+              ? m.groups.join(' ')
+              : ''}`.toLowerCase(),
           })
         })
       }
       else {
-        console.log(`[DisplayModels:IDBScan] Metadata cache MISS/Diff detected. Syncing catalog items...`)
-        const updatedCache: any[] = []
+        console.info(`[DisplayModels:IDBScan] Metadata cache MISS/Diff detected. Syncing catalog items...`)
+        const updatedCache: DisplayModelFile[] = []
         for (const key of modelKeys) {
-          const existing = cachedMetadata.find((m: any) => m.id === key)
+          const existing = cachedMetadata.find(m => m.id === key)
           if (existing && !hasLegacyFormat) {
             if (!existing.authorIcon) {
-              const val = await localforage.getItem<any>(key)
+              const val = await localforage.getItem<DisplayModelFile>(key)
               if (val?.authorIcon) {
                 existing.authorIcon = await compressPreviewDataUrl(val.authorIcon, 256, 0.9)
               }
@@ -514,16 +593,22 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
             updatedCache.push(existing)
             models.push({
               ...existing,
-              _searchKey: `${existing.name || ''} ${Array.isArray(existing.tags) ? existing.tags.join(' ') : ''} ${Array.isArray(existing.groups) ? existing.groups.join(' ') : ''}`.toLowerCase(),
+              _searchKey: `${existing.name || ''} ${Array.isArray(existing.tags)
+                ? existing.tags.join(' ')
+                : ''} ${Array.isArray(existing.groups)
+                ? existing.groups.join(' ')
+                : ''}`.toLowerCase(),
             })
           }
           else {
-            console.log(`[DisplayModels:IDBScan] Fetching new model key "${key}" from IDB...`)
-            const val = await localforage.getItem<any>(key)
+            console.info(`[DisplayModels:IDBScan] Fetching new model key "${key}" from IDB...`)
+            const val = await localforage.getItem<DisplayModelFile>(key)
             if (val) {
               const modelName = val.name || val.file?.name || key
               const compressedPreview = await compressPreviewDataUrl(val.previewImage)
-              const compressedAuthorIcon = val.authorIcon ? await compressPreviewDataUrl(val.authorIcon, 256, 0.9) : undefined
+              const compressedAuthorIcon = val.authorIcon
+                ? await compressPreviewDataUrl(val.authorIcon, 256, 0.9)
+                : undefined
               const itemMeta: DisplayModelFile = {
                 id: key,
                 format: val.format,
@@ -544,7 +629,11 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
               updatedCache.push(itemMeta)
               models.push({
                 ...itemMeta,
-                _searchKey: `${modelName} ${Array.isArray(val.tags) ? val.tags.join(' ') : ''} ${Array.isArray(val.groups) ? val.groups.join(' ') : ''}`.toLowerCase(),
+                _searchKey: `${modelName} ${Array.isArray(val.tags)
+                  ? val.tags.join(' ')
+                  : ''} ${Array.isArray(val.groups)
+                  ? val.groups.join(' ')
+                  : ''}`.toLowerCase(),
               })
             }
           }
@@ -577,30 +666,30 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
   async function getDisplayModel(rawId: string) {
     const id = MODEL_ID_ALIASES[rawId] || rawId
-    console.log(`[DisplayModels:getDisplayModel] Called for ID "${rawId}" (resolved: "${id}"). Loading flag: ${displayModelsFromIndexedDBLoading.value}`)
+    console.info(`[DisplayModels:getDisplayModel] Called for ID "${rawId}" (resolved: "${id}"). Loading flag: ${displayModelsFromIndexedDBLoading.value}`)
     await until(displayModelsFromIndexedDBLoading).toBe(false)
 
     // Check in-memory catalog first (only if the full File object is already attached)
     const inMemoryModel = displayModels.value.find(m => m.id === id || m.id === rawId)
     if (inMemoryModel && inMemoryModel.type === 'file' && (inMemoryModel as DisplayModelFile).file) {
-      console.log(`[DisplayModels:getDisplayModel] In-memory store hit for "${id}":`, inMemoryModel)
+      console.info(`[DisplayModels:getDisplayModel] In-memory store hit for "${id}":`, inMemoryModel)
       return inMemoryModel as DisplayModelFile
     }
 
     // Check in-memory cache
     if (displayModelCache.has(id)) {
-      console.log(`[DisplayModels:getDisplayModel] In-memory cache hit for "${id}"`)
+      console.info(`[DisplayModels:getDisplayModel] In-memory cache hit for "${id}"`)
       displayModelCache.get(id)!.addedTime = Date.now()
       return displayModelCache.get(id)!.model
     }
 
-    console.log(`[DisplayModels:getDisplayModel] Querying localforage.getItem("${id}")...`)
+    console.info(`[DisplayModels:getDisplayModel] Querying localforage.getItem("${id}")...`)
     const modelFromFile = await localforage.getItem<DisplayModelFile>(id).catch((err) => {
       console.error(`[DisplayModels:getDisplayModel] localforage.getItem("${id}") threw error:`, err)
       return null
     })
 
-    console.log(`[DisplayModels:getDisplayModel] localforage.getItem("${id}") returned:`, {
+    console.info(`[DisplayModels:getDisplayModel] localforage.getItem("${id}") returned:`, {
       found: !!modelFromFile,
       format: modelFromFile?.format,
       file: modelFromFile?.file,
@@ -609,7 +698,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       isBlob: modelFromFile?.file instanceof Blob,
       isProxy: isProxy(modelFromFile?.file),
       hasArrayBuffer: typeof modelFromFile?.file?.arrayBuffer === 'function',
-      keys: modelFromFile?.file && typeof modelFromFile?.file === 'object' ? Object.keys(modelFromFile?.file) : [],
+      keys: modelFromFile?.file && typeof modelFromFile?.file === 'object'
+        ? Object.keys(modelFromFile?.file)
+        : [],
     })
 
     if (modelFromFile) {
@@ -630,19 +721,24 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           displayModelCache.delete(oldestId)
         }
       }
-      displayModelCache.set(id, { model: modelFromFile, addedTime: Date.now() })
+      displayModelCache.set(id, {
+        model: modelFromFile,
+        addedTime: Date.now(),
+      })
       return modelFromFile
     }
 
     console.warn(`[DisplayModels:getDisplayModel] No user model found in IndexedDB for "${id}". Checking presets...`)
     const preset = displayModelsPresets.find(model => model.id === id)
-    console.log(`[DisplayModels:getDisplayModel] Preset lookup result for "${id}":`, preset)
+    console.info(`[DisplayModels:getDisplayModel] Preset lookup result for "${id}":`, preset)
     return preset
   }
 
   // In-memory split resolution helpers
   function resolvePosixPath(baseDir: string, relativePath: string): string {
-    let combined = baseDir ? `${baseDir}/${relativePath}` : relativePath
+    let combined = baseDir
+      ? `${baseDir}/${relativePath}`
+      : relativePath
     combined = combined.replace(/\\/g, '/')
     const parts = combined.split('/')
     const stack: string[] = []
@@ -677,10 +773,22 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     return null
   }
 
-  function findLive2dReferences(obj: any, refs: string[] = []): string[] {
+  function findLive2dReferences(obj: unknown, refs: string[] = []): string[] {
     if (typeof obj === 'string') {
       const lower = obj.toLowerCase()
-      const exts = ['.moc3', '.png', '.json', '.jpg', '.jpeg', '.wav', '.mp3', '.ogg', '.aac', '.flac', '.m4a']
+      const exts = [
+        '.moc3',
+        '.png',
+        '.json',
+        '.jpg',
+        '.jpeg',
+        '.wav',
+        '.mp3',
+        '.ogg',
+        '.aac',
+        '.flac',
+        '.m4a',
+      ]
       if (exts.some(ext => lower.endsWith(ext))) {
         if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
           refs.push(obj)
@@ -693,8 +801,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       }
     }
     else if (obj && typeof obj === 'object') {
-      for (const key of Object.keys(obj)) {
-        findLive2dReferences(obj[key], refs)
+      const record = obj as Record<string, unknown>
+      for (const key of Object.keys(record)) {
+        findLive2dReferences(record[key], refs)
       }
     }
     return refs
@@ -728,7 +837,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         return null
 
       const content = await file.async('text')
-      const data = JSON.parse(content)
+      const data = JSON.parse(content) as Live2DModelData
       if (!data || typeof data !== 'object')
         return null
 
@@ -873,7 +982,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         const zipInstance = await JSZip.loadAsync(arrayBuffer)
         const allPaths = Object.keys(zipInstance.files)
 
-        const modernModels: any[] = []
+        const modernModels: Live2DModelDetails[] = []
         for (const pathKey of allPaths) {
           if (zipInstance.files[pathKey].dir)
             continue
@@ -891,7 +1000,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         // Unified Self-Healing Compiler and Splitter
         const needsSplitting = modernModels.length >= 2
         let needsCleansing = false
-        const modelsToProcess: any[] = []
+        const modelsToProcess: Live2DModelDetails[] = []
 
         if (needsSplitting) {
           needsCleansing = true
@@ -920,7 +1029,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           const isMultiModelNaming = modelIndex !== null
           const motionRegex = isMultiModelNaming
             ? new RegExp(`^Motions_(.+)_(\\d+)_File_${modelIndex}\\.json$`, 'i')
-            : new RegExp(`^Motions_(.+)\\.json$|motions?[\\/](.+)\\.(?:motion3\\.)?json$`, 'i')
+            : /^Motions_(.+)\.json$|motions?\/(.+)\.(?:motion3\.)?json$/i
 
           const excludeSuffixes = [
             '.moc3',
@@ -958,7 +1067,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
             if (match) {
               const groupName = (match[1] || match[2] || match[3] || 'Idle').trim()
               const groupList = model.data.FileReferences.Motions[groupName] || []
-              const alreadyExists = groupList.some((m: any) => m.File && m.File.toLowerCase() === filename.toLowerCase())
+              const alreadyExists = groupList.some(m => m.File && m.File.toLowerCase() === filename.toLowerCase())
               if (!alreadyExists) {
                 needsMotionInjection = true
                 break
@@ -991,7 +1100,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           }
 
           // Self-Healing Step: Identify a "master" model (the one with the largest motions dictionary)
-          let masterModel: any = null
+          let masterModel: Live2DModelDetails | null = null
           let maxMotionsCount = 0
           for (const m of modelsToProcess) {
             let count = 0
@@ -1046,10 +1155,10 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
               if (masterIndex !== null && modelIndex !== null) {
                 debug(`[DisplayModels] [Self-Healing] Restoring empty motions dictionary from master model index ${masterIndex} -> ${modelIndex}...`)
-                const copiedMotions = JSON.parse(JSON.stringify(masterModel.data.FileReferences.Motions))
+                const copiedMotions = JSON.parse(JSON.stringify(masterModel.data.FileReferences?.Motions ?? {}))
 
                 // Adapt motions: replace file path endings from masterIndex to modelIndex
-                const adaptMotions = (obj: any): any => {
+                const adaptMotions = (obj: unknown): unknown => {
                   if (typeof obj === 'string') {
                     const fromRegex = new RegExp(`_File_${masterIndex}`, 'gi')
                     const toStr = `_File_${modelIndex}`
@@ -1061,22 +1170,22 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
                     return obj.map(adaptMotions)
                   }
                   else if (obj && typeof obj === 'object') {
-                    const newObj: any = {}
+                    const newObj: Record<string, unknown> = {}
                     for (const key of Object.keys(obj)) {
-                      newObj[key] = adaptMotions(obj[key])
+                      newObj[key] = adaptMotions((obj as Record<string, unknown>)[key])
                     }
                     return newObj
                   }
                   return obj
                 }
 
-                model.data.FileReferences.Motions = adaptMotions(copiedMotions)
+                model.data.FileReferences.Motions = adaptMotions(copiedMotions) as Record<string, Live2DMotion[]>
                 debug(`[DisplayModels] [Self-Healing] Restored motions successfully: ${Object.keys(model.data.FileReferences.Motions).length} groups.`)
               }
             }
 
             // Generic typo correction (e.g. `.ogg3` -> `.ogg` in Sound properties)
-            const cleanseMotions = (obj: any): any => {
+            const cleanseMotions = (obj: unknown): unknown => {
               if (typeof obj === 'string') {
                 if (obj.toLowerCase().endsWith('.ogg3')) {
                   return obj.substring(0, obj.length - 1)
@@ -1086,20 +1195,20 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
                 return obj.map(cleanseMotions)
               }
               else if (obj && typeof obj === 'object') {
-                const newObj: any = {}
+                const newObj: Record<string, unknown> = {}
                 for (const key of Object.keys(obj)) {
-                  newObj[key] = cleanseMotions(obj[key])
+                  newObj[key] = cleanseMotions((obj as Record<string, unknown>)[key])
                 }
                 return newObj
               }
               return obj
             }
-            model.data.FileReferences.Motions = cleanseMotions(model.data.FileReferences.Motions)
+            model.data.FileReferences.Motions = cleanseMotions(model.data.FileReferences.Motions) as Record<string, Live2DMotion[]>
 
             const isMultiModelNaming = modelIndex !== null
             const motionRegex = isMultiModelNaming
               ? new RegExp(`^Motions_(.+)_(\\d+)_File_${modelIndex}\\.json$`, 'i')
-              : new RegExp(`^Motions_(.+)\\.json$|motions?[\\/](.+)\\.(?:motion3\\.)?json$`, 'i')
+              : /^Motions_(.+)\.json$|motions?\/(.+)\.(?:motion3\.)?json$/i
 
             const excludeSuffixes = [
               '.moc3',
@@ -1137,7 +1246,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
               if (match) {
                 const groupName = (match[1] || match[2] || match[3] || 'Idle').trim()
                 const groupList = model.data.FileReferences.Motions[groupName] || []
-                const alreadyExists = groupList.some((m: any) => m.File && m.File.toLowerCase() === filename.toLowerCase())
+                const alreadyExists = groupList.some(m => m.File && m.File.toLowerCase() === filename.toLowerCase())
                 if (!alreadyExists) {
                   if (!model.data.FileReferences.Motions[groupName]) {
                     model.data.FileReferences.Motions[groupName] = []
@@ -1165,7 +1274,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
             const subZip = new JSZip()
             const manifestDir = model.manifestPath.split(/[\\/]/).slice(0, -1).join('/')
             const rawRefs = findLive2dReferences(model.data)
-            const uniqueRefs = [...new Set(rawRefs)].filter((r) => {
+            const uniqueRefs = [
+              ...new Set(rawRefs),
+            ].filter((r) => {
               const rBase = r.toLowerCase().split(/[\\/]/).pop()!
               return rBase !== manifestBasename
             })
@@ -1279,7 +1390,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         })
         if (iconFileName) {
           const fileData = await zip.files[iconFileName].async('base64')
-          const mime = iconFileName.toLowerCase().endsWith('.jpg') ? 'image/jpeg' : 'image/png'
+          const mime = iconFileName.toLowerCase().endsWith('.jpg')
+            ? 'image/jpeg'
+            : 'image/png'
           const rawDataUrl = `data:${mime};base64,${fileData}`
           return await compressPreviewDataUrl(rawDataUrl, 256, 0.9)
         }
@@ -1290,7 +1403,14 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       return undefined
     }
 
-    const newDisplayModel: DisplayModelFile = { id: `display-model-${nanoid()}`, format, type: 'file', file, name: file.name, importedAt: Date.now() }
+    const newDisplayModel: DisplayModelFile = {
+      id: `display-model-${nanoid()}`,
+      format,
+      type: 'file',
+      file,
+      name: file.name,
+      importedAt: Date.now(),
+    }
 
     // NOTICE (redesign v24): the host no longer renders a model to mint its thumbnail. The driver that draws
     // a model stamps the preview on its own row (P3-D21), and `regenerateDisplayModelPreview` presents that
@@ -1331,7 +1451,14 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
   async function addDisplayModelWithTextures(format: DisplayModelFormat, modelFile: File, textureFiles: MmdTextureFile[]) {
     await until(displayModelsFromIndexedDBLoading).toBe(false)
-    const newDisplayModel: DisplayModelFile = { id: `display-model-${nanoid()}`, format, type: 'file', file: modelFile, name: modelFile.name, importedAt: Date.now() }
+    const newDisplayModel: DisplayModelFile = {
+      id: `display-model-${nanoid()}`,
+      format,
+      type: 'file',
+      file: modelFile,
+      name: modelFile.name,
+      importedAt: Date.now(),
+    }
 
     // NOTICE (redesign v24): no host-side MMD render at import (the preview generators were the frozen
     // renderer's job); the row adopts a driver-stamped preview through `regenerateDisplayModelPreview`.
@@ -1388,7 +1515,11 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     if (index !== -1) {
       const target = displayModels.value[index]
       target.name = name
-      target._searchKey = `${name} ${Array.isArray(target.tags) ? target.tags.join(' ') : ''} ${Array.isArray(target.groups) ? target.groups.join(' ') : ''}`.toLowerCase()
+      target._searchKey = `${name} ${Array.isArray(target.tags)
+        ? target.tags.join(' ')
+        : ''} ${Array.isArray(target.groups)
+        ? target.groups.join(' ')
+        : ''}`.toLowerCase()
       triggerRef(displayModels)
     }
 
@@ -1397,10 +1528,19 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       const rawModel = toRaw(displayModel)
       const cleanModel = {
         ...rawModel,
-        ...('file' in rawModel ? { file: toRaw((rawModel as any).file) } : {}),
+        ...('file' in rawModel
+          ? {
+              file: toRaw(rawModel.file),
+            }
+          : {}),
       }
-      const targetFile = (cleanModel as any).file
-      console.log('[DisplayModels:updateDisplayModelName] Accountable write to IndexedDB:', { id, isFileInstance: targetFile instanceof File || targetFile instanceof Blob, fileType: typeof targetFile, cleanModel })
+      const targetFile = cleanModel.file
+      console.info('[DisplayModels:updateDisplayModelName] Accountable write to IndexedDB:', {
+        id,
+        isFileInstance: targetFile instanceof Blob,
+        fileType: typeof targetFile,
+        cleanModel,
+      })
       await localforage.setItem(id, cleanModel)
       await syncMetadataCacheFromMemory()
       broadcastModelsSync(Date.now())
@@ -1434,7 +1574,11 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       if ('groups' in updates) {
         target.groups = updates.groups
       }
-      target._searchKey = `${target.name || ''} ${Array.isArray(target.tags) ? target.tags.join(' ') : ''} ${Array.isArray(target.groups) ? target.groups.join(' ') : ''}`.toLowerCase()
+      target._searchKey = `${target.name || ''} ${Array.isArray(target.tags)
+        ? target.tags.join(' ')
+        : ''} ${Array.isArray(target.groups)
+        ? target.groups.join(' ')
+        : ''}`.toLowerCase()
       triggerRef(displayModels)
     }
 
@@ -1443,10 +1587,19 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       const rawModel = toRaw(displayModel)
       const cleanModel = {
         ...rawModel,
-        ...('file' in rawModel ? { file: toRaw((rawModel as any).file) } : {}),
+        ...('file' in rawModel
+          ? {
+              file: toRaw(rawModel.file),
+            }
+          : {}),
       }
-      const targetFile = (cleanModel as any).file
-      console.log('[DisplayModels:updateDisplayModelMeta] Accountable write to IndexedDB:', { id, isFileInstance: targetFile instanceof File || targetFile instanceof Blob, fileType: typeof targetFile, cleanModel })
+      const targetFile = cleanModel.file
+      console.info('[DisplayModels:updateDisplayModelMeta] Accountable write to IndexedDB:', {
+        id,
+        isFileInstance: targetFile instanceof Blob,
+        fileType: typeof targetFile,
+        cleanModel,
+      })
       await localforage.setItem(id, cleanModel)
       await syncMetadataCacheFromMemory()
       broadcastModelsSync(Date.now())
@@ -1470,7 +1623,11 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     if (index !== -1) {
       const target = displayModels.value[index]
       target.tags = tags
-      target._searchKey = `${target.name || ''} ${Array.isArray(tags) ? tags.join(' ') : ''} ${Array.isArray(target.groups) ? target.groups.join(' ') : ''}`.toLowerCase()
+      target._searchKey = `${target.name || ''} ${Array.isArray(tags)
+        ? tags.join(' ')
+        : ''} ${Array.isArray(target.groups)
+        ? target.groups.join(' ')
+        : ''}`.toLowerCase()
       triggerRef(displayModels)
     }
 
@@ -1479,10 +1636,19 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       const rawModel = toRaw(displayModel)
       const cleanModel = {
         ...rawModel,
-        ...('file' in rawModel ? { file: toRaw((rawModel as any).file) } : {}),
+        ...('file' in rawModel
+          ? {
+              file: toRaw(rawModel.file),
+            }
+          : {}),
       }
-      const targetFile = (cleanModel as any).file
-      console.log('[DisplayModels:updateDisplayModelTags] Accountable write to IndexedDB:', { id, isFileInstance: targetFile instanceof File || targetFile instanceof Blob, fileType: typeof targetFile, cleanModel })
+      const targetFile = cleanModel.file
+      console.info('[DisplayModels:updateDisplayModelTags] Accountable write to IndexedDB:', {
+        id,
+        isFileInstance: targetFile instanceof Blob,
+        fileType: typeof targetFile,
+        cleanModel,
+      })
       await localforage.setItem(id, cleanModel)
       await syncMetadataCacheFromMemory()
       broadcastModelsSync(Date.now())
@@ -1534,7 +1700,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     }
     else if (id.startsWith('display-model-')) {
       const compressedPreview = await compressPreviewDataUrl(displayModel.previewImage)
-      const compressedAuthorIcon = displayModel.authorIcon ? await compressPreviewDataUrl(displayModel.authorIcon, 256, 0.9) : undefined
+      const compressedAuthorIcon = displayModel.authorIcon
+        ? await compressPreviewDataUrl(displayModel.authorIcon, 256, 0.9)
+        : undefined
       const itemMeta: DisplayModelFile = {
         id,
         format: displayModel.format,
@@ -1545,13 +1713,29 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         authorIcon: compressedAuthorIcon,
         previewImage: compressedPreview,
         nsfw: displayModel.nsfw,
-        groups: displayModel.groups ? [...displayModel.groups] : undefined,
-        tags: displayModel.tags ? [...displayModel.tags] : undefined,
-        expressionCapabilities: displayModel.expressionCapabilities ? JSON.parse(JSON.stringify(displayModel.expressionCapabilities)) : undefined,
-        motionCapabilities: displayModel.motionCapabilities ? JSON.parse(JSON.stringify(displayModel.motionCapabilities)) : undefined,
-        vfxMappings: displayModel.vfxMappings ? JSON.parse(JSON.stringify(displayModel.vfxMappings)) : undefined,
-        outfits: displayModel.outfits ? JSON.parse(JSON.stringify(displayModel.outfits)) : undefined,
-        _searchKey: `${displayModel.name || ''} ${Array.isArray(displayModel.tags) ? displayModel.tags.join(' ') : ''} ${Array.isArray(displayModel.groups) ? displayModel.groups.join(' ') : ''}`.toLowerCase(),
+        groups: displayModel.groups
+          ? [...displayModel.groups]
+          : undefined,
+        tags: displayModel.tags
+          ? [...displayModel.tags]
+          : undefined,
+        expressionCapabilities: displayModel.expressionCapabilities
+          ? JSON.parse(JSON.stringify(displayModel.expressionCapabilities))
+          : undefined,
+        motionCapabilities: displayModel.motionCapabilities
+          ? JSON.parse(JSON.stringify(displayModel.motionCapabilities))
+          : undefined,
+        vfxMappings: displayModel.vfxMappings
+          ? JSON.parse(JSON.stringify(displayModel.vfxMappings))
+          : undefined,
+        outfits: displayModel.outfits
+          ? JSON.parse(JSON.stringify(displayModel.outfits))
+          : undefined,
+        _searchKey: `${displayModel.name || ''} ${Array.isArray(displayModel.tags)
+          ? displayModel.tags.join(' ')
+          : ''} ${Array.isArray(displayModel.groups)
+          ? displayModel.groups.join(' ')
+          : ''}`.toLowerCase(),
       }
       displayModels.value.push(itemMeta)
       triggerRef(displayModels)
@@ -1560,7 +1744,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     // Persist if file-based model
     if (id.startsWith('display-model-')) {
       const rawModel = toRaw(displayModel)
-      const targetFile = 'file' in rawModel ? toRaw((rawModel as any).file) : undefined
+      const targetFile = 'file' in rawModel
+        ? toRaw(rawModel.file)
+        : undefined
       const cleanModel: DisplayModelFile = {
         id: rawModel.id,
         format: rawModel.format,
@@ -1571,17 +1757,29 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         previewImage: rawModel.previewImage,
         importedAt: rawModel.importedAt || Date.now(),
         nsfw: rawModel.nsfw,
-        groups: rawModel.groups ? [...rawModel.groups] : undefined,
-        tags: rawModel.tags ? [...rawModel.tags] : undefined,
-        expressionCapabilities: rawModel.expressionCapabilities ? JSON.parse(JSON.stringify(rawModel.expressionCapabilities)) : undefined,
-        motionCapabilities: rawModel.motionCapabilities ? JSON.parse(JSON.stringify(rawModel.motionCapabilities)) : undefined,
-        vfxMappings: rawModel.vfxMappings ? JSON.parse(JSON.stringify(rawModel.vfxMappings)) : undefined,
-        outfits: rawModel.outfits ? JSON.parse(JSON.stringify(rawModel.outfits)) : undefined,
+        groups: rawModel.groups
+          ? [...rawModel.groups]
+          : undefined,
+        tags: rawModel.tags
+          ? [...rawModel.tags]
+          : undefined,
+        expressionCapabilities: rawModel.expressionCapabilities
+          ? JSON.parse(JSON.stringify(rawModel.expressionCapabilities))
+          : undefined,
+        motionCapabilities: rawModel.motionCapabilities
+          ? JSON.parse(JSON.stringify(rawModel.motionCapabilities))
+          : undefined,
+        vfxMappings: rawModel.vfxMappings
+          ? JSON.parse(JSON.stringify(rawModel.vfxMappings))
+          : undefined,
+        outfits: rawModel.outfits
+          ? JSON.parse(JSON.stringify(rawModel.outfits))
+          : undefined,
         _searchKey: rawModel._searchKey,
       }
-      console.log('[DisplayModels:updateDisplayModelCapabilities] Accountable write to IndexedDB:', {
+      console.info('[DisplayModels:updateDisplayModelCapabilities] Accountable write to IndexedDB:', {
         id,
-        isFileInstance: targetFile instanceof File || targetFile instanceof Blob,
+        isFileInstance: targetFile instanceof Blob,
         fileType: typeof targetFile,
         cleanModel,
       })
@@ -1594,11 +1792,10 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
   // Alias for backward compatibility while migrating call sites
   const updateDisplayModelMappings = updateDisplayModelCapabilities
 
-  // Rewired (redesign v24): the host renders nothing. The driver that draws a model already processes its
-  // thumbnail — it stamps `ModelSummary.preview` on its row at first render (P3-D21) — so refreshing means
-  // PRESENTING the driver's row: pull every driver's rows and adopt the preview of the row serving this id.
-  // (The durable legacy-id join arrives with driver-side migration, P3-D20; until then a row matches by its
-  // own modelId and anything unserved says so.)
+  // NOTICE (redesign v24): the host renders nothing. The driver that draws a model
+  // stamps `ModelSummary.preview` on its row at first render. Refreshing therefore
+  // pulls driver rows and adopts the preview for this id. Until driver-side legacy-id
+  // migration (P3-D20), matching uses each row's own modelId.
   async function regenerateDisplayModelPreview(id: string): Promise<string | undefined> {
     await until(displayModelsFromIndexedDBLoading).toBe(false)
 
@@ -1689,8 +1886,8 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       debug('[DisplayModels] fetchRemoteDisplayModelsCatalog: Sync engine store loaded. Target provider:', targetProvider)
       const res = await syncStore.fetchRemoteDisplayModelsManifest(targetProvider)
       if (res && res.success) {
-        remoteModelsCatalog.value = (res.models || []).map((m: any) => ({
-          ...m,
+        remoteModelsCatalog.value = (res.models || []).map(m => ({
+          ...(m as Omit<DisplayModelCloud, 'type'>),
           type: 'cloud',
         }))
         debug(`[DisplayModels] fetchRemoteDisplayModelsCatalog: Successfully fetched ${remoteModelsCatalog.value.length} remote models.`)
@@ -1704,9 +1901,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         return { success: false, error: res?.error || 'Failed to fetch remote catalog' }
       }
     }
-    catch (e: any) {
+    catch (e: unknown) {
       console.error('[DisplayModels] Failed to fetch remote models catalog:', e)
-      return { success: false, error: e?.message || String(e) }
+      return { success: false, error: errorMessageFrom(e) ?? String(e) }
     }
     finally {
       remoteCatalogLoading.value = false
@@ -1743,10 +1940,10 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         toast.success('Local copy removed successfully')
       }
     }
-    catch (e: any) {
+    catch (e: unknown) {
       console.error('[DisplayModels] Failed to remove local copy:', e)
       if (!silent) {
-        toast.error(`Failed to remove local copy: ${e.message}`)
+        toast.error(`Failed to remove local copy: ${errorMessageFrom(e) ?? String(e)}`)
       }
     }
   }
@@ -1805,7 +2002,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       }
 
       const visualAssets = card.extensions?.airi?.visual_assets || {}
-      for (const asset of Object.values(visualAssets) as any[]) {
+      for (const asset of Object.values(visualAssets)) {
         if (asset.manifestation?.modelId) {
           protectedModelIds.add(asset.manifestation.modelId)
           protectedModelIds.add(`display-model-${asset.manifestation.modelId}`)
@@ -1815,11 +2012,11 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     }
 
     // 2. Fetch remote manifest to ensure candidate models are backed up on cloud
-    const remoteModelsMap = new Map<string, any>()
+    const remoteModelsMap = new Map<string, DisplayModelCloud>()
     try {
       const catalogRes = await syncStore.fetchRemoteSyncManifestCatalog()
       if (catalogRes && catalogRes.success && Array.isArray(catalogRes.models)) {
-        for (const rm of catalogRes.models) {
+        for (const rm of catalogRes.models as DisplayModelCloud[]) {
           if (rm.id) {
             remoteModelsMap.set(rm.id, rm)
             remoteModelsMap.set(rm.id.replace('display-model-', ''), rm)
@@ -1858,7 +2055,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       // Read real binary size from localforage
       let sizeBytes = 0
       try {
-        const rawRecord = await localforage.getItem<any>(model.id)
+        const rawRecord = await localforage.getItem<DisplayModelFile>(model.id)
         if (rawRecord?.file?.size) {
           sizeBytes = rawRecord.file.size
         }
@@ -1906,7 +2103,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
     for (const id of modelIds) {
       try {
-        const rawRecord = await localforage.getItem<any>(id)
+        const rawRecord = await localforage.getItem<DisplayModelFile>(id)
         if (rawRecord?.file?.size) {
           freedBytes += rawRecord.file.size
         }
@@ -1970,8 +2167,8 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     let file: File | Blob | null = null
     if (model.type === 'file') {
       const modelFromFile = await getDisplayModel(id)
-      if (modelFromFile && (modelFromFile as any).file && typeof (modelFromFile as any).file.arrayBuffer === 'function') {
-        file = (modelFromFile as any).file
+      if (modelFromFile?.type === 'file' && modelFromFile.file && typeof modelFromFile.file.arrayBuffer === 'function') {
+        file = modelFromFile.file
       }
     }
     else if (model.type === 'url') {
@@ -2028,29 +2225,34 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
         if (modelJsonPath) {
           try {
             const content = await zipInstance.files[modelJsonPath].async('text')
-            const data = JSON.parse(content)
+            const data = JSON.parse(content) as Live2DModelData
             const manifestDir = modelJsonPath.substring(0, modelJsonPath.lastIndexOf('/') + 1)
 
-            if (data && data.FileReferences) {
+            const fileReferences = data?.FileReferences
+            if (fileReferences) {
               // Sourcing expressions from manifest as fallback if direct scan found nothing
-              if (expressions.length === 0 && Array.isArray(data.FileReferences.Expressions)) {
-                data.FileReferences.Expressions.forEach((exp: any) => {
+              if (expressions.length === 0 && Array.isArray(fileReferences.Expressions)) {
+                fileReferences.Expressions.forEach((exp) => {
                   const relativeFile = exp.File || exp.file
                   if (relativeFile) {
                     // Resolve path relative to the manifest directory
-                    const fullPath = manifestDir ? `${manifestDir}${relativeFile}` : relativeFile
+                    const fullPath = manifestDir
+                      ? `${manifestDir}${relativeFile}`
+                      : relativeFile
                     expressions.push(fullPath.replace(/\\/g, '/'))
                   }
                 })
               }
-              if (data.FileReferences.Motions) {
-                Object.keys(data.FileReferences.Motions).forEach((groupName) => {
-                  const group = data.FileReferences.Motions[groupName]
+              if (fileReferences.Motions) {
+                Object.keys(fileReferences.Motions).forEach((groupName) => {
+                  const group = fileReferences.Motions[groupName]
                   if (Array.isArray(group)) {
-                    group.forEach((m: any) => {
+                    group.forEach((m) => {
                       const relativeFile = m.File || m.file
                       if (relativeFile) {
-                        const fullPath = manifestDir ? `${manifestDir}${relativeFile}` : relativeFile
+                        const fullPath = manifestDir
+                          ? `${manifestDir}${relativeFile}`
+                          : relativeFile
                         motions.push(fullPath.replace(/\\/g, '/'))
                       }
                     })
@@ -2080,12 +2282,27 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
             if (chunkType === 0x4E4F534A) { // 'JSON' chunk
               const jsonSlice = new Uint8Array(arrayBuffer, chunkOffset + 8, chunkLength)
               const decoder = new TextDecoder()
-              const gltf = JSON.parse(decoder.decode(jsonSlice))
+              const gltf = JSON.parse(decoder.decode(jsonSlice)) as {
+                extensions?: {
+                  VRM?: {
+                    blendShapeMaster?: {
+                      blendShapeGroups?: Array<{ name?: string }>
+                    }
+                  }
+                  VRMC_vrm?: {
+                    expressions?: Array<{ name?: string }> | Record<string, unknown>
+                  }
+                }
+                meshes?: Array<{
+                  primitives?: Array<{ extras?: { targetNames?: string[] } }>
+                  extras?: { targetNames?: string[] }
+                }>
+              }
 
               // 1. Standard VRM 0.x blendshapes
               const blendShapes = gltf.extensions?.VRM?.blendShapeMaster?.blendShapeGroups
               if (Array.isArray(blendShapes)) {
-                blendShapes.forEach((group: any) => {
+                blendShapes.forEach((group) => {
                   if (group.name)
                     expressions.push(group.name)
                 })
@@ -2095,7 +2312,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
               const vrm1Expressions = gltf.extensions?.VRMC_vrm?.expressions
               if (vrm1Expressions) {
                 if (Array.isArray(vrm1Expressions)) {
-                  vrm1Expressions.forEach((exp: any) => {
+                  vrm1Expressions.forEach((exp) => {
                     if (exp.name)
                       expressions.push(exp.name)
                   })
@@ -2111,9 +2328,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
               if (expressions.length === 0) {
                 const meshes = gltf.meshes
                 if (Array.isArray(meshes)) {
-                  meshes.forEach((mesh: any) => {
+                  meshes.forEach((mesh) => {
                     if (mesh.primitives) {
-                      mesh.primitives.forEach((primitive: any) => {
+                      mesh.primitives.forEach((primitive) => {
                         const targetNames = primitive.extras?.targetNames
                         if (Array.isArray(targetNames)) {
                           targetNames.forEach((tname: string) => {
@@ -2150,7 +2367,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           const lower = path.toLowerCase()
           if (lower.endsWith('.skel') || (lower.endsWith('.json') && !lower.endsWith('model0.json'))) {
             const dir = path.substring(0, path.lastIndexOf('/') + 1)
-            const variantName = dir ? dir.replace(/\/$/, '').split('/').pop()! : 'Default'
+            const variantName = dir
+              ? dir.replace(/\/$/, '').split('/').pop()!
+              : 'Default'
             if (!variantsMap.has(variantName)) {
               variantsMap.set(variantName, {})
             }
@@ -2158,7 +2377,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           }
           else if (lower.endsWith('model0.json')) {
             const dir = path.substring(0, path.lastIndexOf('/') + 1)
-            const variantName = dir ? dir.replace(/\/$/, '').split('/').pop()! : 'Default'
+            const variantName = dir
+              ? dir.replace(/\/$/, '').split('/').pop()!
+              : 'Default'
             if (!variantsMap.has(variantName)) {
               variantsMap.set(variantName, {})
             }
@@ -2174,11 +2395,14 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
             if (isJson) {
               try {
                 const text = await zipInstance.file(paths.skeletonPath)!.async('text')
-                const parsed = JSON.parse(text)
+                const parsed = JSON.parse(text) as {
+                  skins?: Array<{ name?: string }> | Record<string, unknown>
+                  animations?: Record<string, unknown>
+                }
                 if (parsed) {
                   if (parsed.skins) {
                     if (Array.isArray(parsed.skins)) {
-                      parsed.skins.forEach((s: any) => {
+                      parsed.skins.forEach((s) => {
                         if (s && s.name)
                           variantSkins.add(s.name)
                       })
@@ -2197,7 +2421,13 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
             else {
               try {
                 const uint8 = await zipInstance.file(paths.skeletonPath)!.async('uint8array')
-                const knownSkinCandidates = ['Normal', 'Resistance', 'Gun', 'Thema_MaskOff', 'Weapon_Off']
+                const knownSkinCandidates = [
+                  'Normal',
+                  'Resistance',
+                  'Gun',
+                  'Thema_MaskOff',
+                  'Weapon_Off',
+                ]
                 const knownAnimCandidates = [
                   'Angry_1',
                   'Angry_2',
@@ -2278,14 +2508,17 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           if (paths.model0Path) {
             try {
               const text = await zipInstance.file(paths.model0Path)!.async('text')
-              const parsed = JSON.parse(text)
+              const parsed = JSON.parse(text) as {
+                motions?: Record<string, Array<{ file?: string }>>
+              }
               if (parsed) {
-                if (parsed.motions) {
-                  Object.keys(parsed.motions).forEach((k) => {
+                const parsedMotions = parsed.motions
+                if (parsedMotions) {
+                  Object.keys(parsedMotions).forEach((k) => {
                     motions.push(k)
-                    const subList = parsed.motions[k]
+                    const subList = parsedMotions[k]
                     if (Array.isArray(subList)) {
-                      subList.forEach((item: any) => {
+                      subList.forEach((item) => {
                         if (item && item.file) {
                           motions.push(item.file)
                         }
@@ -2330,7 +2563,9 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
           const decoder = new TextDecoder('utf-16le')
           const text = decoder.decode(new Uint8Array(arrayBuffer))
           const morphs = text.match(/[\u4E00-\u9FA5\w-]{2,10}/g) || []
-          const uniqueMorphs = [...new Set(morphs)].filter(m => m.length > 1)
+          const uniqueMorphs = [
+            ...new Set(morphs),
+          ].filter(m => m.length > 1)
           expressions.push(...uniqueMorphs.slice(0, 30)) // Cap list for sanity
         }
       }
@@ -2356,14 +2591,18 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
     // Save to IndexedDB, loading the full DisplayModelFile first to avoid erasing the file property
     if (model.type === 'file') {
-      const fullModel = await localforage.getItem<any>(id)
+      const fullModel = await localforage.getItem<PersistedDisplayModelFile>(id)
       if (fullModel) {
         const rawFullModel = toRaw(fullModel)
-        const cleanModel: any = {
+        const cleanModel: PersistedDisplayModelFile = {
           ...rawFullModel,
           expressionCapabilities: [...expressionCapabilities],
           motionCapabilities: [...motionCapabilities],
-          ...('file' in rawFullModel ? { file: toRaw(rawFullModel.file) } : {}),
+          ...('file' in rawFullModel
+            ? {
+                file: toRaw(rawFullModel.file),
+              }
+            : {}),
         }
 
         // Clean out legacy keys if present
@@ -2381,7 +2620,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       scheduleMetadataSync()
     }
 
-    (model as any).capabilitiesLoaded = true
+    model.capabilitiesLoaded = true
 
     return { expressionCapabilities, motionCapabilities }
   }

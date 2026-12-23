@@ -71,5 +71,10 @@ export async function collectStream<M extends Modality, V>(
       items.push(item.value)
   }
 
-  return { items, value, progressEvents, progressMessages }
+  return {
+    items,
+    value,
+    progressEvents,
+    progressMessages,
+  }
 }

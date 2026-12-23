@@ -24,12 +24,12 @@ import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/m
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+
 import { neutralPose } from '@proj-airi/model-driver-magic-live2d'
 import { HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-
 import { defaultLive2DMotionMagicDataset, live2dMotionMagicProfiles } from '@proj-airi/stage-ui/features/motions/live2d/profiles'
 import { useLive2DMotionMagic } from '@proj-airi/stage-ui/features/motions/live2d/use-live2d-motion-magic'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
 import { LIVE2D_DRIVER_ID } from '../../../shared/model-driver-specifiers'
 import { bootstrapModelDriverAdapter } from '../../libs/model-drivers'
@@ -84,19 +84,25 @@ async function refresh() {
   }
   rows.value = pulled.value
   selected.value ??= pulled.value[0]
-  say(`Rows: ${pulled.value.length}${pulled.value.length ? ` — ${pulled.value.map(r => r.name).join(', ')}` : ''}.`)
+  say(`Rows: ${pulled.value.length}${pulled.value.length
+    ? ` — ${pulled.value.map(r => r.name).join(', ')}`
+    : ''}.`)
 }
 
 function onSelect(selection: { modelId: string, profileId: string }) {
   selected.value = rows.value.find(row =>
     row.modelId === selection.modelId && row.profileId === selection.profileId)
-    ?? rows.value.find(row => row.modelId === selection.modelId)
+  ?? rows.value.find(row => row.modelId === selection.modelId)
   say(`Selected ${selection.modelId} / ${selection.profileId}.`)
 }
 
 async function onImported(entries: ModelImportCommitEntry[]) {
-  const imported = entries.flatMap(entry => (entry.result.ok ? [entry.result.value.name] : []))
-  say(`Imported ${imported.length} model(s)${imported.length ? `: ${imported.join(', ')}` : '.'}`)
+  const imported = entries.flatMap(entry => (entry.result.ok
+    ? [entry.result.value.name]
+    : []))
+  say(`Imported ${imported.length} model(s)${imported.length
+    ? `: ${imported.join(', ')}`
+    : '.'}`)
   await refresh()
 }
 
@@ -206,10 +212,6 @@ async function handleFit() {
   await motion.initialize(currentDataset.value)
   if (ambientMotionEnabled.value)
     motion.start()
-}
-
-function handleNewSeed() {
-  motion.randomizeSeed()
 }
 
 watch(selectedProfileId, async () => {
@@ -350,7 +352,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <div class="mt-3 grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-2 mt-3 gap-2">
               <button
                 v-for="profile in profileOptions"
                 :key="profile.value"
@@ -365,7 +367,7 @@ onBeforeUnmount(() => {
                 {{ profile.label }}
               </button>
             </div>
-            <div class="mt-2 grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-2 mt-2 gap-2">
               <button
                 v-for="method in methodOptions"
                 :key="method.value"
@@ -391,13 +393,13 @@ onBeforeUnmount(() => {
               </button>
               <button
                 class="flex items-center justify-center gap-1.5 border border-neutral-700 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs text-neutral-200 hover:bg-neutral-800"
-                @click="handleNewSeed"
+                @click="motion.randomizeSeed()"
               >
                 New Seed
               </button>
             </div>
 
-            <div class="mt-3 space-y-2 border border-neutral-800 rounded-xl bg-neutral-900/50 p-3">
+            <div class="mt-3 border border-neutral-800 rounded-xl bg-neutral-900/50 p-3 space-y-2">
               <div class="flex justify-between text-xs">
                 <span class="text-neutral-400">Spring Follow</span>
                 <span class="text-cyan-300 font-mono">{{ dynamics.follow.toFixed(2) }}</span>

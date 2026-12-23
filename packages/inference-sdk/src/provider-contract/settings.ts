@@ -101,7 +101,9 @@ export function readConfigValues(
       issues.push({
         field: field.id,
         code: 'INVALID_KIND',
-        message: field.kind === 'boolean' ? 'must be true or false' : `must be a ${field.kind}`,
+        message: field.kind === 'boolean'
+          ? 'must be true or false'
+          : `must be a ${field.kind}`,
       })
       continue
     }
@@ -118,7 +120,9 @@ function coerce(field: ProviderConfigField, raw: unknown): unknown {
   switch (field.kind) {
     case 'string':
     case 'select':
-      return typeof raw === 'string' ? raw : undefined
+      return typeof raw === 'string'
+        ? raw
+        : undefined
 
     case 'number': {
       const value = typeof raw === 'number'
@@ -126,7 +130,9 @@ function coerce(field: ProviderConfigField, raw: unknown): unknown {
         : typeof raw === 'string' && raw.trim() !== ''
           ? Number(raw.trim())
           : Number.NaN
-      return Number.isFinite(value) ? value : undefined
+      return Number.isFinite(value)
+        ? value
+        : undefined
     }
 
     case 'boolean': {

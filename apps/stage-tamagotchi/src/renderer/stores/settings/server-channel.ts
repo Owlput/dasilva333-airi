@@ -13,7 +13,7 @@ export const useServerChannelSettingsStore = defineStore('tamagotchi-server-chan
   const getServerChannelConfig = useElectronEventaInvoke(electronGetServerChannelConfig)
   const applyServerChannelConfig = useElectronEventaInvoke(electronApplyServerChannelConfig)
 
-  const serverChannelConfig = useAsyncState(getServerChannelConfig, null as any)
+  const serverChannelConfig = useAsyncState(getServerChannelConfig, null as unknown)
 
   watch([websocketTlsConfig, hostname, authToken], async ([newTls, newHost, newAuth]) => {
     const effectiveToken = newAuth || serverChannelConfig.state.value?.authToken
@@ -22,7 +22,9 @@ export const useServerChannelSettingsStore = defineStore('tamagotchi-server-chan
     }
 
     await applyServerChannelConfig({
-      websocketTlsConfig: newTls ? {} : null,
+      websocketTlsConfig: newTls
+        ? {}
+        : null,
       hostname: newHost,
       authToken: effectiveToken,
     })

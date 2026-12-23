@@ -149,7 +149,9 @@ const baseClasses = computed(() => {
     props.block ? 'w-full' : '',
     sizeClasses[props.size],
     theme.default,
-    props.toggled ? theme.toggled || '' : theme.nonToggled || '',
+    props.toggled
+      ? theme.toggled || ''
+      : theme.nonToggled || '',
     { 'opacity-50 cursor-not-allowed': isDisabled.value },
     'focus:ring-2',
     'inline-flex items-center justify-center', // Ensure inline-flex for polymorphism

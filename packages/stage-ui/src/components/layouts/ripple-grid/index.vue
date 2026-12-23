@@ -30,8 +30,8 @@ const props = withDefaults(defineProps<{
   animationEnter: () => ({ opacity: 1, y: 0 }),
   animationDuration: 250,
   delayPerUnit: 80,
-  getItems: (section: any) => section.items || [],
-  getKey: (item: any) => item.id ?? item.key,
+  getItems: (section: unknown) => section.items || [],
+  getKey: (item: unknown) => item.id ?? item.key,
 })
 
 const emit = defineEmits<{
@@ -45,7 +45,10 @@ const isFlat = computed(() => !!props.items && !props.sections)
 
 const normalizedSections = computed(() => {
   if (isFlat.value && props.items) {
-    return [{ _isVirtual: true, items: props.items }] as unknown as TSection[]
+    const virtualSections: unknown = [
+      { _isVirtual: true, items: props.items },
+    ]
+    return virtualSections as TSection[]
   }
   return props.sections || []
 })
@@ -54,8 +57,8 @@ const currentCols = computed(() => {
     return props.columns
 
   for (const key of COLUMN_ORDER) {
-    if ((props.columns as any)[key] && breakpoints.greaterOrEqual(key).value) {
-      return (props.columns as any)[key]
+    if ((props.columns as unknown)[key] && breakpoints.greaterOrEqual(key).value) {
+      return (props.columns as unknown)[key]
     }
   }
   return props.columns.default || 1
@@ -64,7 +67,10 @@ const currentCols = computed(() => {
 const sectionMeta = computed(() => {
   let globalCounter = 0
   return normalizedSections.value.map((section) => {
-    const items = isFlat.value ? (section as unknown as VirtualSection).items : props.getItems(section)
+    const sectionValue: unknown = section
+    const items = isFlat.value
+      ? (sectionValue as VirtualSection).items
+      : props.getItems(section)
     const startIndex = globalCounter
     globalCounter += items.length
     return { items, startIndex, count: items.length }

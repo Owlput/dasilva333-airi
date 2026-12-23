@@ -162,7 +162,10 @@ describe('sanitizeTools', () => {
             required: ['foo'],
             properties: {
               foo: {
-                anyOf: [{ type: 'string' }, { type: 'null' }],
+                anyOf: [
+                  { type: 'string' },
+                  { type: 'null' },
+                ],
               },
             },
           },

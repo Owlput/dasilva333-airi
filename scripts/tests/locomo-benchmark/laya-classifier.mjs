@@ -36,11 +36,14 @@ export const LAYA_SALIENCE_SCHEMA = {
  * @param {import('@receptron/laya').Laya} laya
  * @param {string} passage
  * @param {string} mention
- * @returns {Promise<{ type: string, confidence: number, probabilities: object }>}
+ * @returns {Promise<{ type: string, confidence: number, probabilities: object }>} Entity-type classification with confidence and probability details.
  */
 export async function classifyEntityInContext(laya, passage, mention) {
   const state = {
-    companion: { id: 'airi', aliases: ['Airi'] },
+    companion: {
+      id: 'airi',
+      aliases: ['Airi'],
+    },
     target_turn: {
       id: 'q0',
       role: 'user',
@@ -66,11 +69,14 @@ export async function classifyEntityInContext(laya, passage, mention) {
  * Salience is used to prioritize processing order, NEVER as a deletion gate.
  * @param {import('@receptron/laya').Laya} laya
  * @param {string} turnText
- * @returns {Promise<{ score: number, confidence: number }>}
+ * @returns {Promise<{ score: number, confidence: number }>} Salience score and confidence for the turn.
  */
 export async function scoreTurnSalience(laya, turnText) {
   const state = {
-    companion: { id: 'airi', aliases: ['Airi'] },
+    companion: {
+      id: 'airi',
+      aliases: ['Airi'],
+    },
     target_turn: {
       id: 'q0',
       role: 'user',
@@ -85,7 +91,9 @@ export async function scoreTurnSalience(laya, turnText) {
   const ans = answers.salience || {}
 
   return {
-    score: typeof ans.score === 'number' ? ans.score : 1.5,
+    score: typeof ans.score === 'number'
+      ? ans.score
+      : 1.5,
     confidence: ans.confidence || 0.5,
   }
 }

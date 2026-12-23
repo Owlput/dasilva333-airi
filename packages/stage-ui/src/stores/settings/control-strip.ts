@@ -13,45 +13,172 @@ export interface ControlStripButton {
   icon: string
 }
 
-// CRITICAL NOTICE: Bumping BUTTONS_CATALOG_VERSION will COMPLETELY WIPE every user's custom control strip button arrangement and force-reset them to defaults.
-// * DO NOT bump this version simply for adding new button IDs or changing defaults.
-// * The automatic merge logic below will safely append new defaults to existing user lists without wiping their custom states.
-// * ONLY bump this version if there is a severe, incompatible breaking change in the data structure itself (e.g. data schema type changes) where old layouts are fundamentally broken.
+// CRITICAL NOTICE: bumping BUTTONS_CATALOG_VERSION wipes every user's custom control
+// strip layout and resets defaults. Do NOT bump it for new button IDs or default
+// changes: the merge logic below appends them without losing custom state. Only bump
+// it for a severe incompatible data-structure change that breaks old layouts.
 const BUTTONS_CATALOG_VERSION = 'v5'
 
 export const DEFAULT_BUTTONS: ControlStripButton[] = [
-  { id: 'chat', enabled: true, label: 'Chat Toggle', icon: 'i-solar:chat-line-linear' },
-  { id: 'actor-characters', enabled: true, label: 'Characters', icon: 'i-solar:users-group-rounded-outline' },
-  { id: 'mic', enabled: true, label: 'Microphone Toggle', icon: 'i-solar:muted-linear' },
-  { id: 'stage', enabled: true, label: 'Actor Stage', icon: 'i-solar:clapperboard-play-bold-duotone' },
-  { id: 'stage-atmosphere', enabled: true, label: 'Stage & Chat Theme', icon: 'i-solar:magic-stick-3-bold-duotone' },
-  { id: 'caption', enabled: true, label: 'Captions', icon: 'i-ph:closed-captioning-duotone' },
-  { id: 'gemini-session', enabled: true, label: 'Toggle Speech Session', icon: 'i-ph:sparkle' },
-  { id: 'settings', enabled: true, label: 'Settings', icon: 'i-solar:settings-linear' },
-  { id: 'layout', enabled: true, label: 'Customize Control Strip', icon: 'i-solar:widget-linear' },
-  { id: 'viewport-auto-hide', enabled: true, label: 'Auto Hide / Always Show', icon: 'i-ph:eye-slash' },
-  { id: 'gemini-witness', enabled: false, label: 'Witness Vision Mode', icon: 'i-solar:camera-linear' },
-  { id: 'gemini-frequency', enabled: false, label: 'Proactive Interval', icon: 'i-solar:clock-circle-linear' },
-  { id: 'gemini-tts', enabled: false, label: 'TTS Output Toggle', icon: 'i-solar:volume-loud-linear' },
-  { id: 'gemini-voice', enabled: false, label: 'Voice Switch', icon: 'i-solar:user-speak-linear' },
-  { id: 'gemini-schedule', enabled: false, label: 'Respect Schedule', icon: 'i-solar:calendar-linear' },
-  { id: 'gemini-grounding', enabled: false, label: 'Google Search Grounding', icon: 'i-solar:global-linear' },
-  { id: 'actor-selfies', enabled: false, label: 'Selfies', icon: 'i-solar:camera-bold-duotone' },
-  { id: 'actor-macaron', enabled: false, label: 'Macaron Floatie', icon: 'i-solar:donut-bold-duotone' },
+  {
+    id: 'chat',
+    enabled: true,
+    label: 'Chat Toggle',
+    icon: 'i-solar:chat-line-linear',
+  },
+  {
+    id: 'actor-characters',
+    enabled: true,
+    label: 'Characters',
+    icon: 'i-solar:users-group-rounded-outline',
+  },
+  {
+    id: 'mic',
+    enabled: true,
+    label: 'Microphone Toggle',
+    icon: 'i-solar:muted-linear',
+  },
+  {
+    id: 'stage',
+    enabled: true,
+    label: 'Actor Stage',
+    icon: 'i-solar:clapperboard-play-bold-duotone',
+  },
+  {
+    id: 'stage-atmosphere',
+    enabled: true,
+    label: 'Stage & Chat Theme',
+    icon: 'i-solar:magic-stick-3-bold-duotone',
+  },
+  {
+    id: 'caption',
+    enabled: true,
+    label: 'Captions',
+    icon: 'i-ph:closed-captioning-duotone',
+  },
+  {
+    id: 'gemini-session',
+    enabled: true,
+    label: 'Toggle Speech Session',
+    icon: 'i-ph:sparkle',
+  },
+  {
+    id: 'settings',
+    enabled: true,
+    label: 'Settings',
+    icon: 'i-solar:settings-linear',
+  },
+  {
+    id: 'layout',
+    enabled: true,
+    label: 'Customize Control Strip',
+    icon: 'i-solar:widget-linear',
+  },
+  {
+    id: 'viewport-auto-hide',
+    enabled: true,
+    label: 'Auto Hide / Always Show',
+    icon: 'i-ph:eye-slash',
+  },
+  {
+    id: 'gemini-witness',
+    enabled: false,
+    label: 'Witness Vision Mode',
+    icon: 'i-solar:camera-linear',
+  },
+  {
+    id: 'gemini-frequency',
+    enabled: false,
+    label: 'Proactive Interval',
+    icon: 'i-solar:clock-circle-linear',
+  },
+  {
+    id: 'gemini-tts',
+    enabled: false,
+    label: 'TTS Output Toggle',
+    icon: 'i-solar:volume-loud-linear',
+  },
+  {
+    id: 'gemini-voice',
+    enabled: false,
+    label: 'Voice Switch',
+    icon: 'i-solar:user-speak-linear',
+  },
+  {
+    id: 'gemini-schedule',
+    enabled: false,
+    label: 'Respect Schedule',
+    icon: 'i-solar:calendar-linear',
+  },
+  {
+    id: 'gemini-grounding',
+    enabled: false,
+    label: 'Google Search Grounding',
+    icon: 'i-solar:global-linear',
+  },
+  {
+    id: 'actor-selfies',
+    enabled: false,
+    label: 'Selfies',
+    icon: 'i-solar:camera-bold-duotone',
+  },
+  {
+    id: 'actor-macaron',
+    enabled: false,
+    label: 'Macaron Floatie',
+    icon: 'i-solar:donut-bold-duotone',
+  },
 ]
 
 export const DEFAULT_MOBILE_BUTTONS: ControlStripButton[] = [
-  { id: 'viewport-cycle-modes', enabled: true, label: 'Cycle Viewport Modes', icon: 'i-solar:cursor-bold-duotone' },
-  { id: 'head-tethered-caption', enabled: true, label: 'Head-Tethered Caption', icon: 'i-solar:chat-round-call-bold-duotone' },
-  { id: 'theme-mode', enabled: true, label: 'Theme Mode', icon: 'i-solar:sun-2-bold-duotone' },
-  { id: 'actor-characters', enabled: true, label: 'Characters', icon: 'i-solar:users-group-rounded-outline' },
-  { id: 'actor-avatars', enabled: true, label: 'Avatars', icon: 'i-solar:user-bold-duotone' },
-  { id: 'stage-atmosphere', enabled: true, label: 'Stage Theme', icon: 'i-solar:magic-stick-3-bold-duotone' },
-  { id: 'actor-wardrobe', enabled: true, label: 'Wardrobe (Outfits)', icon: 'i-solar:t-shirt-outline' },
+  {
+    id: 'viewport-cycle-modes',
+    enabled: true,
+    label: 'Cycle Viewport Modes',
+    icon: 'i-solar:cursor-bold-duotone',
+  },
+  {
+    id: 'head-tethered-caption',
+    enabled: true,
+    label: 'Head-Tethered Caption',
+    icon: 'i-solar:chat-round-call-bold-duotone',
+  },
+  {
+    id: 'theme-mode',
+    enabled: true,
+    label: 'Theme Mode',
+    icon: 'i-solar:sun-2-bold-duotone',
+  },
+  {
+    id: 'actor-characters',
+    enabled: true,
+    label: 'Characters',
+    icon: 'i-solar:users-group-rounded-outline',
+  },
+  {
+    id: 'actor-avatars',
+    enabled: true,
+    label: 'Avatars',
+    icon: 'i-solar:user-bold-duotone',
+  },
+  {
+    id: 'stage-atmosphere',
+    enabled: true,
+    label: 'Stage Theme',
+    icon: 'i-solar:magic-stick-3-bold-duotone',
+  },
+  {
+    id: 'actor-wardrobe',
+    enabled: true,
+    label: 'Wardrobe (Outfits)',
+    icon: 'i-solar:t-shirt-outline',
+  },
 ]
 
 export function getDefaultControlStripButtons(): ControlStripButton[] {
-  return isStageTamagotchi() ? DEFAULT_BUTTONS : DEFAULT_MOBILE_BUTTONS
+  return isStageTamagotchi()
+    ? DEFAULT_BUTTONS
+    : DEFAULT_MOBILE_BUTTONS
 }
 
 export const useSettingsControlStrip = defineStore('settings-control-strip', () => {
@@ -90,7 +217,9 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
   const selfieIncludeBg = useLocalStorageManualReset<boolean>('settings/control-strip/selfie-include-bg', true)
 
   const defaultButtons = getDefaultControlStripButtons()
-  const expectedVersion = isStageTamagotchi() ? BUTTONS_CATALOG_VERSION : `${BUTTONS_CATALOG_VERSION}-mobile`
+  const expectedVersion = isStageTamagotchi()
+    ? BUTTONS_CATALOG_VERSION
+    : `${BUTTONS_CATALOG_VERSION}-mobile`
 
   // NOTICE: buttons uses useLocalStorage directly (not the ManualReset wrapper) because
   // useLocalStorageManualReset has a shallow watcher that doesn't reliably propagate
@@ -121,7 +250,7 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
     let changed = false
     const existing = [...buttons.value]
 
-    // On mobile/web, seamlessly migrate any existing 'gemini-session' button slot to 'stage-atmosphere'
+    // On mobile/web, migrate any existing 'gemini-session' button slot to 'stage-atmosphere'
     if (!isStageTamagotchi()) {
       const geminiIdx = existing.findIndex(btn => btn.id === 'gemini-session')
       if (geminiIdx !== -1 && !existing.some(btn => btn.id === 'stage-atmosphere')) {
@@ -137,7 +266,9 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
     else if (!existing.some(btn => btn.id === 'stage-atmosphere')) {
       // On desktop, add 'stage-atmosphere' right after 'stage' if missing
       const stageIdx = existing.findIndex(btn => btn.id === 'stage')
-      const insertAt = stageIdx !== -1 ? stageIdx + 1 : existing.length
+      const insertAt = stageIdx !== -1
+        ? stageIdx + 1
+        : existing.length
       existing.splice(insertAt, 0, {
         id: 'stage-atmosphere',
         enabled: true,
@@ -177,7 +308,9 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
   }
 
   function toggleOrientation() {
-    orientation.value = orientation.value === 'vertical' ? 'horizontal' : 'vertical'
+    orientation.value = orientation.value === 'vertical'
+      ? 'horizontal'
+      : 'vertical'
   }
 
   function cycleStageMode() {
@@ -198,7 +331,9 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
   function resetButtons() {
     const defaultButtons = getDefaultControlStripButtons()
     buttons.value = [...defaultButtons]
-    const expectedVersion = isStageTamagotchi() ? BUTTONS_CATALOG_VERSION : `${BUTTONS_CATALOG_VERSION}-mobile`
+    const expectedVersion = isStageTamagotchi()
+      ? BUTTONS_CATALOG_VERSION
+      : `${BUTTONS_CATALOG_VERSION}-mobile`
     localStorage.setItem('settings/control-strip/buttons-version', expectedVersion)
   }
 

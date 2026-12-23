@@ -110,6 +110,8 @@ export function pickIdleCycleNext(names: string[], current: string | undefined, 
     return names[0]
 
   const pool = names.filter(name => name !== current)
-  const options = pool.length > 0 ? pool : names
+  const options = pool.length > 0
+    ? pool
+    : names
   return options[Math.floor(rng() * options.length)] ?? options[0]
 }

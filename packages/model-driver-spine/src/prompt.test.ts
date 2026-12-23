@@ -19,8 +19,8 @@ import {
   inspectAuthoredPrompt,
   motionToken,
   publishAllSpinePrompts,
-  publishSpinePrompt,
   publishResolvedPrompt,
+  publishSpinePrompt,
   readStoredPrompt,
   recordPromptResolution,
   removeStoredPrompt,
@@ -62,7 +62,8 @@ function fakeStorage(): HostStorageInterface & { rows: Map<string, unknown> } {
 
 function fakeServices(): { services: HostServices, published: ModelPromptPublication[] } {
   const published: ModelPromptPublication[] = []
-  const services = {
+  // These panel paths use only storage, shared values, prompt, and log; the rest of the host is absent.
+  const services: Partial<HostServices> = {
     storage: fakeStorage(),
     sharedValue: {
       get: () => undefined,
@@ -73,14 +74,16 @@ function fakeServices(): { services: HostServices, published: ModelPromptPublica
     },
     prompt: {
       publish: (publication: ModelPromptPublication) => published.push(publication),
+      onResolution: () => () => {},
     },
     log: {
       info: () => {},
       warn: () => {},
       error: () => {},
+      debug: () => {},
     },
-  } as unknown as HostServices
-  return { services, published }
+  }
+  return { services: services as HostServices, published }
 }
 
 function record(overrides: Partial<StoredSpine> = {}): StoredSpine {
@@ -395,7 +398,11 @@ describe('prompt conflict resolution', () => {
 
     expect(resolved.version).toBe(9)
     expect(resolved.tokens).toEqual(['card token'])
-    expect(published.at(-1)).toMatchObject({ text: 'card copy', tokens: ['card token'], version: 9 })
+    expect(published.at(-1)).toMatchObject({
+      text: 'card copy',
+      tokens: ['card token'],
+      version: 9,
+    })
     expect((await readStoredPrompt(services.storage, 'model_1', 'profile_1'))?.version).toBe(9)
   })
 })

@@ -8,8 +8,12 @@ function isColorPair(value: unknown): value is string {
 }
 
 function joinMultiplyScreen(multiply: unknown, screen: unknown): string | undefined {
-  const m = typeof multiply === 'string' ? multiply.replace('#', '') : ''
-  const s = typeof screen === 'string' ? screen.replace('#', '') : ''
+  const m = typeof multiply === 'string'
+    ? multiply.replace('#', '')
+    : ''
+  const s = typeof screen === 'string'
+    ? screen.replace('#', '')
+    : ''
   if (HEX8_RE.test(m) && HEX8_RE.test(s))
     return `${m}|${s}`
   return undefined
@@ -102,7 +106,9 @@ function findNestedColorMaps(root: unknown, depth = 0): Record<string, string>[]
 
 function pickLargestMap(maps: Record<string, string>[]): Record<string, string> {
   return maps.reduce((best, current) =>
-    Object.keys(current).length > Object.keys(best).length ? current : best, {})
+    Object.keys(current).length > Object.keys(best).length
+      ? current
+      : best, {})
 }
 
 function resolvePresetColors(vtubeData: Record<string, unknown>): Record<string, string> {

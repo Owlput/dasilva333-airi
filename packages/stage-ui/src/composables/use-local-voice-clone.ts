@@ -10,6 +10,7 @@ import type { MaybeRef } from 'vue'
 
 import localforage from 'localforage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { computed, ref, toValue } from 'vue'
 
@@ -45,6 +46,17 @@ interface CloneStores {
   provider: string
 }
 
+interface ServerVoice {
+  type?: string
+  voice_id?: string
+  id?: string
+  name?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 /**
  * The stores a provider's clones live in, from its declaration, or `null` when the
  * provider does not keep clones in this browser.
@@ -65,8 +77,12 @@ function getCloneStores(providerId: string): CloneStores | null {
 function getServerConfig(providerId: string): { baseUrl: string, apiKey?: string } {
   const definition = getProviderDefinition(providerId)
   // The definition's own field default is the endpoint a fresh profile would use.
-  const fromFields = definition ? defaultsFromFields(definition.fields) : {}
-  let baseUrl = typeof fromFields.baseUrl === 'string' ? fromFields.baseUrl : ''
+  const fromFields = definition
+    ? defaultsFromFields(definition.fields)
+    : {}
+  let baseUrl = typeof fromFields.baseUrl === 'string'
+    ? fromFields.baseUrl
+    : ''
   let apiKey: string | undefined
 
   try {
@@ -88,7 +104,9 @@ function getServerConfig(providerId: string): { baseUrl: string, apiKey?: string
 
 /** The Authorization header a configured key produces. */
 function authHeaders(apiKey: string | undefined): Record<string, string> {
-  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+  return apiKey
+    ? { Authorization: `Bearer ${apiKey}` }
+    : {}
 }
 
 /**
@@ -185,8 +203,8 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
 
       return metaItem
     }
-    catch (err: any) {
-      cloneError.value = err?.message || 'Failed to clone voice from audio sample.'
+    catch (err: unknown) {
+      cloneError.value = errorMessageFrom(err) ?? 'Failed to clone voice from audio sample.'
       throw err
     }
     finally {
@@ -202,15 +220,19 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
     try {
       if (declaration.value.viaServer) {
         const { baseUrl, apiKey } = getServerConfig(activeProviderId.value)
-        const response = await fetch(`${baseUrl}voices`, { headers: authHeaders(apiKey) }).catch(() => null)
+        const response = await fetch(`${baseUrl}voices`, {
+          headers: authHeaders(apiKey),
+        }).catch(() => null)
         if (!response || !response.ok)
           return []
         const data = await response.json()
-        const voices = Array.isArray(data?.voices) ? data.voices : []
+        const voices: ServerVoice[] = Array.isArray(data?.voices)
+          ? data.voices
+          : []
         return voices
-          .filter((voice: any) => voice.type === 'cloned' || voice.type === 'custom')
-          .map((voice: any) => ({
-            id: voice.voice_id || voice.id,
+          .filter(voice => voice.type === 'cloned' || voice.type === 'custom')
+          .map(voice => ({
+            id: voice.voice_id || voice.id || '',
             name: voice.name,
             createdAt: 0,
             provider: activeProviderId.value,
@@ -223,14 +245,14 @@ export function useLocalVoiceClone(providerIdSource: MaybeRef<string>) {
         return []
 
       const items: LocalVoiceCloneItem[] = []
-      await stores.metaStore.iterate((val: any) => {
-        if (val && val.id && val.name) {
+      await stores.metaStore.iterate((val: unknown) => {
+        if (isRecord(val) && typeof val.id === 'string' && typeof val.name === 'string') {
           items.push({
             id: val.id,
             name: val.name,
-            createdAt: val.createdAt || 0,
+            createdAt: typeof val.createdAt === 'number' ? val.createdAt : 0,
             provider: stores.provider,
-            sourceFilename: val.sourceFilename,
+            sourceFilename: typeof val.sourceFilename === 'string' ? val.sourceFilename : undefined,
           })
         }
       })

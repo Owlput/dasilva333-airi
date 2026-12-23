@@ -10,7 +10,10 @@ function recordingFetch(answers: Array<{ status?: number, body?: unknown, conten
   let index = 0
 
   const impl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    calls.push({ url: String(url), init: init ?? {} })
+    calls.push({
+      url: String(url),
+      init: init ?? {},
+    })
     const answer = answers[Math.min(index, answers.length - 1)]
     index++
 
@@ -24,13 +27,15 @@ function recordingFetch(answers: Array<{ status?: number, body?: unknown, conten
     return new Response(
       bytesView
         ? new Blob([bytesView])
-        : typeof body === 'string' ? body : JSON.stringify(body ?? {}),
+        : typeof body === 'string'
+          ? body
+          : JSON.stringify(body ?? {}),
       {
         status,
         headers: { 'content-type': answer.contentType ?? 'application/json' },
       },
     )
-  }) as unknown as typeof fetch
+  }) as typeof fetch
 
   return { impl, calls }
 }
@@ -38,7 +43,13 @@ function recordingFetch(answers: Array<{ status?: number, body?: unknown, conten
 /** A job that submits, then needs two polls before it settles. */
 function pollingJob(): ArtistryPolledJob {
   return {
-    submit: () => [{ url: 'https://example.test/jobs', method: 'POST', body: { prompt: 'x' } }],
+    submit: () => [
+      {
+        url: 'https://example.test/jobs',
+        method: 'POST',
+        body: { prompt: 'x' },
+      },
+    ],
     jobId: payload => (payload as { id?: string })?.id,
     poll: jobId => ({ url: `https://example.test/jobs/${jobId}` }),
     settle: (payload) => {
@@ -54,9 +65,15 @@ function pollingJob(): ArtistryPolledJob {
 describe('runArtistryJob', () => {
   it('submits, polls until settled, and returns the artifact', async () => {
     const { impl, calls } = recordingFetch([
-      { body: { id: 'job-1' } },
-      { body: { state: 'running' } },
-      { body: { state: 'done', image: 'https://cdn.test/1.png' } },
+      {
+        body: { id: 'job-1' },
+      },
+      {
+        body: { state: 'running' },
+      },
+      {
+        body: { state: 'done', image: 'https://cdn.test/1.png' },
+      },
     ])
     const settlements: string[] = []
 
@@ -71,7 +88,10 @@ describe('runArtistryJob', () => {
       },
     )
 
-    expect(result).toEqual({ ok: true, artifact: { url: 'https://cdn.test/1.png' } })
+    expect(result).toEqual({
+      ok: true,
+      artifact: { url: 'https://cdn.test/1.png' },
+    })
     expect(calls.map(call => call.url)).toEqual([
       'https://example.test/jobs',
       'https://example.test/jobs/job-1',
@@ -86,9 +106,15 @@ describe('runArtistryJob', () => {
 
   it('runs every submit call in order and reads the job id from the last one', async () => {
     const { impl, calls } = recordingFetch([
-      { body: { uploaded: 'source.png' } },
-      { body: { id: 'job-2' } },
-      { body: { state: 'done', image: 'https://cdn.test/2.png' } },
+      {
+        body: { uploaded: 'source.png' },
+      },
+      {
+        body: { id: 'job-2' },
+      },
+      {
+        body: { state: 'done', image: 'https://cdn.test/2.png' },
+      },
     ])
     const result = await runArtistryJob(
       {
@@ -100,7 +126,10 @@ describe('runArtistryJob', () => {
       },
       { prompt: 'x' },
       {},
-      { fetch: impl, sleep: async () => {} },
+      {
+        fetch: impl,
+        sleep: async () => {},
+      },
     )
 
     expect(result.ok).toBe(true)
@@ -110,55 +139,93 @@ describe('runArtistryJob', () => {
 
   it('answers a direct-image driver with the bytes instead of polling', async () => {
     const png = new Uint8Array([137, 80, 78, 71])
-    const { impl, calls } = recordingFetch([{ bytes: png, contentType: 'image/png' }])
+    const { impl, calls } = recordingFetch([
+      { bytes: png, contentType: 'image/png' },
+    ])
 
     const result = await runArtistryJob(
       {
         kind: 'direct',
-        submit: () => [{ url: 'https://example.test/image.png?prompt=cat' }],
+        submit: () => [
+          { url: 'https://example.test/image.png?prompt=cat' },
+        ],
       },
       { prompt: 'cat' },
       {},
-      { fetch: impl, sleep: async () => {} },
+      {
+        fetch: impl,
+        sleep: async () => {},
+      },
     )
 
     expect(result.ok).toBe(true)
     expect(result.artifact?.url).toBe('https://example.test/image.png?prompt=cat')
     // The bytes come back base64-encoded, readable without a Node `Buffer`.
-    expect([...atob(result.artifact?.base64 ?? '')].map(char => char.charCodeAt(0))).toEqual([...png])
+    expect([
+      ...atob(result.artifact?.base64 ?? ''),
+    ].map(char => char.charCodeAt(0))).toEqual([...png])
     expect(calls).toHaveLength(1)
   })
 
   it('reads the picture out of an inline JSON answer', async () => {
     const { impl, calls } = recordingFetch([
-      { body: { candidates: [{ content: { parts: [{ inlineData: { data: 'aGVsbG8=' } }] } }] } },
+      {
+        body: {
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    inlineData: { data: 'aGVsbG8=' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
     ])
 
     const result = await runArtistryJob(
       {
         kind: 'inline',
-        submit: () => ({ url: 'https://example.test/generate', method: 'POST', body: { prompt: 'x' } }),
+        submit: () => ({
+          url: 'https://example.test/generate',
+          method: 'POST',
+          body: { prompt: 'x' },
+        }),
         artifact: payload => ({
           base64: (payload as any)?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data,
         }),
       },
       { prompt: 'x' },
       {},
-      { fetch: impl, sleep: async () => {} },
+      {
+        fetch: impl,
+        sleep: async () => {},
+      },
     )
 
-    expect(result).toEqual({ ok: true, artifact: { base64: 'aGVsbG8=' } })
+    expect(result).toEqual({
+      ok: true,
+      artifact: { base64: 'aGVsbG8=' },
+    })
     expect(calls).toHaveLength(1)
   })
 
   it('reports the provider message when a request fails', async () => {
-    const { impl } = recordingFetch([{ status: 402, body: 'payment required' }])
+    const { impl } = recordingFetch([
+      { status: 402, body: 'payment required' },
+    ])
 
     const result = await runArtistryJob(
       pollingJob(),
       { prompt: 'x' },
       {},
-      { fetch: impl, sleep: async () => {} },
+      {
+        fetch: impl,
+        sleep: async () => {},
+      },
     )
 
     expect(result.ok).toBe(false)
@@ -168,28 +235,43 @@ describe('runArtistryJob', () => {
 
   it('fails when the provider settles without an image', async () => {
     const { impl } = recordingFetch([
-      { body: { id: 'job-3' } },
-      { body: { state: 'done' } },
+      {
+        body: { id: 'job-3' },
+      },
+      {
+        body: { state: 'done' },
+      },
     ])
 
     const result = await runArtistryJob(
-      { ...pollingJob(), artifact: undefined },
+      {
+        ...pollingJob(),
+        artifact: undefined,
+      },
       { prompt: 'x' },
       {},
-      { fetch: impl, sleep: async () => {} },
+      {
+        fetch: impl,
+        sleep: async () => {},
+      },
     )
 
     expect(result).toEqual({ ok: false, error: 'The provider finished without returning an image.' })
   })
 
   it('fails when the submit answer carries no job id', async () => {
-    const { impl } = recordingFetch([{ body: {} }])
+    const { impl } = recordingFetch([
+      { body: {} },
+    ])
 
     const result = await runArtistryJob(
       pollingJob(),
       { prompt: 'x' },
       {},
-      { fetch: impl, sleep: async () => {} },
+      {
+        fetch: impl,
+        sleep: async () => {},
+      },
     )
 
     expect(result).toEqual({ ok: false, error: 'The provider did not return a job to track.' })
@@ -197,15 +279,23 @@ describe('runArtistryJob', () => {
 
   it('stops at the timeout instead of polling forever', async () => {
     const { impl } = recordingFetch([
-      { body: { id: 'job-4' } },
-      { body: { state: 'running' } },
+      {
+        body: { id: 'job-4' },
+      },
+      {
+        body: { state: 'running' },
+      },
     ])
 
     const result = await runArtistryJob(
       pollingJob(),
       { prompt: 'x' },
       {},
-      { fetch: impl, sleep: async () => {}, timeoutMs: 0 },
+      {
+        fetch: impl,
+        sleep: async () => {},
+        timeoutMs: 0,
+      },
     )
 
     expect(result.ok).toBe(false)
@@ -214,18 +304,29 @@ describe('runArtistryJob', () => {
 
   it('reports cancellation rather than a transport error', async () => {
     const controller = new AbortController()
-    const { impl } = recordingFetch([{ body: { id: 'job-5' } }, { body: { state: 'running' } }])
+    const { impl } = recordingFetch([
+      {
+        body: { id: 'job-5' },
+      },
+      {
+        body: { state: 'running' },
+      },
+    ])
     const aborting = (async (url: string | URL | Request, init?: RequestInit) => {
       controller.abort()
       await impl(url, init)
       throw new DOMException('Aborted', 'AbortError')
-    }) as unknown as typeof fetch
+    }) as typeof fetch
 
     const result = await runArtistryJob(
       pollingJob(),
       { prompt: 'x' },
       {},
-      { fetch: aborting, sleep: async () => {}, signal: controller.signal },
+      {
+        fetch: aborting,
+        sleep: async () => {},
+        signal: controller.signal,
+      },
     )
 
     expect(result).toEqual({ ok: false, error: 'Cancelled.' })
@@ -233,7 +334,14 @@ describe('runArtistryJob', () => {
 
   it('stops at a cancel signal even when the poll answers keep saying running', async () => {
     const controller = new AbortController()
-    const { impl } = recordingFetch([{ body: { id: 'job-6' } }, { body: { state: 'running' } }])
+    const { impl } = recordingFetch([
+      {
+        body: { id: 'job-6' },
+      },
+      {
+        body: { state: 'running' },
+      },
+    ])
 
     const result = await runArtistryJob(
       pollingJob(),
@@ -254,7 +362,9 @@ describe('runArtistryJob', () => {
   it('leaves the vendor name and fields to the driver module', () => {
     const declaration: ArtistryDriverDeclaration = {
       name: 'Test vendor',
-      fields: [{ key: 'apiKey', label: 'API key', control: 'password' }],
+      fields: [
+        { key: 'apiKey', label: 'API key', control: 'password' },
+      ],
       job: pollingJob(),
     }
 

@@ -35,7 +35,12 @@ export interface CreatePolicyOptions {
   initial?: Partial<PolicyState>
 }
 
-export const DEFAULT_POLICY: PolicyState = { enabled: [], disabled: [], boot: [], known: [] }
+export const DEFAULT_POLICY: PolicyState = {
+  enabled: [],
+  disabled: [],
+  boot: [],
+  known: [],
+}
 
 export function createPolicy({ store = null, initial }: CreatePolicyOptions = {}) {
   let state: PolicyState = normalize(initial ?? DEFAULT_POLICY)
@@ -48,10 +53,18 @@ export function createPolicy({ store = null, initial }: CreatePolicyOptions = {}
 
   function normalize(raw: Partial<PolicyState>): PolicyState {
     return {
-      enabled: [...new Set(raw.enabled ?? [])],
-      disabled: [...new Set(raw.disabled ?? [])],
-      boot: [...new Set(raw.boot ?? [])],
-      known: [...new Set(raw.known ?? [])],
+      enabled: [
+        ...new Set(raw.enabled ?? []),
+      ],
+      disabled: [
+        ...new Set(raw.disabled ?? []),
+      ],
+      boot: [
+        ...new Set(raw.boot ?? []),
+      ],
+      known: [
+        ...new Set(raw.known ?? []),
+      ],
     }
   }
 
@@ -114,7 +127,10 @@ export function createPolicy({ store = null, initial }: CreatePolicyOptions = {}
     else {
       next.delete(address)
     }
-    state = { ...state, boot: [...next] }
+    state = {
+      ...state,
+      boot: [...next],
+    }
     return persist()
   }
 
@@ -130,7 +146,14 @@ export function createPolicy({ store = null, initial }: CreatePolicyOptions = {}
       enabledSet.delete(address)
       disabledSet.add(address)
     }
-    state = { ...state, enabled: [...enabledSet], disabled: [...disabledSet], known: [...new Set([...state.known, address])] }
+    state = {
+      ...state,
+      enabled: [...enabledSet],
+      disabled: [...disabledSet],
+      known: [
+        ...new Set([...state.known, address]),
+      ],
+    }
     await persist()
   }
 
@@ -138,7 +161,10 @@ export function createPolicy({ store = null, initial }: CreatePolicyOptions = {}
     if (state.known.includes(address)) {
       return Promise.resolve()
     }
-    state = { ...state, known: [...state.known, address] }
+    state = {
+      ...state,
+      known: [...state.known, address],
+    }
     return persist()
   }
 
@@ -161,5 +187,15 @@ export function createPolicy({ store = null, initial }: CreatePolicyOptions = {}
     await persist()
   }
 
-  return { hydrate, snapshot, isAllowed, wantsBootLoad, setBoot, setEnabled, noteKnown, forget, categoryDefault }
+  return {
+    hydrate,
+    snapshot,
+    isAllowed,
+    wantsBootLoad,
+    setBoot,
+    setEnabled,
+    noteKnown,
+    forget,
+    categoryDefault,
+  }
 }

@@ -32,7 +32,9 @@ export interface VRMProfileBody {
 }
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 /**
@@ -96,11 +98,15 @@ export function isProfileBodyEqual(left: VRMProfileBody, right: VRMProfileBody):
   const a = normalizeProfileBody(left)
   const b = normalizeProfileBody(right)
   if (a.scale !== b.scale || a.offsetX !== b.offsetX || a.offsetY !== b.offsetY
-    || a.rotationY !== b.rotationY || a.expression !== b.expression)
+    || a.rotationY !== b.rotationY || a.expression !== b.expression) {
     return false
+  }
   const aMeshes = a.meshVisibility ?? {}
   const bMeshes = b.meshVisibility ?? {}
-  const names = new Set([...Object.keys(aMeshes), ...Object.keys(bMeshes)])
+  const names = new Set([
+    ...Object.keys(aMeshes),
+    ...Object.keys(bMeshes),
+  ])
   for (const name of names) {
     if (aMeshes[name] !== bMeshes[name])
       return false

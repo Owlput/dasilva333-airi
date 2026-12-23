@@ -125,7 +125,7 @@ export interface CancelGenerationOptions {
 }
 
 export interface NativeAIPluginInterface {
-  /** Get comprehensive Apple Silicon device hardware telemetry */
+  /** Get complete Apple Silicon device hardware telemetry */
   getHardwareTelemetry: () => Promise<HardwareTelemetry>
 
   /** Bidirectional latency ping to test Capacitor JS-to-Swift bridge performance */

@@ -1,3 +1,4 @@
+import type { BundledPluginEntry, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 /**
  * The browser-window dev driver host (redesign v24) — the Pocket twin of `apps/stage-web/src/libs/model-drivers/dev-host.ts`.
  *
@@ -8,11 +9,12 @@
  */
 import type { DriverLoaderTable, ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
 import type { InProcessHost, InProcessWindow } from '@proj-airi/stage-renderer-sdk/testing'
-import type { BundledPluginEntry, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 
-import { ModelDriverEntryKind } from '@proj-airi/stage-renderer-sdk'
-import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
-import { createInProcessHost } from '@proj-airi/stage-renderer-sdk/testing'
+import live2dManifest from '@proj-airi/model-driver-live2d/airi_plugin_manifest.json'
+import mmdManifest from '@proj-airi/model-driver-mmd/airi_plugin_manifest.json'
+import spineManifest from '@proj-airi/model-driver-spine/airi_plugin_manifest.json'
+import vrmManifest from '@proj-airi/model-driver-vrm/airi_plugin_manifest.json'
+
 import {
   LIVE2D_DRIVER_ID,
   LIVE2D_IMPORT_SPECIFIER,
@@ -45,18 +47,17 @@ import {
   VRM_PICKER_SPECIFIER,
   VRM_PROVIDER_SPECIFIER,
 } from '@proj-airi/model-driver-vrm'
-import live2dManifest from '@proj-airi/model-driver-live2d/airi_plugin_manifest.json'
-import mmdManifest from '@proj-airi/model-driver-mmd/airi_plugin_manifest.json'
-import spineManifest from '@proj-airi/model-driver-spine/airi_plugin_manifest.json'
-import vrmManifest from '@proj-airi/model-driver-vrm/airi_plugin_manifest.json'
 import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
+import { ModelDriverEntryKind } from '@proj-airi/stage-renderer-sdk'
+import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
+import { createInProcessHost } from '@proj-airi/stage-renderer-sdk/testing'
 
 /** Pocket keeps its own namespace; same-origin installs still get separate platforms. */
 const PLATFORM_STORE_KEY = 'airi:pocket-dev:model-drivers:v1'
 
 const log = {
-  debug: (message: string, fields?: Record<string, unknown>) => console.debug(`[dev-driver-host] ${message}`, fields ?? ''),
+  debug: (message: string, fields?: Record<string, unknown>) => console.info(`[dev-driver-host] ${message}`, fields ?? ''),
   info: (message: string, fields?: Record<string, unknown>) => console.info(`[dev-driver-host] ${message}`, fields ?? ''),
   warn: (message: string, fields?: Record<string, unknown>) => console.warn(`[dev-driver-host] ${message}`, fields ?? ''),
   error: (message: string, fields?: Record<string, unknown>) => console.error(`[dev-driver-host] ${message}`, fields ?? ''),
@@ -117,16 +118,46 @@ const driverLoaders: DriverLoaderTable = {
     return undefined
   },
   specifiers: (kind) => {
-    if (kind === ModelDriverEntryKind.PROVIDER)
-      return [LIVE2D_PROVIDER_SPECIFIER, VRM_PROVIDER_SPECIFIER, MMD_PROVIDER_SPECIFIER, SPINE_PROVIDER_SPECIFIER]
-    if (kind === ModelDriverEntryKind.MOUNT)
-      return [LIVE2D_MOUNT_SPECIFIER, VRM_MOUNT_SPECIFIER, MMD_MOUNT_SPECIFIER, SPINE_MOUNT_SPECIFIER]
-    if (kind === ModelDriverEntryKind.PANELS)
-      return [LIVE2D_PANELS_SPECIFIER, VRM_PANELS_SPECIFIER, MMD_PANELS_SPECIFIER, SPINE_PANELS_SPECIFIER]
-    if (kind === ModelDriverEntryKind.PICKER)
-      return [LIVE2D_PICKER_SPECIFIER, VRM_PICKER_SPECIFIER, MMD_PICKER_SPECIFIER, SPINE_PICKER_SPECIFIER]
-    if (kind === ModelDriverEntryKind.IMPORT)
-      return [LIVE2D_IMPORT_SPECIFIER, VRM_IMPORT_SPECIFIER, MMD_IMPORT_SPECIFIER, SPINE_IMPORT_SPECIFIER]
+    if (kind === ModelDriverEntryKind.PROVIDER) {
+      return [
+        LIVE2D_PROVIDER_SPECIFIER,
+        VRM_PROVIDER_SPECIFIER,
+        MMD_PROVIDER_SPECIFIER,
+        SPINE_PROVIDER_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.MOUNT) {
+      return [
+        LIVE2D_MOUNT_SPECIFIER,
+        VRM_MOUNT_SPECIFIER,
+        MMD_MOUNT_SPECIFIER,
+        SPINE_MOUNT_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.PANELS) {
+      return [
+        LIVE2D_PANELS_SPECIFIER,
+        VRM_PANELS_SPECIFIER,
+        MMD_PANELS_SPECIFIER,
+        SPINE_PANELS_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.PICKER) {
+      return [
+        LIVE2D_PICKER_SPECIFIER,
+        VRM_PICKER_SPECIFIER,
+        MMD_PICKER_SPECIFIER,
+        SPINE_PICKER_SPECIFIER,
+      ]
+    }
+    if (kind === ModelDriverEntryKind.IMPORT) {
+      return [
+        LIVE2D_IMPORT_SPECIFIER,
+        VRM_IMPORT_SPECIFIER,
+        MMD_IMPORT_SPECIFIER,
+        SPINE_IMPORT_SPECIFIER,
+      ]
+    }
     return []
   },
 }
@@ -137,17 +168,34 @@ export interface DevDriverHost {
   close: () => Promise<void>
 }
 
-export const DEV_DRIVER_IDS = [LIVE2D_DRIVER_ID, VRM_DRIVER_ID, MMD_DRIVER_ID, SPINE_DRIVER_ID]
+export const DEV_DRIVER_IDS = [
+  LIVE2D_DRIVER_ID,
+  VRM_DRIVER_ID,
+  MMD_DRIVER_ID,
+  SPINE_DRIVER_ID,
+]
 
 let starting: Promise<DevDriverHost | undefined> | undefined
 
 export function startDevDriverHost(): Promise<DevDriverHost | undefined> {
   starting ??= (async (): Promise<DevDriverHost | undefined> => {
     const bundled: BundledPluginEntry[] = [
-      { manifest: live2dManifest as BundledPluginEntry['manifest'], load: async () => await import('@proj-airi/model-driver-live2d/manager') },
-      { manifest: vrmManifest as BundledPluginEntry['manifest'], load: async () => await import('@proj-airi/model-driver-vrm/manager') },
-      { manifest: mmdManifest as BundledPluginEntry['manifest'], load: async () => await import('@proj-airi/model-driver-mmd/manager') },
-      { manifest: spineManifest as BundledPluginEntry['manifest'], load: async () => await import('@proj-airi/model-driver-spine/manager') },
+      {
+        manifest: live2dManifest as BundledPluginEntry['manifest'],
+        load: async () => await import('@proj-airi/model-driver-live2d/manager'),
+      },
+      {
+        manifest: vrmManifest as BundledPluginEntry['manifest'],
+        load: async () => await import('@proj-airi/model-driver-vrm/manager'),
+      },
+      {
+        manifest: mmdManifest as BundledPluginEntry['manifest'],
+        load: async () => await import('@proj-airi/model-driver-mmd/manager'),
+      },
+      {
+        manifest: spineManifest as BundledPluginEntry['manifest'],
+        load: async () => await import('@proj-airi/model-driver-spine/manager'),
+      },
     ]
 
     const platform: PluginPlatform = createPlatform({
@@ -167,7 +215,9 @@ export function startDevDriverHost(): Promise<DevDriverHost | undefined> {
           missingDrivers.push(id)
       }
       catch (err) {
-        log.warn(`driver ${id} did not land`, { error: String(err) })
+        log.warn(`driver ${id} did not land`, {
+          error: String(err),
+        })
         missingDrivers.push(id)
       }
     }

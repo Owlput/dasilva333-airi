@@ -1,8 +1,32 @@
 <script setup lang="ts">
 import ThemeColorsHueControl from './ThemeColorsHueControl.vue'
 
-const shades = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]
-const opacities = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+const shades = [
+  50,
+  100,
+  200,
+  300,
+  400,
+  500,
+  600,
+  700,
+  800,
+  900,
+  950,
+]
+const opacities = [
+  5,
+  10,
+  20,
+  30,
+  40,
+  50,
+  60,
+  70,
+  80,
+  90,
+  100,
+]
 </script>
 
 <template>

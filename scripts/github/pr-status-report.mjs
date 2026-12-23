@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 const DEFAULT_REPO = 'moeru-ai/airi'
 const DEFAULT_AUTHOR = 'dasilva333'
@@ -9,7 +10,9 @@ const AGENT_LOGINS = new Set(['gemini-code-assist', 'gemini-code-assist[bot]', '
 function getArg(name, fallback) {
   const prefix = `--${name}=`
   const match = process.argv.find(arg => arg.startsWith(prefix))
-  return match ? match.slice(prefix.length) : fallback
+  return match
+    ? match.slice(prefix.length)
+    : fallback
 }
 
 async function fetchJson(url) {
@@ -43,16 +46,18 @@ function parseCatalogFeedback(content) {
 function summarizeStatus(issue, pull) {
   if (pull.merged_at)
     return 'merged'
-  return issue.state === 'open' ? 'open' : 'closed'
+  return issue.state === 'open'
+    ? 'open'
+    : 'closed'
 }
 
 function printSection(title, items, formatter) {
   if (items.length === 0)
     return
 
-  console.log(`\n${title}`)
+  console.info(`\n${title}`)
   for (const item of items)
-    console.log(formatter(item))
+    console.info(formatter(item))
 }
 
 async function run() {
@@ -60,7 +65,9 @@ async function run() {
   const author = getArg('author', DEFAULT_AUTHOR)
   const catalogPath = path.resolve(process.cwd(), getArg('catalog', DEFAULT_CATALOG_PATH))
 
-  const catalogContent = fs.existsSync(catalogPath) ? fs.readFileSync(catalogPath, 'utf8') : ''
+  const catalogContent = fs.existsSync(catalogPath)
+    ? fs.readFileSync(catalogPath, 'utf8')
+    : ''
   const baseline = parseCatalogFeedback(catalogContent)
 
   const searchUrl = `https://api.github.com/search/issues?q=repo:${repo}+is:pr+author:${author}&per_page=100`
@@ -103,11 +110,11 @@ async function run() {
     merged: prs.filter(pr => pr.status === 'merged').length,
   }
 
-  console.log(`PR status report for ${author} in ${repo}`)
-  console.log(`Total: ${totals.total}`)
-  console.log(`Open: ${totals.open}`)
-  console.log(`Closed: ${totals.closed}`)
-  console.log(`Merged: ${totals.merged}`)
+  console.info(`PR status report for ${author} in ${repo}`)
+  console.info(`Total: ${totals.total}`)
+  console.info(`Open: ${totals.open}`)
+  console.info(`Closed: ${totals.closed}`)
+  console.info(`Merged: ${totals.merged}`)
 
   printSection('Open PRs', prs.filter(pr => pr.status === 'open'), pr => `- #${pr.number} ${pr.title}`)
 
@@ -117,7 +124,9 @@ async function run() {
     (pr) => {
       const comment = pr.latestHuman
       const body = comment.body.replace(/\s+/g, ' ').slice(0, 180)
-      return `- #${pr.number} by ${comment.user.login} on ${comment.created_at}: ${body}${comment.body.length > 180 ? '...' : ''}`
+      return `- #${pr.number} by ${comment.user.login} on ${comment.created_at}: ${body}${comment.body.length > 180
+        ? '...'
+        : ''}`
     },
   )
 }

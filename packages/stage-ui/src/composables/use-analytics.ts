@@ -1,9 +1,8 @@
 import { useSharedAnalyticsStore } from '../stores/analytics'
 
-// NOTICE: posthog-js (~160 KB gzip) loads on the first tracked event instead of at
-// module scope. Nothing initializes it during boot — an eager import pinned the whole
-// SDK to the entry chunk through the composables barrel for calls that only happen
-// after the user interacts with provider cards or sends a message.
+// NOTICE: posthog-js (~160 KB gzip) loads on the first tracked event, not at module
+// scope. Eagerly importing it pinned the SDK to the entry chunk via the composables
+// barrel for calls that only happen after user interaction.
 async function capture(event: string, properties?: Record<string, unknown>) {
   const { default: posthog } = await import('posthog-js')
   posthog.capture(event, properties)

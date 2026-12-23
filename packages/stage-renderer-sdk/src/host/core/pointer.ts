@@ -151,7 +151,9 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
         boxes.delete(mountId)
         return
       }
-      boxes.set(mountId, typeof box === 'function' ? box : () => box)
+      boxes.set(mountId, typeof box === 'function'
+        ? box
+        : () => box)
     },
 
     dispatch(mountId, event) {
@@ -173,7 +175,9 @@ export function createPointerHub(options: PointerHubOptions = {}): PointerHub {
     },
 
     setPlatformCursor(point) {
-      platformCursor = point ? { x: point.x, y: point.y } : undefined
+      platformCursor = point
+        ? { x: point.x, y: point.y }
+        : undefined
       if (!platformCursor)
         return
 
@@ -217,7 +221,9 @@ export function toRendererEvent(
     pointerType: toPointerType(event.pointerType),
     point: { x: point.x, y: point.y },
     buttons: event.buttons ?? 0,
-    ...(withButton && event.button !== undefined ? { button: event.button } : {}),
+    ...(withButton && event.button !== undefined
+      ? { button: event.button }
+      : {}),
     ...(event.phase === RendererPointerPhase.WHEEL && event.wheel
       ? {
           wheel: {
@@ -234,7 +240,9 @@ export function toRendererEvent(
       meta: event.modifiers?.meta ?? false,
       shift: event.modifiers?.shift ?? false,
     },
-    at: typeof event.timeStamp === 'number' && Number.isFinite(event.timeStamp) ? event.timeStamp : now(),
+    at: typeof event.timeStamp === 'number' && Number.isFinite(event.timeStamp)
+      ? event.timeStamp
+      : now(),
   }
 }
 

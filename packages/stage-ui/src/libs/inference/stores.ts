@@ -19,7 +19,12 @@ const TRANSFORMERS_STORE_ID = 'transformers'
 const TRANSFORMERS_CACHE_NAME = 'transformers-cache'
 
 /** Model ids the iOS plugin holds; the app's native bridge is the only reader. */
-const NATIVE_MODEL_MARKERS = ['coreml', 'Gemma-4-E2B', 'okayuji', 'aoiandroid'] as const
+const NATIVE_MODEL_MARKERS = [
+  'coreml',
+  'Gemma-4-E2B',
+  'okayuji',
+  'aoiandroid',
+] as const
 
 /**
  * Whether the shared transformers.js scope is the one holding `modelId`.
@@ -44,7 +49,12 @@ export function registerHostModelStores(): void {
     id: TRANSFORMERS_STORE_ID,
     cacheName: TRANSFORMERS_CACHE_NAME,
     owns: transformersOwns,
-    requiredShards: [{ modelId: 'moondream2', shards: ['decoder_model_merged', 'vision_encoder', 'embed_tokens'] }],
+    requiredShards: [
+      {
+        modelId: 'moondream2',
+        shards: ['decoder_model_merged', 'vision_encoder', 'embed_tokens'],
+      },
+    ],
   }))
   registerModelStore(createNativeStore({
     markers: NATIVE_MODEL_MARKERS,

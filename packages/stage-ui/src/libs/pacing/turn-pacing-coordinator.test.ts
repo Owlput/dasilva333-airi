@@ -59,7 +59,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
     expect(coordinator.state).toBe('STAGING')
 
     clock.advance(200)
-    coordinator.onInferenceEvent({ type: 'answer', text: 'Hello!', at: clock.now() })
+    coordinator.onInferenceEvent({
+      type: 'answer',
+      text: 'Hello!',
+      at: clock.now(),
+    })
 
     expect(coordinator.state).toBe('ANSWER_READY')
     expect(coordinator.metrics.ttftMs).toBe(200)
@@ -97,7 +101,16 @@ describe('turnPacingCoordinator (Phase 0)', () => {
       providerKey: 'test-provider',
       policy: defaultPolicy,
       clock,
-      historicalTtftSamples: [1200, 1200, 1200, 1200, 1200, 1200, 1200, 1200], // Will produce deadline around 1200ms
+      historicalTtftSamples: [
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+      ], // Will produce deadline around 1200ms
     })
 
     coordinator.dispatch()
@@ -106,7 +119,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
 
     // At 1400ms, answer text arrives before filler audio could start
     clock.advance(200)
-    coordinator.onInferenceEvent({ type: 'answer', text: 'Here is your answer', at: clock.now() })
+    coordinator.onInferenceEvent({
+      type: 'answer',
+      text: 'Here is your answer',
+      at: clock.now(),
+    })
 
     expect(coordinator.state).toBe('ANSWER_READY')
     expect(coordinator.metrics.fillerOutcome).toBe('canceled')
@@ -120,7 +137,16 @@ describe('turnPacingCoordinator (Phase 0)', () => {
       providerKey: 'test-provider',
       policy: defaultPolicy,
       clock,
-      historicalTtftSamples: [1200, 1200, 1200, 1200, 1200, 1200, 1200, 1200],
+      historicalTtftSamples: [
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+        1200,
+      ],
     })
 
     coordinator.dispatch()
@@ -136,7 +162,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
 
     // Answer text arrives at 1400ms while filler is speaking
     clock.advance(100)
-    coordinator.onInferenceEvent({ type: 'answer', text: 'Here is your answer', at: clock.now() })
+    coordinator.onInferenceEvent({
+      type: 'answer',
+      text: 'Here is your answer',
+      at: clock.now(),
+    })
     expect(coordinator.state).toBe('FILLER_ACTIVE') // Stays active
 
     // Filler ends at 2100ms
@@ -152,7 +182,7 @@ describe('turnPacingCoordinator (Phase 0)', () => {
   it('strictly clamps deadline to armMaxMs even when p10 sample exceeds it', () => {
     const clock = new VirtualClock()
     // 20 samples with 5000ms TTFT
-    const slowSamples = Array.from({ length: 20 }, () => 5000)
+    const slowSamples = Array.from({ length: 20 }).fill(5000)
     const coordinator = new TurnPacingCoordinator({
       turnId: 'turn-clamp',
       generation: 1,
@@ -238,7 +268,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
 
     // Late events are ignored
     clock.advance(2000)
-    coordinator.onInferenceEvent({ type: 'answer', text: 'Late text', at: clock.now() })
+    coordinator.onInferenceEvent({
+      type: 'answer',
+      text: 'Late text',
+      at: clock.now(),
+    })
     expect(coordinator.state).toBe('SETTLED')
   })
 
@@ -256,13 +290,28 @@ describe('turnPacingCoordinator (Phase 0)', () => {
     clock.advance(300)
 
     // Stale generation 1 event arrives
-    coordinator.onInferenceEvent({ type: 'answer', text: 'Old gen text', at: clock.now() }, 1)
+    coordinator.onInferenceEvent({
+      type: 'answer',
+      text: 'Old gen text',
+      at: clock.now(),
+    }, 1)
     expect(coordinator.state).toBe('STAGING') // Not changed to ANSWER_READY
   })
 
   it('automatically disables filler policy for ultra-fast models (p90 <= 700ms)', () => {
     const clock = new VirtualClock()
-    const ultraFastSamples = [200, 250, 300, 350, 400, 450, 500, 550, 600, 650]
+    const ultraFastSamples = [
+      200,
+      250,
+      300,
+      350,
+      400,
+      450,
+      500,
+      550,
+      600,
+      650,
+    ]
     const coordinator = new TurnPacingCoordinator({
       turnId: 'turn-9',
       generation: 1,
@@ -329,7 +378,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
     expect(onArmFiller).toHaveBeenCalledWith('generic', 1800)
 
     // Answer arrives while filler is armed -> onCancelFiller('answer-arrived')
-    coordinator.onInferenceEvent({ type: 'answer', text: 'Hello', at: clock.now() })
+    coordinator.onInferenceEvent({
+      type: 'answer',
+      text: 'Hello',
+      at: clock.now(),
+    })
     expect(onCancelFiller).toHaveBeenCalledWith('answer-arrived')
 
     // Assistant end settles turn -> onSettled
@@ -455,7 +508,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
 
     // 5 seconds into the 15s interval, the model finishes thinking and emits answer
     clock.advance(5000)
-    coordinator.onInferenceEvent({ type: 'answer', text: 'Here is the result.', at: clock.now() })
+    coordinator.onInferenceEvent({
+      type: 'answer',
+      text: 'Here is the result.',
+      at: clock.now(),
+    })
     expect(coordinator.state).toBe('ANSWER_READY')
 
     // Advancing past the remaining 10s should NOT fire the interval flush
@@ -492,7 +549,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
 
       // Answer literal arrives
       clock.advance(600)
-      coordinator.onInferenceEvent({ type: 'answer', text: 'Here is the result.', at: clock.now() })
+      coordinator.onInferenceEvent({
+        type: 'answer',
+        text: 'Here is the result.',
+        at: clock.now(),
+      })
 
       expect(coordinator.pacingClosed).toBe(true)
       expect(coordinator.metrics.pacingClosed).toBe(true)
@@ -865,7 +926,11 @@ describe('turnPacingCoordinator (Phase 0)', () => {
       expect(coordinator.state).toBe('STAGING')
 
       // Answer text arrives
-      coordinator.onInferenceEvent({ type: 'answer', text: 'Sentence 1. Sentence 2. Sentence 3.', at: clock.now() })
+      coordinator.onInferenceEvent({
+        type: 'answer',
+        text: 'Sentence 1. Sentence 2. Sentence 3.',
+        at: clock.now(),
+      })
       expect(coordinator.state).toBe('ANSWER_READY')
 
       // First answer audio chunk scheduled

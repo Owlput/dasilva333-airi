@@ -86,21 +86,27 @@ interface PressureScores {
 }
 
 function clamp(value: number, min = 0, max = 1): number {
-  return Math.min(max, Math.max(min, Number.isFinite(value) ? value : min))
+  return Math.min(max, Math.max(min, Number.isFinite(value)
+    ? value
+    : min))
 }
 
 function boundedText(value: unknown, limit: number): string {
-  return typeof value === 'string' ? value.trim().slice(0, limit) : ''
+  return typeof value === 'string'
+    ? value.trim().slice(0, limit)
+    : ''
 }
 
 function boundedStrings(value: unknown, limit: number): string[] {
   if (!Array.isArray(value))
     return []
 
-  return [...new Set(value
-    .filter(item => typeof item === 'string')
-    .map(item => item.trim().slice(0, 80))
-    .filter(Boolean))]
+  return [
+    ...new Set(value
+      .filter(item => typeof item === 'string')
+      .map(item => item.trim().slice(0, 80))
+      .filter(Boolean)),
+  ]
     .slice(0, limit)
 }
 
@@ -126,7 +132,11 @@ function formatEpistemicGrounding(context?: string | Nan0EpistemicGroundingConte
     return null
   if (typeof context === 'string') {
     const trimmed = context.trim()
-    return trimmed ? { rawText: trimmed.slice(0, 1_000) } : null
+    return trimmed
+      ? {
+          rawText: trimmed.slice(0, 1_000),
+        }
+      : null
   }
   const hasJournal = Array.isArray(context.journalEntries) && context.journalEntries.length > 0
   const hasStmm = Array.isArray(context.stmmRecaps) && context.stmmRecaps.length > 0
@@ -138,11 +148,48 @@ function formatEpistemicGrounding(context?: string | Nan0EpistemicGroundingConte
     return null
 
   return {
-    ...(hasJournal ? { journalEntries: context.journalEntries!.slice(0, 5).map(e => ({ date: e.date, title: e.title, content: e.content.slice(0, 300), tags: e.tags?.slice(0, 4) })) } : {}),
-    ...(hasStmm ? { stmmRecaps: context.stmmRecaps!.slice(0, 3).map(r => ({ date: r.date, summary: r.summary.slice(0, 300) })) } : {}),
-    ...(hasEntities ? { entityDossiers: context.entityDossiers!.slice(0, 5).map(d => ({ label: d.label, type: d.type, claims: d.claims?.slice(0, 5) })) } : {}),
-    ...(hasFacts ? { facts: context.facts!.slice(0, 10).map(f => ({ source: f.source, title: f.title, date: f.date, content: f.content.slice(0, 300) })) } : {}),
-    ...(hasRaw ? { rawText: context.rawText!.trim().slice(0, 1_000) } : {}),
+    ...(hasJournal
+      ? {
+          journalEntries: context.journalEntries!.slice(0, 5).map(e => ({
+            date: e.date,
+            title: e.title,
+            content: e.content.slice(0, 300),
+            tags: e.tags?.slice(0, 4),
+          })),
+        }
+      : {}),
+    ...(hasStmm
+      ? {
+          stmmRecaps: context.stmmRecaps!.slice(0, 3).map(r => ({
+            date: r.date,
+            summary: r.summary.slice(0, 300),
+          })),
+        }
+      : {}),
+    ...(hasEntities
+      ? {
+          entityDossiers: context.entityDossiers!.slice(0, 5).map(d => ({
+            label: d.label,
+            type: d.type,
+            claims: d.claims?.slice(0, 5),
+          })),
+        }
+      : {}),
+    ...(hasFacts
+      ? {
+          facts: context.facts!.slice(0, 10).map(f => ({
+            source: f.source,
+            title: f.title,
+            date: f.date,
+            content: f.content.slice(0, 300),
+          })),
+        }
+      : {}),
+    ...(hasRaw
+      ? {
+          rawText: context.rawText!.trim().slice(0, 1_000),
+        }
+      : {}),
   }
 }
 
@@ -153,7 +200,9 @@ function extractEpistemicReferences(context?: string | Nan0EpistemicGroundingCon
   if (context.journalEntries) {
     for (let i = 0; i < context.journalEntries.length; i++) {
       const entry = context.journalEntries[i]
-      refs.push(`journal:${entry.title ? entry.title.replace(/\s+/g, '_').slice(0, 40) : i}`)
+      refs.push(`journal:${entry.title
+        ? entry.title.replace(/\s+/g, '_').slice(0, 40)
+        : i}`)
     }
   }
   if (context.entityDossiers) {
@@ -184,7 +233,7 @@ function observationText(observation: Nan0Observation): string {
 
 function looksLowInformation(text: string): boolean {
   const normalized = text.toLowerCase().replace(/[^a-z0-9]+/g, '')
-  return normalized.length < 3 || /^(ok|k|hi|hey|yo|test|ping)+$/.test(normalized)
+  return normalized.length < 3 || /^(?:ok|k|hi|hey|yo|test|ping)+$/.test(normalized)
 }
 
 function invalidPrivateThoughtReason(privateText: string): string | null {
@@ -195,9 +244,9 @@ function invalidPrivateThoughtReason(privateText: string): string | null {
     return 'private-thought.json-like'
   if (/nan0 kernel context|system prompt|thought[_ -]?id|<\|(?:actor|act|delay):/i.test(privateText))
     return 'private-thought.prompt-leakage'
-  if (/\b(as an ai|how can i help|i(?:'| a)m here to assist|let me know if you need)\b/i.test(privateText))
+  if (/\b(?:as an ai|how can i help|i(?:'| a)m here to assist|let me know if you need)\b/i.test(privateText))
     return 'private-thought.generic-assistant'
-  if (/\b(schema|json object|assistant response|user request)\s*:/i.test(privateText))
+  if (/\b(?:schema|json object|assistant response|user request)\s*:/i.test(privateText))
     return 'private-thought.transport-debris'
   return null
 }
@@ -223,7 +272,15 @@ function normalizeActionIntent(value: unknown): import('../types').Nan0ActionInt
       ? structuredClone(intent.parameters as Record<string, unknown>)
       : {},
     executionMode: typeof intent.executionMode === 'string'
-      && ['immediate', 'durable-job', 'state-transition', 'scheduled', 'recurring', 'until-condition', 'composite'].includes(intent.executionMode)
+      && [
+        'immediate',
+        'durable-job',
+        'state-transition',
+        'scheduled',
+        'recurring',
+        'until-condition',
+        'composite',
+      ].includes(intent.executionMode)
       ? intent.executionMode as import('../types').Nan0ExecutionMode
       : undefined,
   }
@@ -250,11 +307,19 @@ function normalizeGoalSignal(value: unknown): Nan0GoalSignal | null {
     return null
   const signal = value as Record<string, unknown>
   const kind = boundedText(signal.kind, 120)
-  const stance = typeof signal.stance === 'string' ? signal.stance : ''
+  const stance = typeof signal.stance === 'string'
+    ? signal.stance
+    : ''
   if (!kind)
     return null
-  if (!['accept', 'reject', 'defer', 'consider'].includes(stance))
+  if (![
+    'accept',
+    'reject',
+    'defer',
+    'consider',
+  ].includes(stance)) {
     return null
+  }
   const title = boundedText(signal.title, 160)
   const motivation = boundedText(signal.motivation, 400)
   if (!title || !motivation || typeof signal.confidence !== 'number' || !Number.isFinite(signal.confidence))
@@ -293,12 +358,25 @@ function normalizeIntentionSignal(value: unknown): Nan0IntentionSignal | null {
     : {}
   let trigger: import('../types').Nan0IntentionTrigger | null = null
   if (type === 'at-time' && typeof rawTrigger.at === 'number' && Number.isFinite(rawTrigger.at)) {
-    trigger = { schemaVersion: 1, triggerId, type, at: rawTrigger.at, metadata }
+    trigger = {
+      schemaVersion: 1,
+      triggerId,
+      type,
+      at: rawTrigger.at,
+      metadata,
+    }
   }
   else if (type === 'after-duration'
     && typeof rawTrigger.anchorAt === 'number' && Number.isFinite(rawTrigger.anchorAt)
     && typeof rawTrigger.durationMs === 'number' && Number.isFinite(rawTrigger.durationMs)) {
-    trigger = { schemaVersion: 1, triggerId, type, anchorAt: rawTrigger.anchorAt, durationMs: Math.max(0, rawTrigger.durationMs), metadata }
+    trigger = {
+      schemaVersion: 1,
+      triggerId,
+      type,
+      anchorAt: rawTrigger.anchorAt,
+      durationMs: Math.max(0, rawTrigger.durationMs),
+      metadata,
+    }
   }
   else if (type === 'after-silence' && typeof rawTrigger.durationMs === 'number' && Number.isFinite(rawTrigger.durationMs)) {
     trigger = {
@@ -313,9 +391,22 @@ function normalizeIntentionSignal(value: unknown): Nan0IntentionSignal | null {
     }
   }
   else if (type === 'on-session-resume' && typeof rawTrigger.afterBootCount === 'number' && Number.isFinite(rawTrigger.afterBootCount)) {
-    trigger = { schemaVersion: 1, triggerId, type, afterBootCount: Math.max(0, Math.floor(rawTrigger.afterBootCount)), metadata }
+    trigger = {
+      schemaVersion: 1,
+      triggerId,
+      type,
+      afterBootCount: Math.max(0, Math.floor(rawTrigger.afterBootCount)),
+      metadata,
+    }
   }
-  else if (['on-relationship-condition', 'on-goal-condition', 'on-continuity-condition', 'on-state-change', 'manual', 'until-condition'].includes(type)) {
+  else if ([
+    'on-relationship-condition',
+    'on-goal-condition',
+    'on-continuity-condition',
+    'on-state-change',
+    'manual',
+    'until-condition',
+  ].includes(type)) {
     trigger = {
       schemaVersion: 1,
       triggerId,
@@ -331,8 +422,12 @@ function normalizeIntentionSignal(value: unknown): Nan0IntentionSignal | null {
       schemaVersion: 1,
       triggerId,
       type,
-      at: typeof rawTrigger.at === 'number' && Number.isFinite(rawTrigger.at) ? rawTrigger.at : undefined,
-      anchorAt: typeof rawTrigger.anchorAt === 'number' && Number.isFinite(rawTrigger.anchorAt) ? rawTrigger.anchorAt : undefined,
+      at: typeof rawTrigger.at === 'number' && Number.isFinite(rawTrigger.at)
+        ? rawTrigger.at
+        : undefined,
+      anchorAt: typeof rawTrigger.anchorAt === 'number' && Number.isFinite(rawTrigger.anchorAt)
+        ? rawTrigger.anchorAt
+        : undefined,
       durationMs: typeof rawTrigger.durationMs === 'number' && Number.isFinite(rawTrigger.durationMs)
         ? Math.max(0, rawTrigger.durationMs)
         : undefined,
@@ -352,7 +447,15 @@ function normalizeIntentionSignal(value: unknown): Nan0IntentionSignal | null {
   if (!title || !motivation || typeof signal.confidence !== 'number' || !Number.isFinite(signal.confidence))
     return null
   const origin = typeof signal.origin === 'string'
-    && ['self-generated', 'goal-derived', 'kyo-requested', 'relationship-derived', 'continuity-derived', 'maintenance', 'constitutional'].includes(signal.origin)
+    && [
+      'self-generated',
+      'goal-derived',
+      'kyo-requested',
+      'relationship-derived',
+      'continuity-derived',
+      'maintenance',
+      'constitutional',
+    ].includes(signal.origin)
     ? signal.origin as Nan0IntentionSignal['origin']
     : undefined
   return {
@@ -361,7 +464,9 @@ function normalizeIntentionSignal(value: unknown): Nan0IntentionSignal | null {
     description: boundedText(signal.description, 400),
     motivation,
     confidence: clamp(signal.confidence),
-    priority: clamp(typeof signal.priority === 'number' ? signal.priority : 0.5),
+    priority: clamp(typeof signal.priority === 'number'
+      ? signal.priority
+      : 0.5),
     trigger,
     origin,
   }
@@ -421,12 +526,16 @@ function parsePayload(raw: string): ThoughtModelPayload {
       // Attempt C: Regex extraction of top-level fields for unescaped interior quotes
       const stringField = (key: string): string | undefined => {
         const match = sanitized.match(new RegExp(`"${key}"\\s*:\\s*"([\\s\\S]*?)(?="\\s*,\\s*"[a-zA-Z_]+"|"\\s*}\\s*$)`))
-        return match ? match[1].replace(/\\"/g, '"').trim() : undefined
+        return match
+          ? match[1].replace(/\\"/g, '"').trim()
+          : undefined
       }
 
       const numField = (key: string): number | undefined => {
         const match = sanitized.match(new RegExp(`"${key}"\\s*:\\s*([0-9.]+)`))
-        return match ? Number(match[1]) : undefined
+        return match
+          ? Number(match[1])
+          : undefined
       }
 
       const interpretation = stringField('interpretation')
@@ -447,7 +556,7 @@ function parsePayload(raw: string): ThoughtModelPayload {
         return {
           interpretation: interpretation ?? '',
           privateText: privateText ?? '',
-          decision: (decision ?? 'SILENCE') as any,
+          decision: (decision ?? 'SILENCE') as unknown,
           speakability: speakability ?? 0.5,
           confidence: confidence ?? 0.5,
           mood: mood ?? 'neutral',
@@ -479,7 +588,7 @@ function splitNarrativeResponse(raw: string, maximumNarrativeLength: number): {
     extraction = raw.slice(delimiterMatch.index + delimiterMatch[0].length).trim()
   }
   // Variant B: XML block tag <extract> or <nan0_extract>
-  else if (raw.match(/<(?:nan0_)?extract>/i)) {
+  else if (/<(?:nan0_)?extract>/i.test(raw)) {
     const xmlMatch = raw.match(/<(?:nan0_)?extract>/i)!
     narrative = boundedText(raw.slice(0, xmlMatch.index), maximumNarrativeLength)
     extraction = raw.slice(xmlMatch.index).trim()
@@ -523,7 +632,6 @@ function splitNarrativeResponse(raw: string, maximumNarrativeLength: number): {
 
 function pressureScores(input: Nan0ThoughtEngineInput): PressureScores {
   const text = observationText(input.observation)
-  const lower = text.toLowerCase()
   const lowInformation = looksLowInformation(text)
   const isOwner = input.ownership.kind === 'owner' || input.ownership.kind === 'kyo' || input.ownership.actorId === 'owner' || input.ownership.actorId === 'kyo'
   const addressed = isOwner
@@ -699,7 +807,9 @@ function factualPrompt(input: Nan0ThoughtEngineInput, scores: PressureScores): s
     continuity: continuityFacts,
     relationship: relationshipFacts,
     ...(formatEpistemicGrounding(input.retrievedMemoryContext)
-      ? { epistemicGrounding: formatEpistemicGrounding(input.retrievedMemoryContext) }
+      ? {
+          epistemicGrounding: formatEpistemicGrounding(input.retrievedMemoryContext),
+        }
       : {}),
   })
 }
@@ -776,9 +886,14 @@ export function createFailedNan0Thought(
     decision: 'SILENCE',
     confidence: 0,
     mood: 'unresolved',
-    memoryReferences: [...input.memories.map(memory => memory.id), ...epistemicRefs].slice(0, MAX_REFERENCES),
+    memoryReferences: [
+      ...input.memories.map(memory => memory.id),
+      ...epistemicRefs,
+    ].slice(0, MAX_REFERENCES),
     relationshipReferences: [
-      ...(input.relationship.relationshipId ? [input.relationship.relationshipId] : []),
+      ...(input.relationship.relationshipId
+        ? [input.relationship.relationshipId]
+        : []),
       ...input.relationship.activeGrievances.map(item => item.grievanceId),
     ].slice(0, MAX_REFERENCES),
     continuityThreadReferences: input.continuity.threads.map(thread => thread.threadId).slice(0, MAX_REFERENCES),
@@ -792,7 +907,9 @@ export function createFailedNan0Thought(
     emotionalSnapshot: structuredClone(input.emotionalState),
     metadata: {
       attemptCount: attempts,
-      error: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
+      error: error instanceof Error
+        ? error.message.slice(0, 300)
+        : String(error).slice(0, 300),
       provider: 'airi',
       ownerActorId: 'nan0',
       cognitionFormat: 'narrative-first',
@@ -859,13 +976,20 @@ function createExtractionFailedNan0Thought(
     speakability: 0,
     confidence: 0,
     mood: 'unresolved',
-    memoryReferences: [...input.memories.map(memory => memory.id), ...epistemicRefs].slice(0, MAX_REFERENCES),
+    memoryReferences: [
+      ...input.memories.map(memory => memory.id),
+      ...epistemicRefs,
+    ].slice(0, MAX_REFERENCES),
     relationshipReferences: [
-      ...(input.relationship.relationshipId ? [input.relationship.relationshipId] : []),
+      ...(input.relationship.relationshipId
+        ? [input.relationship.relationshipId]
+        : []),
       ...input.relationship.activeGrievances.map(item => item.grievanceId),
     ].slice(0, MAX_REFERENCES),
     continuityThreadReferences: input.continuity.threads.map(thread => thread.threadId).slice(0, MAX_REFERENCES),
-    reasonCodes: [...new Set([...scores.reasonCodes, 'thought.extraction-parse-failed'])].slice(0, MAX_REASON_CODES),
+    reasonCodes: [
+      ...new Set([...scores.reasonCodes, 'thought.extraction-parse-failed']),
+    ].slice(0, MAX_REASON_CODES),
     goalSignal: null,
     intentionSignal: null,
     narrative,
@@ -875,7 +999,9 @@ function createExtractionFailedNan0Thought(
     bodyExpression: null,
     metadata: {
       attemptCount: attempt,
-      error: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
+      error: error instanceof Error
+        ? error.message.slice(0, 300)
+        : String(error).slice(0, 300),
       finishReason: finishReason?.slice(0, 80),
       provider: 'airi',
       ownerActorId: 'nan0',
@@ -924,7 +1050,9 @@ export async function generateNan0Thought(input: Nan0ThoughtEngineInput): Promis
     let streamedReasoning = ''
     try {
       attemptsMade = attempt
-      const temperature = attempt === 1 ? policy.initialTemperature : policy.retryTemperature
+      const temperature = attempt === 1
+        ? policy.initialTemperature
+        : policy.retryTemperature
       const ownerDisplayName = (input.ownership.kind === 'owner' && input.ownership.displayName)
         ? input.ownership.displayName
         : (input.identity?.actors[input.identity.ownerId ?? 'owner']?.displayName
@@ -935,12 +1063,14 @@ export async function generateNan0Thought(input: Nan0ThoughtEngineInput): Promis
         : (input.identity?.ownerId || 'owner')
       const request: import('../types').Nan0ReasoningRequest = {
         system: thoughtSystemPrompt(policy, ownerDisplayName, ownerActorId),
-        messages: [{
-          role: 'user',
-          content: attempt === 1
-            ? prompt
-            : `The previous provider attempt failed before usable cognition completed. Generate a fresh private narrative followed by the required extraction.\n${prompt}`,
-        }],
+        messages: [
+          {
+            role: 'user',
+            content: attempt === 1
+              ? prompt
+              : `The previous provider attempt failed before usable cognition completed. Generate a fresh private narrative followed by the required extraction.\n${prompt}`,
+          },
+        ],
         temperature,
         maxTokens: policy.narrativeTokenLimit,
         signal: input.signal,
@@ -955,8 +1085,12 @@ export async function generateNan0Thought(input: Nan0ThoughtEngineInput): Promis
             const delimiterIndex = partial.search(/---\s*EXTRACT\s*---|\B<(?:nan0_)?extract>|```json|\{\s*"interpretation"\s*:/i)
             await input.onStreamProgress?.({
               attempt,
-              phase: delimiterIndex >= 0 ? 'extraction' : 'narrative',
-              partialNarrativeLength: delimiterIndex >= 0 ? delimiterIndex : partial.length,
+              phase: delimiterIndex >= 0
+                ? 'extraction'
+                : 'narrative',
+              partialNarrativeLength: delimiterIndex >= 0
+                ? delimiterIndex
+                : partial.length,
             })
           })
         : await input.reasoningClient.generate(request)
@@ -1008,7 +1142,10 @@ export async function generateNan0Thought(input: Nan0ThoughtEngineInput): Promis
         ? clamp(payload.speakability)
         : scores.speakability
       const speakability = clamp((scores.speakability + modelSpeakability) / 2)
-      const reasonCodes = [...scores.reasonCodes, ...boundedStrings(payload.reasonCodes, 6)]
+      const reasonCodes = [
+        ...scores.reasonCodes,
+        ...boundedStrings(payload.reasonCodes, 6),
+      ]
 
       return normalizeNan0Thought({
         schemaVersion: 3,
@@ -1024,21 +1161,32 @@ export async function generateNan0Thought(input: Nan0ThoughtEngineInput): Promis
         interpretation,
         privateText,
         decision,
-        actionIntent: decision === 'ACT' || decision === 'SPEAK' ? normalizeActionIntent(payload.actionIntent) : null,
+        actionIntent: decision === 'ACT' || decision === 'SPEAK'
+          ? normalizeActionIntent(payload.actionIntent)
+          : null,
         waitUntil: decision === 'WAIT' && typeof payload.waitUntil === 'number' && Number.isFinite(payload.waitUntil)
           ? payload.waitUntil
           : null,
         speakability,
-        confidence: typeof payload.confidence === 'number' ? clamp(payload.confidence) : 0.5,
+        confidence: typeof payload.confidence === 'number'
+          ? clamp(payload.confidence)
+          : 0.5,
         mood: boundedText(payload.mood, 60) || 'watchful',
-        memoryReferences: [...input.memories.map(memory => memory.id), ...extractEpistemicReferences(input.retrievedMemoryContext)].slice(0, MAX_REFERENCES),
+        memoryReferences: [
+          ...input.memories.map(memory => memory.id),
+          ...extractEpistemicReferences(input.retrievedMemoryContext),
+        ].slice(0, MAX_REFERENCES),
         relationshipReferences: [
-          ...(input.relationship.relationshipId ? [input.relationship.relationshipId] : []),
+          ...(input.relationship.relationshipId
+            ? [input.relationship.relationshipId]
+            : []),
           ...input.relationship.activeGrievances.map(item => item.grievanceId),
           ...input.relationship.recentMoments.map(item => item.provenance.provenanceId),
         ].slice(0, MAX_REFERENCES),
         continuityThreadReferences: input.continuity.threads.map(thread => thread.threadId).slice(0, MAX_REFERENCES),
-        reasonCodes: [...new Set(reasonCodes)].slice(0, MAX_REASON_CODES),
+        reasonCodes: [
+          ...new Set(reasonCodes),
+        ].slice(0, MAX_REASON_CODES),
         goalSignal: normalizeGoalSignal(payload.goalSignal),
         intentionSignal: normalizeIntentionSignal(payload.intentionSignal),
         narrative: response.narrative,
@@ -1065,7 +1213,7 @@ export async function generateNan0Thought(input: Nan0ThoughtEngineInput): Promis
     }
     catch (error) {
       lastError = error
-      if (input.signal?.aborted || error instanceof Error && error.name === 'AbortError')
+      if (input.signal?.aborted || (error instanceof Error && error.name === 'AbortError'))
         return createInterruptedNan0Thought(input, streamedText || streamedReasoning, attemptsMade)
     }
   }
@@ -1086,12 +1234,16 @@ export function mergeNan0Thoughts(
     if ((thought?.schemaVersion === 1 || thought?.schemaVersion === 2 || thought?.schemaVersion === 3) && thought.thoughtId && !thoughts.has(thought.thoughtId))
       thoughts.set(thought.thoughtId, normalizeNan0Thought(thought))
   }
-  return [...thoughts.values()].sort((a, b) => a.createdAt - b.createdAt || a.thoughtId.localeCompare(b.thoughtId))
+  return [
+    ...thoughts.values(),
+  ].sort((a, b) => a.createdAt - b.createdAt || a.thoughtId.localeCompare(b.thoughtId))
 }
 
 export function normalizeNan0Thought(thought: Nan0Thought): Nan0Thought {
   const legacy = thought.schemaVersion === 1
-  const narrative = typeof thought.narrative === 'string' ? thought.narrative : null
+  const narrative = typeof thought.narrative === 'string'
+    ? thought.narrative
+    : null
   const emotionalSnapshot = Object.fromEntries(
     Object.entries(thought.emotionalSnapshot ?? {})
       .filter((entry): entry is [string, number] => Number.isFinite(entry[1])),
@@ -1103,12 +1255,16 @@ export function normalizeNan0Thought(thought: Nan0Thought): Nan0Thought {
     extractionStatus: thought.extractionStatus ?? (legacy ? 'legacy' : 'not-attempted'),
     proposedDecision: thought.proposedDecision ?? thought.decision,
     emotionalSnapshot,
-    bodyExpression: thought.bodyExpression ? structuredClone(thought.bodyExpression) : null,
+    bodyExpression: thought.bodyExpression
+      ? structuredClone(thought.bodyExpression)
+      : null,
     metadata: {
       ...structuredClone(thought.metadata ?? {}),
       cognitionFormat: typeof thought.metadata?.cognitionFormat === 'string'
         ? thought.metadata.cognitionFormat
-        : narrative == null ? 'legacy-structured' : 'narrative-first',
+        : narrative == null
+          ? 'legacy-structured'
+          : 'narrative-first',
       narrativeAvailable: narrative != null,
     },
   }

@@ -24,7 +24,9 @@ describe('sse-audio-stream', () => {
       },
     })
 
-    const response = new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
+    const response = new Response(stream, {
+      headers: { 'Content-Type': 'text/event-stream' },
+    })
 
     const result = await readSSEAudioStream(
       response,

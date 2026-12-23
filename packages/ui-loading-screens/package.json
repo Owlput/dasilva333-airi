@@ -27,6 +27,7 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@moeru/std": "catalog:",
     "@proj-airi/font-departure-mono": "workspace:^",
     "@rive-app/canvas-lite": "^2.60.0",
     "@vueuse/core": "^15.1.0",

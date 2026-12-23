@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { ChatSendMode, ChatSuggestMode } from '@proj-airi/stage-ui/stores/settings'
-import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
 // Watch messageInput and search universe-scoped memory context
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
@@ -81,6 +80,23 @@ const providersStore = useProvidersStore()
 const { activeModel, activeProvider } = storeToRefs(useConsciousnessStore())
 // The composer renders the reason a send cannot run instead of only failing after the fact.
 const { reason: chatUnavailableReason } = useProviderAvailability('chat')
+const artistryStore = useAutonomousArtistryStore()
+
+const producerSuggestion = ref<{ type: 'producer-suggestion', choices: Array<{ title: string, message: string }>, loading?: boolean, createdAt: number } | null>(null)
+
+const historyMessages = computed(() => {
+  const base = messages.value
+  if (producerSuggestion.value) {
+    return [...base, producerSuggestion.value]
+  }
+  return base
+})
+
+const hasVisibleMessages = computed(() => {
+  return messages.value.some(m => m.role === 'user' || m.role === 'assistant')
+})
+
+const isGreetMode = computed(() => !hasVisibleMessages.value && !messageInput.value.trim())
 
 function blockedSendMessage() {
   return chatUnavailableReason.value === 'providers-not-loaded'
@@ -88,6 +104,35 @@ function blockedSendMessage() {
     : t('stage.provider-availability.blocked.no-provider')
 }
 const settingsChat = useSettingsChat()
+
+function stripMarkdownCodeFence(input: string): string {
+  const trimmed = input.trim()
+  const opening = /^(`{3,}|~{3,})/.exec(trimmed)?.[1]
+  if (!opening)
+    return trimmed
+
+  const closingChar = trimmed[trimmed.length - 1]
+  if (closingChar !== '`' && closingChar !== '~')
+    return trimmed
+  let closingLength = 0
+  while (trimmed[trimmed.length - 1 - closingLength] === closingChar)
+    closingLength++
+  if (closingLength < 3)
+    return trimmed
+
+  let inner = trimmed.slice(opening.length, trimmed.length - closingLength)
+  const firstNewline = inner.indexOf('\n')
+  if (firstNewline !== -1) {
+    const languageTag = inner.slice(0, firstNewline).trim()
+    if (languageTag && !/^[\w-]+$/.test(languageTag))
+      return trimmed
+    inner = inner.slice(firstNewline + 1)
+  }
+  else {
+    inner = inner.replace(/^[\w-]+/, '')
+  }
+  return inner.trim()
+}
 const isComposing = ref(false)
 const CHAT_WINDOW_TITLE = 'AIRI - Chat Window'
 
@@ -160,7 +205,7 @@ function handleImagineSubmit() {
   showImagineDialog.value = false
 
   toast.promise(
-    artistryStore.runArtistTask(imaginePrompt.value.trim(), chatSession.messages as any, 'assistant'),
+    artistryStore.runArtistTask(imaginePrompt.value.trim(), chatSession.messages as unknown, 'assistant'),
     {
       loading: 'Generating background image scene...',
       success: 'Scene added to Media Gallery!',
@@ -174,7 +219,6 @@ const isGroundingPreviewExpanded = useLocalStorage('airi:chat:grounding-preview-
 const isMemoriesPreviewExpanded = useLocalStorage('airi:chat:memories-preview-expanded', true)
 const isTopicsPreviewExpanded = useLocalStorage('airi:chat:topics-preview-expanded', true)
 const isScratchpadPreviewExpanded = useLocalStorage('airi:chat:scratchpad-preview-expanded', true)
-const artistryStore = useAutonomousArtistryStore()
 
 watch(
   isGroundingPreviewExpanded,
@@ -194,7 +238,7 @@ const latestDirectorScratchpad = computed(() => {
   return lastNoteWithScratchpad?.scratchpad || ''
 })
 
-const groundedMemories = ref<any[]>([])
+const groundedMemories = ref<unknown[]>([])
 
 watchDebounced(
   messageInput,
@@ -294,11 +338,7 @@ const latestTextEntries = computed(() => {
 
   const autoEntries = shortTermMemory.getCharacterBlocks(activeCardId.value)
     .map((b) => {
-      // Robust stripping of markdown code fences (``` or ~~~) with optional language tag
-      const fenceMatch = b.summary.trim().match(/^(?:`{3,}|~{3,})[\w-]*\n?([\s\S]*?)\n?(?:`{3,}|~{3,})$/)
-      const content = fenceMatch
-        ? fenceMatch[1].trim()
-        : b.summary.trim()
+      const content = stripMarkdownCodeFence(b.summary)
 
       return ({
         id: b.id,
@@ -346,10 +386,7 @@ const allTextEntries = computed(() => {
 
   const autoEntries = shortTermMemory.getCharacterBlocks(activeCardId.value)
     .map((b) => {
-      const fenceMatch = b.summary.trim().match(/^(?:`{3,}|~{3,})[\w-]*\n?([\s\S]*?)\n?(?:`{3,}|~{3,})$/)
-      const content = fenceMatch
-        ? fenceMatch[1].trim()
-        : b.summary.trim()
+      const content = stripMarkdownCodeFence(b.summary)
       return {
         id: b.id,
         type: 'auto' as const,
@@ -388,8 +425,8 @@ const allTextEntries = computed(() => {
 
 const groupedTextEntries = computed(() => {
   const entries = latestTextEntries.value
-  const groups: { type: 'single' | 'echo-group', entry?: any, items?: any[] }[] = []
-  let tempEchoGroup: any[] = []
+  const groups: { type: 'single' | 'echo-group', entry?: unknown, items?: unknown[] }[] = []
+  let tempEchoGroup: unknown[] = []
 
   entries.forEach((entry) => {
     if (entry.type === 'echo') {
@@ -451,7 +488,6 @@ const characterName = computed(() => activeCard.value?.name || 'AIRI')
 const effectiveSystemPrompt = computed(() => buildSystemPrompt(activeCard.value))
 
 const isProducerModalOpen = ref(false)
-const producerSuggestion = ref<{ type: 'producer-suggestion', choices: Array<{ title: string, message: string }>, loading?: boolean, createdAt: number } | null>(null)
 const { generateSuggestions } = useProducer()
 const lastProducerConfig = ref<{ guidance: string, contextDepth: number, count: number, shortReplies: boolean } | null>(null)
 
@@ -466,7 +502,7 @@ function handleOpenUserProfile() {
     id: 'user-profile',
     route: '#/settings/system/user-profile',
     type: 'user-profile',
-  }).catch((err: any) => {
+  }).catch((err: unknown) => {
     console.error('Failed to open user profile notice:', err)
   })
 }
@@ -499,7 +535,7 @@ async function handleProducerSubmit(payload: { guidance: string, contextDepth: n
   try {
     const choices = await generateSuggestions({
       characterName: characterName.value,
-      messages: messages.value as unknown as ChatHistoryItem[],
+      messages: messages.value,
       guidance: payload.guidance,
       contextDepth: payload.contextDepth,
       count: payload.count,
@@ -513,7 +549,7 @@ async function handleProducerSubmit(payload: { guidance: string, contextDepth: n
       createdAt: Date.now(),
     }
   }
-  catch (err) {
+  catch {
     producerSuggestion.value = null
     toast.error('Failed to generate suggestions. Please check your provider settings.')
   }
@@ -685,10 +721,10 @@ function addScreenshotAttachment(data: string, mimeType: string) {
 }
 
 async function handleScreenshotClick() {
-  console.log('[InteractiveArea] Manual screenshot capture requested via visionStore...')
+  console.info('[InteractiveArea] Manual screenshot capture requested via visionStore...')
   try {
-    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as any
-    console.log('[InteractiveArea] Capture result:', result
+    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as unknown
+    console.info('[InteractiveArea] Capture result:', result
       ? (result.error ? result.error : 'Success')
       : 'Null/Empty')
 
@@ -740,9 +776,9 @@ async function handleInternalImageAttach({ url, title }: { url: string, title: s
 }
 
 async function captureAndSendScreenshot() {
-  console.log('[InteractiveArea] Auto-send screenshot requested (shortcut) via visionStore...')
+  console.info('[InteractiveArea] Auto-send screenshot requested (shortcut) via visionStore...')
   try {
-    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as any
+    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as unknown
     if (result?.error === 'permission_denied') {
       toast.error('Permission denied. Cannot auto-send.', {
         action: {
@@ -806,20 +842,6 @@ onAfterMessageComposed(async () => {
   attachments.value = []
   producerSuggestion.value = null
 })
-
-const historyMessages = computed(() => {
-  const base = messages.value as unknown as ChatHistoryItem[]
-  if (producerSuggestion.value) {
-    return [...base, producerSuggestion.value]
-  }
-  return base
-})
-
-const hasVisibleMessages = computed(() => {
-  return messages.value.some(m => m.role === 'user' || m.role === 'assistant')
-})
-
-const isGreetMode = computed(() => !hasVisibleMessages.value && !messageInput.value.trim())
 
 watch([isGreetMode, isHistorySettled], ([greetMode, settled]) => {
   if (greetMode && settled && !waveGreetSeen.value) {
@@ -899,7 +921,7 @@ watch(messageInput, (newVal) => {
 const isSearchModalOpen = ref(false)
 const modalSearchTerm = ref('')
 const modalIsSearching = ref(false)
-const modalSearchResults = ref<any[]>([])
+const modalSearchResults = ref<unknown[]>([])
 
 function openSearchModal() {
   modalSearchTerm.value = ''
@@ -907,7 +929,7 @@ function openSearchModal() {
   isSearchModalOpen.value = true
 }
 
-let modalSearchTimeout: any = null
+let modalSearchTimeout: unknown = null
 watch(modalSearchTerm, (term) => {
   if (modalSearchTimeout)
     clearTimeout(modalSearchTimeout)
@@ -939,7 +961,7 @@ watch(modalSearchTerm, (term) => {
   }, 300)
 })
 
-function isSameSession(entry: any) {
+function isSameSession(entry: unknown) {
   if (!entry.source?.startsWith('chat:'))
     return false
   const sid = entry.source.replace('chat:', '')

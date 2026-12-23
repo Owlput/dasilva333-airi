@@ -39,7 +39,7 @@ const chat_studio = defineAsyncComponent(() => import('../components/chat/chat_s
 const chat_world = defineAsyncComponent(() => import('../components/chat/chat_world.vue'))
 
 // Active Surface Ref
-const activeSurfaceRef = ref<any>(null)
+const activeSurfaceRef = ref<unknown>(null)
 // Extract the nested interactiveAreaRef from activeSurfaceRef if available
 const interactiveAreaRef = computed(() => activeSurfaceRef.value?.interactiveAreaRef)
 
@@ -66,7 +66,7 @@ function handleOpenStudio() {
     return
   void openSettings({
     route: `/settings/airi-card?cardId=${activeCardId.value}&tab=studio`,
-  }).catch((err: any) => {
+  }).catch((err: unknown) => {
     console.error('Failed to open Studio settings:', err)
   })
 }
@@ -76,7 +76,7 @@ function handleOpenCharacterConfig() {
   const route = `/settings/airi-card/edit?id=${targetId}`
   void openSettings({
     route,
-  }).catch((err: any) => {
+  }).catch((err: unknown) => {
     console.error('Failed to open Character Config settings:', err)
   })
 }
@@ -101,14 +101,14 @@ const { data: speakingState } = useBroadcastChannel<ChatSpeakingState, ChatSpeak
 
 watch(incomingPacingMetrics, (metrics) => {
   if (metrics) {
-    console.log('[Chat:Popover] Incoming pacing metrics telemetry:', metrics)
+    console.info('[Chat:Popover] Incoming pacing metrics telemetry:', metrics)
     latestPacingMetrics.value = metrics
   }
 })
 
 watch(incomingTurnUsage, (usage) => {
   if (usage) {
-    console.log('[Chat:Popover] Incoming turn usage telemetry:', usage)
+    console.info('[Chat:Popover] Incoming turn usage telemetry:', usage)
     latestTurnUsage.value = usage
   }
 })
@@ -139,7 +139,6 @@ function handleOpenJournal() {
 
 const isRightPanelOpen = useLocalStorage('airi:chat:right-panel-open', false)
 const { width } = useWindowSize()
-const showRightPanel = computed(() => isRightPanelOpen.value && width.value >= 768 && activeSurface.value === 'messages' && isCurrentSurfaceReady.value)
 const mediaDisplayCount = ref(12)
 const rightPanelMemoriesCollapsed = useLocalStorage('airi:chat:rp-memories-collapsed', false)
 const rightPanelCurrentSceneCollapsed = useLocalStorage('airi:chat:rp-current-scene-collapsed', false)
@@ -180,7 +179,9 @@ function handleStageOffsetChange(offset: { x: number, y: number }) {
   positioningStore.setPosition(key, {
     ...current,
     x: offset.x,
-    y: stageModelRenderer.value === 'live2d' ? -offset.y : offset.y,
+    y: stageModelRenderer.value === 'live2d'
+      ? -offset.y
+      : offset.y,
   })
 }
 
@@ -203,7 +204,7 @@ onUnmounted(() => {
 
 // Nan0 Cognition Pipeline Seam
 const isNan0Active = computed(() => {
-  const airiExt = activeCard.value?.extensions?.airi as any
+  const airiExt = activeCard.value?.extensions?.airi as unknown
   const cognition = airiExt?.modules?.cognition ?? airiExt?.cognition
   const processor = cognition?.processor ?? cognition?.firstHopProcessor ?? airiExt?.firstHopProcessor
   const enabled = cognition?.enabled ?? (processor === 'local_nan0' || processor === 'nan0')
@@ -284,6 +285,7 @@ const activeSurfaceIcon = computed(() => SURFACE_ICONS[activeSurface.value] || '
 // Track loaded sub-surfaces to skip coordinator on subsequent warm visits
 const loadedSurfaces = ref<Set<string>>(new Set())
 const isCurrentSurfaceReady = computed(() => loadedSurfaces.value.has(activeSurface.value))
+const showRightPanel = computed(() => isRightPanelOpen.value && width.value >= 768 && activeSurface.value === 'messages' && isCurrentSurfaceReady.value)
 
 const coordinatorProgress = ref(15)
 const coordinatorStatus = ref('Connecting to workspace...')
@@ -323,7 +325,7 @@ onUnmounted(() => {
 })
 
 function handleSurfaceReady() {
-  console.log('[Chat:Coordinator] Surface ready signal received for:', activeSurface.value)
+  console.info('[Chat:Coordinator] Surface ready signal received for:', activeSurface.value)
   isSurfaceSignaledReady = true
   if (pendingSurfaceReadyResolver) {
     pendingSurfaceReadyResolver()
@@ -336,7 +338,7 @@ watch(
   interactiveAreaRef,
   (instance) => {
     if (instance && activeSurface.value === 'messages') {
-      console.log('[Chat:Coordinator] interactiveAreaRef detected in chat.vue')
+      console.info('[Chat:Coordinator] interactiveAreaRef detected in chat.vue')
       handleSurfaceReady()
     }
   },
@@ -517,7 +519,7 @@ function handleToggleDreamState() {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 function handleToggleDreamIntrusion() {
@@ -535,7 +537,7 @@ function handleToggleDreamIntrusion() {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 function handleToggleJournalIntrusion() {
@@ -553,7 +555,7 @@ function handleToggleJournalIntrusion() {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 function handleToggleArtistryIntrusion() {
@@ -571,7 +573,7 @@ function handleToggleArtistryIntrusion() {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 function handleToggleImageDirector() {
@@ -589,7 +591,7 @@ function handleToggleImageDirector() {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 function handleSetSpawnMode(mode: 'bg' | 'widget' | 'inline') {
@@ -606,7 +608,7 @@ function handleSetSpawnMode(mode: 'bg' | 'widget' | 'inline') {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 function handleToggleHeartbeats() {
@@ -624,7 +626,7 @@ function handleToggleHeartbeats() {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 function handleToggleScreenWatching() {
@@ -644,7 +646,12 @@ function handleToggleScreenWatching() {
           downscalePercent: 100,
           workload: 'attention-guard',
           publishToContext: true,
-          interestTags: ['antigravity', 'terminal_error', 'youtube', 'discord'],
+          interestTags: [
+            'antigravity',
+            'terminal_error',
+            'youtube',
+            'discord',
+          ],
           deferWhileSpeaking: true,
           maxPerHour: 4,
           hysteresisMinutes: 3,
@@ -654,7 +661,7 @@ function handleToggleScreenWatching() {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 // --- Active Session Info ---
@@ -674,7 +681,9 @@ const activeTimelineTag = computed(() => {
   if (!meta)
     return ''
 
-  const universe = meta.universeId && meta.universeId !== 'global' ? meta.universeId : ''
+  const universe = meta.universeId && meta.universeId !== 'global'
+    ? meta.universeId
+    : ''
   const hasCustomTitle = meta.title && meta.title !== 'Untitled Timeline'
   const title = hasCustomTitle ? meta.title : ''
 
@@ -752,7 +761,7 @@ function resolveProseBracket(tokens: number): ProseBracket {
   return PROSE_BRACKETS[0]
 }
 
-const LIMITS_REGEX = /\[TOKEN_OUTPUT_LIMITS:\s*(\d+)\][\s\S]*?- STYLE INSTRUCTION:\s*([\s\S]*?)\[\/TOKEN_OUTPUT_LIMITS\]\n*/
+const LIMITS_REGEX = /\[TOKEN_OUTPUT_LIMITS:\s*(\d+)\][\s\S]*?- STYLE INSTRUCTION:([\s\S]*?)\[\/TOKEN_OUTPUT_LIMITS\]\n*/
 
 const popoverOverrideEnabled = ref(false)
 const popoverContextWidth = ref<number | undefined>(undefined)
@@ -825,7 +834,7 @@ function saveCardGenerationSettings() {
       },
     },
     systemPrompt: updatedSystemPrompt,
-  } as any)
+  } as unknown)
 }
 
 function updateTokenLimitsInPrompt(prompt: string = '', tokens: number, prose: string): string {
@@ -836,7 +845,7 @@ You must format all outward speech to conform to the following token limit const
 - STYLE INSTRUCTION: ${prose}
 [/TOKEN_OUTPUT_LIMITS]\n\n`
 
-  if (prompt.match(LIMITS_REGEX)) {
+  if (LIMITS_REGEX.test(prompt)) {
     return prompt.replace(LIMITS_REGEX, newBlock)
   }
   return newBlock + prompt
@@ -893,7 +902,7 @@ function handleResetToDefaults() {
       },
     },
     systemPrompt: cleanedPrompt,
-  } as any)
+  } as unknown)
 }
 
 watch(isStatsPopoverOpen, (open: boolean) => {
@@ -906,6 +915,28 @@ watch(popoverOverrideEnabled, () => {
 })
 watch(popoverContextWidth, () => {
   saveCardGenerationSettings()
+})
+
+const sessionTokenCount = computed(() => {
+  let total = 0
+  for (const msg of messages.value) {
+    if (typeof msg.content === 'string') {
+      total += estimateTokens(msg.content)
+    }
+    else if (Array.isArray(msg.content)) {
+      const textOnly = msg.content
+        .map((part: unknown) => {
+          if (typeof part === 'string')
+            return part
+          if (part && typeof part === 'object' && 'text' in part && !('image_url' in part))
+            return String(part.text ?? '')
+          return ''
+        })
+        .join('')
+      total += estimateTokens(textOnly)
+    }
+  }
+  return total
 })
 
 const saturationPercent = computed(() => {
@@ -930,11 +961,15 @@ const showManageModal = ref(false)
 // List of sessions for dropdown
 const characterSessions = computed(() => {
   const cardId = activeCardId.value
-  const characterIndex = cardId ? chatSessionStore.getCharacterIndex(cardId) : null
+  const characterIndex = cardId
+    ? chatSessionStore.getCharacterIndex(cardId)
+    : null
   const indexedList = characterIndex
     ? Object.values(characterIndex.sessions).map(s => ({
         ...s,
-        messageCount: s.sessionId === activeSessionId.value ? Math.max(s.messageCount || 0, messages.value.length) : (s.messageCount || 0),
+        messageCount: s.sessionId === activeSessionId.value
+          ? Math.max(s.messageCount || 0, messages.value.length)
+          : (s.messageCount || 0),
       }))
     : []
 
@@ -982,28 +1017,6 @@ function handleOpenManage() {
 }
 
 // --- Token Calculations ---
-const sessionTokenCount = computed(() => {
-  let total = 0
-  for (const msg of messages.value) {
-    if (typeof msg.content === 'string') {
-      total += estimateTokens(msg.content)
-    }
-    else if (Array.isArray(msg.content)) {
-      const textOnly = msg.content
-        .map((part: any) => {
-          if (typeof part === 'string')
-            return part
-          if (part && typeof part === 'object' && 'text' in part && !('image_url' in part))
-            return String(part.text ?? '')
-          return ''
-        })
-        .join('')
-      total += estimateTokens(textOnly)
-    }
-  }
-  return total
-})
-
 const formattedSessionTokenCount = computed(() => formatTokenCount(sessionTokenCount.value))
 
 function formatAbbreviatedCount(num: number): string {

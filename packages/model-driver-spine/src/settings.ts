@@ -53,11 +53,15 @@ export const SPINE_FRAME_CAPS = [0, 24, 30, 60] as const
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return value && typeof value === 'object'
+    ? value as Record<string, unknown>
+    : {}
 }
 
 /** Read a stored view record into the shape this driver draws with (NaN/hand-edited values fall back). */
@@ -67,10 +71,16 @@ export function normalizeViewSettings(value: unknown): SpineViewSettings {
   const renderScale = numberOrUndefined(raw.renderScale)
   const mixDuration = numberOrUndefined(raw.mixDuration)
   return {
-    maxFps: maxFps === undefined ? DEFAULT_VIEW_SETTINGS.maxFps : Math.round(clamp(maxFps, 0, 240)),
-    renderScale: renderScale === undefined ? DEFAULT_VIEW_SETTINGS.renderScale : clamp(renderScale, 0.25, 2),
+    maxFps: maxFps === undefined
+      ? DEFAULT_VIEW_SETTINGS.maxFps
+      : Math.round(clamp(maxFps, 0, 240)),
+    renderScale: renderScale === undefined
+      ? DEFAULT_VIEW_SETTINGS.renderScale
+      : clamp(renderScale, 0.25, 2),
     // 0 is legitimate here (no cross-fade at all); the clamp floor is the floor of the format, not of taste.
-    mixDuration: mixDuration === undefined ? DEFAULT_VIEW_SETTINGS.mixDuration : clamp(mixDuration, 0, 3),
+    mixDuration: mixDuration === undefined
+      ? DEFAULT_VIEW_SETTINGS.mixDuration
+      : clamp(mixDuration, 0, 3),
   }
 }
 
@@ -79,7 +89,9 @@ export const VIEW_SETTINGS_KEY = 'settings.view'
 /** What every window currently holds for the view knobs, or `undefined` when no window has published one. */
 function liveViewSettings(store: SpineStore): SpineViewSettings | undefined {
   const value = store.sharedValue.get<unknown>(VIEW_SETTINGS_KEY)
-  return value === undefined ? undefined : normalizeViewSettings(value)
+  return value === undefined
+    ? undefined
+    : normalizeViewSettings(value)
 }
 
 /**
@@ -99,7 +111,10 @@ export function previewViewSettings(
   current: SpineViewSettings,
   patch: Partial<SpineViewSettings>,
 ): SpineViewSettings {
-  const next = normalizeViewSettings({ ...current, ...patch })
+  const next = normalizeViewSettings({
+    ...current,
+    ...patch,
+  })
   store.sharedValue.set(VIEW_SETTINGS_KEY, next)
   return next
 }

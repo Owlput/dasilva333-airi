@@ -1,7 +1,8 @@
 import { AutoTokenizer, CLIPTextModelWithProjection } from '@huggingface/transformers'
+import { errorMessageFrom } from '@moeru/std'
 
-let tokenizerPromise: Promise<any> | null = null
-let textModelPromise: Promise<any> | null = null
+let tokenizerPromise: ReturnType<typeof AutoTokenizer.from_pretrained> | null = null
+let textModelPromise: ReturnType<typeof CLIPTextModelWithProjection.from_pretrained> | null = null
 
 export async function getClipEmbedding(prompt: string, onLog?: (msg: string) => void): Promise<Float32Array> {
   const modelId = 'Xenova/clip-vit-base-patch32'
@@ -25,8 +26,8 @@ export async function getClipEmbedding(prompt: string, onLog?: (msg: string) => 
     onLog?.('CLIP embedding generated successfully.')
     return text_embeds.data as Float32Array
   }
-  catch (err: any) {
-    onLog?.(`[WARN] CLIP load/encode failed: ${err.message || String(err)}. Using zero baseline embedding fallback...`)
+  catch (err: unknown) {
+    onLog?.(`[WARN] CLIP load/encode failed: ${errorMessageFrom(err) || String(err)}. Using zero baseline embedding fallback...`)
     const fallback = new Float32Array(512)
     fallback.fill(0.1)
     return fallback

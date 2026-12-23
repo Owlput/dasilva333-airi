@@ -61,7 +61,9 @@ vi.mock('@proj-airi/inference-sdk/runtime', () => ({
   removeInferenceStatus: vi.fn(),
 }))
 
-const runMock = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+const runMock = vi.fn((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+  yield: async () => {},
+}))
 vi.mock('@proj-airi/inference-sdk/coordinator', () => ({
   getGPUCoordinator: () => ({
     requestAllocation: vi.fn(() => ({ modelId: 'test', estimatedBytes: 0 })),
@@ -87,7 +89,9 @@ vi.mock('@proj-airi/stage-shared', () => ({
 describe('background removal provider - lifecycle', () => {
   beforeEach(() => {
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -125,7 +129,10 @@ describe('background removal provider - lifecycle', () => {
 
     const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'someone/else' })
 
-    expect(result).toMatchObject({ ok: false, error: { code: 'LOAD_FAILED' } })
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'LOAD_FAILED' },
+    })
   })
 
   it('should fail processing before the model is ready without changing lifecycle state', async () => {
@@ -138,7 +145,11 @@ describe('background removal provider - lifecycle', () => {
     // Root cause: this is a node-project unit test, not Vitest browser mode.
     // Removal condition: move to a *.browser.test.ts if real ImageData (alpha
     // mask application) handling needs coverage.
-    const fakeImage = { data: new Uint8ClampedArray(4), width: 1, height: 1 } as unknown as ImageData
+    const fakeImage = {
+      data: new Uint8ClampedArray(4),
+      width: 1,
+      height: 1,
+    } as unknown as ImageData
 
     await expect(settle(provider.invoke(fakeImage, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
@@ -153,7 +164,10 @@ describe('background removal provider - lifecycle', () => {
     controller.abort('cancel preload')
 
     const result = await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: controller.signal })
-    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } })
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'CANCELLED' },
+    })
   })
 
   it('should pass the caller abort signal through to the GPU executor', async () => {
@@ -204,7 +218,10 @@ function bridgeWorker(
 
   const { context } = createContext(workerEndpoint)
   defineStreamInvokeHandler(context, backgroundRemovalLoadEvent, async function* (req) {
-    yield { kind: 'ready', info: { device: req.device } } satisfies LoadStreamItem
+    yield {
+      kind: 'ready',
+      info: { device: req.device },
+    } satisfies LoadStreamItem
   })
   defineInvokeHandler(context, backgroundRemovalProcessEvent, () => process())
 }
@@ -212,7 +229,9 @@ function bridgeWorker(
 describe('background removal provider - worker error during processing', () => {
   beforeEach(() => {
     runMock.mockClear()
-    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({ yield: async () => {} }))
+    runMock.mockImplementation((_id: string, _p: number, work: (slot: { yield: () => Promise<void> }) => Promise<unknown>) => work({
+      yield: async () => {},
+    }))
     MockWorker.instances.length = 0
   })
 
@@ -258,7 +277,11 @@ describe('background removal provider - worker error during processing', () => {
     // enough. Root cause: this is a node-project unit test, not Vitest browser
     // mode. Removal condition: move to a *.browser.test.ts if real ImageData
     // (alpha mask application) handling needs coverage.
-    const fakeImage = { data: new Uint8ClampedArray(4), width: 1, height: 1 } as unknown as ImageData
+    const fakeImage = {
+      data: new Uint8ClampedArray(4),
+      width: 1,
+      height: 1,
+    } as unknown as ImageData
     const processing = settle(provider.invoke(fakeImage, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     // Wait until the invoke has reached the (gated) worker handler so the

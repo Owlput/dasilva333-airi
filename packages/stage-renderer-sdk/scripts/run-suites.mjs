@@ -13,7 +13,7 @@ import { registerHooks } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { runAll } from './suite-assertions.mjs'
+import { runAll } from './suite-assertions'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PACKAGE_ROOT = resolve(HERE, '..')
@@ -21,10 +21,22 @@ const SOURCE = resolve(PACKAGE_ROOT, 'src')
 
 const FIXED = new Map([
   // A suite imports `vitest`; that specifier resolves to this subset, so the suite files need no edit.
-  ['vitest', resolve(HERE, 'suite-assertions.mjs')],
-  ['@proj-airi/stage-renderer-sdk', resolve(SOURCE, 'index.ts')],
-  ['@proj-airi/stage-renderer-sdk/host', resolve(SOURCE, 'host/index.ts')],
-  ['@proj-airi/stage-renderer-sdk/testing', resolve(SOURCE, 'host/testing/index.ts')],
+  [
+    'vitest',
+    resolve(HERE, 'suite-assertions.mjs'),
+  ],
+  [
+    '@proj-airi/stage-renderer-sdk',
+    resolve(SOURCE, 'index.ts'),
+  ],
+  [
+    '@proj-airi/stage-renderer-sdk/host',
+    resolve(SOURCE, 'host/index.ts'),
+  ],
+  [
+    '@proj-airi/stage-renderer-sdk/testing',
+    resolve(SOURCE, 'host/testing/index.ts'),
+  ],
 ])
 
 registerHooks({
@@ -37,7 +49,11 @@ registerHooks({
     // a directory, so only a real file is returned — otherwise Node reads it and fails with EISDIR.
     if (specifier.startsWith('.') && context.parentURL) {
       const base = fileURLToPath(new URL(specifier, context.parentURL))
-      for (const candidate of [`${base}.ts`, resolve(base, 'index.ts'), base]) {
+      for (const candidate of [
+        `${base}.ts`,
+        resolve(base, 'index.ts'),
+        base,
+      ]) {
         if (!existsSync(candidate) || !statSync(candidate).isFile())
           continue
         return { url: pathToFileURL(candidate).href, shortCircuit: true }
@@ -63,7 +79,9 @@ function discover(directory) {
 }
 
 const arguments_ = process.argv.slice(2)
-const suites = arguments_.length > 0 ? arguments_.map(file => resolve(file)) : discover(SOURCE).sort()
+const suites = arguments_.length > 0
+  ? arguments_.map(file => resolve(file))
+  : discover(SOURCE).sort()
 
 if (suites.length === 0) {
   console.error(`No *.test.ts found under ${SOURCE}`)
@@ -81,5 +99,7 @@ else {
   }
 
   console.info(`\n${suites.length} suites: ${report.passed} passed, ${report.failed.length} failed`)
-  process.exitCode = report.failed.length > 0 ? 1 : 0
+  process.exitCode = report.failed.length > 0
+    ? 1
+    : 0
 }

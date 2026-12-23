@@ -41,7 +41,9 @@ const failedImages = ref<Record<string, boolean>>({})
 
 // Container width fallback
 const effectiveWidth = computed(() => {
-  return containerWidth.value > 0 ? containerWidth.value : 750
+  return containerWidth.value > 0
+    ? containerWidth.value
+    : 750
 })
 
 // Dynamic capacity based on width
@@ -67,7 +69,11 @@ const stepX = computed(() => {
   const count = halfCount.value
   if (count <= 0)
     return 0
-  const targetRatio = w < 500 ? 0.44 : w < 800 ? 0.38 : 0.32
+  const targetRatio = w < 500
+    ? 0.44
+    : w < 800
+      ? 0.38
+      : 0.32
   const ideal = (w * targetRatio) / count
   return Math.round(Math.max(110, Math.min(ideal, 200)))
 })
@@ -179,9 +185,15 @@ const visibleSlots = computed<VisibleSlot[]>(() => {
 
 function getSlotStyle(offset: number): CSSProperties {
   const abs = Math.abs(offset)
-  const x = offset * stepX.value + (isDragging.value ? dragDeltaX.value * 0.35 : 0)
-  const scale = abs === 0 ? 1.08 : Math.max(0.55, 0.88 - (abs - 1) * 0.14)
-  const opacity = abs === 0 ? 1 : Math.max(0.35, 0.78 - (abs - 1) * 0.20)
+  const x = offset * stepX.value + (isDragging.value
+    ? dragDeltaX.value * 0.35
+    : 0)
+  const scale = abs === 0
+    ? 1.08
+    : Math.max(0.55, 0.88 - (abs - 1) * 0.14)
+  const opacity = abs === 0
+    ? 1
+    : Math.max(0.35, 0.78 - (abs - 1) * 0.20)
   const zIndex = 30 - abs * 5
 
   return {
@@ -228,7 +240,9 @@ function onWheel(e: WheelEvent) {
   if (now - lastWheelTime.value < 220)
     return
 
-  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+    ? e.deltaX
+    : e.deltaY
   if (Math.abs(delta) > 18) {
     lastWheelTime.value = now
     if (delta > 0)

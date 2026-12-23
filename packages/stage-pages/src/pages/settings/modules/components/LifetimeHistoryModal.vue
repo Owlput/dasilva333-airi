@@ -21,7 +21,7 @@ const chunks = computed(() => artifact.value?.chunkSummaries || [])
 
 const selectedChunkIndex = ref(0)
 
-function getChunkPreview(chunk: any) {
+function getChunkPreview(chunk: unknown) {
   if (typeof chunk === 'string')
     return chunk.slice(0, 50)
   if (typeof chunk === 'object' && chunk !== null) {
@@ -34,7 +34,9 @@ function getChunkPreview(chunk: any) {
     const keys = Object.keys(chunk)
     if (keys.length > 0) {
       const firstVal = chunk[keys[0]]
-      return Array.isArray(firstVal) ? (firstVal[0] || 'Empty category') : String(firstVal).slice(0, 50)
+      return Array.isArray(firstVal)
+        ? (firstVal[0] || 'Empty category')
+        : String(firstVal).slice(0, 50)
     }
   }
   return 'Relational foundation'
@@ -45,6 +47,7 @@ function close() {
 }
 
 async function handleResynthesize() {
+  // eslint-disable-next-line no-alert -- Migrating destructive confirmations to AlertDialog is out of scope.
   if (confirm('This will skip the history collection phase and re-run the synthesis and distillation based on these chunks. Proceed?')) {
     await lifetimeStore.reprovisionFromChunks(props.characterId, 'global', 2, artifact.value?.metadata?.targetTokens) // Default 2s interval
   }

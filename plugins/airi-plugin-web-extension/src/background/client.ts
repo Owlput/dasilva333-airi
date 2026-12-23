@@ -2,6 +2,7 @@ import type { AnnounceV1, ContextUpdate } from '@proj-airi/server-sdk'
 
 import type { ExtensionSettings, ExtensionStatus, PageContextPayload, SubtitlePayload, VideoContextPayload } from '../shared/types'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Client, ContextUpdateStrategy } from '@proj-airi/server-sdk'
 import { nanoid } from 'nanoid'
 
@@ -32,7 +33,9 @@ function createIdentity() {
     kind: 'plugin' as const,
     plugin: {
       id: PLUGIN_NAME,
-      version: typeof packageJSON.version === 'string' ? packageJSON.version : undefined,
+      version: typeof packageJSON.version === 'string'
+        ? packageJSON.version
+        : undefined,
     },
     id: nanoid(),
     labels: {
@@ -76,7 +79,7 @@ export async function ensureClient(state: ClientState, settings: ExtensionSettin
     autoReconnect: true,
     onError: (error) => {
       state.connected = false
-      state.lastError = error instanceof Error ? error.message : String(error)
+      state.lastError = errorMessageFrom(error) ?? (String(error))
     },
     onClose: () => {
       state.connected = false
@@ -92,7 +95,7 @@ export async function ensureClient(state: ClientState, settings: ExtensionSettin
   }
   catch (error) {
     state.connected = false
-    state.lastError = error instanceof Error ? error.message : String(error)
+    state.lastError = errorMessageFrom(error) ?? (String(error))
   }
 }
 
@@ -178,7 +181,9 @@ export function handleVideoContext(
   if (settings.sendSparkNotify && options?.notify !== false && payload.title) {
     sendSparkNotify(state, {
       headline,
-      note: payload.channel ? `Channel: ${payload.channel}` : undefined,
+      note: payload.channel
+        ? `Channel: ${payload.channel}`
+        : undefined,
       payload: {
         site: payload.site,
         url: payload.url,
@@ -198,11 +203,17 @@ export function handleVideoContext(
     lane: 'web:video',
     text: [
       headline,
-      payload.channel ? `Channel: ${payload.channel}.` : undefined,
-      payload.currentTimeSec != null
-        ? `Progress: ${Math.floor(payload.currentTimeSec)}s${payload.durationSec ? ` / ${Math.floor(payload.durationSec)}s` : ''}.`
+      payload.channel
+        ? `Channel: ${payload.channel}.`
         : undefined,
-      payload.url ? `URL: ${payload.url}.` : undefined,
+      payload.currentTimeSec != null
+        ? `Progress: ${Math.floor(payload.currentTimeSec)}s${payload.durationSec
+          ? ` / ${Math.floor(payload.durationSec)}s`
+          : ''}.`
+        : undefined,
+      payload.url
+        ? `URL: ${payload.url}.`
+        : undefined,
     ].filter(Boolean).join(' '),
     metadata: {
       source: 'web-extension',

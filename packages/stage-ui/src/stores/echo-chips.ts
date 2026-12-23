@@ -1,5 +1,6 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
+import type { LayeredSearchResult } from '../libs/search/layered-memory'
 import type { ChatHistoryItem } from '../types/chat'
 import type { DreamMoodShift, EchoChip, EchoChipType, PCLClaim } from '../types/echo-chip'
 
@@ -30,7 +31,12 @@ const ClaimSchema = v.object({
   subject: v.string(),
   predicate: v.string(),
   object: v.string(),
-  action: v.picklist(['new', 'reinforce', 'update', 'invalidate']),
+  action: v.picklist([
+    'new',
+    'reinforce',
+    'update',
+    'invalidate',
+  ]),
   date: v.optional(v.string()),
 })
 
@@ -76,7 +82,26 @@ function sanitizeChatContent(text: string) {
     .trim()
 }
 
-function extractPartText(part: any): string {
+interface MessageContentPart {
+  text?: unknown
+  input?: unknown
+  output?: unknown
+}
+
+interface EchoHistoricalSearchResult extends LayeredSearchResult {
+  date?: string
+  observed_text?: string
+  fact?: string
+  layer?: string
+}
+
+interface RawArtifacts {
+  pills?: Array<Record<string, unknown>>
+  claims?: Array<Record<string, unknown>>
+  mood_shift?: Record<string, unknown>
+}
+
+function extractPartText(part: MessageContentPart | string | null | undefined): string {
   if (!part)
     return ''
   if (typeof part === 'string')
@@ -91,14 +116,14 @@ function extractPartText(part: any): string {
 }
 
 function extractMessageText(message: ChatHistoryItem): string {
-  if (message.role === 'assistant' && Array.isArray((message as any).slices)) {
-    const sliceText = (message as any).slices.filter((slice: any) => slice?.type === 'text' && typeof slice.text === 'string').map((slice: any) => slice.text).join(' ')
+  if (message.role === 'assistant' && Array.isArray(message.slices)) {
+    const sliceText = message.slices.filter(slice => slice.type === 'text' && typeof slice.text === 'string').map(slice => slice.type === 'text' ? slice.text : '').join(' ')
 
     if (sliceText.trim())
       return sanitizeChatContent(sliceText)
   }
 
-  const content = (message as any).content
+  const content = message.content
   if (typeof content === 'string')
     return sanitizeChatContent(content)
 
@@ -109,7 +134,7 @@ function extractMessageText(message: ChatHistoryItem): string {
   return ''
 }
 
-function normalizeChipType(input: any): EchoChipType {
+function normalizeChipType(input: unknown): EchoChipType {
   const raw = String(input || '').toLowerCase().trim()
   if (!raw)
     return 'flavor'
@@ -164,7 +189,9 @@ export const useEchoesStore = defineStore('echo-chips', () => {
         date: c.date,
         content: c.content,
         type: (c.type || 'flavor') as EchoChipType,
-        relevanceScore: typeof c.relevanceScore === 'number' ? c.relevanceScore : 0.8,
+        relevanceScore: typeof c.relevanceScore === 'number'
+          ? c.relevanceScore
+          : 0.8,
         evidenceIndices: c.evidenceIndices || [],
         citedText: c.citedText || [],
         claims: c.claims || [],
@@ -215,7 +242,9 @@ export const useEchoesStore = defineStore('echo-chips', () => {
           ? (chatSessionStore.getCharacterIndex(characterId)?.activeSessionId || chatSessionStore.activeSessionId)
           : chatSessionStore.activeSessionId)
     const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
-    const resolvedUniverseId = options?.universeId !== undefined ? options.universeId : (activeSessionMeta?.universeId || 'global')
+    const resolvedUniverseId = options?.universeId !== undefined
+      ? options.universeId
+      : (activeSessionMeta?.universeId || 'global')
 
     const toTimestamp = options?.toTimestamp ?? Date.now()
     const fromTimestamp = options?.fromTimestamp ?? Math.max(0, toTimestamp - (options?.fallbackLookbackMs ?? DEFAULT_FIRST_DREAM_LOOKBACK_MS))
@@ -234,7 +263,9 @@ export const useEchoesStore = defineStore('echo-chips', () => {
         if (message.role !== 'user' && message.role !== 'assistant')
           continue
 
-        const createdAt = typeof message.createdAt === 'number' ? message.createdAt : session.meta.updatedAt
+        const createdAt = typeof message.createdAt === 'number'
+          ? message.createdAt
+          : session.meta.updatedAt
         if (createdAt <= fromTimestamp || createdAt > toTimestamp)
           continue
 
@@ -289,8 +320,12 @@ export const useEchoesStore = defineStore('echo-chips', () => {
             ? (chatSessionStore.getCharacterIndex(characterId)?.activeSessionId || chatSessionStore.activeSessionId)
             : chatSessionStore.activeSessionId)
       const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
-      const resolvedUniverseId = options?.universeId !== undefined ? options.universeId : (activeSessionMeta?.universeId || 'global')
-      const resolvedSessionId = options?.sessionId !== undefined ? options.sessionId : activeSessionId
+      const resolvedUniverseId = options?.universeId !== undefined
+        ? options.universeId
+        : (activeSessionMeta?.universeId || 'global')
+      const resolvedSessionId = options?.sessionId !== undefined
+        ? options.sessionId
+        : activeSessionId
 
       let historicalAnchors: Array<{ id: string, layer: string, date: string, text: string }> = []
       try {
@@ -298,17 +333,19 @@ export const useEchoesStore = defineStore('echo-chips', () => {
         if (turnQuery) {
           const searchResults = await layeredMemory.search(turnQuery, 6, characterId, {
             universeId: resolvedUniverseId,
-          })
+          }) as EchoHistoricalSearchResult[]
           if (Array.isArray(searchResults)) {
             historicalAnchors = searchResults
-              .filter((res: any) => {
-                const resTime = res.timestamp || (res.date ? new Date(res.date).getTime() : 0)
+              .filter((res) => {
+                const resTime = res.timestamp || (res.date
+                  ? new Date(res.date).getTime()
+                  : 0)
                 if (resTime >= earliestWindowTime && resTime <= latestWindowTime)
                   return false
                 return true
               })
               .slice(0, 3)
-              .map((res: any) => ({
+              .map(res => ({
                 id: res.id,
                 layer: res.layer || 'memory',
                 date: res.date || 'Historical',
@@ -325,7 +362,9 @@ export const useEchoesStore = defineStore('echo-chips', () => {
       const lines: string[] = []
       windowMessages.forEach((message, index) => {
         const iso = new Date(message.createdAt).toISOString()
-        const speaker = message.role === 'user' ? 'User' : card.name
+        const speaker = message.role === 'user'
+          ? 'User'
+          : card.name
         lines.push(`Line ${index}: [${iso}] ${speaker}: ${message.content}`)
       })
 
@@ -380,37 +419,51 @@ Output a JSON object with "pills", "claims", and "mood_shift".
         throw new Error(`Failed to resolve provider instance for "${providerId}".`)
 
       const res = await llmStore.generateObject(modelId, provider, {
-        messages: [{ role: 'user', content: prompt }],
+        messages: [
+          { role: 'user', content: prompt },
+        ],
         schema: ArtifactsSchema,
-        normalize: (parsed: any) => {
-          if (Array.isArray(parsed.pills)) {
-            parsed.pills = parsed.pills.map((p: any) => ({
+        normalize: (parsed: unknown) => {
+          const raw = parsed as RawArtifacts
+          if (Array.isArray(raw.pills)) {
+            raw.pills = raw.pills.map(p => ({
               ...p,
               content: p.content || p.pill || p.text || 'Untitled',
               type: normalizeChipType(p.type || p.category || (p.mood ? 'mood' : 'flavor')),
-              relevanceScore: typeof p.relevanceScore === 'number' ? p.relevanceScore : 0.8,
+              relevanceScore: typeof p.relevanceScore === 'number'
+                ? p.relevanceScore
+                : 0.8,
               evidence_indices: Array.isArray(p.evidence_indices)
                 ? p.evidence_indices.filter((value: unknown) => typeof value === 'number')
                 : [],
             }))
           }
-          if (Array.isArray(parsed.claims)) {
-            parsed.claims = parsed.claims.map((c: any) => ({
+          if (Array.isArray(raw.claims)) {
+            raw.claims = raw.claims.map(c => ({
               subject: String(c.subject || '').trim() || 'Unknown',
               predicate: String(c.predicate || '').trim() || 'related_to',
               object: String(c.object || '').trim() || 'Unknown',
-              action: ['new', 'reinforce', 'update', 'invalidate'].includes(c.action) ? c.action : 'new',
-              date: c.date ? String(c.date) : undefined,
+              action: typeof c.action === 'string'
+                && ['new', 'reinforce', 'update', 'invalidate'].includes(c.action)
+                ? c.action
+                : 'new',
+              date: c.date
+                ? String(c.date)
+                : undefined,
             }))
           }
-          if (parsed.mood_shift && typeof parsed.mood_shift === 'object') {
-            parsed.mood_shift = {
-              valence: typeof parsed.mood_shift.valence === 'number' ? Math.max(-1, Math.min(1, parsed.mood_shift.valence)) : 0,
-              arousal: typeof parsed.mood_shift.arousal === 'number' ? Math.max(-1, Math.min(1, parsed.mood_shift.arousal)) : 0,
-              sentiment: String(parsed.mood_shift.sentiment || 'neutral').trim(),
+          if (raw.mood_shift && typeof raw.mood_shift === 'object') {
+            raw.mood_shift = {
+              valence: typeof raw.mood_shift.valence === 'number'
+                ? Math.max(-1, Math.min(1, raw.mood_shift.valence))
+                : 0,
+              arousal: typeof raw.mood_shift.arousal === 'number'
+                ? Math.max(-1, Math.min(1, raw.mood_shift.arousal))
+                : 0,
+              sentiment: String(raw.mood_shift.sentiment || 'neutral').trim(),
             }
           }
-          return parsed
+          return raw
         },
       })
 
@@ -419,10 +472,14 @@ Output a JSON object with "pills", "claims", and "mood_shift".
       const anchorTimestamp = options?.toTimestamp ?? windowMessages[windowMessages.length - 1]?.createdAt ?? now
       const anchorDate = new Date(anchorTimestamp).toISOString().slice(0, 10)
 
-      const parsedClaims: PCLClaim[] = Array.isArray(res.claims) ? res.claims : []
-      const parsedMoodShift: DreamMoodShift | undefined = res.mood_shift && typeof res.mood_shift === 'object' ? res.mood_shift : undefined
+      const parsedClaims: PCLClaim[] = Array.isArray(res.claims)
+        ? res.claims
+        : []
+      const parsedMoodShift: DreamMoodShift | undefined = res.mood_shift && typeof res.mood_shift === 'object'
+        ? res.mood_shift
+        : undefined
 
-      const newChips: EchoChip[] = res.pills.map((p: any) => {
+      const newChips: EchoChip[] = res.pills.map((p) => {
         const citedText = (p.evidence_indices || [])
           .map((idx: number) => lines[idx])
           .filter(Boolean)
@@ -445,16 +502,19 @@ Output a JSON object with "pills", "claims", and "mood_shift".
         }
       })
 
-      await persist([...newChips, ...chips.value])
+      await persist([
+        ...newChips,
+        ...chips.value,
+      ])
 
       return newChips
     }
     catch (err) {
-      console.group('Echo Synthesis Critical Failure')
+      console.info('Echo Synthesis Critical Failure')
       console.error('Error Object:', err)
       if (err instanceof Error)
         console.error('Stack:', err.stack)
-      console.groupEnd()
+      console.info()
       throw err
     }
     finally {

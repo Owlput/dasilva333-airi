@@ -50,7 +50,9 @@ function memoryStore() {
     },
     getBytes: (key: string) => {
       const value = values.get(key)
-      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+      return Promise.resolve(value instanceof Uint8Array
+        ? value
+        : undefined)
     },
     setBytes: async (key: string, bytes: Uint8Array) => {
       values.set(key, bytes)
@@ -59,11 +61,17 @@ function memoryStore() {
       values.delete(key)
       return Promise.resolve()
     },
-    keys: () => Promise.resolve([...values.keys()]),
+    keys: () => Promise.resolve([
+      ...values.keys(),
+    ]),
     watch: () => () => {},
   }
   const sharedValue = createDriverSharedValue(createDriverSharedValueHub(), DRIVER)
-  return { storage, sharedValue, dump: () => Object.fromEntries(values) }
+  return {
+    storage,
+    sharedValue,
+    dump: () => Object.fromEntries(values),
+  }
 }
 
 describe('live2d view settings', () => {
@@ -97,9 +105,15 @@ describe('live2d view settings', () => {
     expect(normalizeViewSettings({}).eyeOffset).toEqual({ x: 0, y: 0 })
     expect(normalizeViewSettings({ eyeOffset: 'view' }).eyeOffset).toEqual({ x: 0, y: 0 })
     // A hand-edited axis loses only itself, and an offset outside the drawing is a typo rather than an intent.
-    expect(normalizeViewSettings({ eyeOffset: { x: 12, y: 'up' } }).eyeOffset).toEqual({ x: 12, y: 0 })
-    expect(normalizeViewSettings({ eyeOffset: { x: 900, y: -900 } }).eyeOffset).toEqual({ x: 100, y: -100 })
-    expect(normalizeViewSettings({ eyeOffset: { x: Number.NaN, y: 3 } }).eyeOffset).toEqual({ x: 0, y: 3 })
+    expect(normalizeViewSettings({
+      eyeOffset: { x: 12, y: 'up' },
+    }).eyeOffset).toEqual({ x: 12, y: 0 })
+    expect(normalizeViewSettings({
+      eyeOffset: { x: 900, y: -900 },
+    }).eyeOffset).toEqual({ x: 100, y: -100 })
+    expect(normalizeViewSettings({
+      eyeOffset: { x: Number.NaN, y: 3 },
+    }).eyeOffset).toEqual({ x: 0, y: 3 })
   })
 
   it('clamps the two numbers and rounds a frame cap', () => {
@@ -151,7 +165,9 @@ describe('live2d view settings', () => {
     const live = previewViewSettings(store, { ...DEFAULT_VIEW_SETTINGS, maxFps: 30 }, { maxFps: 60 })
 
     expect(await readViewSettings(store)).toEqual(live)
-    expect(store.dump()).toEqual({ [VIEW_SETTINGS_KEY]: { ...DEFAULT_VIEW_SETTINGS, maxFps: 30 } })
+    expect(store.dump()).toEqual({
+      [VIEW_SETTINGS_KEY]: { ...DEFAULT_VIEW_SETTINGS, maxFps: 30 },
+    })
   })
 })
 
@@ -202,7 +218,10 @@ describe('live2d per-model parameters', () => {
 
 describe('live2d settings layout', () => {
   it('namespaces every key with dots and no slash', () => {
-    const keys = [VIEW_SETTINGS_KEY, modelParametersKey('model_1')]
+    const keys = [
+      VIEW_SETTINGS_KEY,
+      modelParametersKey('model_1'),
+    ]
 
     expect(keys).toEqual(['settings.view', 'settings.model.model_1.parameters'])
     for (const key of keys)

@@ -620,8 +620,10 @@ export function createSpeechPipeline<TAudio>(options: SpeechPipelineOptions<TAud
     interrupt,
     stopAll,
     on<K extends SpeechPipelineEventName>(event: K, listener: SpeechPipelineEvents<TAudio>[K]) {
-      return context.on(speechPipelineEventMap[event] as Eventa<any>, (payload) => {
-        listener(payload?.body ?? payload)
+      // TypeScript cannot call the generic union of listener signatures directly.
+      const typedListener = listener as unknown as (payload: SpeechPipelineEvents<TAudio>[K]) => void
+      return context.on(speechPipelineEventMap[event] as Eventa<unknown>, (payload) => {
+        typedListener((payload?.body ?? payload) as SpeechPipelineEvents<TAudio>[K])
       })
     },
   }

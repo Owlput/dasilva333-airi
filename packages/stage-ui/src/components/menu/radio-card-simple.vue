@@ -9,9 +9,9 @@ defineProps<{
 }>()
 
 defineSlots<{
-  topRight?: any
-  bottomRight?: any
-  title?: any
+  topRight?: unknown
+  bottomRight?: unknown
+  title?: unknown
 }>()
 
 const modelValue = defineModel<string>({ required: true })
@@ -46,7 +46,7 @@ const modelValue = defineModel<string>({ required: true })
     >
     <div
       class="radio-circle relative size-5 shrink-0 rounded-full"
-      border="2 solid neutral-300 dark:neutral-600"
+      border="2 neutral-300 solid dark:neutral-600"
       transition="all duration-200 ease-in-out"
     >
       <div

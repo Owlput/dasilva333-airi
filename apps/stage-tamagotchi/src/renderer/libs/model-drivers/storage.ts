@@ -110,7 +110,9 @@ export function createUnstoragePort(backend: UnstorageLike, options: UnstoragePo
    * `model/x` from a double), and both fall through unchanged.
    */
   const fromBackendKey = (key: string) => {
-    let rest = key.startsWith(namespace) ? key.slice(namespace.length) : key
+    let rest = key.startsWith(namespace)
+      ? key.slice(namespace.length)
+      : key
     if (driverBase && rest.startsWith(`${driverBase}:`))
       rest = rest.slice(driverBase.length + 1)
     return rest.replace(/:/g, '/')
@@ -120,7 +122,9 @@ export function createUnstoragePort(backend: UnstorageLike, options: UnstoragePo
     async get<T>(key: string) {
       const value = await backend.getItem<T>(toBackendKey(key))
       // `unstorage` says `null` for "absent"; the port says `undefined`, because a stored `null` is a value.
-      return value === null ? undefined : value
+      return value === null
+        ? undefined
+        : value
     },
 
     async set<T>(key: string, value: T) {
@@ -139,7 +143,9 @@ export function createUnstoragePort(backend: UnstorageLike, options: UnstoragePo
       const value = await backend.getItemRaw<unknown>(toBackendKey(key))
       // A key an older release wrote as a base64 string is not bytes. Answering `undefined` is what lets the driver
       // fall back to its own decoder; answering the string would put a `string` where the contract promises an array.
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
 
     async setBytes(key: string, bytes: Uint8Array) {

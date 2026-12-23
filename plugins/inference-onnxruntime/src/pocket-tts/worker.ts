@@ -19,6 +19,15 @@ let activeLanguage = 'english_2026-04'
 // Cached HF token from the load handler; reused by generate for gated preset fetches
 let activeHfToken = ''
 
+interface PocketProgress {
+  phase?: string
+  percent?: number
+  message?: string
+  fileName?: string
+  fileIndex?: number
+  fileCount?: number
+}
+
 // NOTICE: normalize the language identifier once here — the provider config surfaces
 // both bare codes ('english') and model ids ('english_2026-04'), and everything
 // downstream (OPFS reads, gated voice fetch) needs the canonical bundle folder name.
@@ -50,17 +59,19 @@ defineStreamInvokeHandler(context, pocketTtsLoadEvent, toStreamHandler<LoadModel
 
   console.info(`[Pocket Worker] Load model request received for language/model: "${activeLanguage}"`)
 
-  const onProgress = (p: any) => {
+  const onProgress = (p: PocketProgress) => {
     console.info(`[Pocket Worker] Download progress: ${p.message} (${p.percent || 0}%)`)
     emit({
       kind: 'progress',
       payload: {
-        phase: p.phase || 'download',
-        percent: p.percent || (p.fileCount ? Math.round((p.fileIndex / p.fileCount) * 100) : 0),
+        phase: 'download',
+        percent: p.percent || (p.fileCount
+          ? Math.round(((p.fileIndex ?? 0) / p.fileCount) * 100)
+          : 0),
         message: p.message || '',
         file: p.fileName || '',
-        loaded: p.fileIndex || 0,
-        total: p.fileCount || 0,
+        loaded: p.fileIndex ?? 0,
+        total: p.fileCount ?? 0,
       },
     })
   }
@@ -111,7 +122,14 @@ defineStreamInvokeHandler(context, pocketTtsGenerateEvent, toStreamHandler<Pocke
   const { text, voiceId, promptAudioWaveform, predefinedVoiceName, hfToken } = payload
   const effectiveHfToken = hfToken || activeHfToken
   const voiceCacheKey = `${activeLanguage}:${voiceId}`
-  console.info('[Pocket Worker] Generate request:', { voiceId, textLength: text.length, hasWaveform: !!promptAudioWaveform, hasCachedEmbedding: !!payload.promptVoiceEmbedding, predefinedVoiceName, hasHfToken: !!effectiveHfToken })
+  console.info('[Pocket Worker] Generate request:', {
+    voiceId,
+    textLength: text.length,
+    hasWaveform: !!promptAudioWaveform,
+    hasCachedEmbedding: !!payload.promptVoiceEmbedding,
+    predefinedVoiceName,
+    hasHfToken: !!effectiveHfToken,
+  })
 
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError')
@@ -139,7 +157,9 @@ defineStreamInvokeHandler(context, pocketTtsGenerateEvent, toStreamHandler<Pocke
 
   // Custom voice path: IndexedDB-cached embedding > worker cache > fresh encode
   let voiceEmbedding = payload.promptVoiceEmbedding
-    ?? (cachedVoice?.key === voiceCacheKey ? cachedVoice.embedding : undefined)
+    ?? (cachedVoice?.key === voiceCacheKey
+      ? cachedVoice.embedding
+      : undefined)
 
   if (!voiceEmbedding && promptAudioWaveform) {
     console.info('[Pocket Worker] Encoding reference waveform through Mimi encoder (24kHz mono)...')

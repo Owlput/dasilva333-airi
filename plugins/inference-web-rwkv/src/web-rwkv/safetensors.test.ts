@@ -78,8 +78,16 @@ describe('readSafetensorsHeader', () => {
   it('parses tensor entries and the data-block start, dropping __metadata__', () => {
     const head = makeHeader({
       '__metadata__': { format: 'pt' },
-      'emb.weight': { dtype: 'BF16', shape: [4, 2], data_offsets: [0, 16] },
-      'blocks.0.att.key.weight': { dtype: 'BF16', shape: [2, 2], data_offsets: [16, 24] },
+      'emb.weight': {
+        dtype: 'BF16',
+        shape: [4, 2],
+        data_offsets: [0, 16],
+      },
+      'blocks.0.att.key.weight': {
+        dtype: 'BF16',
+        shape: [2, 2],
+        data_offsets: [16, 24],
+      },
     })
 
     const parsed = readSafetensorsHeader(head)
@@ -92,7 +100,13 @@ describe('readSafetensorsHeader', () => {
   })
 
   it('throws when the buffer does not cover the full header', () => {
-    const head = makeHeader({ 'emb.weight': { dtype: 'F16', shape: [1], data_offsets: [0, 2] } })
+    const head = makeHeader({
+      'emb.weight': {
+        dtype: 'F16',
+        shape: [1],
+        data_offsets: [0, 2],
+      },
+    })
     expect(() => readSafetensorsHeader(head.subarray(0, head.byteLength - 4))).toThrow(/exceeds the provided buffer/)
   })
 })
@@ -197,14 +211,32 @@ describe('orientAdapterMatrix', () => {
 describe('countRwkvLayers', () => {
   it('counts layers from the highest blocks.<n> index', () => {
     const tensors = {
-      'emb.weight': { dtype: 'F16', shape: [1], data_offsets: [0, 2] as [number, number] },
-      'blocks.0.att.key.weight': { dtype: 'F16', shape: [1], data_offsets: [2, 4] as [number, number] },
-      'blocks.2.ffn.key.weight': { dtype: 'F16', shape: [1], data_offsets: [4, 6] as [number, number] },
+      'emb.weight': {
+        dtype: 'F16',
+        shape: [1],
+        data_offsets: [0, 2] as [number, number],
+      },
+      'blocks.0.att.key.weight': {
+        dtype: 'F16',
+        shape: [1],
+        data_offsets: [2, 4] as [number, number],
+      },
+      'blocks.2.ffn.key.weight': {
+        dtype: 'F16',
+        shape: [1],
+        data_offsets: [4, 6] as [number, number],
+      },
     }
     expect(countRwkvLayers(tensors)).toBe(3)
   })
 
   it('returns 0 when there are no block tensors', () => {
-    expect(countRwkvLayers({ 'head.weight': { dtype: 'F16', shape: [1], data_offsets: [0, 2] } })).toBe(0)
+    expect(countRwkvLayers({
+      'head.weight': {
+        dtype: 'F16',
+        shape: [1],
+        data_offsets: [0, 2],
+      },
+    })).toBe(0)
   })
 })

@@ -1,11 +1,11 @@
+import fs from 'node:fs'
 /**
  * Cross-platform live desktop screen capture engine for Attention Ecology harness.
  * Supports macOS (screencapture), Windows (PowerShell GDI BitBlt), and Linux (import/scrot/grim/maim).
  */
-
-import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 
 import { execFileSync, execSync } from 'node:child_process'
 
@@ -133,8 +133,12 @@ if (-not ([System.Management.Automation.PSTypeName]'WinCap').Type) {
 
       return { success: false, method: 'Generic', error: `Unsupported platform: ${process.platform}` }
     }
-    catch (err: any) {
-      return { success: false, method: this.getMethodName(), error: err.message || String(err) }
+    catch (err: unknown) {
+      return {
+        success: false,
+        method: this.getMethodName(),
+        error: err.message || String(err),
+      }
     }
   }
 

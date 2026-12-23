@@ -21,6 +21,12 @@ import { useAiriCardStore } from '../../stores/modules'
 import { useSettings } from '../../stores/settings'
 import { StickerStack } from '../scenarios/stickers'
 
+interface SceneDisplayInfo {
+  isPrimary?: boolean
+  bounds?: { x?: number, y?: number, width?: number, height?: number }
+  size?: { width?: number, height?: number }
+}
+
 const props = withDefaults(defineProps<{
   paused?: boolean
   focusAt: { x: number, y: number }
@@ -41,7 +47,7 @@ const props = withDefaults(defineProps<{
   activeMonitor?: number
   radialMenuEnabled?: boolean
   draggable?: boolean
-  displays?: any[]
+  displays?: SceneDisplayInfo[]
 }>(), {
   paused: false,
   scale: 1,
@@ -97,7 +103,9 @@ const driverId = computed(() => avatar.read.value?.binding?.driverId)
 /** The pair the mount is addressed with; a stable object, so an unrelated card write cannot re-send the load. */
 const driverModelKey = computed(() => {
   const binding = avatar.read.value?.binding
-  return binding ? `${binding.driverId}\u0000${binding.modelId}\u0000${binding.profileId}` : ''
+  return binding
+    ? `${binding.driverId}\u0000${binding.modelId}\u0000${binding.profileId}`
+    : ''
 })
 const driverModel = ref<{ modelId: string, profileId: string } | null>(null)
 const driverPickerOpen = ref(false)
@@ -105,7 +113,9 @@ const driverPickerOpen = ref(false)
 // Keyed by the pair: `MountHost` watches `model` by identity and would re-send the load otherwise.
 watch(driverModelKey, () => {
   const binding = avatar.read.value?.binding
-  driverModel.value = binding ? { modelId: binding.modelId, profileId: binding.profileId } : null
+  driverModel.value = binding
+    ? { modelId: binding.modelId, profileId: binding.profileId }
+    : null
 }, { immediate: true })
 
 /** A mount's readiness is the stage's mounted state, whichever renderer drew the character. */
@@ -168,7 +178,9 @@ async function captureFrame(): Promise<Blob | null> {
   const model = driverModel.value
   if (adapter && driver && model) {
     const sent = await adapter.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.HOST,
       override: true,
       // This window's own stage mount: another window's stage must not answer a selfie.

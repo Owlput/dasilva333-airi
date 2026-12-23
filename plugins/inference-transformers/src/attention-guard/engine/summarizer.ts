@@ -13,6 +13,7 @@ import type { InferenceDevice } from '@proj-airi/inference-sdk/contract'
 import type { SalienceLabel } from './vision'
 
 import { AutoProcessor, AutoTokenizer, Moondream1ForConditionalGeneration, RawImage } from '@huggingface/transformers'
+import { errorMessageFrom } from '@moeru/std'
 
 import { disposeTensors } from './vision'
 
@@ -25,10 +26,20 @@ const WINDOW_LABELS: Record<SalienceLabel, string> = {
   video_player: 'Browser (video player)',
 }
 
-let captionModelPromise: Promise<{ model: any, processor: any, tokenizer: any }> | null = null
+type CaptionModel = Awaited<ReturnType<typeof Moondream1ForConditionalGeneration.from_pretrained>>
+type CaptionProcessor = Awaited<ReturnType<typeof AutoProcessor.from_pretrained>>
+type CaptionTokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>
+
+interface CaptionStage {
+  model: CaptionModel
+  processor: CaptionProcessor
+  tokenizer: CaptionTokenizer
+}
+
+let captionModelPromise: Promise<CaptionStage> | null = null
 let numImageTokens: number | null = null
 
-async function loadCaptioner(device: InferenceDevice, progressCallback?: (progress: any) => void): Promise<{ model: any, processor: any, tokenizer: any }> {
+async function loadCaptioner(device: InferenceDevice, progressCallback?: (progress: unknown) => void): Promise<CaptionStage> {
   const model = await Moondream1ForConditionalGeneration.from_pretrained(VLM_MODEL_ID, {
     device,
     dtype: { embed_tokens: 'fp32', vision_encoder: 'q8', decoder_model_merged: 'q4' },
@@ -48,10 +59,10 @@ export async function generateCaption(
   device: InferenceDevice,
 ): Promise<{ caption: string, ms: number } | null> {
   let image: RawImage | null = null
-  let visionInputs: any = null
-  let textInputs: any = null
-  let feat: any = null
-  let output: any = null
+  let visionInputs: Awaited<ReturnType<CaptionProcessor>> | null = null
+  let textInputs: Awaited<ReturnType<CaptionTokenizer>> | null = null
+  let feat: { image_features: { dims: number[] } } | null = null
+  let output: Awaited<ReturnType<CaptionModel['generate']>> | null = null
 
   try {
     if (!captionModelPromise)
@@ -65,8 +76,9 @@ export async function generateCaption(
     visionInputs = await processor(image)
 
     const imageTokens: number = numImageTokens ?? await (async () => {
-      feat = await model.sessions.vision_encoder.run({ pixel_values: visionInputs.pixel_values })
-      const count = feat.image_features.dims[1] as number
+      const featureOutput = await model.sessions.vision_encoder.run({ pixel_values: visionInputs.pixel_values })
+      feat = featureOutput
+      const count = featureOutput.image_features.dims[1] as number
       numImageTokens = count
       return count
     })()
@@ -75,11 +87,18 @@ export async function generateCaption(
     textInputs = await tokenizer(prompt)
 
     const started = performance.now()
-    output = await model.generate({ ...visionInputs, ...textInputs, max_new_tokens: 96, do_sample: false })
-    const decoded = tokenizer.batch_decode(output, { skip_special_tokens: false }) as string[]
+    output = await model.generate({
+      ...visionInputs,
+      ...textInputs,
+      max_new_tokens: 96,
+      do_sample: false,
+    })
+    const decoded = tokenizer.batch_decode(output as Parameters<CaptionTokenizer['batch_decode']>[0], { skip_special_tokens: false }) as string[]
     const raw = decoded[0] ?? ''
     const answerIdx = raw.lastIndexOf('Answer:')
-    let caption = (answerIdx >= 0 ? raw.slice(answerIdx + 'Answer:'.length) : raw)
+    let caption = (answerIdx >= 0
+      ? raw.slice(answerIdx + 'Answer:'.length)
+      : raw)
       .replace(/<\|endoftext\|>/g, '')
       .trim()
 
@@ -96,8 +115,8 @@ export async function generateCaption(
       return null
     return { caption, ms: performance.now() - started }
   }
-  catch (err: any) {
-    console.warn(`[attention-guard] VLM caption failed (${err.message || String(err)}) — deterministic summary used`)
+  catch (err: unknown) {
+    console.warn(`[attention-guard] VLM caption failed (${errorMessageFrom(err) || String(err)}) — deterministic summary used`)
     return null
   }
   finally {
@@ -117,7 +136,7 @@ export async function disposeVlmForwarder(): Promise<void> {
 }
 
 /** Prime the Moondream2 captioner (opt-in Stage-3 warm-up at load time). */
-export async function primeCaptioner(device: InferenceDevice, progressCallback?: (progress: any) => void): Promise<void> {
+export async function primeCaptioner(device: InferenceDevice, progressCallback?: (progress: unknown) => void): Promise<void> {
   if (!captionModelPromise)
     captionModelPromise = loadCaptioner(device, progressCallback)
   await captionModelPromise
@@ -131,7 +150,9 @@ export function activeWindowLabel(topLabel: SalienceLabel): string {
 export function themeFromGray(gray: Uint8Array): 'dark' | 'light' {
   let sum = 0
   for (let i = 0; i < gray.length; i++) sum += gray[i]
-  return sum / gray.length >= 128 ? 'light' : 'dark'
+  return sum / gray.length >= 128
+    ? 'light'
+    : 'dark'
 }
 
 export interface SummaryInput {

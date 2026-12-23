@@ -75,18 +75,20 @@ export interface OcrEvidence {
 
 let workerPromise: Promise<Worker> | null = null
 
-export async function getWorker(onProgress?: (m: any) => void): Promise<Worker> {
+export async function getWorker(onProgress?: (m: unknown) => void): Promise<Worker> {
   if (!workerPromise) {
     workerPromise = createWorker('eng', 1, {
       cachePath: TESSDATA_CACHE,
       cacheMethod: 'write',
-      logger: typeof onProgress === 'function' ? onProgress : () => {},
+      logger: typeof onProgress === 'function'
+        ? onProgress
+        : () => {},
     })
   }
   return workerPromise
 }
 
-export async function loadOcrEngine(onProgress?: (m: any) => void): Promise<Worker> {
+export async function loadOcrEngine(onProgress?: (m: unknown) => void): Promise<Worker> {
   return getWorker(onProgress)
 }
 
@@ -169,7 +171,12 @@ export async function extractTextFromRegion(imagePath: string, bbox: DeltaBBox):
   const started = performance.now()
   const worker = await getWorker()
   const buffer = await sharp(imagePath)
-    .extract({ left: bbox.left, top: bbox.top, width: bbox.width, height: bbox.height })
+    .extract({
+      left: bbox.left,
+      top: bbox.top,
+      width: bbox.width,
+      height: bbox.height,
+    })
     .png()
     .toBuffer()
   const { data: { text } } = await worker.recognize(buffer)
@@ -202,7 +209,9 @@ export function extractRelevantSnippet(text: string, matchedPatterns: string[]):
     return lines[0]?.slice(0, 120) || ''
 
   const preferred = matchedLines.filter(l => !/command not found/i.test(l))
-  const chosen = preferred.length > 0 ? preferred[0] : matchedLines[0]
+  const chosen = preferred.length > 0
+    ? preferred[0]
+    : matchedLines[0]
 
   return chosen
     .replace(/\s+/g, ' ')

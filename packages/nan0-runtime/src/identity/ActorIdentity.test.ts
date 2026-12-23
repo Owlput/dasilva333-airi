@@ -311,7 +311,10 @@ describe('actor identity ownership', () => {
   })
 
   it('identifies owner actors correctly with isOwnerActor across aliases and kinds', () => {
-    const identity = createDefaultIdentityState({ ownerDisplayName: 'Richard', ownerAliases: ['rick'] })
+    const identity = createDefaultIdentityState({
+      ownerDisplayName: 'Richard',
+      ownerAliases: ['rick'],
+    })
 
     expect(isOwnerActor('richard', identity)).toBe(true)
     expect(isOwnerActor('rick', identity)).toBe(true)
@@ -324,7 +327,10 @@ describe('actor identity ownership', () => {
   })
 
   it('hydrates custom owner state across persistence and rehydration without losing ownerId', () => {
-    const original = createDefaultIdentityState({ ownerDisplayName: 'Richard', ownerAliases: ['rick'] })
+    const original = createDefaultIdentityState({
+      ownerDisplayName: 'Richard',
+      ownerAliases: ['rick'],
+    })
     const hydrated = hydrateIdentityState({
       actors: original.actors,
       aliases: original.aliases,

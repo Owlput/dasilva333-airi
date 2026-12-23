@@ -238,7 +238,9 @@ export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
         id: v.id,
         name: `★ ${v.name}`,
         provider: 'moss-nano-local',
-        languages: [{ code: v.languageCode, title: v.languageTitle }],
+        languages: [
+          { code: v.languageCode, title: v.languageTitle },
+        ],
         gender: v.gender,
         description: v.description,
       }))
@@ -248,14 +250,18 @@ export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
           id: 'Trump',
           name: 'EN Trump',
           provider: 'moss-nano-local',
-          languages: [{ code: 'en-US', title: 'English (US)' }],
+          languages: [
+            { code: 'en-US', title: 'English (US)' },
+          ],
           gender: 'male',
         },
         {
           id: 'LJS',
           name: 'EN LJS',
           provider: 'moss-nano-local',
-          languages: [{ code: 'en-US', title: 'English (US)' }],
+          languages: [
+            { code: 'en-US', title: 'English (US)' },
+          ],
           gender: 'female',
         },
       ]
@@ -271,15 +277,24 @@ export const providerMossNanoLocal = defineProvider<MossNanoLocalConfig>({
             id: val.id,
             name: val.name,
             provider: 'moss-nano-local',
-            languages: [{ code: 'en-US', title: 'English (US)' }],
+            languages: [
+              { code: 'en-US', title: 'English (US)' },
+            ],
             gender: 'unknown',
           })
         })
 
-        return [...starterVoices, ...builtin, ...customProfiles]
+        return [
+          ...starterVoices,
+          ...builtin,
+          ...customProfiles,
+        ]
       }
       catch {
-        return [...starterVoices, ...builtin]
+        return [
+          ...starterVoices,
+          ...builtin,
+        ]
       }
     },
   },

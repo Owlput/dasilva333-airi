@@ -1,7 +1,12 @@
 <script setup lang="ts">
+import type { Texture } from '@pixi/core'
+
+import type { HackLive2DModel } from '../../../../../stores/lhack'
+
 import JSZip from 'jszip'
 
-import { Texture } from '@pixi/core'
+import { errorMessageFrom } from '@moeru/std'
+import { Texture as PixiTexture } from '@pixi/core'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { artistryGenerateHeadless } from '@proj-airi/stage-shared'
 import { useLive2d } from '@proj-airi/stage-ui-live2d'
@@ -22,6 +27,29 @@ const artistrySettingsStore = useArtistryProviderSettingsStore()
 const settingsStore = useSettings()
 const { model: activeModel } = storeToRefs(live2dStore)
 const { stageModelSelectedUrl } = storeToRefs(settingsStore)
+
+interface TextureResourceLike {
+  src?: string
+  source?: { src?: string }
+}
+
+interface LhackTextureItem {
+  id: number
+  name: string
+  type: string
+  url: string
+  texture: Texture
+}
+
+interface WorkflowGraphNode {
+  _meta?: { title?: string }
+  class_type?: string
+  inputs?: Record<string, unknown>
+}
+
+interface HackDrawableRuntime {
+  texture?: { baseTexture?: { valid?: boolean } | null, update: () => void }
+}
 
 // Universal ZIP buffer synchronization (Supports local files and remote presets)
 watch(stageModelSelectedUrl, async (url) => {
@@ -45,8 +73,8 @@ const activeTab = ref<'tree' | 'material' | 'texture'>('tree')
 const scrollContainer = ref<HTMLElement | null>(null)
 
 // Selected State
-const selectedDrawable = ref<any>(null)
-const lastSelectedTextureItem = ref<any>(null)
+const selectedDrawable = ref<unknown>(null)
+const lastSelectedTextureItem = ref<LhackTextureItem | null>(null)
 
 // AI Comparison State
 const sourceTextureUrl = ref<string | null>(null)
@@ -76,25 +104,23 @@ const eraserPickedColor = ref<[number, number, number] | null>(null)
 const eraserTolerance = ref(15)
 const isEraserPicking = ref(true)
 
-function getTextureUrl(tex: any) {
+function getTextureUrl(tex: Texture) {
   if (!tex)
     return null
 
   // Pixi textures often have the source tucked away in baseTexture.resource or baseTexture.source
-  const base = tex.baseTexture || tex
-  if (!base)
-    return null
-
-  const resource = base.resource as any
+  const base = tex.baseTexture
+  const resource = base.resource as TextureResourceLike | undefined
   if (resource) {
     if (resource.src)
       return resource.src
-    if (resource.source && resource.source.src)
+    if (resource.source?.src)
       return resource.source.src
   }
 
-  if (base.source && base.source.src)
-    return base.source.src
+  const source = (base as { source?: { src?: string } }).source
+  if (source?.src)
+    return source.src
 
   return null
 }
@@ -107,18 +133,18 @@ watch(() => driverSettings.value.activeWorkflow, (workflowId) => {
     return
   const saved = driverSettings.value.workflows
   const workflow = Array.isArray(saved)
-    ? (saved as Array<{ id: string, exposedFields?: Record<string, string[]>, workflow?: Record<string, any> }>).find(entry => entry.id === workflowId)
+    ? (saved as Array<{ id: string, exposedFields?: Record<string, string[]>, workflow?: Record<string, unknown> }>).find(entry => entry.id === workflowId)
     : undefined
-  const graph = workflow?.workflow
+  const graph = workflow?.workflow as Record<string, WorkflowGraphNode> | undefined
   if (!graph)
     return
 
-  const example: Record<string, any> = {}
+  const example: Record<string, Record<string, unknown>> = {}
   for (const [nodeTitle, fields] of Object.entries(workflow?.exposedFields ?? {})) {
     example[nodeTitle] = {}
     for (const field of fields) {
       const nodeId = Object.keys(graph).find(id => (graph[id]._meta?.title || graph[id].class_type) === nodeTitle)
-      example[nodeTitle][field] = nodeId ? graph[nodeId].inputs[field] : '...'
+      example[nodeTitle][field] = nodeId ? graph[nodeId].inputs?.[field] : '...'
     }
   }
   aiOptions.value = JSON.stringify(example, null, 2)
@@ -155,18 +181,22 @@ const drawables = computed<DrawableNode[]>(() => {
   */
 })
 
-function toggleVisibility(item: any, event?: MouseEvent) {
+function toggleVisibility(item: DrawableNode, event?: MouseEvent) {
+  if (!activeModel.value)
+    return
+  const live2dModel: unknown = activeModel.value
+  const model = live2dModel as HackLive2DModel
   if (event?.ctrlKey) {
     // Focus logic: hide everything except this one
-    lhackStore.hideAll(drawables.value, activeModel.value)
-    lhackStore.toggleDrawableVisibility(item.id, activeModel.value)
+    lhackStore.hideAll(drawables.value, model)
+    lhackStore.toggleDrawableVisibility(item.id, model)
   }
   else {
-    lhackStore.toggleDrawableVisibility(item.id, activeModel.value)
+    lhackStore.toggleDrawableVisibility(item.id, model)
   }
 }
 
-function selectNode(item: any) {
+function selectNode(item: DrawableNode) {
   lhackStore.selectedDrawableId = item.id
   selectedDrawable.value = item
 
@@ -175,7 +205,7 @@ function selectNode(item: any) {
 }
 
 // Texture Deck Logic
-const textureList = computed(() => {
+const textureList = computed<LhackTextureItem[]>(() => {
   if (!activeModel.value)
     return []
 
@@ -190,8 +220,8 @@ const textureList = computed(() => {
   })
 })
 
-function downloadTexture(item: any) {
-  if (!item.url)
+function downloadTexture(item: { url: string, name: string } | null) {
+  if (!item?.url)
     return
   const link = document.createElement('a')
   link.href = item.url
@@ -201,7 +231,7 @@ function downloadTexture(item: any) {
   document.body.removeChild(link)
 }
 
-function selectTexture(item: any) {
+function selectTexture(item: LhackTextureItem) {
   lastSelectedTextureItem.value = item
   sourceTextureUrl.value = item.url
   lastGeneratedUrl.value = null
@@ -230,13 +260,10 @@ async function generateAndSwap() {
   aiError.value = null
 
   try {
-    const tex = lastSelectedTextureItem.value.texture
-    if (!tex)
-      throw new Error('No texture found')
-
     // 1. Prepare base64 from current texture
-    const resource = tex.baseTexture.resource as any
-    if (!resource || !resource.src)
+    const tex = lastSelectedTextureItem.value.texture
+    const resource = tex.baseTexture.resource as TextureResourceLike | undefined
+    if (!resource?.src)
       throw new Error('Texture source not found')
 
     const response = await fetch(resource.src)
@@ -249,7 +276,7 @@ async function generateAndSwap() {
     const base64Data = await base64Promise
 
     // 2. Call Headless Artistry Bridge
-    let options: Record<string, any> = {}
+    let options: Record<string, unknown> = {}
     try {
       options = JSON.parse(aiOptions.value || '{}')
     }
@@ -278,7 +305,9 @@ async function generateAndSwap() {
       lhackStore.generationProgress = 90
       lhackStore.generationActionLabel = 'Applying Result'
 
-      const newUrl = result.base64.startsWith('data:') ? result.base64 : `data:image/png;base64,${result.base64}`
+      const newUrl = result.base64.startsWith('data:')
+        ? result.base64
+        : `data:image/png;base64,${result.base64}`
       lastGeneratedUrl.value = newUrl
 
       // Ensure data is resolved before swapping
@@ -289,8 +318,8 @@ async function generateAndSwap() {
       lhackStore.generationActionLabel = 'Success'
     }
   }
-  catch (e: any) {
-    aiError.value = e.message || 'Generation failed'
+  catch (e: unknown) {
+    aiError.value = (errorMessageFrom(e) || String(e)) || 'Generation failed'
     lhackStore.lastGenerationError = aiError.value
   }
   finally {
@@ -333,7 +362,7 @@ async function swapTextureByRef(url: string, index: number) {
     return
 
   console.info(`[LHACK] Swapping Texture Atlas ${index}...`)
-  const newTex = Texture.from(url)
+  const newTex = PixiTexture.from(url)
 
   const applyNuclearSwap = () => {
     // NUCLEAR SWAP: This is the only method confirmed to work visually
@@ -346,11 +375,10 @@ async function swapTextureByRef(url: string, index: number) {
 
     // SURGICAL SYNC: Iterate over all drawables to ensure they point to the new base texture
     // Sometimes the Live2D proxy doesn't propagate the baseTexture swap to all internal meshes
-    // @ts-expect-error - internalModel type might be incomplete in some SDK versions
-    if (activeModel.value?.internalModel?.drawables) {
-      // @ts-expect-error - internalModel type might be incomplete in some SDK versions
-      activeModel.value.internalModel.drawables.forEach((drawable: any) => {
-        if (drawable.texture && drawable.texture.baseTexture === oldBaseTex) {
+    const internalModel = activeModel.value?.internalModel as { drawables?: HackDrawableRuntime[] } | undefined
+    if (internalModel?.drawables) {
+      internalModel.drawables.forEach((drawable) => {
+        if (drawable.texture?.baseTexture === oldBaseTex) {
           drawable.texture.baseTexture = newTex.baseTexture
           drawable.texture.update()
         }
@@ -423,14 +451,14 @@ async function exportZip() {
     const url = URL.createObjectURL(content)
     const a = document.createElement('a')
     a.href = url
-    a.download = `LHACK_${(activeModel.value as any).name || 'model'}.zip`
+    a.download = `LHACK_${(activeModel.value as { name?: string }).name || 'model'}.zip`
     a.click()
     URL.revokeObjectURL(url)
     console.info('[LHACK] Export Complete. Download triggered.')
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error('[LHACK] Export Failed:', e)
-    aiError.value = e.message || 'Export failed'
+    aiError.value = (errorMessageFrom(e) || String(e)) || 'Export failed'
   }
   finally {
     isExporting.value = false
@@ -500,9 +528,10 @@ function applyEraserPurge() {
     const [tr, tg, tb] = eraserPickedColor.value!
     const tol = eraserTolerance.value
 
-    let count = 0
     for (let i = 0; i < data.length; i += 4) {
-      const r = data[i]; const g = data[i + 1]; const b = data[i + 2]
+      const r = data[i]
+      const g = data[i + 1]
+      const b = data[i + 2]
       const diff = Math.sqrt(
         (r - tr) ** 2
         + (g - tg) ** 2
@@ -511,7 +540,6 @@ function applyEraserPurge() {
 
       if (diff <= tol) {
         data[i + 3] = 0
-        count++
       }
     }
     ctx.putImageData(imageData, 0, 0)

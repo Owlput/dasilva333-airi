@@ -19,10 +19,13 @@ export function useVersionedLocalStorage<T>(
   key: MaybeRefOrGetter<string>,
   initialValue: MaybeRefOrGetter<T>,
   options?: UseStorageOptions<T> & UseVersionedStorageOptions<T>,
-): [T] extends [Ref<any, any>] ? IfAny<T, Ref<T, T>, T> : Ref<UnwrapRef<T>, T | UnwrapRef<T>> {
+): [T] extends [Ref<unknown, unknown>] ? IfAny<T, Ref<T, T>, T> : Ref<UnwrapRef<T>, T | UnwrapRef<T>> {
   const defaultVersion = options?.defaultVersion || '1.0.0'
   const data = ref(toValue(initialValue))
-  const rawValue = useLocalStorage<Versioned<T>>(key, { version: defaultVersion, data: toValue(initialValue) }, options as unknown as UseStorageOptions<Versioned<T>>)
+  const rawValue = useLocalStorage<Versioned<T>>(key, {
+    version: defaultVersion,
+    data: toValue(initialValue),
+  }, options as UseStorageOptions<Versioned<T>>)
 
   watch(rawValue, (value) => {
     try {
@@ -31,13 +34,19 @@ export function useVersionedLocalStorage<T>(
           if (options.onVersionMismatch != null) {
             const action = options.onVersionMismatch(rawValue.value)
             if (action.action === 'reset') {
-              rawValue.value = { version: defaultVersion, data: toValue(initialValue) }
+              rawValue.value = {
+                version: defaultVersion,
+                data: toValue(initialValue),
+              }
               data.value = toValue(initialValue)
             }
           }
           else {
             console.warn(`version ${rawValue.value.version} doesn't satisfy the version ${options.defaultVersion} for key ${key}, will reset the value to default value ${toValue(initialValue)}`)
-            rawValue.value = { version: defaultVersion, data: toValue(initialValue) }
+            rawValue.value = {
+              version: defaultVersion,
+              data: toValue(initialValue),
+            }
             data.value = toValue(initialValue)
           }
         }
@@ -47,12 +56,18 @@ export function useVersionedLocalStorage<T>(
       }
 
       console.warn(`property key 'version' wasn't found in the value of key ${key} as ${value}, will keep the current ${toValue(initialValue)}`)
-      rawValue.value = { version: defaultVersion, data: toValue(initialValue) }
+      rawValue.value = {
+        version: defaultVersion,
+        data: toValue(initialValue),
+      }
       data.value = toValue(initialValue)
     }
     catch (err) {
       console.warn(`failed to un-marshal Local Storage value, possibly due to incompatible or corrupted for key ${key} value ${value}, falling back to default value ${toValue(initialValue)}`, err)
-      rawValue.value = { version: defaultVersion, data: toValue(initialValue) }
+      rawValue.value = {
+        version: defaultVersion,
+        data: toValue(initialValue),
+      }
       data.value = toValue(initialValue)
     }
   }, {

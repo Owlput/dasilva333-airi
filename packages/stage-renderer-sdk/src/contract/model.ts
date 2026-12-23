@@ -19,9 +19,6 @@ export type CharacterId = string
  * Which state a model is in on both sides of the boundary; all three persist.
  */
 export type ModelState
-  = /** Neither side can reach or reference it. */
-    | 'unimported'
-  /** The driver ships, enumerates and references it; AIRI cannot, so it must be imported before a card names it. */
-    | 'builtin'
-  /** Imported: both sides enumerate and reference it under the Adapter-minted ids. */
-    | 'imported'
+  = /** Neither side can reach or reference it. */ 'unimported'
+    | /** The driver ships, enumerates and references it; AIRI cannot, so it must be imported before a card names it. */ 'builtin'
+    | /** Imported: both sides enumerate and reference it under the Adapter-minted ids. */ 'imported'

@@ -18,6 +18,7 @@ import type { ModelDriverPanelProps, ModelPromptPublication } from '@proj-airi/s
 import type { AuthoredPromptInspection, StoredVRMPrompt } from '../prompt'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -82,9 +83,7 @@ async function load() {
     draft.value = current?.text ?? ''
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -106,9 +105,7 @@ async function save() {
   }
   catch (cause) {
     notice.value = t('model-drivers.vrm.prompt.publish-failed', {
-      message: cause instanceof Error
-        ? cause.message
-        : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
   }
   finally {
@@ -135,9 +132,7 @@ async function regenerate() {
   }
   catch (cause) {
     notice.value = t('model-drivers.vrm.prompt.regenerate-failed', {
-      message: cause instanceof Error
-        ? cause.message
-        : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
   }
   finally {
@@ -210,9 +205,7 @@ async function publishConflictCopy(copy: 'card' | 'device') {
   }
   catch (cause) {
     notice.value = t('model-drivers.vrm.prompt.publish-failed', {
-      message: cause instanceof Error
-        ? cause.message
-        : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
   }
   finally {

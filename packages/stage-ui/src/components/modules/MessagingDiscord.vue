@@ -184,7 +184,9 @@ const availableHistoryDepths = computed(() => {
   if (count > 0) {
     options.push({
       value: 'all',
-      label: `All Session History (${count} message${count > 1 ? 's' : ''})`,
+      label: `All Session History (${count} message${count > 1
+        ? 's'
+        : ''})`,
       desc: 'Transfer complete timeline dialogue history to Cloudflare KV',
     })
   }
@@ -212,7 +214,7 @@ interface ReconciliationCandidate {
 }
 
 const syncModalOpen = ref(false)
-const syncTargetInstance = ref<any>(null)
+const syncTargetInstance = ref<unknown>(null)
 const isFetchingMemories = ref(false)
 const reconciliationCandidates = ref<ReconciliationCandidate[]>([])
 
@@ -227,7 +229,9 @@ function reconcileMemories(
   const localFingerprints = localMessages
     .filter(m => m && (m.role === 'user' || m.role === 'assistant'))
     .map((m) => {
-      const cleanText = typeof m.content === 'string' ? m.content : String(m.content || '')
+      const cleanText = typeof m.content === 'string'
+        ? m.content
+        : String(m.content || '')
       return `${m.role}:${cleanText.trim()}`
     })
 
@@ -267,7 +271,7 @@ function reconcileMemories(
     }))
 }
 
-async function handleSyncMemories(instance: any) {
+async function handleSyncMemories(instance: unknown) {
   if (!instance?.namespaceId) {
     toast.error('Instance KV namespace ID missing. Cannot sync memories.')
     return
@@ -299,7 +303,7 @@ async function handleSyncMemories(instance: any) {
     toast.dismiss(toastId)
     syncModalOpen.value = true
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[DiscordControlPlane] Fetch memories failed:', err)
     toast.error(`Failed to fetch memories: ${err?.message || err}`, { id: toastId })
   }
@@ -337,7 +341,9 @@ async function handleCommitSync() {
       return {
         role: 'assistant' as const,
         content: item.content,
-        slices: [{ type: 'text' as const, text: item.content }],
+        slices: [
+          { type: 'text' as const, text: item.content },
+        ],
         tool_results: [],
         createdAt: Date.now(),
       }
@@ -345,9 +351,14 @@ async function handleCommitSync() {
   })
 
   const currentMsgs = chatSessionStore.getSessionMessages(targetSessionId) || []
-  await chatSessionStore.setSessionMessages(targetSessionId, [...currentMsgs, ...newHistoryItems])
+  await chatSessionStore.setSessionMessages(targetSessionId, [
+    ...currentMsgs,
+    ...newHistoryItems,
+  ])
 
-  toast.success(`🎉 Merged ${selected.length} Cloud Relay turn${selected.length > 1 ? 's' : ''} into local session!`)
+  toast.success(`🎉 Merged ${selected.length} Cloud Relay turn${selected.length > 1
+    ? 's'
+    : ''} into local session!`)
   syncModalOpen.value = false
 }
 
@@ -376,7 +387,7 @@ async function handleLaunchDeployment() {
       existingSubdomain.value = registeredSub
       toast.success(`✓ Subdomain "${registeredSub}.workers.dev" registered!`, { id: toastSubId })
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.error('[DiscordControlPlane] Subdomain registration failed:', err)
       toast.error(`Subdomain registration failed: ${err?.message || err}. Try another handle or click "Generate Random Slug".`)
       return
@@ -415,10 +426,12 @@ async function handleLaunchDeployment() {
       }
 
       initialHistory = sliced
-        .filter((m: any) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
-        .map((m: any) => ({
+        .filter((m: unknown) => m && (m.role === 'user' || m.role === 'assistant') && m.content)
+        .map((m: unknown) => ({
           role: m.role as string,
-          content: typeof m.content === 'string' ? m.content : (m.rawContent || String(m.content)),
+          content: typeof m.content === 'string'
+            ? m.content
+            : (m.rawContent || String(m.content)),
         }))
     }
 
@@ -441,7 +454,7 @@ async function handleLaunchDeployment() {
     toast.success(`🎉 ${cardName} is now LIVE 24/7 on Cloudflare Edge! (${res.workerUrl})`, { id: toastId })
     inspectModalOpen.value = false
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[DiscordControlPlane] Deployment failed:', err)
     toast.error(`Deployment failed: ${err?.message || err}`, { id: toastId })
   }

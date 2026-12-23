@@ -36,6 +36,7 @@ import type {
 import type { Live2DManagerCall, Live2DProviderReply } from './protocol'
 import type { StoredLive2DModel } from './storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   ActTokenKind,
   ContractFailureCode,
@@ -67,7 +68,12 @@ import {
 } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 const NO_STORAGE = 'The Live2D provider entry is not activated in this window'
 
@@ -88,7 +94,11 @@ function descriptorFor(record: StoredLive2DModel): ModelDescriptor {
     modelId: record.modelId,
     name: record.name,
     importedAt: record.importedAt,
-    ...(record.authorName ? { author: { name: record.authorName } } : {}),
+    ...(record.authorName
+      ? {
+          author: { name: record.authorName },
+        }
+      : {}),
     byteSize: record.byteSize,
     meta: { settingsFile: record.settingsFile },
   }
@@ -101,9 +111,15 @@ function rowsFor(records: StoredLive2DModel[]): ModelSummary[] {
     profileId: profile.profileId,
     name: record.name,
     profileName: profile.name,
-    ...(record.authorName ? { author: { name: record.authorName } } : {}),
+    ...(record.authorName
+      ? {
+          author: { name: record.authorName },
+        }
+      : {}),
     // The mount wrote this once it had rendered the model (D-8); a row without one is a model nobody has seen yet.
-    ...(record.preview ? { preview: record.preview } : {}),
+    ...(record.preview
+      ? { preview: record.preview }
+      : {}),
     byteSize: record.byteSize,
     importedAt: record.importedAt,
   })))
@@ -164,10 +180,9 @@ const provider: ModelProvider = {
     if (!probed.ok)
       return probed
 
-    // An import that commits ends with a publication for every imported profile: a prompt-capable driver holding a
-    // model it has never spoken about is exactly the fault D-10 forbids, and it would surface the moment the user
-    // opened the model's panel. Wrapping the commit keeps one code path — the two-phase import and the one-call
-    // helper both go through this callback.
+    // A committed import must publish every imported profile: a prompt-capable driver
+    // holding an unannounced model violates D-10 and would surface when its panel opens.
+    // Wrapping the commit shares one path between two-phase import and the one-call helper.
     const commit = probed.value.confirmImport
     return ok({
       ...probed.value,
@@ -191,7 +206,9 @@ const provider: ModelProvider = {
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
     const record = await readModelRecord(store, modelId)
     // An unknown model is "nothing to enumerate", not a failure: the host never reads `ok: false` as "none".
-    return ok(record ? capabilitiesFor(record) : [])
+    return ok(record
+      ? capabilitiesFor(record)
+      : [])
   },
 
   async vocabulary(modelId) {
@@ -223,7 +240,9 @@ const provider: ModelProvider = {
     if (!store)
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
     const record = await readModelRecord(store, modelId)
-    return ok(record ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name })) : [])
+    return ok(record
+      ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name }))
+      : [])
   },
 
   async saveProfile(modelId, profileId, options: ModelProfileSaveOptions) {
@@ -293,7 +312,7 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
       answer = await target.sink.handle(envelope)
     }
     catch (error) {
-      return fail(ContractFailureCode.INTERNAL, `Live2D mount \`${target.mountId}\` threw while handling a cue: ${error instanceof Error ? error.message : String(error)}`)
+      return fail(ContractFailureCode.INTERNAL, `Live2D mount \`${target.mountId}\` threw while handling a cue: ${errorMessageFrom(error) ?? (String(error))}`)
     }
     if (!answer.ok) {
       lastError = answer.error
@@ -312,7 +331,9 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
   return ok({
     nonce: envelope.nonce,
     modelDriverId: LIVE2D_DRIVER_ID,
-    ...(targets.length === 1 ? { mountId: targets[0].mountId } : {}),
+    ...(targets.length === 1
+      ? { mountId: targets[0].mountId }
+      : {}),
     results: merged,
     handled: merged.every(outcome => outcome.status === 'resolved'),
   })
@@ -339,11 +360,25 @@ async function queryMount(selection: MountSelection, query: MountQuery): Promise
   return live2dSession.allMounts()
     .filter(mount => matches(mount, selection))
     .map((mount) => {
-      if (query.kind === 'readiness')
-        return { kind: 'readiness' as const, mountId: mount.mountId, readiness: mount.readiness() }
-      if (query.kind === 'occupiesPoint')
-        return { kind: 'occupiesPoint' as const, mountId: mount.mountId, occupies: mount.occupiesPoint(query.point) }
-      return { kind: 'hitTest' as const, mountId: mount.mountId, area: mount.hitTest(query.point) }
+      if (query.kind === 'readiness') {
+        return {
+          kind: 'readiness' as const,
+          mountId: mount.mountId,
+          readiness: mount.readiness(),
+        }
+      }
+      if (query.kind === 'occupiesPoint') {
+        return {
+          kind: 'occupiesPoint' as const,
+          mountId: mount.mountId,
+          occupies: mount.occupiesPoint(query.point),
+        }
+      }
+      return {
+        kind: 'hitTest' as const,
+        mountId: mount.mountId,
+        area: mount.hitTest(query.point),
+      }
     })
 }
 
@@ -397,11 +432,19 @@ async function handleCall(call: Live2DManagerCall, reply: (message: Live2DProvid
       case 'list-models': {
         const store = storage()
         if (!store) {
-          reply({ type: 'error', id: call.id, error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE } })
+          reply({
+            type: 'error',
+            id: call.id,
+            error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE },
+          })
           return
         }
         const records = await listModelRecords(store)
-        reply({ type: 'result', id: call.id, value: rowsFor(records) })
+        reply({
+          type: 'result',
+          id: call.id,
+          value: rowsFor(records),
+        })
         return
       }
 
@@ -412,7 +455,9 @@ async function handleCall(call: Live2DManagerCall, reply: (message: Live2DProvid
         reply({
           type: 'result',
           id: call.id,
-          value: answer.ok ? answer.value : { failure: answer.error },
+          value: answer.ok
+            ? answer.value
+            : { failure: answer.error },
         })
         return
       }
@@ -440,7 +485,7 @@ async function handleCall(call: Live2DManagerCall, reply: (message: Live2DProvid
       id: call.id,
       error: {
         code: ContractFailureCode.INTERNAL,
-        message: `The Live2D driver failed to answer \`${call.method}\`: ${error instanceof Error ? error.message : String(error)}`,
+        message: `The Live2D driver failed to answer \`${call.method}\`: ${errorMessageFrom(error) ?? (String(error))}`,
       },
     })
   }
@@ -463,15 +508,15 @@ function createRuntime(): ModelDriverRuntime {
       if (!(globalThis as { Live2DCubismCore?: unknown }).Live2DCubismCore)
         warnings.push('The Cubism 4 core (`live2dcubismcore.min.js`) is not installed in this window; Live2D mounts will fail to load')
 
-      // Enumerate once so a `listModels` immediately after activation has a warm path, and publish every stored
-      // prompt: D-10's "at least once per model and profile once activated". A failure here is not activation
-      // failure — the host will ask again, and a publication can be made by the panel — so it becomes a warning.
+      // Enumerate once so a following `listModels` has a warm path, and publish stored
+      // prompts (D-10). Failure here becomes a warning: the host or panel can retry, so
+      // activation is not refused.
       try {
         const records = await listModelRecords(services.storage)
         await publishAllLive2DPrompts(services, records)
       }
       catch (error) {
-        warnings.push(`Could not publish the model prompts: ${error instanceof Error ? error.message : String(error)}`)
+        warnings.push(`Could not publish the model prompts: ${errorMessageFrom(error) ?? (String(error))}`)
       }
 
       // The host hands an arbitrated pair back here (D26). Recording it — including the host's version — is what
@@ -483,7 +528,7 @@ function createRuntime(): ModelDriverRuntime {
           return ok(undefined)
         }
         catch (error) {
-          return fail(ContractFailureCode.INTERNAL, `Could not record the resolved Live2D prompt: ${error instanceof Error ? error.message : String(error)}`)
+          return fail(ContractFailureCode.INTERNAL, `Could not record the resolved Live2D prompt: ${errorMessageFrom(error) ?? (String(error))}`)
         }
       })
 

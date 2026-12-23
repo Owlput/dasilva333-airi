@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 /**
  * Batched System-2 Deductive Concept Resolver.
  *
@@ -9,9 +10,8 @@
  *   - Typed contract: { id, status, answer, usedGeneralKnowledge }.
  *   - Verbatim evidence grounding: interprets dialogue evidence using world knowledge.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import { fileURLToPath } from 'node:url'
 
@@ -60,16 +60,10 @@ export async function resolveSystem2Batch(items, opts = {}) {
   }
 
   const model = opts.model || 'deepseek-v4.1-flash'
-  // ARCHITECTURAL NOTICE (AIRI Production Porting):
-  // 1. One-Shot Default: Ingesting the full deductive queue in a single prompt enables cross-question global
-  //    reasoning and cuts network round-trips/latency in half (~94s vs ~182s on conv-47).
-  // 2. Unforced Ceiling: Do NOT hardcode arbitrary max_tokens / output parameters in the request payload;
-  //    allow the underlying provider configuration (e.g. opencode.json limit.output or provider profile)
-  //    to define the output ceiling naturally.
-  // 3. Configurable Chunking: Chunking should remain a configurable parameter in AIRI (via Settings > Cognition
-  //    or System-2 Dispatch). While one-shotting succeeds on current benchmarks (~126 questions / ~24K completion tokens),
-  //    larger datasets (+20% volume) or providers with stricter per-request token caps will require chunking
-  //    to avoid hitting provider output truncation boundaries.
+  // ARCHITECTURAL NOTICE (AIRI production porting): one-shot ingestion enables
+  // cross-question reasoning and halves latency (94s vs 182s on conv-47). Leave
+  // the output ceiling to provider config. Keep chunking configurable for larger
+  // datasets or stricter per-request limits.
   const batchSize = opts.batchSize || items.length
   const timeoutMs = opts.timeoutMs || 300_000 // 5 minutes timeout per user directive
   const results = {}
@@ -120,7 +114,10 @@ Do not include markdown codeblocks or conversational filler.`
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: systemPrompt },
-            { role: 'user', content: JSON.stringify(itemMap) },
+            {
+              role: 'user',
+              content: JSON.stringify(itemMap),
+            },
           ],
           temperature: 0.1,
         }

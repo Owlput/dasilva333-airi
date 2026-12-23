@@ -47,8 +47,12 @@ function fakeRenderer(options: FakeOptions = {}): FakeRenderer {
   }
   const stateValue: VRMRendererState = {
     readiness: options.readiness ?? RendererMountReadinessState.MODEL_LOADED,
-    ...(options.modelId ? { modelId: options.modelId } : {}),
-    ...(options.profileId ? { profileId: options.profileId } : {}),
+    ...(options.modelId
+      ? { modelId: options.modelId }
+      : {}),
+    ...(options.profileId
+      ? { profileId: options.profileId }
+      : {}),
   }
   return {
     calls,
@@ -91,7 +95,12 @@ function fakeRenderer(options: FakeOptions = {}): FakeRenderer {
     async capture() {
       calls.capture.push(true)
       return options.captureResult === undefined
-        ? { mime: 'image/png', data: new ArrayBuffer(8), width: 64, height: 48 }
+        ? {
+            mime: 'image/png',
+            data: new ArrayBuffer(8),
+            width: 64,
+            height: 48,
+          }
         : options.captureResult
     },
     occupiesPoint: () => true,
@@ -121,7 +130,9 @@ function envelope(cues: Cue[], extra: Partial<CueEnvelope> = {}): CueEnvelope {
 }
 
 function rejectedReasons(ack: { results: Array<{ status: string, reason?: string }> }) {
-  return ack.results.map(result => (result.status === 'rejected' ? result.reason : result.status))
+  return ack.results.map(result => (result.status === 'rejected'
+    ? result.reason
+    : result.status))
 }
 
 describe('applyCueEnvelope: readiness gate', () => {
@@ -132,7 +143,10 @@ describe('applyCueEnvelope: readiness gate', () => {
       { kind: CueKind.EXPRESSION, key: 'happy' },
       { kind: CueKind.CAPTION, text: 'hi', utteranceId: 'utterance_1' },
       { kind: CueKind.GAZE, mode: GazeMode.POINTER },
-    ]), { mountId: 'm1', onCueRejected: payload => rejections.push(payload) })
+    ]), {
+      mountId: 'm1',
+      onCueRejected: payload => rejections.push(payload),
+    })
 
     expect(answer.ok).toBe(true)
     if (!answer.ok)
@@ -159,7 +173,9 @@ describe('applyCueEnvelope: readiness gate', () => {
     if (!answer.ok)
       return
     expect(answer.value.handled).toBe(true)
-    expect(renderer.calls.load).toEqual([{ modelId: 'model_1', profileId: 'p1' }])
+    expect(renderer.calls.load).toEqual([
+      { modelId: 'model_1', profileId: 'p1' },
+    ])
     expect(renderer.calls.caption).toEqual(['now I can speak'])
   })
 })
@@ -171,7 +187,12 @@ describe('applyCueEnvelope: load failures', () => {
     ['internal', ContractFailureCode.INTERNAL],
   ] as const) {
     it(`turns a \`${code}\` load refusal into a failed send (${expected})`, async () => {
-      const renderer = fakeRenderer({ loadOutcome: { ok: false, refusal: { code, message: 'because' } } })
+      const renderer = fakeRenderer({
+        loadOutcome: {
+          ok: false,
+          refusal: { code, message: 'because' },
+        },
+      })
       const answer = await applyCueEnvelope(renderer, envelope([
         { kind: CueKind.LOAD, modelId: 'model_x' },
         { kind: CueKind.CAPTION, text: 'never runs', utteranceId: 'utterance_1' },
@@ -184,21 +205,33 @@ describe('applyCueEnvelope: load failures', () => {
 
 describe('applyCueEnvelope: expressions', () => {
   it('supplies the transient hold and forwards intensity', async () => {
-    const renderer = fakeRenderer({ hasExpression: key => key === 'happy' })
+    const renderer = fakeRenderer({
+      hasExpression: key => key === 'happy',
+    })
     await applyCueEnvelope(renderer, envelope([
       { kind: CueKind.EXPRESSION, key: 'happy', value: 0.4 },
       { kind: CueKind.EXPRESSION, key: 'happy', resetAfterMs: 500 },
     ]), { mountId: 'm1' })
     expect(renderer.calls.expression).toEqual([
-      { key: 'happy', opts: { intensity: 0.4, holdMs: DEFAULT_EXPRESSION_HOLD_MS } },
-      { key: 'happy', opts: { holdMs: 500 } },
+      {
+        key: 'happy',
+        opts: { intensity: 0.4, holdMs: DEFAULT_EXPRESSION_HOLD_MS },
+      },
+      {
+        key: 'happy',
+        opts: { holdMs: 500 },
+      },
     ])
     expect(DEFAULT_EXPRESSION_HOLD_MS).toBe(2000)
   })
 
   it('refuses an unknown expression key per-slot', async () => {
-    const renderer = fakeRenderer({ hasExpression: () => false })
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.EXPRESSION, key: 'joy' }]), { mountId: 'm1' })
+    const renderer = fakeRenderer({
+      hasExpression: () => false,
+    })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.EXPRESSION, key: 'joy' },
+    ]), { mountId: 'm1' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
@@ -209,16 +242,24 @@ describe('applyCueEnvelope: expressions', () => {
 describe('applyCueEnvelope: motions', () => {
   it('echoes completion for a finished single play, and never for a loop', async () => {
     const finished: OperationNonce[] = []
-    const okRenderer = fakeRenderer({ motionFinish: () => true })
-    await applyCueEnvelope(okRenderer, envelope([{ kind: CueKind.MOTION, key: 'Idle' }], {}), {
+    const okRenderer = fakeRenderer({
+      motionFinish: () => true,
+    })
+    await applyCueEnvelope(okRenderer, envelope([
+      { kind: CueKind.MOTION, key: 'Idle' },
+    ], {}), {
       mountId: 'm1',
       onAnimationFinished: nonce => finished.push(nonce),
     })
     expect(finished).toHaveLength(1)
 
     // A looping motion resolves false when replaced — the slot still applied, and no echo.
-    const loopRenderer = fakeRenderer({ motionFinish: () => false })
-    const answer = await applyCueEnvelope(loopRenderer, envelope([{ kind: CueKind.MOTION, key: 'Wave', repeat: 3 }]), {
+    const loopRenderer = fakeRenderer({
+      motionFinish: () => false,
+    })
+    const answer = await applyCueEnvelope(loopRenderer, envelope([
+      { kind: CueKind.MOTION, key: 'Wave', repeat: 3 },
+    ]), {
       mountId: 'm1',
       onAnimationFinished: () => finished.push(-1 as OperationNonce),
     })
@@ -230,8 +271,12 @@ describe('applyCueEnvelope: motions', () => {
   })
 
   it('refuses an unknown single motion', async () => {
-    const renderer = fakeRenderer({ motionFinish: () => false })
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.MOTION, key: 'Dance' }]), { mountId: 'm1' })
+    const renderer = fakeRenderer({
+      motionFinish: () => false,
+    })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.MOTION, key: 'Dance' },
+    ]), { mountId: 'm1' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
@@ -248,14 +293,24 @@ describe('applyCueEnvelope: ACT', () => {
     })
     const answer = await applyCueEnvelope(renderer, envelope([
       { kind: CueKind.ACT, actToken: '<|ACT:emotion="happy",motion="Idle",intensity=0.5,duration="2"|>' },
-    ]), { mountId: 'm1', onAnimationFinished: nonce => finished.push(nonce) })
+    ]), {
+      mountId: 'm1',
+      onAnimationFinished: nonce => finished.push(nonce),
+    })
 
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
     expect(answer.value.handled).toBe(true)
-    expect(renderer.calls.expression).toEqual([{ key: 'happy', opts: { intensity: 0.5, holdMs: 2000 } }])
-    expect(renderer.calls.motion).toEqual([{ key: 'Idle', repeat: undefined }])
+    expect(renderer.calls.expression).toEqual([
+      {
+        key: 'happy',
+        opts: { intensity: 0.5, holdMs: 2000 },
+      },
+    ])
+    expect(renderer.calls.motion).toEqual([
+      { key: 'Idle', repeat: undefined },
+    ])
     expect(finished).toHaveLength(1)
   })
 
@@ -275,7 +330,9 @@ describe('applyCueEnvelope: ACT', () => {
   })
 
   it('refuses an unknown emotion or an unprojectable token with unknown-key', async () => {
-    const renderer = fakeRenderer({ hasExpression: () => false })
+    const renderer = fakeRenderer({
+      hasExpression: () => false,
+    })
     const answer = await applyCueEnvelope(renderer, envelope([
       { kind: CueKind.ACT, actToken: '<|ACT:emotion="joy"|>' },
       { kind: CueKind.ACT, actToken: 'just words' },
@@ -291,17 +348,29 @@ describe('applyCueEnvelope: ACT', () => {
 describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
   it('adopts for persistent cues and try-ons otherwise', async () => {
     const renderer = fakeRenderer({ modelId: 'model_1' })
-    await applyCueEnvelope(renderer, envelope([{ kind: CueKind.PROFILE, profileId: 'p2' }], { persistent: false }), { mountId: 'm1' })
-    await applyCueEnvelope(renderer, envelope([{ kind: CueKind.PROFILE, profileId: 'p2' }]), { mountId: 'm1' })
+    await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.PROFILE, profileId: 'p2' },
+    ], { persistent: false }), { mountId: 'm1' })
+    await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.PROFILE, profileId: 'p2' },
+    ]), { mountId: 'm1' })
     expect(renderer.calls.profile).toEqual([
-      { profileId: 'p2', opts: { adopt: false } },
-      { profileId: 'p2', opts: { adopt: true } },
+      {
+        profileId: 'p2',
+        opts: { adopt: false },
+      },
+      {
+        profileId: 'p2',
+        opts: { adopt: true },
+      },
     ])
   })
 
   it('refuses a missing profile with unknown-key', async () => {
     const renderer = fakeRenderer({ modelId: 'model_1', profileOutcome: 'missing' })
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.PROFILE, profileId: 'ghost' }]), { mountId: 'm1' })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.PROFILE, profileId: 'ghost' },
+    ]), { mountId: 'm1' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
@@ -309,7 +378,9 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
   })
 
   it('refuses unsupported gaze modes', async () => {
-    const renderer = fakeRenderer({ gazeAccepts: mode => mode !== GazeMode.TARGET })
+    const renderer = fakeRenderer({
+      gazeAccepts: mode => mode !== GazeMode.TARGET,
+    })
     const point: RendererMountPoint = { x: 0.5, y: 0.5 }
     const answer = await applyCueEnvelope(renderer, envelope([
       { kind: CueKind.GAZE, mode: GazeMode.POINTER, point },
@@ -324,7 +395,9 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
 
   it('refuses PROFILE reset without an adopted profile', async () => {
     const renderer = fakeRenderer() // state has no profileId
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.RESET, scope: ResetScope.PROFILE }]), { mountId: 'm1' })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.RESET, scope: ResetScope.PROFILE },
+    ]), { mountId: 'm1' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
@@ -334,12 +407,19 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
 
   it('resets when a profile is adopted, and honours the renderer\'s refusals', async () => {
     const renderer = fakeRenderer({ profileId: 'p1' })
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.RESET, scope: ResetScope.PROFILE }]), { mountId: 'm1' })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.RESET, scope: ResetScope.PROFILE },
+    ]), { mountId: 'm1' })
     expect(answer.ok && answer.value.handled).toBe(true)
     expect(renderer.calls.reset).toEqual([ResetScope.PROFILE])
 
-    const refusing = fakeRenderer({ profileId: 'p1', resetAccepts: () => false })
-    const refused = await applyCueEnvelope(refusing, envelope([{ kind: CueKind.RESET, scope: ResetScope.VIEW }]), { mountId: 'm1' })
+    const refusing = fakeRenderer({
+      profileId: 'p1',
+      resetAccepts: () => false,
+    })
+    const refused = await applyCueEnvelope(refusing, envelope([
+      { kind: CueKind.RESET, scope: ResetScope.VIEW },
+    ]), { mountId: 'm1' })
     expect(refused.ok).toBe(true)
     if (refused.ok)
       expect(rejectedReasons(refused.value)).toEqual(['unsupported-cue'])
@@ -347,7 +427,9 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
 
   it('resolves capture with the frame shape', async () => {
     const renderer = fakeRenderer()
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.CAPTURE }]), { mountId: 'm1' })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.CAPTURE },
+    ]), { mountId: 'm1' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
@@ -355,18 +437,27 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
     expect(outcome.status).toBe('resolved')
     if (outcome.status !== 'resolved')
       return
-    expect(outcome.value).toMatchObject({ kind: CueKind.CAPTURE, mime: 'image/png', width: 64, height: 48 })
+    expect(outcome.value).toMatchObject({
+      kind: CueKind.CAPTURE,
+      mime: 'image/png',
+      width: 64,
+      height: 48,
+    })
   })
 
   it('fails the whole send when the view cannot produce a frame', async () => {
     const renderer = fakeRenderer({ captureResult: null })
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.CAPTURE }]), { mountId: 'm1' })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.CAPTURE },
+    ]), { mountId: 'm1' })
     expect(!answer.ok && answer.error.code).toBe(ContractFailureCode.INTERNAL)
   })
 
   it('refuses a cue kind this driver never declared', async () => {
     const renderer = fakeRenderer()
-    const answer = await applyCueEnvelope(renderer, envelope([{ kind: CueKind.EFFECT } as unknown as Cue]), { mountId: 'm1' })
+    const answer = await applyCueEnvelope(renderer, envelope([
+      { kind: CueKind.EFFECT } as unknown as Cue,
+    ]), { mountId: 'm1' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)
       return
@@ -375,7 +466,9 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
 
   it('names the mount and the nonce in the ack', async () => {
     const renderer = fakeRenderer()
-    const cue = envelope([{ kind: CueKind.CAPTION, text: 'hi', utteranceId: 'utterance_1' }])
+    const cue = envelope([
+      { kind: CueKind.CAPTION, text: 'hi', utteranceId: 'utterance_1' },
+    ])
     const answer = await applyCueEnvelope(renderer, cue, { mountId: 'mount-77' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)

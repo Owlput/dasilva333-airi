@@ -103,7 +103,9 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
     if (!current) {
       return false
     }
-    const next = hook ? current.filter(item => item !== hook) : []
+    const next = hook
+      ? current.filter(item => item !== hook)
+      : []
     if (next.length === 0) {
       hooks.delete(key)
     }
@@ -115,7 +117,9 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
 
   function get(key: string): SdkHook | null {
     const current = hooks.get(key) ?? []
-    return current.length === 1 ? current[0]! : null
+    return current.length === 1
+      ? current[0]!
+      : null
   }
 
   function isCollided(key: string): boolean {
@@ -123,11 +127,15 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
   }
 
   function collidedKeys(): string[] {
-    return [...hooks.entries()].filter(([, list]) => list.length > 1).map(([key]) => key)
+    return [
+      ...hooks.entries(),
+    ].filter(([, list]) => list.length > 1).map(([key]) => key)
   }
 
   function keys(): string[] {
-    return [...hooks.keys()]
+    return [
+      ...hooks.keys(),
+    ]
   }
 
   /**
@@ -155,7 +163,9 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
 
     const info: HandoffInfo = {
       address: record.address,
-      id: typeof record.manifest?.id === 'string' ? record.manifest.id : null,
+      id: typeof record.manifest?.id === 'string'
+        ? record.manifest.id
+        : null,
       name: record.name,
       category,
       manifest: record.manifest,
@@ -166,7 +176,9 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
     try {
       // §2 goal 1 — error containment: a throwing SDK handshake is recorded
       // per-SDK (§7.5 partial hand-off failure) and never takes the host down.
-      const guarded = category === 'bridge' ? hook.onHandoffBridge?.(payload, info) : hook.onHandoffInProcess?.(payload, info)
+      const guarded = category === 'bridge'
+        ? hook.onHandoffBridge?.(payload, info)
+        : hook.onHandoffInProcess?.(payload, info)
       await guard(guarded, hook.handoffTimeoutMs)
       registry?.setSdkStatus(record.recordKey, key, Status.HandedOff)
       return { key, status: Status.HandedOff }
@@ -190,7 +202,9 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
   }): Promise<void> {
     const info: DisableInfo = {
       address: record.address,
-      id: typeof record.manifest?.id === 'string' ? record.manifest.id : null,
+      id: typeof record.manifest?.id === 'string'
+        ? record.manifest.id
+        : null,
       name: record.name,
       category,
       manifest: record.manifest,
@@ -216,14 +230,27 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
           // A faulty SDK disposal cannot trap the host; the notification was
           // still delivered (§7.2 one-way guarantee covers the call, not its
           // success).
-          log.warn('SDK onDisable threw', { key, name: record.name, error: String((error as Error)?.message ?? error) })
+          log.warn('SDK onDisable threw', {
+            key,
+            name: record.name,
+            error: String((error as Error)?.message ?? error),
+          })
         }
       }
       registry?.setSdkStatus(record.recordKey, key, Status.Disposed, `disable notification delivered (${reason})`)
     }
   }
 
-  return { register, unregister, get, handoff, notifyDisable, isCollided, collidedKeys, keys }
+  return {
+    register,
+    unregister,
+    get,
+    handoff,
+    notifyDisable,
+    isCollided,
+    collidedKeys,
+    keys,
+  }
 }
 
 function guard(value: unknown, timeoutMs?: number): Promise<unknown> {

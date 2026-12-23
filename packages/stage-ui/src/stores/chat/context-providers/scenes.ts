@@ -17,9 +17,11 @@ export function createScenesContext(): ContextMessage | null {
   const backgroundStore = useBackgroundStore()
   const airiCardStore = useAiriCardStore()
 
-  const card = unref(airiCardStore.activeCard) as any
+  const card = unref(airiCardStore.activeCard) as unknown
   const activeBackgroundId = card?.extensions?.airi?.modules?.activeBackgroundId
-  const background = activeBackgroundId ? backgroundStore.entries.get(activeBackgroundId) : null
+  const background = activeBackgroundId
+    ? backgroundStore.entries.get(activeBackgroundId)
+    : null
 
   // NOTICE: Scoping the visible scenes available to only items intended as environmental backgrounds.
   // We exclude 'selfie' and other image types to prevent roleplay confusion.

@@ -20,13 +20,13 @@ import {
 } from 'reka-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 
-const props = defineProps<{
+defineProps<{
   sensorPayload?: string
   staticSamplePayload: string
 }>()
 
 const emit = defineEmits<{
-  (e: 'sparkle-click', fieldId: string): void
+  (e: 'sparkleClick', fieldId: string): void
 }>()
 
 const proactivityStore = useProactivityStore()
@@ -36,6 +36,9 @@ const visionOrchestrator = useVisionOrchestratorStore()
 const { isProvisioning, provisioningPercent, provisioningMessage, isLightweightReady, isVlmReady } = storeToRefs(visionOrchestrator)
 const { hourlyPromotionsCount, nextHourlyResetAt } = storeToRefs(screenWatcherStore)
 const isRefreshingSensors = ref(false)
+const screenWatchingVlmTier = defineModel<'lightweight' | 'moondream' | 'external'>('screenWatchingVlmTier', {
+  default: 'lightweight',
+})
 
 async function handleProvision() {
   try {
@@ -105,12 +108,42 @@ onMounted(() => {
 })
 
 const subTabs = [
-  { id: 'schedule' as const, label: 'Operating Schedule', icon: 'i-solar:clock-circle-bold-duotone', desc: 'Active hours & bedtime' },
-  { id: 'heartbeats' as const, label: 'Heartbeats', icon: 'i-solar:alarm-bold-duotone', desc: 'Ambient pull loop' },
-  { id: 'screen' as const, label: 'Screen Watching', icon: 'i-solar:eye-bold-duotone', desc: 'Event-driven triggers' },
-  { id: 'dream' as const, label: 'Dream State', icon: 'i-solar:moon-stars-bold-duotone', desc: 'Sleep consolidation' },
-  { id: 'ledger' as const, label: 'Sensors & Ledger', icon: 'i-solar:radar-bold-duotone', desc: 'Situational context' },
-  { id: 'short_term' as const, label: '24h Memory', icon: 'i-solar:calendar-date-bold-duotone', desc: 'Daily summaries' },
+  {
+    id: 'schedule' as const,
+    label: 'Operating Schedule',
+    icon: 'i-solar:clock-circle-bold-duotone',
+    desc: 'Active hours & bedtime',
+  },
+  {
+    id: 'heartbeats' as const,
+    label: 'Heartbeats',
+    icon: 'i-solar:alarm-bold-duotone',
+    desc: 'Ambient pull loop',
+  },
+  {
+    id: 'screen' as const,
+    label: 'Screen Watching',
+    icon: 'i-solar:eye-bold-duotone',
+    desc: 'Event-driven triggers',
+  },
+  {
+    id: 'dream' as const,
+    label: 'Dream State',
+    icon: 'i-solar:moon-stars-bold-duotone',
+    desc: 'Sleep consolidation',
+  },
+  {
+    id: 'ledger' as const,
+    label: 'Sensors & Ledger',
+    icon: 'i-solar:radar-bold-duotone',
+    desc: 'Situational context',
+  },
+  {
+    id: 'short_term' as const,
+    label: '24h Memory',
+    icon: 'i-solar:calendar-date-bold-duotone',
+    desc: 'Daily summaries',
+  },
 ]
 
 // 1. Ambient Heartbeats Models
@@ -133,7 +166,9 @@ const scheduleDurationLabel = computed(() => {
   const [endH, endM] = (heartbeatsScheduleEnd.value || '23:00').split(':').map(Number)
   const startTotal = (startH || 0) * 60 + (startM || 0)
   const endTotal = (endH || 0) * 60 + (endM || 0)
-  const activeMinutes = endTotal >= startTotal ? endTotal - startTotal : (1440 - startTotal) + endTotal
+  const activeMinutes = endTotal >= startTotal
+    ? endTotal - startTotal
+    : (1440 - startTotal) + endTotal
   const sleepMinutes = 1440 - activeMinutes
   const activeHours = (activeMinutes / 60).toFixed(1).replace(/\.0$/, '')
   const sleepHours = (sleepMinutes / 60).toFixed(1).replace(/\.0$/, '')
@@ -150,14 +185,16 @@ const screenWatchingDownscalePercent = defineModel<number>('screenWatchingDownsc
 const screenWatchingWorkload = defineModel<'attention-guard' | 'screen:interpret'>('screenWatchingWorkload', { default: 'attention-guard' })
 const screenWatchingPublishToContext = defineModel<boolean>('screenWatchingPublishToContext', { default: true })
 const screenWatchingInterestTags = defineModel<string[]>('screenWatchingInterestTags', {
-  default: () => ['antigravity', 'terminal_error', 'youtube', 'discord'],
+  default: () => [
+    'antigravity',
+    'terminal_error',
+    'youtube',
+    'discord',
+  ],
 })
 const screenWatchingMaxPerHour = defineModel<number>('screenWatchingMaxPerHour', { default: 4 })
 const screenWatchingHysteresisMinutes = defineModel<number>('screenWatchingHysteresisMinutes', { default: 3 })
 const screenWatchingEnableVlm = defineModel<boolean>('screenWatchingEnableVlm', { default: false })
-const screenWatchingVlmTier = defineModel<'lightweight' | 'moondream' | 'external'>('screenWatchingVlmTier', {
-  default: 'lightweight',
-})
 const screenWatchingRespectSchedule = defineModel<boolean>('screenWatchingRespectSchedule', { default: true })
 
 export interface SentinelQuestionConfig {
@@ -266,7 +303,7 @@ async function handleDownloadSentinel() {
     await checkSentinelCache()
     providersStore.forceProviderConfigured(screenWatchingSentinelProvider.value)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CardCreationTabProactivity] Failed to download sentinel weights:', err)
     sentinelDownloadError.value = err?.message || 'Download failed'
   }
@@ -313,7 +350,9 @@ function addCustomSentinelQuestion() {
   if (!text)
     return
   const id = `custom_${Date.now()}`
-  const questions = screenWatchingSentinelQuestions.value ? [...screenWatchingSentinelQuestions.value] : []
+  const questions = screenWatchingSentinelQuestions.value
+    ? [...screenWatchingSentinelQuestions.value]
+    : []
   questions.push({
     id,
     text,
@@ -325,7 +364,9 @@ function addCustomSentinelQuestion() {
 }
 
 function addPresetQuestion(preset: typeof DEFAULT_PRESET_QUESTIONS[number]) {
-  const questions = screenWatchingSentinelQuestions.value ? [...screenWatchingSentinelQuestions.value] : []
+  const questions = screenWatchingSentinelQuestions.value
+    ? [...screenWatchingSentinelQuestions.value]
+    : []
   const existing = questions.find(q => q.id === preset.id)
   if (existing) {
     existing.enabled = true
@@ -342,7 +383,9 @@ function addPresetQuestion(preset: typeof DEFAULT_PRESET_QUESTIONS[number]) {
 }
 
 function removeSentinelQuestion(index: number) {
-  const questions = screenWatchingSentinelQuestions.value ? [...screenWatchingSentinelQuestions.value] : []
+  const questions = screenWatchingSentinelQuestions.value
+    ? [...screenWatchingSentinelQuestions.value]
+    : []
   questions.splice(index, 1)
   screenWatchingSentinelQuestions.value = questions
 }
@@ -376,7 +419,9 @@ const globalVisionProviderLabel = computed(() => {
   const model = visionStore.activeModel
   if (!provider)
     return 'Not configured'
-  return model ? `${provider} (${model})` : provider
+  return model
+    ? `${provider} (${model})`
+    : provider
 })
 
 const isHourlyBudgetExhausted = computed(() => {
@@ -396,8 +441,11 @@ const nextHourlyResetLabel = computed(() => {
 const downscaleResolutionLabel = computed(() => {
   const pct = screenWatchingDownscalePercent.value || 100
   const base = primaryDisplaySize.value
-  if (pct >= 100)
-    return base ? `Native ${base.width}×${base.height}` : 'Native'
+  if (pct >= 100) {
+    return base
+      ? `Native ${base.width}×${base.height}`
+      : 'Native'
+  }
   const refW = base?.width || 1280
   const refH = base?.height || 720
   return `${Math.round(refW * pct / 100)}×${Math.round(refH * pct / 100)}`
@@ -423,12 +471,26 @@ const SUGGESTED_TAG_GROUPS: SuggestedTagCategory[] = [
   {
     label: 'AIRI Hub',
     icon: 'i-solar:stars-minimalistic-bold-duotone',
-    tags: ['airi', 'chat_window', 'studio', 'director', 'stage'],
+    tags: [
+      'airi',
+      'chat_window',
+      'studio',
+      'director',
+      'stage',
+    ],
   },
   {
     label: 'Daily & Media',
     icon: 'i-solar:globus-bold-duotone',
-    tags: ['chrome', 'youtube', 'spotify', 'discord', 'reddit', 'twitter', 'twitch'],
+    tags: [
+      'chrome',
+      'youtube',
+      'spotify',
+      'discord',
+      'reddit',
+      'twitter',
+      'twitch',
+    ],
   },
   {
     label: 'Gaming',
@@ -438,7 +500,13 @@ const SUGGESTED_TAG_GROUPS: SuggestedTagCategory[] = [
   {
     label: 'Dev & Work',
     icon: 'i-solar:code-bold-duotone',
-    tags: ['vs_code', 'terminal_error', 'github', 'antigravity', 'error_log'],
+    tags: [
+      'vs_code',
+      'terminal_error',
+      'github',
+      'antigravity',
+      'error_log',
+    ],
   },
 ]
 
@@ -448,7 +516,9 @@ function addInterestTag(customTag?: string) {
     return
 
   const rawParts = raw.split(/[,，\s]+/)
-  const currentTags = screenWatchingInterestTags.value ? [...screenWatchingInterestTags.value] : []
+  const currentTags = screenWatchingInterestTags.value
+    ? [...screenWatchingInterestTags.value]
+    : []
 
   for (const part of rawParts) {
     const clean = part.replace(/^#+/, '').trim().toLowerCase()
@@ -489,7 +559,13 @@ const dreamStateInjectDreamContext = defineModel<boolean>('dreamStateInjectDream
 const eventLedgerEnabled = defineModel<boolean>('eventLedgerEnabled', { default: true })
 const eventLedgerSampleDepth = defineModel<number>('eventLedgerSampleDepth', { default: 6 })
 const eventLedgerDomains = defineModel<string[]>('eventLedgerDomains', {
-  default: () => ['vision', 'tools', 'chat', 'memory', 'discord'],
+  default: () => [
+    'vision',
+    'tools',
+    'chat',
+    'memory',
+    'discord',
+  ],
 })
 
 function toggleLedgerDomain(domain: string) {
@@ -791,7 +867,7 @@ const intervalPresets = [2, 5, 10, 20]
                 type="button"
                 class="absolute right-2.5 top-2.5 h-7 w-7 flex items-center justify-center border border-neutral-200 rounded-md bg-white text-neutral-500 shadow-sm transition-colors dark:border-neutral-700 dark:bg-neutral-800 hover:text-primary-500"
                 title="Optimize with AI Sparkle"
-                @click.prevent="emit('sparkle-click', 'heartbeatsPrompt')"
+                @click.prevent="emit('sparkleClick', 'heartbeatsPrompt')"
               >
                 <span class="i-solar:sparkles-bold-duotone text-sm" />
               </button>

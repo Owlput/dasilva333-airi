@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { StageAtmosphere } from '@proj-airi/stage-ui/stores'
-
 import { ATMOSPHERE_OPTIONS } from '@proj-airi/stage-layouts/components/Backgrounds'
 import { CharacterAvatar } from '@proj-airi/stage-ui/components'
 import { useAiriCardStore, useBackgroundStore } from '@proj-airi/stage-ui/stores'
@@ -33,11 +31,33 @@ const builtinCount = computed(() => allBackgrounds.value.filter(e => e.type === 
 const journalCount = computed(() => allBackgrounds.value.filter(e => e.type === 'journal' || e.type === 'selfie').length)
 
 const filterTabs = computed(() => [
-  { id: 'all' as const, label: 'All', icon: 'i-solar:gallery-bold-duotone', count: allBackgrounds.value.length },
-  { id: 'scenes' as const, label: 'Custom Scenes', icon: 'i-solar:camera-bold-duotone', count: sceneCount.value },
-  { id: 'builtin' as const, label: 'Built-in', icon: 'i-solar:stars-bold-duotone', count: builtinCount.value },
+  {
+    id: 'all' as const,
+    label: 'All',
+    icon: 'i-solar:gallery-bold-duotone',
+    count: allBackgrounds.value.length,
+  },
+  {
+    id: 'scenes' as const,
+    label: 'Custom Scenes',
+    icon: 'i-solar:camera-bold-duotone',
+    count: sceneCount.value,
+  },
+  {
+    id: 'builtin' as const,
+    label: 'Built-in',
+    icon: 'i-solar:stars-bold-duotone',
+    count: builtinCount.value,
+  },
   ...(journalCount.value > 0
-    ? [{ id: 'journal' as const, label: 'Journal & Selfies', icon: 'i-solar:palette-bold-duotone', count: journalCount.value }]
+    ? [
+        {
+          id: 'journal' as const,
+          label: 'Journal & Selfies',
+          icon: 'i-solar:palette-bold-duotone',
+          count: journalCount.value,
+        },
+      ]
     : []),
 ])
 
@@ -76,11 +96,8 @@ async function handleFileChange(event: Event) {
     fileInputRef.value.value = ''
 }
 
-function setAsBackground(id: string) {
-  backgroundStore.setActiveBackground(id)
-}
-
 function removeBackground(id: string) {
+  // eslint-disable-next-line no-alert -- Migrating destructive confirmations to AlertDialog is out of scope.
   if (confirm(t('settings.pages.scene.gallery.delete_confirm', 'Are you sure you want to delete this background?'))) {
     if (activeBackgroundId.value === id) {
       backgroundStore.setActiveBackground('none')
@@ -91,10 +108,6 @@ function removeBackground(id: string) {
 
 function clearDefault() {
   backgroundStore.setActiveBackground('none')
-}
-
-function selectAtmosphere(id: StageAtmosphere) {
-  backgroundStore.setActiveAtmosphere(id)
 }
 </script>
 
@@ -256,7 +269,7 @@ function selectAtmosphere(id: StageAtmosphere) {
                 : 'border-neutral-200/80 bg-white/60 dark:border-neutral-800/80 dark:bg-neutral-800/40 hover:border-neutral-300 dark:hover:border-neutral-700 hover:bg-neutral-50/80 dark:hover:bg-neutral-800/70',
             ]"
             :title="atm.description"
-            @click="selectAtmosphere(atm.id)"
+            @click="backgroundStore.setActiveAtmosphere(atm.id)"
           >
             <div
               :class="[
@@ -363,7 +376,7 @@ function selectAtmosphere(id: StageAtmosphere) {
               ? 'border-primary-500 ring-4 ring-primary-500/30 shadow-xl shadow-primary-500/10 scale-[1.01]'
               : 'border-neutral-200/80 dark:border-neutral-800/80 bg-neutral-100/80 dark:bg-neutral-900/60 hover:border-primary-400/80 hover:shadow-lg',
           ]"
-          @click="setAsBackground('none')"
+          @click="backgroundStore.setActiveBackground('none')"
         >
           <!-- Checkerboard / Solid canvas representation -->
           <div class="absolute inset-0 z-0 flex flex-col items-center justify-center from-neutral-100 to-neutral-200/60 bg-gradient-to-br p-4 text-center dark:from-neutral-900 dark:to-neutral-800/60">
@@ -400,7 +413,7 @@ function selectAtmosphere(id: StageAtmosphere) {
               v-if="activeBackgroundId !== 'none'"
               type="button"
               class="h-9 flex cursor-pointer items-center gap-1.5 border border-white/25 rounded-xl bg-primary-600 px-4 text-xs text-white font-bold shadow-lg transition-all active:scale-95 hover:bg-primary-500"
-              @click.stop="setAsBackground('none')"
+              @click.stop="backgroundStore.setActiveBackground('none')"
             >
               <div class="i-solar:check-read-bold-duotone text-base" />
               <span>Reset to None</span>
@@ -424,7 +437,7 @@ function selectAtmosphere(id: StageAtmosphere) {
               ? 'border-primary-500 ring-4 ring-primary-500/30 shadow-xl shadow-primary-500/10 scale-[1.01]'
               : 'border-neutral-200/80 dark:border-neutral-800/80 bg-neutral-100 dark:bg-neutral-900/60 hover:border-primary-400/80 hover:shadow-lg',
           ]"
-          @click="setAsBackground(bg.id)"
+          @click="backgroundStore.setActiveBackground(bg.id)"
         >
           <!-- Background Preview Image -->
           <div
@@ -490,7 +503,7 @@ function selectAtmosphere(id: StageAtmosphere) {
                 'bg-primary-600 hover:bg-primary-500 active:scale-95 transition-all shadow-lg',
                 'flex items-center gap-1.5 border border-white/25',
               ]"
-              @click.stop="setAsBackground(bg.id)"
+              @click.stop="backgroundStore.setActiveBackground(bg.id)"
             >
               <div :class="['i-solar:check-read-bold-duotone text-base']" />
               <span>Apply Scene</span>

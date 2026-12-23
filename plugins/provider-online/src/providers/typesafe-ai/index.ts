@@ -2,6 +2,8 @@ import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
 import type { System1Response } from '../../types'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { apiKeyField, baseUrlField } from '../../fields'
 import { defineProvider } from '../registry'
 
@@ -38,13 +40,14 @@ export const providerTypeSafeAI = defineProvider<TypeSafeConfig>({
     const apiKey = config.apiKey ?? ''
     const endpoint = config.baseUrl || 'https://api.typesafe.ai/v1/systemone'
     return {
-      systemOne: async (state: string | object, questions: Record<string, any>, model = 'jev-latest'): Promise<System1Response> => {
+      systemOne: async (state: string | object, questions: Record<string, unknown>, model = 'jev-latest'): Promise<System1Response> => {
         let statePayload: string
         if (typeof state === 'string') {
           statePayload = state
         }
-        else if (state && typeof state === 'object' && 'target_turn' in state && (state as any).target_turn?.text) {
-          statePayload = (state as any).target_turn.text
+        else if (state && typeof state === 'object' && 'target_turn' in state) {
+          const targetTurn = state.target_turn as { text?: string } | undefined
+          statePayload = targetTurn?.text ?? JSON.stringify(state)
         }
         else {
           statePayload = JSON.stringify(state)
@@ -80,8 +83,11 @@ export const providerTypeSafeAI = defineProvider<TypeSafeConfig>({
         name: 'Check configuration',
         validator: async (config: TypeSafeConfig) => {
           const errors: Array<{ error: unknown }> = []
-          if (!config.apiKey?.trim())
-            errors.push({ error: new Error('API key is required.') })
+          if (!config.apiKey?.trim()) {
+            errors.push({
+              error: new Error('API key is required.'),
+            })
+          }
           return {
             errors,
             reason: errors.map(e => (e.error as Error).message).join(', '),
@@ -112,23 +118,38 @@ export const providerTypeSafeAI = defineProvider<TypeSafeConfig>({
               body: JSON.stringify({
                 model: 'jev-latest',
                 state: 'ping',
-                questions: { ping: { type: 'choice', instructions: 'Connectivity check.', criteria: { ok: 'ok' } } },
+                questions: {
+                  ping: {
+                    type: 'choice',
+                    instructions: 'Connectivity check.',
+                    criteria: { ok: 'ok' },
+                  },
+                },
               }),
               signal: controller.signal,
             })
             if (res.status === 401 || res.status === 403) {
-              errors.push({ error: new Error('Invalid API key — authentication rejected.') })
+              errors.push({
+                error: new Error('Invalid API key — authentication rejected.'),
+              })
             }
             else if (res.status >= 500) {
-              errors.push({ error: new Error(`TypeSafe AI server error: HTTP ${res.status}`) })
+              errors.push({
+                error: new Error(`TypeSafe AI server error: HTTP ${res.status}`),
+              })
             }
           }
-          catch (e: any) {
-            if (e?.name !== 'AbortError') {
-              errors.push({ error: new Error(`Connectivity check failed: ${e?.message || String(e)}`) })
+          catch (e: unknown) {
+            const errorName = e && typeof e === 'object' && 'name' in e ? e.name : undefined
+            if (errorName !== 'AbortError') {
+              errors.push({
+                error: new Error(`Connectivity check failed: ${errorMessageFrom(e) ?? String(e)}`),
+              })
             }
             else {
-              errors.push({ error: new Error('Connectivity check timed out after 10s.') })
+              errors.push({
+                error: new Error('Connectivity check timed out after 10s.'),
+              })
             }
           }
           finally {

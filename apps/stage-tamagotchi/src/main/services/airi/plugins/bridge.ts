@@ -56,15 +56,24 @@ function bridgeReplySource() {
 function toWireEvent(frame: BridgeFrame | Record<string, unknown>): { type: string, data: Record<string, unknown> } | undefined {
   const t = (frame as { t?: string }).t
   if (t === 'announce:ok') {
-    return { type: WIRE_PLUGIN_ANNOUNCE_OK, data: { unfulfilled: (frame as { unfulfilled?: string[] }).unfulfilled ?? [] } }
+    return {
+      type: WIRE_PLUGIN_ANNOUNCE_OK,
+      data: { unfulfilled: (frame as { unfulfilled?: string[] }).unfulfilled ?? [] },
+    }
   }
   if (t === 'announce:fail') {
     const fail = frame as { status?: string, reasons?: string[] }
-    return { type: WIRE_PLUGIN_ANNOUNCE_FAIL, data: { status: fail.status ?? 'invalid', reasons: fail.reasons ?? [] } }
+    return {
+      type: WIRE_PLUGIN_ANNOUNCE_FAIL,
+      data: { status: fail.status ?? 'invalid', reasons: fail.reasons ?? [] },
+    }
   }
   if (t === 'sdk') {
     const sdk = frame as { key?: string, msg?: unknown }
-    return { type: WIRE_PLUGIN_SDK, data: { key: sdk.key ?? '', msg: sdk.msg } }
+    return {
+      type: WIRE_PLUGIN_SDK,
+      data: { key: sdk.key ?? '', msg: sdk.msg },
+    }
   }
 }
 
@@ -102,7 +111,12 @@ export function createHubBridge(platform: HubBridgePlatform, serverChannel: HubS
           hubConn.send({
             type: wire.type,
             data: wire.data as Record<string, unknown>,
-            metadata: { event: { id: cryptoRandomId() }, source: bridgeReplySource() },
+            metadata: {
+              event: {
+                id: globalThis.crypto.randomUUID(),
+              },
+              source: bridgeReplySource(),
+            },
           } as Parameters<HubPeerConn['send']>[0])
         }
         catch {
@@ -145,9 +159,4 @@ export function createHubBridge(platform: HubBridgePlatform, serverChannel: HubS
       }
     },
   }
-}
-
-function cryptoRandomId(): string {
-  // Main process (Node) always has webcrypto; the hub only needs uniqueness.
-  return globalThis.crypto.randomUUID()
 }

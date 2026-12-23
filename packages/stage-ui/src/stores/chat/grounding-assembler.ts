@@ -25,7 +25,7 @@ export interface SemanticMemoryItem {
   subject?: string
   predicate?: string
   object?: string
-  dateInfo?: any
+  dateInfo?: unknown
   claimId?: string
   subGoal?: string
 }
@@ -107,7 +107,11 @@ export function formatSemanticMemoriesBlock(memories: SemanticMemoryItem[]): Gro
   // 1. Knowledge Graph Facts (Deterministic Structured Triples)
   if (kgClaims.length > 0) {
     const claimsFormatted = kgClaims.map((c) => {
-      const dateStr = c.dateInfo?.formatted_label ? ` [${c.dateInfo.formatted_label}]` : (c.timestamp ? ` [${c.timestamp.split('T')[0]}]` : '')
+      const dateStr = c.dateInfo?.formatted_label
+        ? ` [${c.dateInfo.formatted_label}]`
+        : (c.timestamp
+            ? ` [${c.timestamp.split('T')[0]}]`
+            : '')
       if (c.subject && c.predicate && c.object) {
         return `• ${c.subject} ➔ ${c.predicate} ➔ ${c.object}${dateStr}`
       }
@@ -133,7 +137,9 @@ export function formatSemanticMemoriesBlock(memories: SemanticMemoryItem[]): Gro
       const rawDate = r.timestamp || r.createdAt
       if (rawDate) {
         try {
-          const d = (typeof rawDate === 'string' && rawDate.includes('T')) ? new Date(rawDate) : new Date(Number(rawDate) || rawDate)
+          const d = (typeof rawDate === 'string' && rawDate.includes('T'))
+            ? new Date(rawDate)
+            : new Date(Number(rawDate) || rawDate)
           if (!Number.isNaN(d.getTime())) {
             metaStr += ` [${d.toISOString().replace('T', ' ').substring(0, 16)}]`
           }

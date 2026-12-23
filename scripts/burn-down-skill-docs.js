@@ -399,7 +399,9 @@ function run() {
     if (content.includes('### Authoritative Design & Architecture Documents')) {
       const sectionStart = content.indexOf('### Authoritative Design & Architecture Documents')
       const nextHeaderIdx = content.indexOf('\n## ', sectionStart + 1)
-      const sectionEnd = nextHeaderIdx === -1 ? content.length : nextHeaderIdx
+      const sectionEnd = nextHeaderIdx === -1
+        ? content.length
+        : nextHeaderIdx
 
       // Determine which entries are missing (by relative path or basename)
       const sectionContent = content.slice(sectionStart, sectionEnd)
@@ -421,7 +423,9 @@ function run() {
       const newLines = toAdd.map(e => `\n- ${toLink(e.path)} — ${e.note}`).join('')
 
       // Find the true end of the section content (skip trailing '---' / blank lines before next header)
-      let insertAt = nextHeaderIdx === -1 ? content.length : nextHeaderIdx
+      let insertAt = nextHeaderIdx === -1
+        ? content.length
+        : nextHeaderIdx
       while (insertAt > sectionStart) {
         const before = content.slice(0, insertAt).replace(/\s+$/u, '')
         if (before.endsWith('---')) {
@@ -451,10 +455,10 @@ function run() {
     }
   }
 
-  console.log(`✅ Edited ${edited} skill files, skipped ${skipped} (no authoritative docs to add).`)
+  console.info(`✅ Edited ${edited} skill files, skipped ${skipped} (no authoritative docs to add).`)
   if (danglingRemoved.length) {
-    console.log('🗑️  Removed dangling references:')
-    danglingRemoved.forEach(d => console.log(`   - ${d}`))
+    console.info('🗑️  Removed dangling references:')
+    danglingRemoved.forEach(d => console.info(`   - ${d}`))
   }
 }
 

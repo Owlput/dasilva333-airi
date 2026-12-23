@@ -308,7 +308,7 @@ describe('the shipped devtools page over the shipped bridge', () => {
 
     // The re-imported plugin still answers its function — same fixture endpoint, fresh code.
     interface PluginDefinition { createProvider?: (config: Record<string, unknown>) => { generate: (prompt: string) => Promise<{ choices: Array<{ message: { content: string } }> }> } }
-    const definition = registry.providers().find(candidate => candidate.id === 'e2e-extended-chat') as unknown as PluginDefinition | undefined
+    const definition = registry.providers().find(candidate => candidate.id === 'e2e-extended-chat') as PluginDefinition | undefined
     expect(definition).toBeDefined()
     const completion = await definition!.createProvider!({ apiKey: 'e2e-key', baseUrl: `${baseUrl}/v1/` }).generate('again')
     expect(completion.choices[0].message.content).toBe(COMPLETION_TEXT)

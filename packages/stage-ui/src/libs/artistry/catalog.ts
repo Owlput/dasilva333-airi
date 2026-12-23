@@ -32,7 +32,9 @@ let inFlight: Promise<void> | undefined
 
 /** Every driver, in a stable order for the settings page. Empty until the pull lands. */
 export function listArtistryDrivers(): ListedArtistryDriver[] {
-  return [...drivers.entries()]
+  return [
+    ...drivers.entries(),
+  ]
     .map(([id, declaration]) => ({ id, ...declaration }))
     .sort((left, right) => left.name.localeCompare(right.name))
 }

@@ -28,18 +28,10 @@ const emit = defineEmits<{
   (e: 'verified'): void
 }>()
 
-// V2 onboarding — Step 2: Consciousness (Mind / LLM Setup).
-// 1. Zero fallback arrays — pure dynamic models from API.
-// 2. Streamlined credentials input (API Key + Base URL).
-// 3. 4-Item Model Section:
-//    - Item 1: Selected Model Input Box (editable for custom/unlisted models).
-//    - Item 2: Models Dropdown (populated live, shows 'No Models Found' if empty).
-//    - Item 3: 'Get Models' manual trigger button.
-//    - Item 4: Connection Probe with 🟠 Connecting -> 🟡 Inferencing -> 🟢 Verified states.
-// 4. Platform-Adaptive Local Engine:
-//    - iOS Native: Apple Core AI (Neural Engine / CoreML) hero card with on-device model downloader.
-//    - Desktop / Web: WebLLM (WebGPU) hero cards.
-//    - Android: Pure cloud / API provider flow.
+// V2 onboarding — Step 2: LLM setup.
+// Models load only from the API; credentials use API key and base URL.
+// The model section has an editable model input, live dropdown, Get Models button,
+// and connection probe. Local engine: Core AI (iOS), WebLLM (desktop/web), cloud (Android).
 
 // --- Stores ---
 const providersStore = useProvidersStore()
@@ -155,7 +147,9 @@ function selectLocalModel(providerId: string, modelId: string) {
 
 async function startCoreAiDownload() {
   const providerId = selectedProviderId.value
-  const modelId = providerId ? (declaredModels(providerId)[0]?.id || '') : ''
+  const modelId = providerId
+    ? (declaredModels(providerId)[0]?.id || '')
+    : ''
   if (!providerId || !modelId)
     return
 
@@ -176,7 +170,9 @@ async function startCoreAiDownload() {
           coreAiStatusText.value = 'Compiling the model for this device (takes ~60–90s on first run)…'
         }
         else {
-          coreAiStatusText.value = p.speedMBs ? `Downloading model weights (${p.speedMBs.toFixed(1)} MB/s)…` : 'Downloading & compiling on-device model…'
+          coreAiStatusText.value = p.speedMBs
+            ? `Downloading model weights (${p.speedMBs.toFixed(1)} MB/s)…`
+            : 'Downloading & compiling on-device model…'
         }
         if (p.isCompleted) {
           coreAiState.value = 'ready'
@@ -186,7 +182,7 @@ async function startCoreAiDownload() {
       },
     )
   }
-  catch (err: any) {
+  catch (err: unknown) {
     coreAiState.value = 'error'
     coreAiErrorMessage.value = err?.message || String(err)
     toast.error(`Model download failed: ${coreAiErrorMessage.value}`)
@@ -251,9 +247,11 @@ async function startEngineDownload() {
       onProgress: (p: ProgressPayload) => {
         const percent = typeof p?.percent === 'number' && p.percent >= 0
           ? p.percent
-          : (p && p.loaded && p.total ? (p.loaded / p.total) * 100 : 0)
+          : (p && p.loaded && p.total
+              ? (p.loaded / p.total) * 100
+              : 0)
         downloadProgress.value = Math.min(100, Math.max(0, percent))
-        downloadStatusText.value = (p as any)?.status || (p as any)?.file || 'Downloading weight shards…'
+        downloadStatusText.value = (p as unknown)?.status || (p as unknown)?.file || 'Downloading weight shards…'
       },
     })
     if (!controller.signal.aborted) {
@@ -265,7 +263,9 @@ async function startEngineDownload() {
   catch (err) {
     if (!controller.signal.aborted) {
       downloadState.value = 'error'
-      const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+      const msg = err instanceof Error
+        ? `${err.name}: ${err.message}`
+        : String(err)
       downloadErrorMessage.value = msg
       console.error('[V2 Consciousness] engine download failed:', msg, err)
     }
@@ -328,6 +328,12 @@ function getApiKeyPlaceholder(providerId: string): string {
   return spec?.apiKey?.placeholder || 'Enter API Key'
 }
 
+// --- Live Connection Test Probe with 4 States: idle -> connecting -> inferencing -> verified/error ---
+type ProbeState = 'idle' | 'connecting' | 'inferencing' | 'verified' | 'error'
+const probeState = ref<ProbeState>('idle')
+const probeResponseMessage = ref('')
+const probeErrorMessage = ref('')
+
 function onSelectProvider(provider: ProviderMetadata) {
   selectedProviderId.value = provider.id
   selectedModelId.value = ''
@@ -337,7 +343,7 @@ function onSelectProvider(provider: ProviderMetadata) {
 
   apiKeyInput.value = (providersStore.providers[provider.id]?.apiKey as string) || ''
   const defaultOpts = provider.defaultOptions?.() || {}
-  baseUrlInput.value = (providersStore.providers[provider.id]?.baseUrl as string) || (defaultOpts as any).baseUrl || ''
+  baseUrlInput.value = (providersStore.providers[provider.id]?.baseUrl as string) || (defaultOpts as unknown).baseUrl || ''
   recordDraft()
 
   // A provider the app loads itself starts its download; a bridged one asks the platform.
@@ -376,7 +382,7 @@ async function fetchLiveModels() {
       recordDraft()
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.warn('[Step 2 Consciousness] fetchModelsForProvider failed:', err)
   }
 }
@@ -404,7 +410,7 @@ async function saveAndConnectInline() {
     toast.success(`${selectedChatProvider.value?.name || 'Provider'} connected!`)
     scrollToTarget()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Step 2 Save Credentials Error]:', err)
     toast.error(err?.message || 'Failed to connect provider')
   }
@@ -432,12 +438,6 @@ function onSelectModelFromDropdown(e: Event) {
   }
 }
 
-// --- Live Connection Test Probe with 4 States: idle -> connecting -> inferencing -> verified/error ---
-type ProbeState = 'idle' | 'connecting' | 'inferencing' | 'verified' | 'error'
-const probeState = ref<ProbeState>('idle')
-const probeResponseMessage = ref('')
-const probeErrorMessage = ref('')
-
 async function testBrainConnection() {
   if (probeState.value === 'connecting' || probeState.value === 'inferencing' || !selectedProviderId.value || !selectedModelId.value.trim())
     return
@@ -448,7 +448,7 @@ async function testBrainConnection() {
 
   try {
     const providerInstance = await providersStore.getProviderInstance(selectedProviderId.value)
-    if (!providerInstance || typeof (providerInstance as any).chat !== 'function') {
+    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
       throw new Error(`Provider "${selectedProviderId.value}" does not expose chat completions.`)
     }
 
@@ -457,8 +457,10 @@ async function testBrainConnection() {
 
     const { generateText } = await import('@xsai/generate-text')
     const result = await generateText({
-      ...(providerInstance as any).chat(selectedModelId.value.trim()),
-      messages: [{ role: 'user', content: 'Say "Ready to assist!" in under 5 words.' }],
+      ...(providerInstance as unknown).chat(selectedModelId.value.trim()),
+      messages: [
+        { role: 'user', content: 'Say "Ready to assist!" in under 5 words.' },
+      ],
     })
 
     if (result && result.text) {
@@ -471,7 +473,7 @@ async function testBrainConnection() {
       throw new Error('Empty response received from LLM.')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Step 2 Consciousness] Probe failed:', err)
     probeState.value = 'error'
     probeErrorMessage.value = err?.message || 'Connection test failed. Check API key, model ID, and network.'

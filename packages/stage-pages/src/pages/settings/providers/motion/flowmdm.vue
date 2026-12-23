@@ -62,7 +62,7 @@ async function handleGenerateMotion() {
     addLog(`Downloaded motion file: ${result.fileName}`)
     toast.success('Motion generated — import it in Settings → Model (Motion panel) to put it on the stage!')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     addLog(`[ERROR] ${err.message || String(err)}`)
     toast.error(`Generation failed: ${err.message || String(err)}`)
   }

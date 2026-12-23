@@ -5,6 +5,7 @@
 import type { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import type { ProviderDefinition } from '@proj-airi/stage-ui/stores/providers/definition'
 
+import { errorMessageFrom } from '@moeru/std'
 import { listModelStores } from '@proj-airi/inference-sdk/cache-registry'
 
 /** One drawn field, as the declaration describes it. */
@@ -69,8 +70,12 @@ export function captureConsole(log: HarnessLog): void {
     const original = console[level].bind(console)
     // eslint-disable-next-line no-console
     console[level] = (...args: unknown[]) => {
-      const line = args.map(arg => typeof arg === 'string' ? arg : (arg instanceof Error ? arg.message : String(arg))).join(' ')
-      ;(level === 'warn' ? log.warnings : log.errors).push(line)
+      const line = args.map(arg => typeof arg === 'string'
+        ? arg
+        : (errorMessageFrom(arg) ?? (String(arg)))).join(' ')
+      ;(level === 'warn'
+        ? log.warnings
+        : log.errors).push(line)
       original(...args)
     }
   }
@@ -138,7 +143,10 @@ export function createHarness(options: {
         const storeId = definition.cache?.store
         if (!storeId)
           continue
-        declared.set(storeId, [...(declared.get(storeId) ?? []), definition.id])
+        declared.set(storeId, [
+          ...(declared.get(storeId) ?? []),
+          definition.id,
+        ])
       }
       return Object.fromEntries(listModelStores().map(entry => [entry.id, declared.get(entry.id) ?? []]))
     },

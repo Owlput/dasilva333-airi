@@ -21,14 +21,17 @@ export const LOCOMO_RERANK_SCHEMA = {
  * @param {import('@receptron/laya').Laya} laya
  * @param {string} question
  * @param {Array<{ id: string, text: string, rawText?: string, score?: number }>} candidates
- * @returns {Promise<Array<{ id: string, text: string, rawText?: string, originalScore: number, layaScore: number, finalScore: number }>>}
+ * @returns {Promise<Array<{ id: string, text: string, rawText?: string, originalScore: number, layaScore: number, finalScore: number }>>} Candidates reranked by Laya score.
  */
 export async function layaRerankCandidates(laya, question, candidates) {
   const reranked = []
 
   for (const cand of candidates) {
     const stateData = {
-      companion: { id: 'airi', aliases: ['Airi'] },
+      companion: {
+        id: 'airi',
+        aliases: ['Airi'],
+      },
       target_turn: {
         id: 'q0',
         role: 'user',
@@ -41,7 +44,9 @@ export async function layaRerankCandidates(laya, question, candidates) {
     const output = await laya.systemOne(stateData, LOCOMO_RERANK_SCHEMA)
     const answers = output.answers || {}
     const rel = answers.fact_relevance || {}
-    const layaScore = typeof rel.score === 'number' ? rel.score : 1.0
+    const layaScore = typeof rel.score === 'number'
+      ? rel.score
+      : 1.0
 
     // Fused score: 70% Laya cross-encoder relevance + 30% initial retrieval score
     const normLayaScore = layaScore / 3.0 // 0..1

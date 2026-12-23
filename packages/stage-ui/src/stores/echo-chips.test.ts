@@ -72,7 +72,9 @@ const h = vi.hoisted(() => ({
 vi.mock('./auth', async () => {
   const { reactive, ref } = await import('vue')
   h.userId.r = ref<string | null>('user-1')
-  return { useAuthStore: () => reactive({ userId: h.userId.r }) }
+  return {
+    useAuthStore: () => reactive({ userId: h.userId.r }),
+  }
 })
 
 vi.mock('./modules/airi-card', async () => {
@@ -167,7 +169,9 @@ vi.mock('./llm', () => ({
           sentiment: 'wistful',
         },
       }
-      return options.normalize ? options.normalize(rawOutput) : rawOutput
+      return options.normalize
+        ? options.normalize(rawOutput)
+        : rawOutput
     }),
   }),
 }))

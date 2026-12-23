@@ -28,7 +28,9 @@ export function resolveRemoteWebSocketUrl(address: string, fallbackOrigin = ''):
   if (!raw)
     return ''
 
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw)
+    ? raw
+    : `http://${raw}`
 
   let url: URL
   try {

@@ -43,7 +43,9 @@ class RuntimeEventTarget implements EventTarget {
   }
 
   dispatchEvent(event: Event) {
-    const detail = 'detail' in event ? (event as CustomEvent).detail : undefined
+    const detail = 'detail' in event
+      ? (event as CustomEvent).detail
+      : undefined
     this.send({
       __eventa: true,
       channel: EVENTA_RUNTIME_CHANNEL,

@@ -11,11 +11,25 @@ import { isDeepStrictEqual } from 'node:util'
 /** Print each test before it runs, so a suite that hangs names itself instead of the run ending silently. */
 const verbose = Boolean(process.env.SDK_SUITE_VERBOSE)
 
-const root = { name: '', parent: null, children: [], tests: [], beforeEach: [], afterEach: [] }
+const root = {
+  name: '',
+  parent: null,
+  children: [],
+  tests: [],
+  beforeEach: [],
+  afterEach: [],
+}
 let node = root
 
 export function describe(name, body) {
-  const child = { name, parent: node, children: [], tests: [], beforeEach: [], afterEach: [] }
+  const child = {
+    name,
+    parent: node,
+    children: [],
+    tests: [],
+    beforeEach: [],
+    afterEach: [],
+  }
   node.children.push(child)
   const previous = node
   node = child
@@ -109,7 +123,9 @@ function matchObject(actual, expected) {
 }
 
 export function expect(actual, hint) {
-  const prefix = hint ? `${hint}: ` : ''
+  const prefix = hint
+    ? `${hint}: `
+    : ''
 
   const check = (condition, message) => {
     if (!condition)
@@ -134,7 +150,9 @@ export function expect(actual, hint) {
     },
     toMatch: (pattern) => {
       check(typeof actual === 'string', `expected a string, got ${label(actual)}`)
-      const matched = pattern instanceof RegExp ? pattern.test(actual) : actual.includes(pattern)
+      const matched = pattern instanceof RegExp
+        ? pattern.test(actual)
+        : actual.includes(pattern)
       check(matched, `expected ${label(actual)} to match ${pattern}`)
     },
     toBeDefined: () => check(actual !== undefined, 'expected a value, got undefined'),
@@ -153,7 +171,9 @@ export function expect(actual, hint) {
     ),
     toBeInstanceOf: constructor => check(actual instanceof constructor, `expected ${label(actual)} to be a ${constructor.name}`),
     toHaveProperty: (path) => {
-      const keys = Array.isArray(path) ? path : String(path).split('.')
+      const keys = Array.isArray(path)
+        ? path
+        : String(path).split('.')
       let cursor = actual
       for (const key of keys) {
         if (cursor === null || cursor === undefined || !(key in cursor))
@@ -208,7 +228,9 @@ export async function runAll() {
   }
 
   const walk = async (suite, path) => {
-    const title = path.concat(suite.name ? [suite.name] : []).join(' > ')
+    const title = path.concat(suite.name
+      ? [suite.name]
+      : []).join(' > ')
     for (const test of suite.tests) {
       if (verbose)
         console.info(`  ${title} > ${test.name}`)
@@ -233,8 +255,11 @@ export async function runAll() {
         }
       }
     }
-    for (const child of suite.children)
-      await walk(child, path.concat(suite.name ? [suite.name] : []))
+    for (const child of suite.children) {
+      await walk(child, path.concat(suite.name
+        ? [suite.name]
+        : []))
+    }
   }
 
   await walk(root, [])

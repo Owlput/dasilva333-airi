@@ -39,7 +39,9 @@ const selectedVoice = ref<string>(draftStore.state.ttsVoiceId || '')
 const speed = ref<number>(draftStore.state.ttsRate ?? 1.0)
 const pitch = ref<number>(draftStore.state.ttsPitch ?? 1.0)
 
-const activeEngineTab = ref<'local' | 'cloud'>(isLocalProviderId(selectedProvider.value) ? 'local' : 'cloud')
+const activeEngineTab = ref<'local' | 'cloud'>(isLocalProviderId(selectedProvider.value)
+  ? 'local'
+  : 'cloud')
 
 // Switching tabs clears a pick that no longer belongs to the tab; it never chooses one.
 watch(activeEngineTab, (tab) => {
@@ -57,7 +59,9 @@ const apiKeyInput = ref('')
 
 // Hugging Face Token for gated models (Pocket-TTS voices)
 const showHfTokenInput = ref(false)
-const hfTokenInput = ref(typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || '' : '')
+const hfTokenInput = ref(typeof localStorage !== 'undefined'
+  ? localStorage.getItem('settings/connection/hf-token') || ''
+  : '')
 const isHFTokenModalOpen = ref(false)
 
 function saveHfToken() {
@@ -211,7 +215,7 @@ async function processAudioClone(file: File) {
     }
     toast.success(`Voice "${cloned.name}" cloned and activated!`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to clone voice from sample.')
   }
 }
@@ -266,7 +270,7 @@ const availableModels = computed(() => {
   if (declared.length > 0)
     return declared.map(model => ({ id: model.id, label: model.name }))
 
-  return providerModels.value.map((model: any) => ({ id: model.id, label: model.name || model.id }))
+  return providerModels.value.map((model: unknown) => ({ id: model.id, label: model.name || model.id }))
 })
 
 const availableVoices = computed(() => {
@@ -276,9 +280,13 @@ const availableVoices = computed(() => {
 
   // The voices the provider has listed win: they include its cloned and remote voices.
   if (providerVoices.value.length > 0) {
-    return providerVoices.value.map((voice: any) => ({
+    return providerVoices.value.map((voice: unknown) => ({
       id: voice.id,
-      label: voice.name ? `${voice.name}${voice.lang ? ` (${voice.lang})` : ''}` : voice.id,
+      label: voice.name
+        ? `${voice.name}${voice.lang
+          ? ` (${voice.lang})`
+          : ''}`
+        : voice.id,
     }))
   }
 
@@ -304,17 +312,21 @@ watch(availableVoices, (voices) => {
 
 /** Whether the pick on screen is one of this provider's clones rather than a preset voice. */
 const isSelectedVoiceCloned = computed(() => {
-  const currentVoiceId = activeVoiceTab.value === 'user' ? selectedUserVoice.value : selectedVoice.value
+  const currentVoiceId = activeVoiceTab.value === 'user'
+    ? selectedUserVoice.value
+    : selectedVoice.value
   if (!currentVoiceId)
     return false
   if (currentVoiceId.startsWith('voice-profile-') || currentVoiceId.startsWith('pocket_clone_') || currentVoiceId.startsWith('moss_clone_'))
     return true
-  const v = providerVoices.value.find((item: any) => item.id === currentVoiceId)
-  return (v as any)?.type === 'cloned' || (v as any)?.description?.includes('Cloned')
+  const v = providerVoices.value.find((item: unknown) => item.id === currentVoiceId)
+  return (v as unknown)?.type === 'cloned' || (v as unknown)?.description?.includes('Cloned')
 })
 
 async function handleDeleteCurrentClonedVoice() {
-  const currentVoiceId = activeVoiceTab.value === 'user' ? selectedUserVoice.value : selectedVoice.value
+  const currentVoiceId = activeVoiceTab.value === 'user'
+    ? selectedUserVoice.value
+    : selectedVoice.value
   if (!isSelectedVoiceCloned.value)
     return
 
@@ -334,13 +346,19 @@ async function handleDeleteCurrentClonedVoice() {
     }
     toast.success('Cloned voice deleted')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to delete cloned voice')
   }
 }
 
 // Synchronize speech settings reactively with transient onboarding draft store
-watch([selectedProvider, selectedModel, selectedVoice, pitch, speed], ([prov, mod, voi, p, s]) => {
+watch([
+  selectedProvider,
+  selectedModel,
+  selectedVoice,
+  pitch,
+  speed,
+], ([prov, mod, voi, p, s]) => {
   draftStore.setSpeech({
     provider: prov,
     model: mod,
@@ -379,7 +397,7 @@ const resolvedPersona = computed(() => {
   const userName = draftStore.state.userName || userProfileStore.name || 'Richy'
 
   if (draftStore.state.importedCardDraft) {
-    const rawData = draftStore.state.importedCardDraft as any
+    const rawData = draftStore.state.importedCardDraft as unknown
     const data = rawData.data || rawData
     const greeting = data.first_mes || data.greetings?.[0] || ''
     const substituted = greeting.replace(USER_TOKEN_REGEX, userName)
@@ -464,7 +482,9 @@ onMounted(() => {
 async function checkEngineReadiness() {
   // The definition names the engine; a provider with none needs no weights.
   const engineId = getProviderDefinition(selectedProvider.value)?.engine
-  isEngineReady.value = engineId ? await isEngineLoaded(engineId) : true
+  isEngineReady.value = engineId
+    ? await isEngineLoaded(engineId)
+    : true
 }
 
 async function activateAndDownloadEngine() {
@@ -483,8 +503,10 @@ async function activateAndDownloadEngine() {
       await activateEngine(engineId, {
         profileId: DEFAULT_PROVIDER_PROFILE_ID,
         model: selectedModel.value,
-        onProgress: (p: any) => {
-          downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
+        onProgress: (p: unknown) => {
+          downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total
+            ? (p.loaded / p.total) * 100
+            : 0))
           downloadStatusText.value = p.file || p.name || p.message || 'Downloading voice weights...'
         },
       })
@@ -494,7 +516,7 @@ async function activateAndDownloadEngine() {
     downloadProgress.value = 100
     toast.success('Speech engine ready!')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Step 9 Speech] Download error:', err)
     downloadError.value = err?.message || 'Failed to download TTS weights'
     toast.error(downloadError.value)
@@ -554,9 +576,11 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
       return
     }
 
-    toast.info(`Synthesizing ${target === 'user' ? userName.value : companionName.value}'s voice...`)
+    toast.info(`Synthesizing ${target === 'user'
+      ? userName.value
+      : companionName.value}'s voice...`)
     const audioData = await speechStore.speech(
-      providerInstance as any,
+      providerInstance as unknown,
       modelId,
       textToSpeak,
       voiceId,
@@ -583,7 +607,7 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
 
     await audio.play()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Step 9 Speech] Audio preview error:', err)
     const msg: string = err?.message || ''
     const isGated = msg.includes('401') || msg.includes('gated') || msg.includes('HF token') || msg.includes('huggingface')

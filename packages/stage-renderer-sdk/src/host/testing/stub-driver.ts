@@ -85,7 +85,17 @@ export const STUB_CAPABILITIES: ModelDriverCapabilities = {
   deactivate: true,
   purge: true,
   migration: true,
-  cues: [CueKind.ACT, CueKind.EXPRESSION, CueKind.MOTION, CueKind.EFFECT, CueKind.PROFILE, CueKind.GAZE, CueKind.CAPTURE, CueKind.RESET, CueKind.CAPTION],
+  cues: [
+    CueKind.ACT,
+    CueKind.EXPRESSION,
+    CueKind.MOTION,
+    CueKind.EFFECT,
+    CueKind.PROFILE,
+    CueKind.GAZE,
+    CueKind.CAPTURE,
+    CueKind.RESET,
+    CueKind.CAPTION,
+  ],
   interactionModes: [RendererMountInteractionMode.NONE, RendererMountInteractionMode.TACTILE],
   occupiesPoint: true,
   hitTest: true,
@@ -105,7 +115,12 @@ export const STUB_MANIFEST: ModelDriverManifest = {
 }
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 // ---- The driver's own state (its "storage", as far as the host is concerned) ----
 
@@ -248,7 +263,10 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
           if (!modelIds.includes(cue.modelId))
             modelIds.push(cue.modelId)
           readiness = Readiness.MODEL_LOADED
-          results.push({ status: 'resolved', value: { kind: CueKind.LOAD } })
+          results.push({
+            status: 'resolved',
+            value: { kind: CueKind.LOAD },
+          })
           continue
         }
 
@@ -263,28 +281,43 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
 
         if (cue.kind === CueKind.CAPTURE) {
           // Shaped past the type system: this stands in for a driver's own malformed result.
-          const data: unknown = options.brokenCapture === 'string' ? 'iVBORw0KGgo=' : new ArrayBuffer(16)
+          const data: unknown = options.brokenCapture === 'string'
+            ? 'iVBORw0KGgo='
+            : new ArrayBuffer(16)
           results.push({
             status: 'resolved',
-            value: { kind: CueKind.CAPTURE, mime: 'image/png', data, width: 2, height: 2 },
+            value: {
+              kind: CueKind.CAPTURE,
+              mime: 'image/png',
+              data,
+              width: 2,
+              height: 2,
+            },
           } as unknown as CueOutcome)
           continue
         }
 
-        results.push({ status: 'resolved', value: { kind: cue.kind } })
+        results.push({
+          status: 'resolved',
+          value: { kind: cue.kind },
+        })
       }
 
       return ok({
         nonce: envelope.nonce,
         modelDriverId: driverId,
-        ...(mountId ? { mountId } : {}),
+        ...(mountId
+          ? { mountId }
+          : {}),
         results,
         handled: results.every(result => result.status === 'resolved'),
       })
     },
 
     occupiesPoint: point => point.x >= 0 && point.y >= 0,
-    hitTest: point => (point.x >= 0 && point.y >= 0 ? { areaId: 'head', name: 'Head' } : null),
+    hitTest: point => (point.x >= 0 && point.y >= 0
+      ? { areaId: 'head', name: 'Head' }
+      : null),
   }
 
   return mount
@@ -345,8 +378,12 @@ function promptFor(state: StubDriverState, driverId: ModelDriverId, model: StubM
     modelDriverId: driverId,
     modelId: model.modelId,
     profileId: model.profileId,
-    text: empty ? '' : `You are rendering ${model.name}.`,
-    tokens: empty ? [] : ['happy'],
+    text: empty
+      ? ''
+      : `You are rendering ${model.name}.`,
+    tokens: empty
+      ? []
+      : ['happy'],
     version,
     publishedAt: Date.now(),
   }
@@ -371,7 +408,11 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
     modelId: model.modelId,
     name: model.name,
     importedAt: Date.now(),
-    ...(model.authorName ? { author: { name: model.authorName } } : {}),
+    ...(model.authorName
+      ? {
+          author: { name: model.authorName },
+        }
+      : {}),
   })
 
   const commit = (confirm: ModelConfirmOptions): ContractResult<ModelImportCommit> => {
@@ -386,7 +427,10 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
         name: selection.name ?? 'Stub model',
       }
       state.models.set(stored.modelId, stored)
-      return { selection, result: ok(descriptorFor(stored)) }
+      return {
+        selection,
+        result: ok(descriptorFor(stored)),
+      }
     })
 
     notifyModelsChanged()
@@ -396,7 +440,9 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
   const provider: ModelProvider = {
     modelDriverId: driverId,
 
-    list: () => ok([...state.models.values()].map(descriptorFor)),
+    list: () => ok([
+      ...state.models.values(),
+    ].map(descriptorFor)),
 
     async remove(modelId) {
       // Idempotent: removing what is already gone is still success.
@@ -413,7 +459,13 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
       return ok({
         confidence: 1,
         name: input.fileNames?.[0] ?? 'Stub package',
-        parts: [{ partIndex: 0, name: 'Stub model', meta: { format: 'stub' } }],
+        parts: [
+          {
+            partIndex: 0,
+            name: 'Stub model',
+            meta: { format: 'stub' },
+          },
+        ],
         confirmImport: commit,
       })
     },
@@ -445,7 +497,9 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
       const model = state.models.get(modelId)
       if (!model)
         return ok([])
-      const profiles: ModelProfileDescriptor[] = [{ profileId: model.profileId, name: 'Default' }]
+      const profiles: ModelProfileDescriptor[] = [
+        { profileId: model.profileId, name: 'Default' },
+      ]
       return ok(profiles)
     },
 
@@ -508,7 +562,11 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
     export() {
       const bundle: ModelDriverTransferBundle = {
         modelDriverId: driverId,
-        payload: state.driverBundle ?? new Blob([JSON.stringify([...state.models.keys()])]),
+        payload: state.driverBundle ?? new Blob([
+          JSON.stringify([
+            ...state.models.keys(),
+          ]),
+        ]),
       }
       return ok(bundle)
     },
@@ -533,8 +591,12 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
         return { ok: false, error: state.failures.migrate }
 
       // A driver that cannot keep the payload says so instead of failing: no marker is written.
-      if (state.failures.retain === false)
-        return ok({ retained: false, warnings: ['The fixture was told not to retain this handover'] })
+      if (state.failures.retain === false) {
+        return ok({
+          retained: false,
+          warnings: ['The fixture was told not to retain this handover'],
+        })
+      }
 
       // Retain, never copy: the entry holds the same `Uint8Array` instances the handover carried.
       state.retained.set(entry.modelId, entry)
@@ -555,13 +617,27 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
         modelId: retained.modelId,
         legacyModelId: retained.legacyModelId,
         meta: retained.meta,
-        ...(retained.values ? { values: retained.values } : {}),
-        ...(retained.placement ? { placement: retained.placement } : {}),
-        ...(retained.outfits ? { outfits: retained.outfits } : {}),
-        ...(retained.prompt ? { prompt: retained.prompt } : {}),
-        ...(retained.files ? { files: retained.files } : {}),
-        ...(retained.url ? { url: retained.url } : {}),
-        ...(retained.assets ? { assets: retained.assets } : {}),
+        ...(retained.values
+          ? { values: retained.values }
+          : {}),
+        ...(retained.placement
+          ? { placement: retained.placement }
+          : {}),
+        ...(retained.outfits
+          ? { outfits: retained.outfits }
+          : {}),
+        ...(retained.prompt
+          ? { prompt: retained.prompt }
+          : {}),
+        ...(retained.files
+          ? { files: retained.files }
+          : {}),
+        ...(retained.url
+          ? { url: retained.url }
+          : {}),
+        ...(retained.assets
+          ? { assets: retained.assets }
+          : {}),
       })
     },
   }
@@ -578,12 +654,18 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
           return
         }
         // One row per model profile.
-        const rows: ModelSummary[] = [...state.models.values()].map(model => ({
+        const rows: ModelSummary[] = [
+          ...state.models.values(),
+        ].map(model => ({
           modelDriverId: driverId,
           modelId: model.modelId,
           profileId: model.profileId,
           name: model.name,
-          ...(model.authorName ? { author: { name: model.authorName } } : {}),
+          ...(model.authorName
+            ? {
+                author: { name: model.authorName },
+              }
+            : {}),
         }))
         reply({ type: 'result', id: call.id, value: rows })
         return
@@ -635,7 +717,9 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
           reply({
             type: 'result',
             id: call.id,
-            value: answer.ok ? answer.value : { failure: answer.error },
+            value: answer.ok
+              ? answer.value
+              : { failure: answer.error },
           })
         })()
         return
@@ -645,7 +729,9 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
         const request = call.request
         const report: CueWithdrawalReport = {
           kind: request.kind,
-          results: [{ outcome: WithdrawalOutcome.EMPTY as CueWithdrawalOutcome }],
+          results: [
+            { outcome: WithdrawalOutcome.EMPTY as CueWithdrawalOutcome },
+          ],
           count: 0,
         }
         reply({ type: 'result', id: call.id, value: report })
@@ -655,7 +741,11 @@ export function createStubRendererHalf(options: StubRuntimeOptions): StubRendere
       case 'query-mount': {
         const answers: MountQueryAnswer[] = mounts
           .filter(mount => matchesSelection(mount, call.selection))
-          .map(mount => ({ kind: 'readiness' as const, mountId: 'stub', readiness: mount.readiness() }))
+          .map(mount => ({
+            kind: 'readiness' as const,
+            mountId: 'stub',
+            readiness: mount.readiness(),
+          }))
         reply({ type: 'result', id: call.id, value: answers })
         return
       }
@@ -728,8 +818,12 @@ export function createStubManagerFactory(options: StubManagerOptions): (handle: 
       const pending = (async (): Promise<ContractResult<ManagerChannel>> => {
         const requested = await handle.requestRenderer({
           driverId,
-          ...(surface ? { surface } : {}),
-          ...(purpose ? { purpose } : {}),
+          ...(surface
+            ? { surface }
+            : {}),
+          ...(purpose
+            ? { purpose }
+            : {}),
         })
         if (!requested.ok)
           return fail(ContractFailureCode.DRIVER_UNAVAILABLE, `No renderer could run the stub driver: ${requested.reason}`)

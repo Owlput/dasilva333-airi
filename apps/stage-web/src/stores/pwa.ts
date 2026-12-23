@@ -1,5 +1,6 @@
-import { isEnvTruthy } from '@proj-airi/stage-shared'
 import ToasterPWAUpdateReady from '@proj-airi/stage-ui/components/scenarios/toasters/toaster-pwa-update-ready.vue'
+
+import { isEnvTruthy } from '@proj-airi/stage-shared'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'
@@ -24,7 +25,10 @@ export const usePWAStore = defineStore('pwa', () => {
     const updateSW = registerSW({
       onNeedRefresh: () => {
         const id = nanoid()
-        toast(markRaw(h(ToasterPWAUpdateReady, { id, onUpdate: () => updateSW() })), {
+        toast(markRaw(h(ToasterPWAUpdateReady, {
+          id,
+          onUpdate: () => updateSW(),
+        })), {
           id,
           duration: 30000,
           position: isMobile.value ? 'top-center' : 'bottom-right',

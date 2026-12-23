@@ -32,6 +32,7 @@ import type {
 
 import type { MMMountBinding } from '../session'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   ContractFailureCode,
   RendererMountReadinessState as Readiness,
@@ -56,13 +57,13 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (event: 'state-change', state: RendererMountReadinessState): void
-  (event: 'first-frame'): void
+  (event: 'stateChange', state: RendererMountReadinessState): void
+  (event: 'firstFrame'): void
   (event: 'context-change', valid: boolean): void
   (event: 'disposed'): void
   (event: 'error', failure: ContractFailure): void
-  (event: 'animation-finished', nonce: number): void
-  (event: 'cue-rejected', payload: { nonce: number, index: number, kind: CueKind, reason: CueRejection }): void
+  (event: 'animationFinished', nonce: number): void
+  (event: 'cueRejected', payload: { nonce: number, index: number, kind: CueKind, reason: CueRejection }): void
 }>()
 
 const root = ref<HTMLElement>()
@@ -90,8 +91,8 @@ const sink: CueSink = {
     }
     return applyCueEnvelope(current, envelope, {
       mountId: props.mountId,
-      onCueRejected: payload => emit('cue-rejected', payload),
-      onAnimationFinished: nonce => emit('animation-finished', nonce),
+      onCueRejected: payload => emit('cueRejected', payload),
+      onAnimationFinished: nonce => emit('animationFinished', nonce),
     })
   },
 }
@@ -135,13 +136,13 @@ onMounted(() => {
       element,
       // The renderer starts in `ready-for-model` on construction; before that the host has no mount to
       // address, which is why nothing here can be called by the host first.
-      onStateChange: state => emit('state-change', state.readiness),
-      onFirstFrame: () => emit('first-frame'),
+      onStateChange: state => emit('stateChange', state.readiness),
+      onFirstFrame: () => emit('firstFrame'),
       onModelListChanged: () => mmdSession.notifyModelsChanged(),
     })
   }
   catch (error) {
-    emit('error', { code: ContractFailureCode.INTERNAL, message: `The MMD renderer could not start: ${error instanceof Error ? error.message : String(error)}` })
+    emit('error', { code: ContractFailureCode.INTERNAL, message: `The MMD renderer could not start: ${errorMessageFrom(error) ?? (String(error))}` })
     return
   }
 

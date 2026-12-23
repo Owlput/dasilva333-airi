@@ -37,6 +37,7 @@ import type { Live2DInspectableRenderer } from '../authoring/live'
 import type { Live2DAtlas, Live2DDrawable, Live2DParameter, Live2DPart, Live2DUvRect } from '../live2d/view'
 import type { Live2DParameterOverrides } from '../settings'
 
+import { errorMessageFrom } from '@moeru/std'
 import { RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, Input, Range, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -494,9 +495,7 @@ async function applyAtlas(url: string, options: { region?: boolean } = {}): Prom
         payload = await composeRegion(base, uv, url)
       }
       catch (cause) {
-        error.value = cause instanceof Error
-          ? cause.message
-          : String(cause)
+        error.value = errorMessageFrom(cause) ?? (String(cause))
         return
       }
     }
@@ -615,9 +614,7 @@ async function bakeEraser(): Promise<void> {
   catch (cause) {
     // A canvas that came from another origin is tainted and cannot be read back; say so instead of throwing into the
     // click handler, where nothing would show it.
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
     return
   }
   eraserOpen.value = false
@@ -670,9 +667,7 @@ async function loadPinned(): Promise<void> {
     pinned.value = await readModelParameters(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -685,9 +680,7 @@ function previewParameter(id: string, value: number): void {
     pinned.value = previewModelParameters(props.services, props.modelId, { ...pinned.value, [id]: value })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -698,9 +691,7 @@ async function commitParameters(): Promise<void> {
     await commitModelParameters(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -713,9 +704,7 @@ async function setPinned(id: string, value: number | undefined): Promise<void> {
     pinned.value = await setModelParameter(props.services, props.modelId, pinned.value, id, value)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -728,9 +717,7 @@ async function unpinAll(): Promise<void> {
     await commitModelParameters(props.services, props.modelId)
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -773,9 +760,7 @@ async function loadBlueprint(): Promise<void> {
     blueprint.value = await readBlueprint({ storage: props.services.storage, modelId: props.modelId })
   }
   catch (cause) {
-    blueprintError.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    blueprintError.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     blueprintBusy.value = false
@@ -888,9 +873,7 @@ async function exportArchive(): Promise<void> {
       notice.value = `${notice.value} ${t('model-drivers.live2d.lhack.exported-skipped', { count: patched.skipped })}`
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     busy.value = false

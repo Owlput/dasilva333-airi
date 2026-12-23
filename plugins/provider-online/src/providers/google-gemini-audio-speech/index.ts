@@ -27,8 +27,12 @@ const geminiFields = {
 } satisfies ProviderFormFields<GeminiSpeechConfig>
 
 function resolveBaseUrl(config: GeminiSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
-  return raw.endsWith('/') ? raw : `${raw}/`
+  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
+  return raw.endsWith('/')
+    ? raw
+    : `${raw}/`
 }
 
 /**
@@ -37,12 +41,16 @@ function resolveBaseUrl(config: GeminiSpeechConfig): string {
  * storage, so the fallback arrives through `sharedCredential`.
  */
 async function resolveApiKey(config: GeminiSpeechConfig): Promise<string> {
-  const dedicated = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+  const dedicated = typeof config.apiKey === 'string'
+    ? config.apiKey.trim()
+    : ''
   if (dedicated)
     return dedicated
 
   const shared = await getProviderOnlineRuntime().sharedCredential?.(sharedCredentialProviderId)
-  return typeof shared === 'string' ? shared.trim() : ''
+  return typeof shared === 'string'
+    ? shared.trim()
+    : ''
 }
 
 // Gemini's TTS is a `generateContent` call with `responseModalities: ['AUDIO']` that
@@ -89,13 +97,23 @@ export const providerGoogleGeminiAudioSpeech = defineProvider<GeminiSpeechConfig
             method: 'POST',
             headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [{ parts: [{ text: body.input }] }],
+              contents: [
+                {
+                  parts: [
+                    { text: body.input },
+                  ],
+                },
+              ],
               generationConfig: {
                 responseModalities: ['AUDIO'],
                 speechConfig: {
-                  voiceConfig: { prebuiltVoiceConfig: { voiceName: body.voice || defaultVoice } },
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: body.voice || defaultVoice },
+                  },
                 },
-                ...(body.temperature !== undefined ? { temperature: body.temperature } : {}),
+                ...(body.temperature !== undefined
+                  ? { temperature: body.temperature }
+                  : {}),
               },
             }),
           })
@@ -125,9 +143,24 @@ export const providerGoogleGeminiAudioSpeech = defineProvider<GeminiSpeechConfig
 
   extraMethods: {
     listModels: async (): Promise<ModelInfo[]> => [
-      { id: 'gemini-2.5-flash-preview-tts', name: 'Gemini 2.5 Flash Preview TTS', provider: 'google-gemini-audio-speech', description: 'Fast multimodal TTS model' },
-      { id: 'gemini-2.5-pro-preview-tts', name: 'Gemini 2.5 Pro Preview TTS', provider: 'google-gemini-audio-speech', description: 'High-quality multimodal TTS model' },
-      { id: 'gemini-3.1-flash-tts-preview', name: 'Gemini 3.1 Flash TTS Preview', provider: 'google-gemini-audio-speech', description: 'Next-gen flash TTS preview' },
+      {
+        id: 'gemini-2.5-flash-preview-tts',
+        name: 'Gemini 2.5 Flash Preview TTS',
+        provider: 'google-gemini-audio-speech',
+        description: 'Fast multimodal TTS model',
+      },
+      {
+        id: 'gemini-2.5-pro-preview-tts',
+        name: 'Gemini 2.5 Pro Preview TTS',
+        provider: 'google-gemini-audio-speech',
+        description: 'High-quality multimodal TTS model',
+      },
+      {
+        id: 'gemini-3.1-flash-tts-preview',
+        name: 'Gemini 3.1 Flash TTS Preview',
+        provider: 'google-gemini-audio-speech',
+        description: 'Next-gen flash TTS preview',
+      },
     ],
     listVoices: async (): Promise<VoiceInfo[]> => [
       ['Zephyr', 'Bright'],
@@ -165,30 +198,39 @@ export const providerGoogleGeminiAudioSpeech = defineProvider<GeminiSpeechConfig
       name: id,
       provider: 'google-gemini-audio-speech',
       description,
-      languages: [{ code: 'auto', title: 'Auto' }],
+      languages: [
+        { code: 'auto', title: 'Auto' },
+      ],
     })),
   },
 
   // No probe: the key is checked by the config validator, and a request is only made when
   // the user actually synthesises.
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'google-gemini-audio-speech:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: async (config) => {
-        const apiKey = await resolveApiKey(config as GeminiSpeechConfig)
-        const errors: Array<{ error: unknown }> = []
-        if (!apiKey)
-          errors.push({ error: new Error('API Key is required (or configure Google Gemini chat provider).') })
+    validateConfig: [
+      ({ t }) => ({
+        id: 'google-gemini-audio-speech:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: async (config) => {
+          const apiKey = await resolveApiKey(config as GeminiSpeechConfig)
+          const errors: Array<{ error: unknown }> = []
+          if (!apiKey) {
+            errors.push({
+              error: new Error('API Key is required (or configure Google Gemini chat provider).'),
+            })
+          }
 
-        return {
-          errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
-          reasonKey: '',
-          valid: errors.length === 0,
-        }
-      },
-    })],
+          return {
+            errors,
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
+            reasonKey: '',
+            valid: errors.length === 0,
+          }
+        },
+      }),
+    ],
   },
   capabilities: {
     speech: {

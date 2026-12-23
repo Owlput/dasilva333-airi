@@ -58,12 +58,10 @@ import { VRM_DRIVER_ID } from '../../model-driver-vrm/src/manifest'
 import { listModelRecords, readModelBytes } from '../../model-driver-vrm/src/storage'
 import { createIdbHostStorage, deleteIdbHostStorage } from './support/durable-port'
 
-// The lane's own look, not the app's: atomic utilities so the screenshots photograph what the
-// classes mean. The reset and the shared root config are build infrastructure (no app module
-// imports them here — the config file is the repo's own). NOTICE: the compiled sheet itself is
-// loaded LATER, in `beforeAll` — a static import would race: every import of this module is fetched
-// in parallel, and `virtual:uno.css` generated BEFORE the picker SFC is transformed simply lacks
-// the picker's exact utilities (the sheet then never updates inside the test page).
+// The lane's look: atomic utilities so screenshots show what the classes mean.
+// The reset and shared root config are build infrastructure. NOTICE: the compiled
+// sheet loads LATER, in `beforeAll` — a static import would race: imports fetch in
+// parallel, and a sheet generated before the picker SFC transforms lacks them.
 import '@fontsource-variable/dm-sans/index.css'
 import '@unocss/reset/tailwind.css'
 
@@ -84,7 +82,7 @@ const i18n = createI18n({
   fallbackLocale: 'en',
   // The driver's own records, self-namespaced under `model-drivers.vrm` (P3-D23): this lane never
   // merges the app tree, so every string asserted below is copy the driver ships and owns.
-  messages: { en: driverLocales.en as unknown as LocaleMessages<object> },
+  messages: { en: driverLocales.en as LocaleMessages<object> },
 })
 
 /** Everything the lane recorded as "the host saw" — the lane is the host, so this is its logbook. */
@@ -289,27 +287,19 @@ beforeAll(async () => {
   // A store that never met this file starts empty; afterAll deletes the database.
   await deleteIdbHostStorage(IDB_NAME)
 
-  // By now every static import — the picker SFC included — has been transformed server-side, so
-  // the sheet generated for THIS request already carries the picker's utilities. The import block
-  // above explains why a static `import 'virtual:uno.css'` silently loses that race, and the gate
-  // below is the second safeguard against the dev server's transform cache.
+  // By now every static import — the picker SFC included — has been transformed server-side,
+  // so this request's sheet carries the picker's utilities. The import block above explains
+  // the static-import race; the gate below safeguards against the transform cache.
   await import('virtual:uno.css')
 
   mountPicker(createIdbHostStorage(IDB_NAME))
   await vi.waitFor(() => expect(has('VRM models')).toBe(true), { timeout: 15_000 })
 
-  // The screenshots claim to show styled UI, so the gate is the PICKER'S OWN shipped DOM: its
-  // utilities must COMPUTE in this browser, or the lane fails loudly instead of photographing a
-  // bare tree. NOTICE: two dev-server quirks make "the page imported uno.css" insufficient in a
-  // full-suite run — (1) static imports fetch in parallel, so the sheet can be generated before
-  // the picker SFC registers its rules, and (2) whichever page asks for `virtual:uno.css` FIRST
-  // warms a vite transform cache that later pages reuse verbatim, even when the shared uno
-  // context has since grown. So the lane fetches the RAW sheet through a cache-busting URL — a
-  // miss forces regeneration from the CURRENT context — and adopts it as the final stylesheet.
-  // A run where the server cannot serve complete CSS fails right here, before any screenshot.
-  // The dev server serves the same sheet RAW at /@id/virtual:uno.css?direct (discovered empirically;
-  // the page's own copy arrives as the `/__uno.css` HTML-injected stylesheet), and varying the query
-  // misses vite's transform cache, so this request regenerates against the CURRENT uno context.
+  // The screenshots claim UI, so the picker's DOM must COMPUTE its utilities
+  // or the lane fails. NOTICE: in a full-suite run static imports fetch in
+  // parallel, and the first requester warms a vite cache later pages reuse verbatim.
+  // Fetch the RAW sheet with a cache-busting query (/@id/virtual:uno.css?direct) and
+  // adopt it.
   const sheetResponse = await fetch(`/@id/virtual:uno.css?direct&t=${Date.now()}`)
   expect(sheetResponse.ok, 'the dev server re-serves the compiled utility sheet').toBe(true)
   const sheetCss = await sheetResponse.text()

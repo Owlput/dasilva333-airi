@@ -61,7 +61,9 @@ export function createDriverWindowServices(options: DriverWindowServicesOptions)
   const i18n: HostI18nService = {
     // The key is the answer until the driver ships translations.
     t: key => key,
-    locale: typeof navigator === 'undefined' ? 'en' : navigator.language,
+    locale: typeof navigator === 'undefined'
+      ? 'en'
+      : navigator.language,
   }
 
   return {

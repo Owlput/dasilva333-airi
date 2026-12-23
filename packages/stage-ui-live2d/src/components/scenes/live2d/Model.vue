@@ -3,6 +3,14 @@ import type { Application } from '@pixi/app'
 import type { DslMotionGroup } from '@proj-airi/live2d-runtime'
 
 import type { PixiLive2DInternalModel } from '../../../composables/live2d'
+import type {
+  Live2DCdiData,
+  Live2DCoreModel,
+  Live2DExpressionData,
+  Live2DExpressionFile,
+  Live2DFileReferenceExpression,
+  Live2DModelSettingsData,
+} from '../../../types/live2d'
 
 import JSZip from 'jszip'
 
@@ -38,6 +46,7 @@ import { buildAdapterPorts, Live2DRuntimeAdapter } from '../../../runtime/live2d
 import { DSL_INTIMACY_MAX, useDslIntimacyStore } from '../../../stores/dsl-intimacy'
 import { useLive2d } from '../../../stores/live2d'
 import { getLive2DMotionControlModelOffset, useLive2DMotionControl } from '../../../stores/motion-control'
+import { getLive2DCoreModelInternals } from '../../../types/live2d'
 import { evaluateLive2dBlend } from '../../../utils/blend-math'
 import { parseCycleMotions as parseRawCycleMotions } from '../../../utils/cycle-motions'
 import { isMacOSJunk, setOnZipLoaded } from '../../../utils/live2d-zip-loader'
@@ -93,8 +102,27 @@ const emits = defineEmits<{
 
 // Global Model Access for LHacker
 setOnZipLoaded((buffer) => {
-  (window as any).__LHACK_LAST_ZIP_BUFFER__ = buffer
+  (window as LhackWindow).__LHACK_LAST_ZIP_BUFFER__ = buffer
 })
+
+interface LhackWindow extends Window {
+  __LHACK_LAST_ZIP_BUFFER__?: ArrayBuffer
+  electron?: {
+    ipcRenderer?: {
+      send: (channel: string, payload: Record<string, unknown>) => void
+    }
+  }
+}
+
+interface Live2DMotionDefinition extends Record<string, unknown> {
+  File?: string
+  file?: string
+  Sound?: string
+  Name?: string
+  Text?: string
+  Language?: string
+  Loop?: boolean
+}
 
 const componentState = defineModel<'pending' | 'loading' | 'mounted'>('state', { default: 'pending' })
 
@@ -119,12 +147,12 @@ function showHtml5Notification(title: string, body: string) {
   try {
     if ('Notification' in window) {
       if (Notification.permission === 'granted') {
-        new Notification(title, { body, silent: true })
+        void new Notification(title, { body, silent: true })
       }
       else if (Notification.permission !== 'denied') {
         Notification.requestPermission().then((permission) => {
           if (permission === 'granted') {
-            new Notification(title, { body, silent: true })
+            void new Notification(title, { body, silent: true })
           }
         })
       }
@@ -148,6 +176,19 @@ let dslVM: DSLVirtualMachine | null = null
 let dslAdapter: Live2DRuntimeAdapter | null = null
 let activeDslGroups: DslMotionGroup[] = []
 
+const live2dStore = useLive2d()
+const {
+  currentMotion,
+  availableMotions,
+  motionMap,
+  modelParameters,
+  availableExpressions,
+  parameterMetadata,
+  expressionData,
+  activeExpressions,
+  model,
+} = storeToRefs(live2dStore)
+
 function disposeDslRuntime() {
   dslAdapter?.setOnMotionGroupEnabledChange(null)
   dslAdapter?.dispose()
@@ -169,8 +210,8 @@ function dslMotionGroupBlocked(group: string, index: number): boolean {
     return false
   if (dslAdapter.isMotionGroupEnabled(group) === false)
     return true
-  const internalModel = model.value?.internalModel as any
-  const idlePhysical = internalModel?.motionManager?.groups?.idle as string | undefined
+  const internalModel = model.value?.internalModel
+  const idlePhysical = internalModel?.motionManager?.groups?.idle
   const isIdleLike = (!!idlePhysical && group === idlePhysical) || isConfiguredIdleMotion(group, index)
   return !!idlePhysical && isIdleLike && dslAdapter.isMotionGroupEnabled(idlePhysical) === false
 }
@@ -194,9 +235,7 @@ const offset = computed(() => {
 
 const pixiApp = toRef(() => props.app)
 const paused = toRef(() => props.paused)
-const live2dStore = useLive2d()
-const { post: postCaption } = useBroadcastChannel<any, any>({ name: 'airi-caption-overlay' })
-const { model } = storeToRefs(live2dStore)
+const { post: postCaption } = useBroadcastChannel<unknown, unknown>({ name: 'airi-caption-overlay' })
 
 const initialModelWidth = ref<number>(0)
 const initialModelHeight = ref<number>(0)
@@ -311,11 +350,11 @@ const dropShadowFilter = shallowRef(new DropShadowFilter({
   rotation: 45,
 }))
 
-function getCoreModel() {
-  return model.value?.internalModel?.coreModel as any
+function getCoreModel(): Live2DCoreModel | undefined {
+  return model.value?.internalModel?.coreModel as Live2DCoreModel | undefined
 }
 
-function captureNeutralParameterBaseline(coreModel: any) {
+function captureNeutralParameterBaseline(coreModel: Live2DCoreModel) {
   const count = coreModel.getParameterCount?.()
   if (typeof count !== 'number')
     return
@@ -329,7 +368,7 @@ function captureNeutralParameterBaseline(coreModel: any) {
   })
 }
 
-function captureSettledIdleParameterBaseline(coreModel: any) {
+function captureSettledIdleParameterBaseline(coreModel: Live2DCoreModel) {
   const count = coreModel.getParameterCount?.()
   if (typeof count !== 'number')
     return
@@ -340,7 +379,8 @@ function captureSettledIdleParameterBaseline(coreModel: any) {
 
   // Capture samples for logging
   const sampleParams: Record<string, number> = {}
-  const paramIds = coreModel._parameterIds || coreModel._model?._parameterIds || []
+  const internals = getLive2DCoreModelInternals(coreModel)
+  const paramIds = internals._parameterIds || internals._model?._parameterIds || []
   paramIds.forEach((id: string, index: number) => {
     if (index < 10 || id.includes('Angle') || id.includes('Eye') || id.includes('Mouth') || id.includes('Breath') || id.includes('Cheek')) {
       sampleParams[id] = Number((coreModel.getParameterValueByIndex?.(index) ?? 0).toFixed(2))
@@ -356,7 +396,7 @@ function captureSettledIdleParameterBaseline(coreModel: any) {
   )
 }
 
-function restoreNeutralParameterBaseline(coreModel: any) {
+function restoreNeutralParameterBaseline(coreModel: Live2DCoreModel) {
   const hasSettledSnapshot = settledIdleParameterBaseline.value.length > 0
   const baselineToUse = hasSettledSnapshot ? settledIdleParameterBaseline.value : neutralParameterBaseline.value
 
@@ -403,20 +443,9 @@ function setScaleAndPosition() {
   }
 }
 
-const {
-  currentMotion,
-  availableMotions,
-  motionMap,
-  modelParameters,
-  availableExpressions,
-  parameterMetadata,
-  expressionData,
-  activeExpressions,
-} = storeToRefs(live2dStore)
-
 function findExpressionData(fileName: string) {
   const targetBase = fileName.split(/[\\/]/).pop()?.toLowerCase()
-  return expressionData.value.find((e: any) => {
+  return expressionData.value.find((e) => {
     if (e.fileName === fileName)
       return true
     const eBase = e.fileName.split(/[\\/]/).pop()?.toLowerCase()
@@ -464,8 +493,8 @@ function parseVTubeJson(text: string): { savedActiveExpressions: string[], artMe
 }
 
 async function resolveMetadata() {
-  let cdiData: any = null
-  const expFiles: any[] = []
+  let cdiData: Live2DCdiData | null = null
+  const expFiles: Live2DExpressionFile[] = []
   let savedActiveExpressions: string[] = []
   let artMeshColors: Record<string, string> = {}
 
@@ -774,8 +803,8 @@ async function loadModel() {
 
     // --- Interaction
 
-    const declaredHitAreas = (live2DModel.internalModel?.settings as any)?.hitAreas || []
-    console.info(`[Live2D Tactile] Loaded model has ${declaredHitAreas.length} hitboxes:`, declaredHitAreas.map((h: any) => `${h.Name || h.name} -> ${h.Id || h.id}`))
+    const declaredHitAreas: Array<{ Name?: string, name?: string, Id?: string, id?: string }> = live2DModel.internalModel?.settings?.hitAreas ?? []
+    console.info(`[Live2D Tactile] Loaded model has ${declaredHitAreas.length} hitboxes:`, declaredHitAreas.map(h => `${h.Name || h.name} -> ${h.Id || h.id}`))
 
     // NOTICE: the fork emits a custom 'hit' event carrying a string[] payload but its shipped
     // types do not declare it, so binding through the pixi event map misinfers the argument.
@@ -783,7 +812,7 @@ async function loadModel() {
       if (model.value && hitAreas?.includes('body'))
         model.value.motion('tap_body')
     }
-    ;(model.value as unknown as { on: (event: string, listener: (hitAreas: string[]) => void) => void }).on('hit', handleHit)
+    ;(model.value as { on: (event: string, listener: (hitAreas: string[]) => void) => void }).on('hit', handleHit)
 
     // --- Motion
 
@@ -794,9 +823,10 @@ async function loadModel() {
     captureNeutralParameterBaseline(coreModel)
     coreModel.setParameterValueById('ParamMouthOpenY', mouthOpenSize.value)
 
+    const motionDefinitions = motionManager.definitions as Partial<Record<string, Live2DMotionDefinition[]>>
     availableMotions.value = Object
-      .entries(motionManager.definitions)
-      .flatMap(([motionName, definition]) => (definition?.map((motion: any, index: number) => ({
+      .entries(motionDefinitions)
+      .flatMap(([motionName, definition]) => (definition?.map((motion, index) => ({
         motionName,
         motionIndex: index,
         fileName: motion.File || motion.Sound || motion.Name || `Unknown_${index}`,
@@ -816,12 +846,13 @@ async function loadModel() {
       if (policy === Live2DMotionPlaybackPolicy.NaturalIdleSettle)
         return
 
-      const groupIndex = (motionManager.groups as Record<string, any>)[groupName]
-      if (groupIndex !== undefined && motionManager.motionGroups[groupIndex]) {
+      const groupIndex = (motionManager.groups as Record<string, unknown>)[groupName]
+      if (typeof groupIndex === 'string' && motionManager.motionGroups[groupIndex]) {
         const motion = motionManager.motionGroups[groupIndex][motionIndex]
-        if (motion && motion._looper) {
+        if (motion && '_looper' in motion && motion._looper) {
           // Force the motion to loop
-          motion._looper.loopDuration = 0 // 0 means infinite loop
+          const looper = motion._looper as { loopDuration?: number }
+          looper.loopDuration = 0 // 0 means infinite loop
           console.info('[Live2D Cycle] Configured motion to loop infinitely:', groupName, motionIndex)
         }
       }
@@ -866,7 +897,9 @@ async function loadModel() {
     // FIXME: it cannot blink if loading a model only have idle motion
     if (motionManager.groups.idle) {
       motionManager.motionGroups[motionManager.groups.idle]?.forEach((motion) => {
-        motion._motionData.curves.forEach((curve: any) => {
+        if (!motion)
+          return
+        motion._motionData.curves.forEach((curve) => {
         // TODO: After emotion mapper, stage editor, eye related parameters should be take cared to be dynamical instead of hardcoding
           if (curve.id === 'ParamEyeBallX' || curve.id === 'ParamEyeBallY') {
             curve.id = `_${curve.id}`
@@ -1024,10 +1057,10 @@ async function loadModel() {
             else {
               const title = 'AIRI'
               const body = resolvedTextDef.text
-              const hasElectron = typeof window !== 'undefined' && (window as any).electron?.ipcRenderer
-              if (hasElectron) {
+              const electron = typeof window !== 'undefined' ? (window as LhackWindow).electron : undefined
+              if (electron?.ipcRenderer) {
                 try {
-                  (window as any).electron.ipcRenderer.send('show-os-notification', {
+                  electron.ipcRenderer.send('show-os-notification', {
                     title,
                     body,
                     silent: true,
@@ -1116,7 +1149,7 @@ async function loadModel() {
       const selectedMotion = getSelectedRuntimeMotion()
 
       if (selectedMotion && !dslMotionGroupBlocked(selectedMotion.group, selectedMotion.index)) {
-        // Restart the selected runtime motion immediately for seamless looping
+        // Restart the selected runtime motion immediately so it loops continuously
         console.info('Motion finished, restarting runtime motion:', selectedMotion.group, selectedMotion.index)
         // Use requestAnimationFrame to restart on the next frame for smooth transition
         requestAnimationFrame(() => {
@@ -1142,7 +1175,7 @@ async function loadModel() {
 
     // --- Metadata Parsing (CDI & EXP) - ALPHA DEBUG MODE
     try {
-      const settings = internalModel.settings as any
+      const settings: Live2DModelSettingsData = internalModel.settings
       const rawJson = settings?.json
 
       const fileRefs = rawJson?.FileReferences || rawJson?.fileReferences
@@ -1174,11 +1207,13 @@ async function loadModel() {
         if (params) {
           // Initialize missing modelParameters from core model defaults BEFORE setting metadata
           // This avoids the UI rendering sliders with undefined/NaN values
-          params.forEach((p: any) => {
-            const id = p.Id || p.id
+          params.forEach((p) => {
+            const id = p.Id ?? p.id
+            if (!id)
+              return
             if (modelParameters.value[id] === undefined) {
               try {
-                modelParameters.value[id] = (internalModel.coreModel as any).getParameterValueById(id) || 0
+                modelParameters.value[id] = coreModel.getParameterValueById(id) || 0
               }
               catch {
                 modelParameters.value[id] = 0
@@ -1186,18 +1221,20 @@ async function loadModel() {
             }
           })
 
-          parameterMetadata.value = params.map((p: any) => ({
-            id: p.Id || p.id,
-            name: p.Name || p.name,
-            groupId: p.GroupId || p.groupId,
-          }))
+          parameterMetadata.value = params
+            .map(p => ({
+              id: p.Id ?? p.id,
+              name: p.Name ?? p.name ?? '',
+              groupId: p.GroupId ?? p.groupId,
+            }))
+            .filter((p): p is { id: string, name: string, groupId: string | undefined } => typeof p.id === 'string' && p.id.length > 0)
 
           const groups = cdiData?.ParameterGroups || cdiData?.parameterGroups
           if (groups) {
             parameterMetadata.value.forEach((p) => {
-              const group = groups.find((g: any) => (g.Id || g.id) === p.groupId)
+              const group = groups.find(g => (g.Id ?? g.id) === p.groupId)
               if (group)
-                p.groupName = group.Name || group.name
+                p.groupName = group.Name ?? group.name
             })
           }
           console.info('✅ Populated parameterMetadata from CDI:', parameterMetadata.value.length)
@@ -1207,17 +1244,18 @@ async function loadModel() {
       // Fallback: extract IDs directly from the core model
       if (parameterMetadata.value.length === 0) {
         try {
-          const core = internalModel.coreModel as any
+          const core = internalModel.coreModel as Live2DCoreModel
           // Try various known Cubism SDK structures
-          const paramIds = core?._parameterIds || core?._model?._parameterIds || []
+          const internals = getLive2DCoreModelInternals(core)
+          const paramIds = internals._parameterIds || internals._model?._parameterIds || []
           if (paramIds.length > 0) {
-            parameterMetadata.value = paramIds.map((id: string) => ({ id, name: id }))
+            parameterMetadata.value = paramIds.map(id => ({ id, name: id }))
 
             // Initialize missing modelParameters from core model defaults
             parameterMetadata.value.forEach((p) => {
               if (modelParameters.value[p.id] === undefined) {
                 try {
-                  modelParameters.value[p.id] = (internalModel.coreModel as any).getParameterValueById(p.id) || 0
+                  modelParameters.value[p.id] = core.getParameterValueById(p.id) || 0
                 }
                 catch {
                   modelParameters.value[p.id] = 0
@@ -1236,7 +1274,7 @@ async function loadModel() {
         ? resolvedMeta.expFiles
         : settings?._expFiles
       if (expFiles && expFiles.length > 0) {
-        availableExpressions.value = expFiles.map((exp: any) => ({
+        availableExpressions.value = expFiles.map(exp => ({
           name: exp.name,
           fileName: exp.fileName,
         }))
@@ -1247,10 +1285,20 @@ async function loadModel() {
       else {
         const expressions = fileRefs?.Expressions || fileRefs?.expressions
         if (expressions && Array.isArray(expressions)) {
-          availableExpressions.value = expressions.map((exp: any) => ({
-            name: exp.Name || exp.name || exp.File?.split('/').pop()?.replace('.exp3.json', ''),
-            fileName: exp.File || exp.file,
-          }))
+          availableExpressions.value = expressions
+            .map((expression: Live2DFileReferenceExpression | string) => {
+              if (typeof expression === 'string') {
+                return {
+                  name: expression.split('/').pop()?.replace('.exp3.json', '') ?? expression,
+                  fileName: expression,
+                }
+              }
+              return {
+                name: expression.Name || expression.name || expression.File?.split('/').pop()?.replace('.exp3.json', '') || '',
+                fileName: expression.File || expression.file || '',
+              }
+            })
+            .filter((expression): expression is { name: string, fileName: string } => expression.fileName.length > 0)
 
           // Fetch expression data for URL-based models so they can be restored
           if (props.modelSrc && !props.modelSrc.startsWith('blob:')) {
@@ -1259,8 +1307,8 @@ async function loadModel() {
               try {
                 const resp = await fetch(baseUrl + encodeURIComponent(exp.fileName))
                 if (resp.ok) {
-                  const data = await resp.json()
-                  return { name: exp.name, fileName: exp.fileName, data }
+                  const data: unknown = await resp.json()
+                  return { name: exp.name, fileName: exp.fileName, data: data as Live2DExpressionData }
                 }
               }
               catch (err) {
@@ -1270,20 +1318,23 @@ async function loadModel() {
             })
             const results = await Promise.all(fetchPromises)
             if (!isUnmounted && model.value) {
-              expressionData.value = results.filter((r): r is any => r !== null)
+              expressionData.value = results.filter((r): r is Live2DExpressionFile => r !== null)
               console.info('✅ Fetched expression data from URLs:', expressionData.value.length)
             }
           }
           console.info('✅ Populated expressions from FileRefs:', availableExpressions.value.length)
         }
         else {
-          const expressionManager = (internalModel as any).expressionManager
+          const expressionManager = internalModel.motionManager.expressionManager
           if (expressionManager?.definitions) {
-            const defs = expressionManager.definitions
-            availableExpressions.value = Object.keys(defs).map(name => ({
-              name,
-              fileName: defs[name]?.File || defs[name]?.file || name,
-            }))
+            const definitions = expressionManager.definitions
+            availableExpressions.value = Object.keys(definitions).map((name) => {
+              const definition = definitions[Number(name)] as { File?: string, file?: string } | undefined
+              return {
+                name,
+                fileName: definition?.File || definition?.file || name,
+              }
+            })
             console.info('✅ Populated expressions from expressionManager:', availableExpressions.value.length)
           }
         }
@@ -1301,7 +1352,7 @@ async function loadModel() {
       if (!hasLoadedDefaults && resolvedMeta.savedActiveExpressions && resolvedMeta.savedActiveExpressions.length > 0) {
         console.info('[Live2D] Activating saved active expressions from .vtube.json:', resolvedMeta.savedActiveExpressions)
         for (const savedExp of resolvedMeta.savedActiveExpressions) {
-          const expEntry = expressionData.value.find((e: any) => {
+          const expEntry = expressionData.value.find((e) => {
             const eName = e.fileName.split('/').pop()?.toLowerCase()
             const sName = savedExp.split('/').pop()?.toLowerCase()
             return eName === sName
@@ -1367,7 +1418,7 @@ async function loadModel() {
       const rawGroups = consumePendingDslGroups()
       activeDslGroups = rawGroups
       live2dStore.dslGroups = rawGroups
-      live2dStore.rawSettings = (model.value?.internalModel as any)?.settings || null
+      live2dStore.rawSettings = model.value?.internalModel?.settings || null
       live2dStore.model = model.value
       const hasDsl = rawGroups.length > 0
       if (!hasDsl)
@@ -1530,13 +1581,17 @@ async function applyMotionPlaybackPolicy(motionName: string, index: number): Pro
 
   if (policy === Live2DMotionPlaybackPolicy.NaturalIdleSettle) {
     motion.setIsLoop?.(false)
-    if (motion._looper)
-      motion._looper.loopDuration = motion.getLoopDuration?.() ?? motion._motionData?.duration ?? -1
+    const loopingMotion = motion as typeof motion & {
+      _looper?: { loopDuration?: number }
+    }
+    if (loopingMotion._looper)
+      loopingMotion._looper.loopDuration = loopingMotion.getLoopDuration?.() ?? loopingMotion._motionData?.duration ?? -1
     console.info('[Live2D Policy] Playing stage idle as a clean settle motion:', motionName, index)
     return true
   }
 
-  const definition = motionManager.definitions?.[motionName]?.[index]
+  const motionDefinitions = motionManager.definitions as Partial<Record<string, Live2DMotionDefinition[]>>
+  const definition = motionDefinitions[motionName]?.[index]
   const shouldLoop = definition?.Loop ?? motion._motionData?.loop
   if (typeof shouldLoop === 'boolean')
     motion.setIsLoop?.(shouldLoop)
@@ -1658,7 +1713,7 @@ watch(activeExpressions, (newExps, oldExps) => {
     if (!newExps?.[key]) {
       const expEntry = findExpressionData(key)
       if (expEntry?.data?.Parameters) {
-        expEntry.data.Parameters.forEach((param: any) => {
+        expEntry.data.Parameters.forEach((param) => {
           const id = param.Id || param.id
           if (id !== undefined) {
             paramsToReset.add(id)
@@ -1671,7 +1726,9 @@ watch(activeExpressions, (newExps, oldExps) => {
   // Reset those parameters to neutral default first
   paramsToReset.forEach((id) => {
     // Find default value from neutral baseline
-    const paramIds = (model.value?.internalModel?.coreModel as any)?._parameterIds || []
+    const paramIds = model.value?.internalModel?.coreModel
+      ? getLive2DCoreModelInternals(model.value.internalModel.coreModel)._parameterIds ?? []
+      : []
     const paramIndex = paramIds.indexOf(id)
     if (paramIndex !== -1) {
       const defaultVal = neutralParameterBaseline.value[paramIndex] ?? 0
@@ -1733,7 +1790,7 @@ watch(() => props.idleAnimations, (idleAnimations) => {
 // Watch for model changes to apply current parameters once
 watch(model, (currModel) => {
   if (currModel) {
-    applyParameters(currModel.internalModel.coreModel as any, modelParameters.value)
+    applyParameters(currModel.internalModel.coreModel, modelParameters.value)
   }
 })
 
@@ -1745,7 +1802,7 @@ watch(modelParameters, (params) => {
   }
 }, { deep: true })
 
-function applyParameters(coreModel: any, params: Record<string, number>) {
+function applyParameters(coreModel: Live2DCoreModel, params: Record<string, number>) {
   // Standard parameters
   coreModel.setParameterValueById('ParamAngleX', params.angleX)
   coreModel.setParameterValueById('ParamAngleY', params.angleY)
@@ -1813,7 +1870,7 @@ watch(live2dIdleAnimationEnabled, (enabled) => {
 
 onMounted(() => {
   const removeListener = listenBeatSyncBeatSignal((e) => {
-    console.debug('[Live2D Model] Received beat signal:', e)
+    console.info('[Live2D Model] Received beat signal:', e)
     beatSync.scheduleBeat()
   })
   const cleanupTriggerMotion = live2dStore.onTriggerMotion((group, index) => {
@@ -2169,7 +2226,7 @@ function getCapturedDslGroups() {
 }
 
 function getRawSettings() {
-  return (model.value?.internalModel as any)?.settings || null
+  return model.value?.internalModel?.settings || null
 }
 
 defineExpose({

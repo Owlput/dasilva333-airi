@@ -37,12 +37,16 @@ const activeCard = computed(() => {
 
 const artifactTokens1k = computed(() => {
   const content = activeCharacterArtifact.value?.distilledContent
-  return content ? estimateTokens(content) : 0
+  return content
+    ? estimateTokens(content)
+    : 0
 })
 
 const artifactTokens7k = computed(() => {
   const content = activeCharacterArtifact.value?.baseContent
-  return content ? estimateTokens(content) : 0
+  return content
+    ? estimateTokens(content)
+    : 0
 })
 
 const threadStatus = computed(() => [

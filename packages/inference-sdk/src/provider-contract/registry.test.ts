@@ -60,7 +60,10 @@ function generateManifest(overrides: Partial<GenerateManifest> = {}): GenerateMa
 function convertProvider(manifest: ConvertManifest): InferenceProvider<'audio', string, Uint8Array> {
   return {
     manifest,
-    invoke: unary<'audio', string, Uint8Array>(async () => ({ ok: true, value: new Uint8Array() })),
+    invoke: unary<'audio', string, Uint8Array>(async () => ({
+      ok: true,
+      value: new Uint8Array(),
+    })),
     terminate: () => {},
   }
 }
@@ -98,8 +101,14 @@ function registerDefaults(): void {
   const tts = convertManifest()
   const llm = generateManifest()
   registerProviders([
-    { manifest: tts, load: () => convertProvider(tts) },
-    { manifest: llm, load: () => generateProvider(llm) },
+    {
+      manifest: tts,
+      load: () => convertProvider(tts),
+    },
+    {
+      manifest: llm,
+      load: () => generateProvider(llm),
+    },
   ])
 }
 
@@ -111,7 +120,10 @@ describe('provider registry', () => {
   it('resolves a provider by the id its manifest declares', async () => {
     const manifest = convertManifest()
     const provider = convertProvider(manifest)
-    registerProvider({ manifest, load: () => provider })
+    registerProvider({
+      manifest,
+      load: () => provider,
+    })
 
     await expect(resolveProvider('stub-tts')).resolves.toBe(provider)
     expect(hasProvider('stub-tts')).toBe(true)
@@ -121,7 +133,10 @@ describe('provider registry', () => {
   it('awaits an async loader', async () => {
     const manifest = convertManifest()
     const provider = convertProvider(manifest)
-    registerProvider({ manifest, load: async () => provider })
+    registerProvider({
+      manifest,
+      load: async () => provider,
+    })
 
     await expect(resolveProvider('stub-tts')).resolves.toBe(provider)
   })
@@ -157,7 +172,11 @@ describe('provider registry', () => {
     // query's literal `writes` decides the value type, so nothing here names an
     // provider and the artifact is `AudioClip` rather than `unknown`.
     const manifest = convertManifest()
-    const clip: AudioClip = { samples: new Float32Array([0, 0.5]), sampleRate: 24000, channels: 1 }
+    const clip: AudioClip = {
+      samples: new Float32Array([0, 0.5]),
+      sampleRate: 24000,
+      channels: 1,
+    }
     const streamable: InferenceProvider<'audio', string, AudioClip> = {
       manifest,
       async* invoke() {
@@ -165,7 +184,10 @@ describe('provider registry', () => {
       },
       terminate: () => {},
     }
-    registerProvider({ manifest, load: () => streamable })
+    registerProvider({
+      manifest,
+      load: () => streamable,
+    })
 
     const found = await findProviders({ writes: 'audio' })
 
@@ -175,10 +197,10 @@ describe('provider registry', () => {
   })
 
   it('answers the erased floor for a label, which the caller narrows itself', async () => {
-    // A decision is a structured record, not a string, so the modality's value is
-    // `unknown`: the query cannot know which set the provider answers from. A provider
-    // narrows it for a caller that holds the provider's own type; one that arrived by
-    // capability does the narrowing, and `unknown` is what forces it to be explicit.
+    // A decision is a structured record, not a string, so the modality value is
+    // `unknown`: the query cannot know which set the provider answers from.
+    // A provider narrows it for a caller holding its own type; capability callers must
+    // also narrow explicitly.
     const manifest = decideManifest()
     const decision = { choice: 'ignore' as const, confidence: 0.9 }
     const streamable: InferenceProvider<'label', unknown, { choice: string, confidence: number }> = {
@@ -188,7 +210,10 @@ describe('provider registry', () => {
       },
       terminate: () => {},
     }
-    registerProvider({ manifest, load: () => streamable })
+    registerProvider({
+      manifest,
+      load: () => streamable,
+    })
 
     const [decider] = await findProviders({ writes: 'label' })
     const outcome = await settle(decider.invoke({ state: 'frame', questions: {} }, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
@@ -201,19 +226,36 @@ describe('provider registry', () => {
   })
 
   it('treats reads as coverage, so a multimodal provider answers a single-modality request', () => {
-    const both = generateManifest({ id: 'stub-vlm', reads: ['text', 'image'], writes: 'text' })
-    registerProvider({ manifest: both, load: () => generateProvider(both) })
+    const both = generateManifest({
+      id: 'stub-vlm',
+      reads: ['text', 'image'],
+      writes: 'text',
+    })
+    registerProvider({
+      manifest: both,
+      load: () => generateProvider(both),
+    })
 
-    expect(findProviderManifests({ reads: ['image'] }).map(m => m.id)).toEqual(['stub-vlm'])
-    expect(findProviderManifests({ reads: ['text'] }).map(m => m.id)).toEqual(['stub-vlm'])
-    expect(findProviderManifests({ reads: ['text', 'audio'] })).toEqual([])
+    expect(findProviderManifests({
+      reads: ['image'],
+    }).map(m => m.id)).toEqual(['stub-vlm'])
+    expect(findProviderManifests({
+      reads: ['text'],
+    }).map(m => m.id)).toEqual(['stub-vlm'])
+    expect(findProviderManifests({
+      reads: ['text', 'audio'],
+    })).toEqual([])
   })
 
   it('excludes a provider whose requirement the device explicitly lacks', () => {
     registerDefaults()
 
-    expect(findProviderManifests({ capabilities: { webgpu: false } }).map(m => m.id)).toEqual(['stub-tts'])
-    expect(findProviderManifests({ capabilities: { wasm: false } }).map(m => m.id)).toEqual(['stub-llm'])
+    expect(findProviderManifests({
+      capabilities: { webgpu: false },
+    }).map(m => m.id)).toEqual(['stub-tts'])
+    expect(findProviderManifests({
+      capabilities: { wasm: false },
+    }).map(m => m.id)).toEqual(['stub-llm'])
   })
 
   it('keeps a provider when the device was never probed', () => {
@@ -228,7 +270,10 @@ describe('provider registry', () => {
       contractVersion: { major: 0, minor: 99, patch: 0 },
     })
 
-    expect(() => registerProvider({ manifest, load: () => convertProvider(manifest) }))
+    expect(() => registerProvider({
+      manifest,
+      load: () => convertProvider(manifest),
+    }))
       .toThrow(/contract/)
     expect(hasProvider('stub-tts')).toBe(false)
   })
@@ -237,17 +282,26 @@ describe('provider registry', () => {
     registerDefaults()
 
     const impostor = generateManifest({ id: 'stub-tts' })
-    expect(() => registerProvider({ manifest: impostor, load: () => generateProvider(impostor) }))
+    expect(() => registerProvider({
+      manifest: impostor,
+      load: () => generateProvider(impostor),
+    }))
       .toThrow(/claimed|claiming one id/)
   })
 
   it('replaces a same-kind registration, so a re-evaluated binding module does not fail', () => {
     const first = convertManifest()
-    registerProvider({ manifest: first, load: () => convertProvider(first) })
+    registerProvider({
+      manifest: first,
+      load: () => convertProvider(first),
+    })
 
     const second = convertManifest({ name: 'Stub TTS, reloaded' })
     const replacement = convertProvider(second)
-    registerProvider({ manifest: second, load: () => replacement })
+    registerProvider({
+      manifest: second,
+      load: () => replacement,
+    })
 
     expect(getProviderManifest('stub-tts')).toBe(second)
     expect(listProviderManifests()).toHaveLength(1)
@@ -273,7 +327,10 @@ describe('provider registry', () => {
 
   it('requires a manifest id', () => {
     const manifest = convertManifest({ id: '' })
-    expect(() => registerProvider({ manifest, load: () => convertProvider(manifest) }))
+    expect(() => registerProvider({
+      manifest,
+      load: () => convertProvider(manifest),
+    }))
       .toThrow(/needs a manifest id/)
   })
 
@@ -294,7 +351,16 @@ describe('provider registry', () => {
         loads++
         return convertProvider(manifest)
       },
-      settings: { fields: [{ id: 'baseUrl', label: 'Base URL', kind: 'string', required: true }] },
+      settings: {
+        fields: [
+          {
+            id: 'baseUrl',
+            label: 'Base URL',
+            kind: 'string',
+            required: true,
+          },
+        ],
+      },
     })
 
     // The declaration is what a settings surface draws and validates against before an
@@ -306,7 +372,10 @@ describe('provider registry', () => {
 
   it('answers no form for a provider with nothing to configure', () => {
     const manifest = convertManifest()
-    registerProvider({ manifest, load: () => convertProvider(manifest) })
+    registerProvider({
+      manifest,
+      load: () => convertProvider(manifest),
+    })
 
     expect(getProviderSettings('stub-tts')).toBeUndefined()
     expect(getProviderSettings('nope')).toBeUndefined()

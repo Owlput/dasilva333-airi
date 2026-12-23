@@ -16,8 +16,15 @@ function stubBridge() {
     ensureModelReady: vi.fn(async () => ({})),
     generateStream: vi.fn(async (_options: unknown, onToken: (event: any) => void) => {
       onToken({ requestId: 'req', token: 'Hello', isFinished: false })
-      onToken({ requestId: 'req', token: '', isFinished: true, finishReason: 'stop' })
-      return { stop: async () => {} }
+      onToken({
+        requestId: 'req',
+        token: '',
+        isFinished: true,
+        finishReason: 'stop',
+      })
+      return {
+        stop: async () => {},
+      }
     }),
   }
 }
@@ -66,7 +73,12 @@ describe('providerAppleCoreAI', () => {
     const provider = await providerAppleCoreAI.createProvider({}) as any
     const response = await provider.chat(DEFAULT_APPLE_CORE_AI_MODEL).fetch('http://apple-core-ai/v1/chat/completions', {
       method: 'POST',
-      body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: 'hi' }] }),
+      body: JSON.stringify({
+        stream: true,
+        messages: [
+          { role: 'user', content: 'hi' },
+        ],
+      }),
     })
 
     const text = await response.text()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { estimateTokens } from '@proj-airi/stage-shared'
 import {
   useAiriCardStore,
@@ -37,7 +38,7 @@ async function loadMemoryData(characterId?: string) {
     for (const r of results) {
       if (r.status === 'rejected') {
         console.warn('[MemoryHub] Store load error:', r.reason)
-        initError.value = r.reason instanceof Error ? r.reason.message : String(r.reason)
+        initError.value = errorMessageFrom(r.reason) ?? (String(r.reason))
       }
     }
   }

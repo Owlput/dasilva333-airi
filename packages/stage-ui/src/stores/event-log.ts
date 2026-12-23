@@ -69,7 +69,9 @@ export const useEventLogStore = defineStore('event-log', () => {
     }
 
     const newEvent: AiriSystemEvent = {
-      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       timestamp: Date.now(),
       isoTime: new Date().toISOString(),
       category: input.category,

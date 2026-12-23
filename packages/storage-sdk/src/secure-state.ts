@@ -2,7 +2,7 @@ import type { BackendState } from './backend'
 import type { SecureKeyring } from './crypto'
 import type { ChangeEntry } from './types'
 
-import { StorageBackendError, createRecordMap, ownRecord } from './backend'
+import { createRecordMap, ownRecord, StorageBackendError } from './backend'
 import { createKeyCheck, openBytes, protectName, revealName, sealBytes, verifyKeyCheck } from './crypto'
 import { decodeUtf8, decodeUtf8Strict, encodeUtf8 } from './encoding'
 

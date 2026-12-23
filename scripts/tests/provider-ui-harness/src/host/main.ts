@@ -69,9 +69,11 @@ const i18n = createI18n({
 
 // Observe "this key has no translation" from the component side: vue-i18n reports it
 // here before it warns, and the warning (not the hook) always names the key.
-;(i18n.global as unknown as { missing: (locale: string, key: string) => void }).missing = (_locale, key) => {
-  log.warnings.push(`[intlify] Not found '${key}' key in 'en' locale messages.`)
-}
+Object.assign(i18n.global, {
+  missing: (_locale: string, key: string) => {
+    log.warnings.push(`[intlify] Not found '${key}' key in 'en' locale messages.`)
+  },
+})
 
 const routePages: Record<string, unknown> = {
   artistry: artistryPage,

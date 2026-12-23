@@ -37,6 +37,8 @@ import type { PointerHub } from './core/pointer'
 import type { DriverEntryStartOptions, DriverLoaderTable, DriverPanelsModule, DriverProviderEntry, DriverProviderModule } from './loaders'
 import type { PromptSink, WindowStorage } from './storage'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { HostWindowKind } from '../contract/host-services'
 import { ModelDriverEntryKind } from '../contract/registry'
 import { ContractFailureCode } from '../contract/shared'
@@ -190,14 +192,23 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
 
   const cues: CueChannel = {
     async send(input: CueEnvelopeInput, sendOptions?: CueSendOptions): Promise<ContractResult<CueTransactionReceipt>> {
-      const submitted = await client.submitCue({ envelope: input, ...(sendOptions ? { options: sendOptions } : {}) })
+      const submitted = await client.submitCue({
+        envelope: input,
+        ...(sendOptions
+          ? { options: sendOptions }
+          : {}),
+      })
       if (!submitted.ok)
         return submitted
 
       const { nonce, settledImmediately } = submitted.value
 
       // The broker mints the correlation value, so the echoed envelope carries the host's, not the caller's.
-      const envelope: CueEnvelope = { ...input, nonce, at: Date.now() }
+      const envelope: CueEnvelope = {
+        ...input,
+        nonce,
+        at: Date.now(),
+      }
       for (const observer of [...observers]) {
         try {
           void observer.handle(envelope)
@@ -207,19 +218,35 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
         }
       }
 
-      if (settledImmediately)
-        return { ok: true, value: { nonce, settled: Promise.resolve(settledImmediately) } }
+      if (settledImmediately) {
+        return {
+          ok: true,
+          value: {
+            nonce,
+            settled: Promise.resolve(settledImmediately),
+          },
+        }
+      }
 
       const early = earlySettlements.get(nonce)
       if (early) {
         earlySettlements.delete(nonce)
-        return { ok: true, value: { nonce, settled: Promise.resolve(early) } }
+        return {
+          ok: true,
+          value: {
+            nonce,
+            settled: Promise.resolve(early),
+          },
+        }
       }
 
       const settled = new Promise<ContractResult<CueAck>>((resolve) => {
         waiting.set(nonce, resolve)
       })
-      return { ok: true, value: { nonce, settled } }
+      return {
+        ok: true,
+        value: { nonce, settled },
+      }
     },
 
     subscribe(handler) {
@@ -259,7 +286,9 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
           }
         },
         promptConflict: (handler) => {
-          const conflict = promptConflicts.get(driverId) ?? { handlers: new Set() }
+          const conflict = promptConflicts.get(driverId) ?? {
+            handlers: new Set(),
+          }
           conflict.handlers.add(handler)
           promptConflicts.set(driverId, conflict)
           if (conflict.current !== undefined) {
@@ -284,6 +313,11 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     services.set(driverId, created)
     return created
   }
+
+  const invalidEntrypoint = (message: string): { ok: false, error: { code: ContractFailureCode, message: string } } => ({
+    ok: false,
+    error: { code: ContractFailureCode.INVALID_ENTRYPOINT, message },
+  })
 
   /** Start a driver's provider entry in this window, or return the one already running. */
   const startProviderEntry = async (
@@ -315,7 +349,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
         ok: false,
         error: {
           code: ContractFailureCode.INTERNAL,
-          message: `The provider entry for \`${driverId}\` failed to start: ${error instanceof Error ? error.message : String(error)}`,
+          message: `The provider entry for \`${driverId}\` failed to start: ${errorMessageFrom(error) ?? (String(error))}`,
         },
       }
     }
@@ -331,7 +365,10 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     const started = await startProviderEntry(request.driverId, request.specifier)
     await client.sendEntryResult(started.ok
       ? { requestId: request.requestId }
-      : { requestId: request.requestId, error: { code: started.error.code, message: started.error.message } })
+      : {
+          requestId: request.requestId,
+          error: { code: started.error.code, message: started.error.message },
+        })
   }
 
   /** Start a driver's provider entry here; the host steers channels by address, so a mount must host it. */
@@ -353,7 +390,9 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     }
 
     const started = await startProviderEntry(driverId, resolved.value.specifier)
-    return started.ok ? { ok: true, value: undefined } : started
+    return started.ok
+      ? { ok: true, value: undefined }
+      : started
   }
 
   unsubscribe.push(client.onOpenEntry((request) => {
@@ -369,13 +408,13 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     const resolved = await client.resolveEntrypoint(request)
     if (!resolved.ok)
       return resolved
-    return { ok: true, value: resolved.value === null ? null : resolved.value.specifier }
+    return {
+      ok: true,
+      value: resolved.value === null
+        ? null
+        : resolved.value.specifier,
+    }
   }
-
-  const invalidEntrypoint = (message: string): { ok: false, error: { code: ContractFailureCode, message: string } } => ({
-    ok: false,
-    error: { code: ContractFailureCode.INVALID_ENTRYPOINT, message },
-  })
 
   /**
    * Resolve one kind, import the module the manager named, and return what it exported.
@@ -396,7 +435,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       return { ok: true, value: await load() }
     }
     catch (error) {
-      return invalidEntrypoint(`The \`${request.kind}\` module \`${specifier.value}\` failed to load: ${error instanceof Error ? error.message : String(error)}`)
+      return invalidEntrypoint(`The \`${request.kind}\` module \`${specifier.value}\` failed to load: ${errorMessageFrom(error) ?? (String(error))}`)
     }
   }
 
@@ -468,7 +507,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       return { ok: true, value: declarations }
     }
     catch (error) {
-      return invalidEntrypoint(`The panels module failed to resolve its declarations: ${error instanceof Error ? error.message : String(error)}`)
+      return invalidEntrypoint(`The panels module failed to resolve its declarations: ${errorMessageFrom(error) ?? (String(error))}`)
     }
   }
 
@@ -492,11 +531,13 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       // A factory over this window's container, so the probe and the commit share the driver's namespace.
       return {
         ok: true,
-        value: await (loaded.value as ModelImportEntryModule).createImportEntry({ services: ensureServices(driverId) }),
+        value: await (loaded.value as ModelImportEntryModule).createImportEntry({
+          services: ensureServices(driverId),
+        }),
       }
     }
     catch (error) {
-      return invalidEntrypoint(`The import module failed to build an entry: ${error instanceof Error ? error.message : String(error)}`)
+      return invalidEntrypoint(`The import module failed to build an entry: ${errorMessageFrom(error) ?? (String(error))}`)
     }
   }
 
@@ -564,7 +605,9 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
 
     async setEnabled(driverId, enabled) {
       const result = await client.setEnabled({ driverId, enabled })
-      return result.ok ? { ok: true, value: undefined } : result
+      return result.ok
+        ? { ok: true, value: undefined }
+        : result
     },
 
     storageFor,
@@ -584,7 +627,9 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     deliverPromptResolution: (driverId, publication) => client.deliverPromptResolution({ driverId, publication }),
 
     deliverPromptConflict(driverId, publication) {
-      const conflict = promptConflicts.get(driverId) ?? { handlers: new Set() }
+      const conflict = promptConflicts.get(driverId) ?? {
+        handlers: new Set(),
+      }
       promptConflicts.set(driverId, conflict)
       if (publication)
         conflict.current = publication

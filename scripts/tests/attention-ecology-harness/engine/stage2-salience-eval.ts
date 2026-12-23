@@ -7,14 +7,14 @@
  * 3. Zero-shot CLIP classifications and luminance red alert ratios.
  */
 
-import type { ProgressCallback } from './stage1-vision-embed.js'
-import type { OcrEvidence } from './stage2-ocr.js'
+import type { ProgressCallback } from './stage1-vision-embed'
+import type { OcrEvidence } from './stage2-ocr'
 
 import sharp from 'sharp'
 
 import { AutoTokenizer, CLIPTextModelWithProjection } from '@huggingface/transformers'
 
-import { calculateCosineSimilarity, CLIP_MODEL_ID, normalizeVector } from './stage1-vision-embed.js'
+import { calculateCosineSimilarity, CLIP_MODEL_ID, normalizeVector } from './stage1-vision-embed'
 
 export const SALIENCE_LABELS = {
   terminal_error: 'a screenshot of a terminal window showing a red error message',
@@ -70,11 +70,11 @@ export interface SalienceEvaluation {
   packet?: PromotionPacket
 }
 
-let tokenizerPromise: Promise<any> | null = null
-let textModelPromise: Promise<any> | null = null
+let tokenizerPromise: Promise<unknown> | null = null
+let textModelPromise: Promise<unknown> | null = null
 const textEmbeddingCache = new Map<SalienceLabel, Float32Array>()
 
-export async function loadTextEncoder(onLog?: (msg: string) => void, onProgress?: ProgressCallback): Promise<[any, any]> {
+export async function loadTextEncoder(onLog?: (msg: string) => void, onProgress?: ProgressCallback): Promise<[unknown, unknown]> {
   if (!tokenizerPromise) {
     onLog?.(`Loading CLIP tokenizer (${CLIP_MODEL_ID})...`)
     tokenizerPromise = AutoTokenizer.from_pretrained(CLIP_MODEL_ID, { progress_callback: onProgress })

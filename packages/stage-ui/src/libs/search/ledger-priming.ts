@@ -2,6 +2,12 @@ import type { EntityLedger, EntityType } from './entity-ledger'
 
 import { normalizeCanonicalEntityLabel } from './entity-ledger'
 
+const ENTITY_TYPES: readonly EntityType[] = ['person', 'animal', 'place', 'organization', 'activity', 'concept', 'unknown']
+
+function isEntityType(value: unknown): value is EntityType {
+  return typeof value === 'string' && (ENTITY_TYPES as readonly string[]).includes(value)
+}
+
 export const CONVERSATIONAL_STOPWORDS = new Set([
   // Pronouns, Demonstratives, Quantifiers
   'they',
@@ -272,12 +278,24 @@ export function validateExtractionSpans(targetText: string, extraction: Extracte
   for (const c of extraction.claims || []) {
     if (!c || typeof c !== 'object')
       continue
-    const quote = typeof c.quote === 'string' ? c.quote.trim() : ''
+    const quote = typeof c.quote === 'string'
+      ? c.quote.trim()
+      : ''
     if (quote.length > 0 && normTarget.includes(quote.toLowerCase())) {
       const validClaim = {
         quote,
-        polarity: ['positive', 'negative', 'unknown'].includes(c.polarity) ? c.polarity : 'positive',
-        mode: ['asserted', 'question', 'plan', 'hypothetical', 'quoted', 'fragment', 'unknown'].includes(c.mode)
+        polarity: ['positive', 'negative', 'unknown'].includes(c.polarity)
+          ? c.polarity
+          : 'positive',
+        mode: [
+          'asserted',
+          'question',
+          'plan',
+          'hypothetical',
+          'quoted',
+          'fragment',
+          'unknown',
+        ].includes(c.mode)
           ? c.mode
           : 'asserted',
       } as ExtractedFragments['claims'][number]
@@ -451,7 +469,9 @@ export function collectUniqueCandidateMentions(
         seen.add(canonicalKey)
         proposals.push({
           mention: resolution.canonical || m,
-          context: text.length > 180 ? `${text.slice(0, 180)}...` : text,
+          context: text.length > 180
+            ? `${text.slice(0, 180)}...`
+            : text,
         })
       }
     }
@@ -477,7 +497,9 @@ export function collectUniqueCandidateMentions(
           seen.add(canonicalKey)
           proposals.push({
             mention: resolution.canonical || m,
-            context: text.length > 180 ? `${text.slice(0, 180)}...` : text,
+            context: text.length > 180
+              ? `${text.slice(0, 180)}...`
+              : text,
           })
         }
       }
@@ -498,7 +520,7 @@ export function extractTurnKnowledge(
   _passage: string,
   turn: DialogueTurn,
   ledger: EntityLedger,
-  classificationMap?: Map<string, any>,
+  classificationMap?: Map<string, unknown>,
 ): void {
   const text = turn.text.trim()
   if (!text)
@@ -537,7 +559,9 @@ export function extractTurnKnowledge(
       || classificationMap?.get(resolution.canonical)
       || classificationMap?.get(canonicalKey)
 
-    const classified = typeof audit === 'object' && audit !== null && 'choice' in audit ? audit.choice : audit
+    const classified = typeof audit === 'object' && audit !== null && 'choice' in audit
+      ? audit.choice
+      : audit
 
     // If System 1 classified this as conversational noise or syntax, drop it completely!
     if (classified === 'conversational_artifact')
@@ -545,7 +569,7 @@ export function extractTurnKnowledge(
 
     let type: EntityType = 'unknown'
 
-    if (classified && classified !== 'unknown') {
+    if (isEntityType(classified) && classified !== 'unknown') {
       type = classified
     }
     else if (m === turn.speaker || canonicalKey === (turn.speaker || '').toLowerCase() || canonicalKey === 'user') {
@@ -556,7 +580,7 @@ export function extractTurnKnowledge(
       type = 'unknown'
     }
 
-    const attributes: Record<string, any> = {}
+    const attributes: Record<string, unknown> = {}
     if (typeof audit === 'object' && audit !== null) {
       attributes.systemOne = audit
     }

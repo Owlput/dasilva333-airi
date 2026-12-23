@@ -6,6 +6,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
 import { useLogg } from '@guiiai/logg'
+import { errorMessageFrom } from '@moeru/std'
 import { artistryDrivers, runArtistryJob } from '@proj-airi/stage-shared'
 
 const log = useLogg('artistry-bridge').useGlobalConfig()
@@ -43,7 +44,7 @@ function loadDrivers(): Promise<Map<string, ArtistryDriverDeclaration>> {
   return driversPromise
 }
 
-function robustParse(input: any): any {
+function robustParse(input: unknown): unknown {
   if (typeof input === 'object' && input !== null)
     return input
   if (typeof input === 'string') {
@@ -67,7 +68,9 @@ function createRunId(widgetId: string) {
 async function downloadImageAsBase64(url: string): Promise<string> {
   if (url.startsWith('data:image/')) {
     const commaIndex = url.indexOf(',')
-    return commaIndex >= 0 ? url.slice(commaIndex + 1) : url
+    return commaIndex >= 0
+      ? url.slice(commaIndex + 1)
+      : url
   }
   log.log(`[Artistry Bridge] Downloading image from: ${url}`)
   const response = await fetch(url)
@@ -95,7 +98,7 @@ export async function generateHeadless(params: {
   prompt: string
   model?: string
   provider?: string
-  options?: Record<string, any>
+  options?: Record<string, unknown>
   settings?: Record<string, unknown>
   image?: string
 }): Promise<HeadlessResult> {
@@ -105,7 +108,9 @@ export async function generateHeadless(params: {
     m: params.model,
     pr: params.provider,
     o: params.options,
-    i: params.image ? createHash('sha256').update(params.image.slice(0, 1024)).digest('hex') : undefined,
+    i: params.image
+      ? createHash('sha256').update(params.image.slice(0, 1024)).digest('hex')
+      : undefined,
   })
 
   if (pendingHeadlessRequests.has(fingerprint)) {
@@ -123,10 +128,14 @@ export async function generateHeadless(params: {
     // is an error the user can act on, not a silent guess.
     const providerId = (params.provider ?? '').trim().toLowerCase()
     const drivers = await loadDrivers()
-    const driver = providerId ? drivers.get(providerId) : undefined
+    const driver = providerId
+      ? drivers.get(providerId)
+      : undefined
     if (!driver) {
       log.error(`[Headless] ${noDriverMessage(providerId)}`)
-      return { error: noDriverMessage(providerId) }
+      return {
+        error: noDriverMessage(providerId),
+      }
     }
 
     const result = await runArtistryJob(
@@ -139,7 +148,9 @@ export async function generateHeadless(params: {
       },
       params.settings ?? {},
       {
-        onSettlement: settlement => log.log(`[Headless] ${driver.name}: ${settlement.state}${settlement.actionLabel ? ` (${settlement.actionLabel})` : ''}`),
+        onSettlement: settlement => log.log(`[Headless] ${driver.name}: ${settlement.state}${settlement.actionLabel
+          ? ` (${settlement.actionLabel})`
+          : ''}`),
       },
     )
 
@@ -163,7 +174,9 @@ export async function generateHeadless(params: {
     return await executionPromise
   }
   catch (err) {
-    return { error: err instanceof Error ? err.message : String(err) }
+    return {
+      error: errorMessageFrom(err) ?? (String(err)),
+    }
   }
   finally {
     activeHeadlessCount--
@@ -171,12 +184,12 @@ export async function generateHeadless(params: {
   }
 }
 
-let cachedArtistryConfig: any = null
+let cachedArtistryConfig: unknown = null
 
 async function handleArtistryTrigger(params: {
   id: string
   componentName?: string
-  componentProps?: any
+  componentProps?: unknown
   widgetsManager: WidgetsWindowManager
 }) {
   if (params.componentName !== 'comfy' && params.componentName !== 'artistry')
@@ -191,7 +204,9 @@ async function handleArtistryTrigger(params: {
   const config = props._artistryConfig || {}
   if (Object.keys(config).length > 0)
     cachedArtistryConfig = config
-  const configToUse = Object.keys(config).length > 0 ? config : (cachedArtistryConfig || {})
+  const configToUse = Object.keys(config).length > 0
+    ? config
+    : (cachedArtistryConfig || {})
 
   // The user's choice, and only the user's choice.
   const providerId = (configToUse.provider || '').trim()
@@ -202,7 +217,9 @@ async function handleArtistryTrigger(params: {
 
   // Extract options and remix ID fallback
   const options = configToUse.options || {}
-  const remixId = props.payload?.remixId || props.remixId || options.remixId || (props.status === 'generating' && !prompt ? '48250602' : undefined)
+  const remixId = props.payload?.remixId || props.remixId || options.remixId || (props.status === 'generating' && !prompt
+    ? '48250602'
+    : undefined)
 
   const mode = props.mode || (remixId ? 'remix' : 'generate')
   const triggerFingerprint = `${mode}:${remixId || ''}:${prompt || ''}`
@@ -214,9 +231,13 @@ async function handleArtistryTrigger(params: {
     activeRunMap.set(params.id, runId)
 
     const drivers = await loadDrivers()
-    const driver = providerId ? drivers.get(providerId) : undefined
+    const driver = providerId
+      ? drivers.get(providerId)
+      : undefined
     if (!driver) {
-      const reason = providerId ? `Provider '${providerId}' not available` : 'No artistry provider is selected'
+      const reason = providerId
+        ? `Provider '${providerId}' not available`
+        : 'No artistry provider is selected'
       log.error(`🔴 ${reason}.`)
       params.widgetsManager.updateWidget({
         id: params.id,
@@ -225,7 +246,7 @@ async function handleArtistryTrigger(params: {
       return
     }
 
-    const updateIfActive = (statusUpdate: Record<string, any>) => {
+    const updateIfActive = (statusUpdate: Record<string, unknown>) => {
       // NOTICE: the same widget can kick off another generation before the previous one
       // fully settles. Only the most recent run may keep updating the widget state.
       if (activeRunMap.get(params.id) !== runId)
@@ -241,15 +262,28 @@ async function handleArtistryTrigger(params: {
       const result = await runArtistryJob(
         driver.job,
         {
-          prompt: configToUse.promptPrefix ? `${configToUse.promptPrefix} ${prompt}` : prompt,
+          prompt: configToUse.promptPrefix
+            ? `${configToUse.promptPrefix} ${prompt}`
+            : prompt,
           model: configToUse.model,
-          options: remixId ? { ...props.payload, ...options, remixId } : { ...props.payload, ...options },
+          options: remixId
+            ? {
+                ...props.payload,
+                ...options,
+                remixId,
+              }
+            : {
+                ...props.payload,
+                ...options,
+              },
           image: props.payload?.image,
         },
         configToUse.settings ?? {},
         {
           onSettlement: settlement => updateIfActive({
-            status: settlement.state === 'running' ? 'generating' : settlement.state,
+            status: settlement.state === 'running'
+              ? 'generating'
+              : settlement.state,
             progress: settlement.progress,
             actionLabel: settlement.error ?? settlement.actionLabel,
           }),
@@ -263,7 +297,9 @@ async function handleArtistryTrigger(params: {
 
       const url = result.artifact?.url
       const base64 = result.artifact?.base64
-        ?? (url ? await downloadImageAsBase64(url) : undefined)
+        ?? (url
+          ? await downloadImageAsBase64(url)
+          : undefined)
 
       updateIfActive({
         status: 'done',
@@ -274,7 +310,7 @@ async function handleArtistryTrigger(params: {
       })
       log.log(`🎉 Job complete for ${params.id}.`)
     }
-    catch (error: any) {
+    catch (error: unknown) {
       log.error(`🔴 Generation failed: ${error.message}`)
       updateIfActive({ status: 'error', actionLabel: error.message })
     }

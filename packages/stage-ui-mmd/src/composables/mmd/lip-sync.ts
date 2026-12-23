@@ -11,13 +11,11 @@ import { createWLipSyncNode } from 'wlipsync'
 import profile from '../../assets/lip-sync-profile.json' with { type: 'json' }
 
 // NOTICE:
-// Cross-package source import (no package.json dependency) to reach the shared
-// AudioContext. Root cause: the audio context is owned by `@proj-airi/stage-ui`,
-// which in turn depends on this package, so adding it as a dependency would
-// create a cycle. The VRM renderer reaches the same store the same way.
+// Cross-package source import to reach the shared AudioContext: it lives in
+// `@proj-airi/stage-ui`, which depends on this package, so a dependency would form
+// a cycle. The VRM renderer imports it the same way.
 // Source: packages/stage-ui-three/src/composables/vrm/lip-sync.ts.
-// Removal condition: the AudioContext provider moves to a dependency-free
-// shared package both renderers can import.
+// Removal condition: the AudioContext provider moves to a shared dependency-free package.
 import { useAudioContext } from '../../../../stage-ui/src/stores/audio'
 
 /** wLipSync emits 6 visemes; we fold the sibilant `S` into `I`. */
@@ -137,9 +135,13 @@ export function useMMDLipSync(audioNode: Ref<AudioBufferSourceNode | undefined>)
     for (const key of LIP_KEYS) {
       const from = smoothState[key]
       const to = target[key]
-      const rate = 1 - Math.exp(-(to > from ? ATTACK : RELEASE) * delta)
+      const rate = 1 - Math.exp(-(to > from
+        ? ATTACK
+        : RELEASE) * delta)
       smoothState[key] = from + (to - from) * rate
-      const weight = (smoothState[key] <= 0.01 ? 0 : smoothState[key]) * 0.7
+      const weight = (smoothState[key] <= 0.01
+        ? 0
+        : smoothState[key]) * 0.7
       morphs.set(LIP_TO_SLOT[key], weight)
     }
   }

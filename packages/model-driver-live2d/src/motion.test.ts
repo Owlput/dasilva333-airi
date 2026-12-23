@@ -41,7 +41,9 @@ function memoryStore() {
     },
     getBytes: (key: string) => {
       const value = values.get(key)
-      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+      return Promise.resolve(value instanceof Uint8Array
+        ? value
+        : undefined)
     },
     setBytes: async (key: string, bytes: Uint8Array) => {
       values.set(key, bytes)
@@ -50,11 +52,17 @@ function memoryStore() {
       values.delete(key)
       return Promise.resolve()
     },
-    keys: () => Promise.resolve([...values.keys()]),
+    keys: () => Promise.resolve([
+      ...values.keys(),
+    ]),
     watch: () => () => {},
   }
   const sharedValue = createDriverSharedValue(createDriverSharedValueHub(), DRIVER)
-  return { storage, sharedValue, dump: () => Object.fromEntries(values) }
+  return {
+    storage,
+    sharedValue,
+    dump: () => Object.fromEntries(values),
+  }
 }
 
 describe('live2d motion policy', () => {
@@ -80,7 +88,15 @@ describe('live2d motion policy', () => {
 
   it('drops a key the renderer could not address, and a duplicate, but keeps the order', () => {
     const policy = normalizeMotionPolicy({
-      idleKeys: ['Wave#2', 'Idle', 'Wave#2', 'Idle#x', '', 7, 'Idle#0'],
+      idleKeys: [
+        'Wave#2',
+        'Idle',
+        'Wave#2',
+        'Idle#x',
+        '',
+        7,
+        'Idle#0',
+      ],
     })
 
     // A malformed key would make the idle picker start nothing at all, which is a frozen avatar, not a typo.
@@ -99,7 +115,10 @@ describe('live2d motion policy', () => {
 
   it('walks a sequential pool in list order and wraps', () => {
     const pool = ['Idle#0', 'Idle#1', 'Wave#0']
-    const picks = [0, 1, 2, 3].map(cursor => pickIdleMotion(pool, 'sequential', { cursor, random: () => 0 }))
+    const picks = [0, 1, 2, 3].map(cursor => pickIdleMotion(pool, 'sequential', {
+      cursor,
+      random: () => 0,
+    }))
 
     expect(picks.map(pick => pick?.key)).toEqual(['Idle#0', 'Idle#1', 'Wave#0', 'Idle#0'])
     expect(picks.map(pick => pick?.cursor)).toEqual([1, 2, 3, 4])
@@ -108,14 +127,28 @@ describe('live2d motion policy', () => {
   it('never repeats the motion that just finished when picking at random', () => {
     const pool = ['Idle#0', 'Idle#1']
     // `random()` answers 0, so the first candidate is taken: the previous key must already be filtered out.
-    expect(pickIdleMotion(pool, 'random', { previous: 'Idle#0', cursor: 0, random: () => 0 })?.key).toBe('Idle#1')
+    expect(pickIdleMotion(pool, 'random', {
+      previous: 'Idle#0',
+      cursor: 0,
+      random: () => 0,
+    })?.key).toBe('Idle#1')
     // A one-key pool cannot avoid it, and a broken clock returning 1 must not index past the end.
-    expect(pickIdleMotion(['Idle#0'], 'random', { previous: 'Idle#0', cursor: 0, random: () => 1 })?.key).toBe('Idle#0')
+    expect(pickIdleMotion(['Idle#0'], 'random', {
+      previous: 'Idle#0',
+      cursor: 0,
+      random: () => 1,
+    })?.key).toBe('Idle#0')
   })
 
   it('answers no pick for an empty pool, which is the "hold" case', () => {
-    expect(pickIdleMotion([], 'random', { cursor: 0, random: () => 0 })).toBeUndefined()
-    expect(pickIdleMotion([], 'sequential', { cursor: 0, random: () => 0 })).toBeUndefined()
+    expect(pickIdleMotion([], 'random', {
+      cursor: 0,
+      random: () => 0,
+    })).toBeUndefined()
+    expect(pickIdleMotion([], 'sequential', {
+      cursor: 0,
+      random: () => 0,
+    })).toBeUndefined()
   })
 
   it('keeps a per-model key that cannot prefix another model\'s record', () => {
@@ -127,7 +160,12 @@ describe('live2d motion policy', () => {
 
   it('publishes a preview to the live port only, and commits the live value to the record', async () => {
     const store = memoryStore()
-    const policy = { idle: 'hold', idleKeys: ['Wave#0'], order: 'sequential', sound: false } satisfies Live2DMotionPolicy
+    const policy = {
+      idle: 'hold',
+      idleKeys: ['Wave#0'],
+      order: 'sequential',
+      sound: false,
+    } satisfies Live2DMotionPolicy
 
     previewModelMotionPolicy(store, 'model_1', policy)
     expect(store.sharedValue.get(modelMotionKey('model_1'))).toEqual(policy)

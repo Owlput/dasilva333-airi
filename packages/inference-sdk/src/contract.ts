@@ -80,7 +80,7 @@ export type LoadStreamItem
 
 // Polyfill ReadableStream.prototype[Symbol.asyncIterator] for mobile WebKit providers
 if (typeof ReadableStream !== 'undefined' && !(Symbol.asyncIterator in ReadableStream.prototype)) {
-  (ReadableStream.prototype as any)[Symbol.asyncIterator] = function (this: any) {
+  Reflect.set(ReadableStream.prototype, Symbol.asyncIterator, function (this: ReadableStream) {
     const reader = this.getReader()
     return {
       async next() {
@@ -99,7 +99,7 @@ if (typeof ReadableStream !== 'undefined' && !(Symbol.asyncIterator in ReadableS
         return this
       },
     }
-  }
+  })
 }
 
 /**
@@ -507,14 +507,14 @@ export const pocketTtsUnloadEvent = defineInvokeEventa<void, undefined>('inferen
 
 export interface LayaDecideRequest {
   state: string | Record<string, unknown>
-  questions: Record<string, any>
+  questions: Record<string, unknown>
   precision?: 'int8' | 'fp16'
   useWebGpu?: boolean
 }
 
 export interface LayaDecideResult {
   model: string
-  answers: Record<string, any>
+  answers: Record<string, unknown>
   usage: { input_tokens: number, output_tokens: number }
   latency_ms: number
 }

@@ -39,7 +39,9 @@ const themePresets = computed(() => {
         return {
           key: colorKey,
           name,
-          hex: typeof hex === 'string' && hex.length ? hex : undefined,
+          hex: typeof hex === 'string' && hex.length
+            ? hex
+            : undefined,
         }
       })
 
@@ -80,7 +82,7 @@ function resetToDefault() {
     :enter="{ opacity: 1, y: 0 }"
     :duration="250 + (4 * 10)"
     :delay="4 * 50"
-    transition="all ease-in-out duration-250"
+    transition="all duration-250 ease-in-out"
   >
     <div
       v-motion
@@ -89,7 +91,7 @@ function resetToDefault() {
       :enter="{ opacity: 1, y: 0 }"
       :duration="250 + (5 * 10)"
       :delay="5 * 50"
-      transition="all ease-in-out duration-250"
+      transition="all duration-250 ease-in-out"
     >
       <div :class="['flex', 'items-center', 'gap-2']">
         <span :class="['text-base', 'font-medium']">
@@ -146,7 +148,7 @@ function resetToDefault() {
       :enter="{ opacity: 1, y: 0 }"
       :duration="250 + (7 * 10)"
       :delay="7 * 50"
-      transition="all ease-in-out duration-250"
+      transition="all duration-250 ease-in-out"
     >
       <div :class="['flex', 'items-center', 'justify-between', 'mb-2']">
         <div :class="['flex', 'items-center', 'gap-2']">
@@ -202,7 +204,7 @@ function resetToDefault() {
       :enter="{ opacity: 1, y: 0 }"
       :duration="250 + (8 * 10)"
       :delay="8 * 50"
-      transition="all ease-in-out duration-250"
+      transition="all duration-250 ease-in-out"
     >
       <span bg-primary-50>50</span>
       <span bg-primary-100>100</span>
@@ -217,7 +219,7 @@ function resetToDefault() {
         :enter="{ opacity: 1, y: 0 }"
         :duration="250 + (9 * 10)"
         :delay="9 * 50"
-        transition="all ease-in-out duration-250"
+        transition="all duration-250 ease-in-out"
       >
         <span bg-primary-600>600</span>
         <span bg-primary-700>700</span>
@@ -235,7 +237,7 @@ function resetToDefault() {
       :enter="{ opacity: 1, y: 0 }"
       :duration="250 + (10 * 10)"
       :delay="10 * 50"
-      transition="all ease-in-out duration-250"
+      transition="all duration-250 ease-in-out"
     >
       <span bg="primary-500/5">500/5</span>
       <span bg="primary-500/10">500/10</span>
@@ -261,7 +263,7 @@ function resetToDefault() {
     :enter="{ opacity: 1, y: 0 }"
     :duration="250 + (11 * 10)"
     :delay="11 * 50"
-    transition="all ease-in-out duration-250"
+    transition="all duration-250 ease-in-out"
   >
     <div :class="['text-xs', 'text-neutral-500', 'dark:text-neutral-400', 'mb-3', 'px-1']">
       {{ $t('settings.pages.system.sections.section.theme-presets.description') }}
@@ -281,7 +283,7 @@ function resetToDefault() {
         :enter="{ opacity: 1, y: 0 }"
         :duration="250 + (12 * 10) + (i * 10)"
         :delay="12 * 50 + (i * 50)"
-        transition="all ease-in-out duration-250"
+        transition="all duration-250 ease-in-out"
       >
         <div :class="['flex-1']">
           <div :class="['font-medium', 'text-sm', 'text-neutral-800', 'dark:text-neutral-100']">

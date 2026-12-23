@@ -1,6 +1,8 @@
+import type { AnimationState, Skeleton, SpineCanvas } from '@esotericsoftware/spine-webgl'
+
 import JSZip from 'jszip'
 
-import { loadSpineRuntime } from './spine-runtime'
+import { loadSpineRuntime, updateSkeletonWorldTransform } from './spine-runtime'
 import { detectSpineVersionFromBinary, detectSpineVersionFromJson } from './spine-version'
 import { loadSpineZip } from './spine-zip-loader'
 
@@ -71,6 +73,7 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
         resolved = true
         resolve(value)
       }
+      const previewState = new WeakMap<SpineCanvas, { skeleton: Skeleton, animationState?: AnimationState }>()
 
       try {
         const app: import('@esotericsoftware/spine-webgl').SpineCanvasApp = {
@@ -106,10 +109,9 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
             const skeleton = new spine.Skeleton(skeletonData)
             skeleton.setToSetupPose()
 
-            // NOTICE: Spine rigs often store body/outfit attachments inside named skins like "Normal".
-            // skeletonData.defaultSkin is an object that always exists in Spine runtime, but may be empty
-            // of body attachments. We explicitly set the skin to "Normal" or the first available skin,
-            // then call setSlotsToSetupPose() so the entire body renders for the preview thumbnail.
+            // NOTICE: Spine rigs often store body/outfit attachments in named skins such as
+            // "Normal". The default skin may lack them, so prefer "Normal", then the first
+            // non-default skin, and reset slots to the setup pose for the preview thumbnail.
             const targetSkin = skeletonData.findSkin('Normal')
               ?? (skeletonData.skins.find(s => s.name !== 'default') ?? skeletonData.skins[0])
 
@@ -123,10 +125,7 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
             skeleton.y = 0
             skeleton.scaleX = 1
             skeleton.scaleY = 1
-            if (spine.Physics && (spine.Physics as any).none !== undefined)
-              (skeleton as any).updateWorldTransform((spine.Physics as any).none)
-            else
-              (skeleton as any).updateWorldTransform()
+            updateSkeletonWorldTransform(skeleton, spine, 'none')
 
             // 1. Calculate actual bone-based boundaries across all bones
             let boneMinX = Infinity
@@ -154,17 +153,15 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
             let hasAttachmentBounds = false
 
             try {
-              if (typeof (skeleton as any).getBounds === 'function' && (spine as any).Vector2) {
-                const off = new (spine as any).Vector2()
-                const sz = new (spine as any).Vector2()
-                ;(skeleton as any).getBounds(off, sz, [])
-                if (sz.x > 10 && sz.y > 10) {
-                  attachMinX = off.x
-                  attachMaxX = off.x + sz.x
-                  attachMinY = off.y
-                  attachMaxY = off.y + sz.y
-                  hasAttachmentBounds = true
-                }
+              const off = new spine.Vector2()
+              const sz = new spine.Vector2()
+              skeleton.getBounds(off, sz, [])
+              if (sz.x > 10 && sz.y > 10) {
+                attachMinX = off.x
+                attachMaxX = off.x + sz.x
+                attachMinY = off.y
+                attachMaxY = off.y + sz.y
+                hasAttachmentBounds = true
               }
             }
             catch (e) {
@@ -230,11 +227,11 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
             })
 
             // Set up animation state so the character assumes their natural standing/idle pose
-            let animationState: any
+            let animationState: import('@esotericsoftware/spine-webgl').AnimationState | undefined
             try {
-              if ((spine as any).AnimationStateData && (spine as any).AnimationState) {
-                const stateData = new (spine as any).AnimationStateData(skeletonData)
-                animationState = new (spine as any).AnimationState(stateData)
+              if (spine.AnimationStateData && spine.AnimationState) {
+                const stateData = new spine.AnimationStateData(skeletonData)
+                animationState = new spine.AnimationState(stateData)
                 const idleAnim = skeletonData.findAnimation('idle')
                   ?? skeletonData.findAnimation('stand')
                   ?? skeletonData.animations[0]
@@ -247,33 +244,22 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
               console.warn('[Spine Preview] Animation state setup error:', e)
             }
 
-            const stateHolder = canvasApp as unknown as {
-              __previewSkeleton: import('@esotericsoftware/spine-webgl').Skeleton
-              __previewAnimState?: any
-            }
-            stateHolder.__previewSkeleton = skeleton
-            stateHolder.__previewAnimState = animationState
+            previewState.set(canvasApp, { skeleton, animationState })
           },
           update: (canvasApp: import('@esotericsoftware/spine-webgl').SpineCanvas, delta: number) => {
-            const stateHolder = canvasApp as unknown as {
-              __previewSkeleton?: import('@esotericsoftware/spine-webgl').Skeleton
-              __previewAnimState?: any
-            }
-            const skeleton = stateHolder.__previewSkeleton
-            const animState = stateHolder.__previewAnimState
+            const preview = previewState.get(canvasApp)
+            const skeleton = preview?.skeleton
+            const animState = preview?.animationState
             if (skeleton) {
               if (animState) {
                 animState.update(delta)
                 animState.apply(skeleton)
               }
-              if (spine.Physics && (spine.Physics as any).none !== undefined)
-                skeleton.updateWorldTransform((spine.Physics as any).none)
-              else
-                (skeleton as any).updateWorldTransform()
+              updateSkeletonWorldTransform(skeleton, spine, 'none')
             }
           },
           render: (canvasApp: import('@esotericsoftware/spine-webgl').SpineCanvas) => {
-            const skeleton = (canvasApp as unknown as { __previewSkeleton?: import('@esotericsoftware/spine-webgl').Skeleton }).__previewSkeleton
+            const skeleton = previewState.get(canvasApp)?.skeleton
             if (!skeleton)
               return
 
@@ -357,7 +343,7 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
 
         // Use a custom path handler so AssetManager fetches go through our
         // blob URLs instead of trying the resolved path on the network.
-        const SpineCanvasCtor = spine.SpineCanvas as unknown as new (
+        const SpineCanvasCtor = spine.SpineCanvas as new (
           canvas: HTMLCanvasElement,
           config: { app: import('@esotericsoftware/spine-webgl').SpineCanvasApp, pathPrefix?: string, webglConfig?: WebGLContextAttributes },
         ) => import('@esotericsoftware/spine-webgl').SpineCanvas
@@ -388,6 +374,12 @@ export async function loadSpineModelPreview(file: File): Promise<string | undefi
   }
 }
 
+interface ZipAssetDownloader {
+  rawDataUris: Record<string, string>
+  downloadText: (url: string, success: (data: string) => void, error: (status: number, responseText: string) => void) => void
+  downloadBinary: (url: string, success: (data: Uint8Array) => void, error: (status: number, response: unknown) => void) => void
+}
+
 /**
  * Patches the AssetManager's Downloader to serve ZIP-extracted assets from
  * memory, bypassing the broken rawDataUris heuristic.
@@ -406,20 +398,16 @@ function patchAssetManagerForZipAssets(
   rawData: Record<string, Uint8Array | string>,
   texturePaths: string[],
 ) {
-  const downloader = (assetManager as unknown as {
-    downloader?: {
-      rawDataUris: Record<string, string>
-      downloadText: (url: string, success: (data: string) => void, error: (status: number, responseText: string) => void) => void
-      downloadBinary: (url: string, success: (data: Uint8Array) => void, error: (status: number, response: unknown) => void) => void
-    }
-  }).downloader
+  const downloader = Reflect.get(assetManager, 'downloader') as ZipAssetDownloader | undefined
   if (!downloader)
     return
 
   const textLookup = new Map<string, string>()
   const binaryLookup = new Map<string, Uint8Array>()
   for (const [path, data] of Object.entries(rawData)) {
-    const bare = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path
+    const bare = path.includes('/')
+      ? path.slice(path.lastIndexOf('/') + 1)
+      : path
     if (typeof data === 'string') {
       textLookup.set(path, data)
       textLookup.set(bare, data)

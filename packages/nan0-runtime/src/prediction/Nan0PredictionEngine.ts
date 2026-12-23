@@ -19,22 +19,30 @@ const PATTERN_MAX_AGE_MS = 30 * 86_400_000
 const EXPECTATION_WINDOW_MS = 5 * 60_000
 
 function clamp(value: unknown, fallback = 0): number {
-  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value) ? value : fallback))
+  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback))
 }
 
 function bounded(value: unknown, limit = 240): string {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, limit) : ''
+  return typeof value === 'string'
+    ? value.trim().replace(/\s+/g, ' ').slice(0, limit)
+    : ''
 }
 
 function unique(values: readonly unknown[], limit = 24): string[] {
-  return [...new Set(values.filter((value): value is string => typeof value === 'string').map(value => bounded(value, 180)).filter(Boolean))].slice(0, limit)
+  return [
+    ...new Set(values.filter((value): value is string => typeof value === 'string').map(value => bounded(value, 180)).filter(Boolean)),
+  ].slice(0, limit)
 }
 
 function normalizeMatcher(value: Partial<Nan0SerializablePattern> | null | undefined): Nan0SerializablePattern | null {
   const source = bounded(value?.source, 240)
   if (!source)
     return null
-  const flags = [...new Set((bounded(value?.flags, 10) || 'i').split('').filter(flag => 'imsu'.includes(flag)))].join('') || 'i'
+  const flags = [
+    ...new Set((bounded(value?.flags, 10) || 'i').split('').filter(flag => 'imsu'.includes(flag))),
+  ].join('') || 'i'
   try {
     void new RegExp(source, flags)
     return { source, flags }
@@ -46,7 +54,12 @@ function normalizeMatcher(value: Partial<Nan0SerializablePattern> | null | undef
 
 function literalMatcher(value: string): Nan0SerializablePattern | null {
   const literal = bounded(value, 120)
-  return literal ? { source: literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags: 'i' } : null
+  return literal
+    ? {
+        source: literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+        flags: 'i',
+      }
+    : null
 }
 
 function matches(pattern: Nan0SerializablePattern | null, text: string): boolean {
@@ -61,8 +74,31 @@ function matches(pattern: Nan0SerializablePattern | null, text: string): boolean
 }
 
 function signatureForObservation(observation: Readonly<Nan0Observation>): string {
-  const text = typeof observation.content === 'string' ? observation.content : JSON.stringify(observation.content)
-  const stopWords = new Set(['about', 'after', 'again', 'because', 'could', 'from', 'have', 'just', 'that', 'their', 'there', 'these', 'this', 'what', 'when', 'where', 'which', 'with', 'would', 'your'])
+  const text = typeof observation.content === 'string'
+    ? observation.content
+    : JSON.stringify(observation.content)
+  const stopWords = new Set([
+    'about',
+    'after',
+    'again',
+    'because',
+    'could',
+    'from',
+    'have',
+    'just',
+    'that',
+    'their',
+    'there',
+    'these',
+    'this',
+    'what',
+    'when',
+    'where',
+    'which',
+    'with',
+    'would',
+    'your',
+  ])
   return (text.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [])
     .filter(token => !stopWords.has(token))
     .slice(0, 6)
@@ -88,10 +124,24 @@ export function createEmptyPredictionState(): Nan0PredictionState {
 function normalizeExpectation(value: Partial<Nan0Expectation>): Nan0Expectation | null {
   if (!value.expectationId || !value.formedFromObservationId || !Number.isFinite(value.formedAt))
     return null
-  const status = ['active', 'confirmed', 'violated', 'expired', 'abandoned'].includes(String(value.status))
+  const status = [
+    'active',
+    'confirmed',
+    'violated',
+    'expired',
+    'abandoned',
+  ].includes(String(value.status))
     ? value.status as Nan0Expectation['status']
     : 'active'
-  const type = ['actor-behavior', 'emotional-response', 'system-state', 'temporal-sequence', 'goal-outcome', 'conversation-flow', 'pattern-continuation'].includes(String(value.type))
+  const type = [
+    'actor-behavior',
+    'emotional-response',
+    'system-state',
+    'temporal-sequence',
+    'goal-outcome',
+    'conversation-flow',
+    'pattern-continuation',
+  ].includes(String(value.type))
     ? value.type as Nan0Expectation['type']
     : 'pattern-continuation'
   return {
@@ -107,8 +157,12 @@ function normalizeExpectation(value: Partial<Nan0Expectation>): Nan0Expectation 
     formedFromObservationId: bounded(value.formedFromObservationId, 180),
     formedFromPatternId: bounded(value.formedFromPatternId, 180) || null,
     formedAt: Number(value.formedAt),
-    expectedBy: Number.isFinite(value.expectedBy) ? Number(value.expectedBy) : null,
-    expiresAt: Number.isFinite(value.expiresAt) ? Number(value.expiresAt) : null,
+    expectedBy: Number.isFinite(value.expectedBy)
+      ? Number(value.expectedBy)
+      : null,
+    expiresAt: Number.isFinite(value.expiresAt)
+      ? Number(value.expiresAt)
+      : null,
     confidence: clamp(value.confidence, 0.3),
     priorConfirmations: Math.max(0, Math.floor(value.priorConfirmations ?? 0)),
     priorViolations: Math.max(0, Math.floor(value.priorViolations ?? 0)),
@@ -124,14 +178,18 @@ function normalizePattern(value: Partial<Nan0DetectedPattern>): Nan0DetectedPatt
   return {
     schemaVersion: 1,
     patternId: bounded(value.patternId, 180),
-    patternType: value.patternType === 'causal' || value.patternType === 'absence' ? value.patternType : 'sequence',
+    patternType: value.patternType === 'causal' || value.patternType === 'absence'
+      ? value.patternType
+      : 'sequence',
     actorId: bounded(value.actorId, 180) || null,
     antecedent: bounded(value.antecedent, 120),
     consequent: bounded(value.consequent, 120),
     occurrences: Math.max(0, Math.floor(value.occurrences ?? 0)),
     confidence: clamp(value.confidence),
     detectedAt: Number(value.detectedAt),
-    lastOccurrenceAt: Number.isFinite(value.lastOccurrenceAt) ? Number(value.lastOccurrenceAt) : Number(value.detectedAt),
+    lastOccurrenceAt: Number.isFinite(value.lastOccurrenceAt)
+      ? Number(value.lastOccurrenceAt)
+      : Number(value.detectedAt),
     evidenceObservationIds: unique(value.evidenceObservationIds ?? [], 32),
     isActive: value.isActive !== false,
   }
@@ -152,15 +210,21 @@ function normalizeBelief(value: Partial<Nan0Belief>): Nan0Belief | null {
     confirmingEvidence: Math.max(0, Math.floor(value.confirmingEvidence ?? 0)),
     violatingEvidence: Math.max(0, Math.floor(value.violatingEvidence ?? 0)),
     formedAt: Number(value.formedAt),
-    lastUpdatedAt: Number.isFinite(value.lastUpdatedAt) ? Number(value.lastUpdatedAt) : Number(value.formedAt),
+    lastUpdatedAt: Number.isFinite(value.lastUpdatedAt)
+      ? Number(value.lastUpdatedAt)
+      : Number(value.formedAt),
     formedFromPatternId: bounded(value.formedFromPatternId, 180) || null,
     evidenceObservationIds: unique(value.evidenceObservationIds ?? [], 32),
-    status: value.status === 'abandoned' ? 'abandoned' : 'active',
+    status: value.status === 'abandoned'
+      ? 'abandoned'
+      : 'active',
   }
 }
 
 function expectationStatusRank(status: Nan0Expectation['status']): number {
-  return status === 'active' ? 1 : 2
+  return status === 'active'
+    ? 1
+    : 2
 }
 
 export function normalizePredictionState(value: Partial<Nan0PredictionState> | null | undefined): Nan0PredictionState {
@@ -198,10 +262,18 @@ export function normalizePredictionState(value: Partial<Nan0PredictionState> | n
   return {
     schemaVersion: 1,
     revision: Math.max(0, Math.floor(value?.revision ?? 0)),
-    expectations: [...expectationById.values()].sort((left, right) => left.formedAt - right.formedAt || left.expectationId.localeCompare(right.expectationId)).slice(-MAX_EXPECTATIONS),
-    beliefs: [...beliefById.values()].sort((left, right) => left.formedAt - right.formedAt || left.beliefId.localeCompare(right.beliefId)).slice(-MAX_BELIEFS),
-    patterns: [...patternById.values()].sort((left, right) => left.detectedAt - right.detectedAt || left.patternId.localeCompare(right.patternId)).slice(-MAX_PATTERNS),
-    recentAttended: [...attendedById.values()].sort((left, right) => left.attendedAt - right.attendedAt || left.observationId.localeCompare(right.observationId)).slice(-MAX_ATTENDED),
+    expectations: [
+      ...expectationById.values(),
+    ].sort((left, right) => left.formedAt - right.formedAt || left.expectationId.localeCompare(right.expectationId)).slice(-MAX_EXPECTATIONS),
+    beliefs: [
+      ...beliefById.values(),
+    ].sort((left, right) => left.formedAt - right.formedAt || left.beliefId.localeCompare(right.beliefId)).slice(-MAX_BELIEFS),
+    patterns: [
+      ...patternById.values(),
+    ].sort((left, right) => left.detectedAt - right.detectedAt || left.patternId.localeCompare(right.patternId)).slice(-MAX_PATTERNS),
+    recentAttended: [
+      ...attendedById.values(),
+    ].sort((left, right) => left.attendedAt - right.attendedAt || left.observationId.localeCompare(right.observationId)).slice(-MAX_ATTENDED),
     recentSurprises: (value?.recentSurprises ?? [])
       .filter(item => item?.surpriseId && item.expectationId && Number.isFinite(item.at) && Number.isFinite(item.magnitude))
       .map(item => ({
@@ -216,7 +288,9 @@ export function normalizePredictionState(value: Partial<Nan0PredictionState> | n
       .slice(-MAX_SURPRISES),
     totalPredictions: Math.max(0, Math.floor(value?.totalPredictions ?? 0)),
     correctPredictions: Math.max(0, Math.floor(value?.correctPredictions ?? 0)),
-    lastPatternScanAt: Number.isFinite(value?.lastPatternScanAt) ? Number(value?.lastPatternScanAt) : 0,
+    lastPatternScanAt: Number.isFinite(value?.lastPatternScanAt)
+      ? Number(value?.lastPatternScanAt)
+      : 0,
   }
 }
 
@@ -226,7 +300,9 @@ export function mergePredictionStates(
 ): Nan0PredictionState {
   const left = normalizePredictionState(persisted)
   const right = normalizePredictionState(candidate)
-  const primary = right.revision >= left.revision ? right : left
+  const primary = right.revision >= left.revision
+    ? right
+    : left
   const expectationById = new Map(left.expectations.map(item => [item.expectationId, item]))
   for (const item of right.expectations) {
     const existing = expectationById.get(item.expectationId)
@@ -237,7 +313,18 @@ export function mergePredictionStates(
   for (const item of right.patterns) {
     const existing = patternById.get(item.patternId)
     patternById.set(item.patternId, existing
-      ? { ...existing, ...item, occurrences: Math.max(existing.occurrences, item.occurrences), confidence: item.lastOccurrenceAt >= existing.lastOccurrenceAt ? item.confidence : existing.confidence, evidenceObservationIds: unique([...existing.evidenceObservationIds, ...item.evidenceObservationIds], 32) }
+      ? {
+          ...existing,
+          ...item,
+          occurrences: Math.max(existing.occurrences, item.occurrences),
+          confidence: item.lastOccurrenceAt >= existing.lastOccurrenceAt
+            ? item.confidence
+            : existing.confidence,
+          evidenceObservationIds: unique([
+            ...existing.evidenceObservationIds,
+            ...item.evidenceObservationIds,
+          ], 32),
+        }
       : item)
   }
   const beliefById = new Map(left.beliefs.map(item => [item.beliefId, item]))
@@ -255,11 +342,21 @@ export function mergePredictionStates(
   return normalizePredictionState({
     ...primary,
     revision: Math.max(left.revision, right.revision),
-    expectations: [...expectationById.values()],
-    patterns: [...patternById.values()],
-    beliefs: [...beliefById.values()],
-    recentAttended: [...attendedById.values()],
-    recentSurprises: [...surpriseById.values()],
+    expectations: [
+      ...expectationById.values(),
+    ],
+    patterns: [
+      ...patternById.values(),
+    ],
+    beliefs: [
+      ...beliefById.values(),
+    ],
+    recentAttended: [
+      ...attendedById.values(),
+    ],
+    recentSurprises: [
+      ...surpriseById.values(),
+    ],
     totalPredictions: Math.max(left.totalPredictions, right.totalPredictions),
     correctPredictions: Math.max(left.correctPredictions, right.correctPredictions),
     lastPatternScanAt: Math.max(left.lastPatternScanAt, right.lastPatternScanAt),
@@ -284,7 +381,9 @@ export function processAttendedObservation(input: {
   at: number
 }): PredictionObservationResult {
   let state = normalizePredictionState(input.state)
-  const content = typeof input.observation.content === 'string' ? input.observation.content : JSON.stringify(input.observation.content)
+  const content = typeof input.observation.content === 'string'
+    ? input.observation.content
+    : JSON.stringify(input.observation.content)
   const signature = signatureForObservation(input.observation)
   const confirmed: Nan0Expectation[] = []
   const violated: Nan0Expectation[] = []
@@ -299,7 +398,13 @@ export function processAttendedObservation(input: {
     if (expectation.actorId && input.observation.actorId !== expectation.actorId)
       return expectation
     if (matches(expectation.confirmationPattern, content)) {
-      const updated = { ...expectation, status: 'confirmed' as const, confidence: clamp(expectation.confidence + 0.08), priorConfirmations: expectation.priorConfirmations + 1, evidenceObservationIds: unique([...expectation.evidenceObservationIds, input.observation.id]) }
+      const updated = {
+        ...expectation,
+        status: 'confirmed' as const,
+        confidence: clamp(expectation.confidence + 0.08),
+        priorConfirmations: expectation.priorConfirmations + 1,
+        evidenceObservationIds: unique([...expectation.evidenceObservationIds, input.observation.id]),
+      }
       confirmed.push(updated)
       emotionalImpact.smugness = (emotionalImpact.smugness ?? 0) + 0.04 * updated.confidence
       return updated
@@ -308,7 +413,13 @@ export function processAttendedObservation(input: {
       const explicitViolation = matches(expectation.violationPattern, content)
       const timedOut = expectation.expiresAt != null && input.at >= expectation.expiresAt
       if (explicitViolation || timedOut) {
-        const updated = { ...expectation, status: 'violated' as const, confidence: clamp(expectation.confidence - 0.12), priorViolations: expectation.priorViolations + 1, evidenceObservationIds: unique([...expectation.evidenceObservationIds, input.observation.id]) }
+        const updated = {
+          ...expectation,
+          status: 'violated' as const,
+          confidence: clamp(expectation.confidence - 0.12),
+          priorViolations: expectation.priorViolations + 1,
+          evidenceObservationIds: unique([...expectation.evidenceObservationIds, input.observation.id]),
+        }
         violated.push(updated)
         const magnitude = clamp(expectation.confidence * (explicitViolation ? 0.7 : 0.5))
         emotionalImpact.curiosity = (emotionalImpact.curiosity ?? 0) + magnitude * 0.12
@@ -324,12 +435,32 @@ export function processAttendedObservation(input: {
             metadata: { expectationId: expectation.expectationId, surpriseMagnitude: magnitude, internalOwner: 'nan0' },
             timestamp: input.at,
             priority: magnitude,
-            provenance: { schemaVersion: 1, ownerActorId: 'nan0', producer: 'prediction', sourceId: expectation.expectationId, evidenceKey: `expectation-violated:${expectation.expectationId}:${input.observation.id}`, references: [expectation.expectationId, input.observation.id] },
+            provenance: {
+              schemaVersion: 1,
+              ownerActorId: 'nan0',
+              producer: 'prediction',
+              sourceId: expectation.expectationId,
+              evidenceKey: `expectation-violated:${expectation.expectationId}:${input.observation.id}`,
+              references: [expectation.expectationId, input.observation.id],
+            },
           },
           priority: magnitude,
           dedupeKey: `expectation-violated:${expectation.expectationId}:${input.observation.id}`,
         })
-        state = { ...state, recentSurprises: [...state.recentSurprises, { surpriseId, at: input.at, expectationId: expectation.expectationId, magnitude, emotion: 'curiosity', observationId: input.observation.id }] }
+        state = {
+          ...state,
+          recentSurprises: [
+            ...state.recentSurprises,
+            {
+              surpriseId,
+              at: input.at,
+              expectationId: expectation.expectationId,
+              magnitude,
+              emotion: 'curiosity',
+              observationId: input.observation.id,
+            },
+          ],
+        }
         return updated
       }
     }
@@ -344,7 +475,10 @@ export function processAttendedObservation(input: {
     content: bounded(content, 300),
     attendedAt: input.at,
   }
-  const attended = [...state.recentAttended.filter(item => item.observationId !== summary.observationId), summary].slice(-MAX_ATTENDED)
+  const attended = [
+    ...state.recentAttended.filter(item => item.observationId !== summary.observationId),
+    summary,
+  ].slice(-MAX_ATTENDED)
   const pairEvidence = new Map<string, { actorId: string | null, antecedent: string, consequent: string, observationIds: string[], at: number }>()
   for (let index = 1; index < attended.length; index++) {
     const previous = attended[index - 1]
@@ -352,7 +486,13 @@ export function processAttendedObservation(input: {
     if (!previous.signature || !current.signature || previous.actorId !== current.actorId || current.attendedAt - previous.attendedAt > 30 * 60_000)
       continue
     const key = `${previous.actorId ?? 'unknown'}:${previous.signature}=>${current.signature}`
-    const evidence = pairEvidence.get(key) ?? { actorId: current.actorId, antecedent: previous.signature, consequent: current.signature, observationIds: [], at: current.attendedAt }
+    const evidence = pairEvidence.get(key) ?? {
+      actorId: current.actorId,
+      antecedent: previous.signature,
+      consequent: current.signature,
+      observationIds: [],
+      at: current.attendedAt,
+    }
     evidence.observationIds.push(previous.observationId, current.observationId)
     evidence.at = Math.max(evidence.at, current.attendedAt)
     pairEvidence.set(key, evidence)
@@ -366,7 +506,14 @@ export function processAttendedObservation(input: {
     const existingIndex = patterns.findIndex(pattern => pattern.patternType === 'sequence' && pattern.actorId === evidence.actorId && pattern.antecedent === evidence.antecedent && pattern.consequent === evidence.consequent)
     const confidence = clamp(0.2 + occurrences * 0.12)
     if (existingIndex >= 0) {
-      patterns[existingIndex] = { ...patterns[existingIndex], occurrences: Math.max(patterns[existingIndex].occurrences, occurrences), confidence, lastOccurrenceAt: evidence.at, evidenceObservationIds: distinctEvidence, isActive: true }
+      patterns[existingIndex] = {
+        ...patterns[existingIndex],
+        occurrences: Math.max(patterns[existingIndex].occurrences, occurrences),
+        confidence,
+        lastOccurrenceAt: evidence.at,
+        evidenceObservationIds: distinctEvidence,
+        isActive: true,
+      }
     }
     else {
       const pattern: Nan0DetectedPattern = {
@@ -425,7 +572,13 @@ export function processAttendedObservation(input: {
     ...state,
     revision: state.revision + 1,
     expectations,
-    patterns: patterns.map(pattern => input.at - pattern.lastOccurrenceAt > PATTERN_MAX_AGE_MS ? { ...pattern, isActive: false, confidence: clamp(pattern.confidence - 0.1) } : pattern),
+    patterns: patterns.map(pattern => input.at - pattern.lastOccurrenceAt > PATTERN_MAX_AGE_MS
+      ? {
+          ...pattern,
+          isActive: false,
+          confidence: clamp(pattern.confidence - 0.1),
+        }
+      : pattern),
     beliefs,
     recentAttended: attended,
     recentSurprises: state.recentSurprises,
@@ -433,7 +586,15 @@ export function processAttendedObservation(input: {
     correctPredictions: state.correctPredictions + confirmed.length,
     lastPatternScanAt: input.at,
   })
-  return { state, confirmed, violated, formed, detectedPatterns, emotionalImpact, internalObservations }
+  return {
+    state,
+    confirmed,
+    violated,
+    formed,
+    detectedPatterns,
+    emotionalImpact,
+    internalObservations,
+  }
 }
 
 function reviseBeliefs(
@@ -452,7 +613,17 @@ function reviseBeliefs(
     const index = beliefs.findIndex(item => item.formedFromPatternId === pattern.patternId && item.status === 'active')
     if (index >= 0) {
       const belief = beliefs[index]
-      beliefs[index] = { ...belief, confidence: clamp(belief.confidence + 0.05), uncertainty: clamp(belief.uncertainty - 0.05), confirmingEvidence: belief.confirmingEvidence + 1, lastUpdatedAt: at, evidenceObservationIds: unique([...belief.evidenceObservationIds, ...expectation.evidenceObservationIds], 32) }
+      beliefs[index] = {
+        ...belief,
+        confidence: clamp(belief.confidence + 0.05),
+        uncertainty: clamp(belief.uncertainty - 0.05),
+        confirmingEvidence: belief.confirmingEvidence + 1,
+        lastUpdatedAt: at,
+        evidenceObservationIds: unique([
+          ...belief.evidenceObservationIds,
+          ...expectation.evidenceObservationIds,
+        ], 32),
+      }
     }
     else if (pattern.occurrences >= MIN_PATTERN_EVIDENCE) {
       beliefs.push({
@@ -481,7 +652,20 @@ function reviseBeliefs(
     const belief = beliefs[index]
     const confidence = clamp(belief.confidence - 0.1)
     const violations = belief.violatingEvidence + 1
-    beliefs[index] = { ...belief, confidence, uncertainty: clamp(belief.uncertainty + 0.1), violatingEvidence: violations, lastUpdatedAt: at, evidenceObservationIds: unique([...belief.evidenceObservationIds, ...expectation.evidenceObservationIds], 32), status: confidence < 0.2 && violations >= 3 ? 'abandoned' : 'active' }
+    beliefs[index] = {
+      ...belief,
+      confidence,
+      uncertainty: clamp(belief.uncertainty + 0.1),
+      violatingEvidence: violations,
+      lastUpdatedAt: at,
+      evidenceObservationIds: unique([
+        ...belief.evidenceObservationIds,
+        ...expectation.evidenceObservationIds,
+      ], 32),
+      status: confidence < 0.2 && violations >= 3
+        ? 'abandoned'
+        : 'active',
+    }
   }
   return beliefs
 }
@@ -508,16 +692,34 @@ export function composePredictionContext(stateValue: Readonly<Nan0PredictionStat
   const active = state.expectations.filter(item => item.status === 'active')
     .sort((left, right) => right.confidence - left.confidence || left.formedAt - right.formedAt)
     .slice(0, 3)
-    .map(item => ({ expectationId: item.expectationId, description: item.description, confidence: item.confidence, expectedBy: item.expectedBy, expiresAt: item.expiresAt }))
+    .map(item => ({
+      expectationId: item.expectationId,
+      description: item.description,
+      confidence: item.confidence,
+      expectedBy: item.expectedBy,
+      expiresAt: item.expiresAt,
+    }))
   const surprises = state.recentSurprises.filter(item => at - item.at <= 24 * 60 * 60_000).slice(-3)
   const beliefs = state.beliefs.filter(item => item.status === 'active' && item.confidence >= 0.5)
     .sort((left, right) => right.confidence - left.confidence)
     .slice(0, 3)
-    .map(item => ({ beliefId: item.beliefId, description: item.description, confidence: item.confidence, uncertainty: item.uncertainty, evidence: [item.confirmingEvidence, item.violatingEvidence] }))
+    .map(item => ({
+      beliefId: item.beliefId,
+      description: item.description,
+      confidence: item.confidence,
+      uncertainty: item.uncertainty,
+      evidence: [item.confirmingEvidence, item.violatingEvidence],
+    }))
   const patterns = state.patterns.filter(item => item.isActive && item.occurrences >= MIN_PATTERN_EVIDENCE)
     .sort((left, right) => right.confidence - left.confidence)
     .slice(0, 3)
-    .map(item => ({ patternId: item.patternId, antecedent: item.antecedent, consequent: item.consequent, occurrences: item.occurrences, confidence: item.confidence }))
+    .map(item => ({
+      patternId: item.patternId,
+      antecedent: item.antecedent,
+      consequent: item.consequent,
+      occurrences: item.occurrences,
+      confidence: item.confidence,
+    }))
   return JSON.stringify({
     provider: 'nan0_prediction',
     factsOnly: true,
@@ -525,6 +727,8 @@ export function composePredictionContext(stateValue: Readonly<Nan0PredictionStat
     recentSurprises: surprises,
     strongBeliefs: beliefs,
     activePatterns: patterns,
-    accuracy: state.totalPredictions ? state.correctPredictions / state.totalPredictions : null,
+    accuracy: state.totalPredictions
+      ? state.correctPredictions / state.totalPredictions
+      : null,
   })
 }

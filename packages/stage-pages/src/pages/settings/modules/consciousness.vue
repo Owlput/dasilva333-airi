@@ -133,7 +133,7 @@ function handleDeleteProvider(providerId: string) {
               to="/settings/providers"
               border="2px dashed"
               class="border-neutral-200 bg-transparent text-neutral-400 dark:border-neutral-800 hover:border-primary-500/50 hover:bg-neutral-50 hover:text-primary-500 dark:hover:border-primary-400/50 dark:hover:bg-neutral-900/50 dark:hover:text-primary-400"
-              flex="~ row items-center justify-center gap-2"
+              flex="~ row gap-2 justify-center items-center"
               transition="all duration-200 ease-in-out"
               relative w-full shrink-0 rounded-xl p-3
             >
@@ -144,7 +144,7 @@ function handleDeleteProvider(providerId: string) {
           <div v-else>
             <RouterLink
               class="flex items-center gap-3 rounded-lg p-4"
-              border="2 dashed neutral-200 dark:neutral-800"
+              border="2 neutral-200 dashed dark:neutral-800"
               bg="neutral-50 dark:neutral-800"
               transition="colors duration-200 ease-in-out"
               to="/settings/providers"

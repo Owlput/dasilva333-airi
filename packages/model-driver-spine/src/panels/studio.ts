@@ -12,7 +12,7 @@ import type { HostServices, ModelId } from '@proj-airi/stage-renderer-sdk'
 import type { AnnotationKind } from '../annotations'
 import type { SpineAnnotationEntry, StoredSpine } from '../storage'
 
-import { findAnnotationConflict, NOTE_MAX, normalizeAnnotationText, normalizeTokenName } from '../annotations'
+import { findAnnotationConflict, normalizeAnnotationText, normalizeTokenName, NOTE_MAX } from '../annotations'
 import { buildSpinePrompt, publishSpinePrompt, readStoredPrompt } from '../prompt'
 import { readModelRecord, writeModelRecord } from '../storage'
 

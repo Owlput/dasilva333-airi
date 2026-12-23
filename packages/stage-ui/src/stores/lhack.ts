@@ -1,6 +1,21 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 
+export interface HackDrawable {
+  id: string
+  opacity: number
+}
+
+export interface HackLive2DModel {
+  internalModel: {
+    drawables: HackDrawable[]
+    drawableIds: string[]
+    coreModel: {
+      setDrawableOpacity?: (index: number, opacity: number) => void
+    }
+  }
+}
+
 export const useLHackStore = defineStore('lhack', () => {
   const isHackerModeActive = ref(false)
   const selectedDrawableId = ref<string | null>(null)
@@ -36,7 +51,7 @@ export const useLHackStore = defineStore('lhack', () => {
     isHackerModeActive.value = false
   }
 
-  function toggleDrawableVisibility(id: string, model: any) {
+  function toggleDrawableVisibility(id: string, model: HackLive2DModel) {
     if (hiddenDrawableIds.value.has(id)) {
       hiddenDrawableIds.value.delete(id)
       setDrawableOpacity(id, model, 1)
@@ -48,7 +63,7 @@ export const useLHackStore = defineStore('lhack', () => {
     hiddenDrawableIds.value = new Set(hiddenDrawableIds.value)
   }
 
-  function setDrawableOpacity(id: string, model: any, opacity: number) {
+  function setDrawableOpacity(id: string, model: HackLive2DModel, opacity: number) {
     // Find the drawable by ID in the internal model
     const drawables = model.internalModel.drawables
     const drawableIndex = model.internalModel.drawableIds.indexOf(id)
@@ -64,7 +79,7 @@ export const useLHackStore = defineStore('lhack', () => {
     }
   }
 
-  function showAll(drawables: any[], model: any) {
+  function showAll(drawables: HackDrawable[], model: HackLive2DModel) {
     drawables.forEach((d) => {
       setDrawableOpacity(d.id, model, 1)
       hiddenDrawableIds.value.delete(d.id)
@@ -72,7 +87,7 @@ export const useLHackStore = defineStore('lhack', () => {
     hiddenDrawableIds.value = new Set(hiddenDrawableIds.value)
   }
 
-  function hideAll(drawables: any[], model: any) {
+  function hideAll(drawables: HackDrawable[], model: HackLive2DModel) {
     drawables.forEach((d) => {
       setDrawableOpacity(d.id, model, 0)
       hiddenDrawableIds.value.add(d.id)

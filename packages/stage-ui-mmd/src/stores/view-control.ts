@@ -20,10 +20,34 @@ const formatToPercent = (val: number) => `${(val * 100).toFixed(0)}%`
 const formatDegrees = (val: number) => `${(val * 180 / Math.PI).toFixed(0)}°`
 
 export const controlConfig: Record<SupportedControl, ControlConfig> = {
-  x: { min: -20, max: 20, step: 0.1, default: 0, format: formatUnits },
-  y: { min: -20, max: 20, step: 0.1, default: 0, format: formatUnits },
-  scale: { min: 0.01, max: 1, step: 0.01, default: 0.1, format: formatToPercent },
-  rotationY: { min: -Math.PI, max: Math.PI, step: 0.01, default: 0, format: formatDegrees },
+  x: {
+    min: -20,
+    max: 20,
+    step: 0.1,
+    default: 0,
+    format: formatUnits,
+  },
+  y: {
+    min: -20,
+    max: 20,
+    step: 0.1,
+    default: 0,
+    format: formatUnits,
+  },
+  scale: {
+    min: 0.01,
+    max: 1,
+    step: 0.01,
+    default: 0.1,
+    format: formatToPercent,
+  },
+  rotationY: {
+    min: -Math.PI,
+    max: Math.PI,
+    step: 0.01,
+    default: 0,
+    format: formatDegrees,
+  },
 }
 
 export function useMMDViewControl() {

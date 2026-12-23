@@ -1,13 +1,7 @@
-function nowIso() {
-  return new Date().toISOString()
-}
-
-// The destination contract (handover plan §6.1): a plugin that declares the
-// `providers` SDK key default-exports a ProviderPlugin — a plain object with
-// `apiVersion`, `id`, `providers`, and an optional synchronous `install`.
-// The renderer's inference host interprets it; the core only carries the
-// namespace (§8.2). No bare-specifier imports: on-disk plugins ship a closed
-// relative graph, and this fixture needs none (§5.3).
+// A plugin declaring the `providers` SDK key default-exports a ProviderPlugin
+// object with `apiVersion`, `id`, `providers`, and optional sync `install`.
+// The renderer inference host interprets it. No bare-specifier imports: disk
+// plugins ship a closed relative graph, and this fixture needs none.
 export default {
   apiVersion: 1,
   id: 'devtools-sample-plugin',
@@ -15,6 +9,8 @@ export default {
   // never fake user-visible providers. `install` proves the hand-off ran.
   providers: [],
   install: () => {
-    console.info('[devtools-sample-plugin] providers hand-off installed', { at: nowIso() })
+    console.info('[devtools-sample-plugin] providers hand-off installed', {
+      at: new Date().toISOString(),
+    })
   },
 }

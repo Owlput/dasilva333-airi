@@ -10,7 +10,9 @@ function f32ToHalfBits(value) {
     return bits
   if (exp > 142) {
     bits |= 31744
-    bits |= exp === 255 && x & 8388607 ? 512 : 0
+    bits |= exp === 255 && x & 8388607
+      ? 512
+      : 0
     return bits
   }
   if (exp < 113) {

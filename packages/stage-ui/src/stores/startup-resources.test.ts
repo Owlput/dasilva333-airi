@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { useStartupResourcesStore } from './startup-resources'
 
-const MILESTONES = ['core-services', 'sync-engine', 'character-card', 'stage-actor'] as const
+const MILESTONES = [
+  'core-services',
+  'sync-engine',
+  'character-card',
+  'stage-actor',
+] as const
 
 beforeEach(() => {
   setActivePinia(createPinia())

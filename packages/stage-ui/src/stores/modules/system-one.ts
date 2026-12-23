@@ -165,7 +165,7 @@ export const useSystemOneStore = defineStore('system-one', () => {
 
   async function execute(
     state: string | object,
-    questions: Record<string, any>,
+    questions: Record<string, unknown>,
     modelOverride?: string,
     options?: { signal?: AbortSignal },
   ): Promise<System1Response> {
@@ -180,7 +180,7 @@ export const useSystemOneStore = defineStore('system-one', () => {
       if (!providerId)
         throw new ProviderNotConfiguredError('system-1 decision')
 
-      const instance = await providersStore.getProviderInstance(providerId) as unknown as System1Provider
+      const instance = await providersStore.getProviderInstance(providerId) as System1Provider
 
       if (!instance || typeof instance.systemOne !== 'function') {
         throw new Error(`Provider ${providerId} does not implement the systemOne interface.`)
@@ -196,13 +196,17 @@ export const useSystemOneStore = defineStore('system-one', () => {
       options?.signal?.throwIfAborted?.()
       lastLatencyMs.value = Math.round(performance.now() - t0)
 
-      const rawTokens = Number(res?.usage?.input_tokens ?? (res?.usage as any)?.prompt_tokens ?? 0)
-      const inputTokens = Number.isFinite(rawTokens) && rawTokens > 0 ? rawTokens : 0
+      const rawTokens = Number(res?.usage?.input_tokens ?? (res?.usage as unknown)?.prompt_tokens ?? 0)
+      const inputTokens = Number.isFinite(rawTokens) && rawTokens > 0
+        ? rawTokens
+        : 0
       systemOneDecisionsCount.value++
       // A provider that runs on the device spends no cloud tokens; its definition says
       // which it is. Read at call time, so a plugin installed after this module imported
       // still counts.
-      if (getProviderDefinition(providerId)?.business?.({ t: ((key: string) => key) as never }).deployment === 'local') {
+      if (getProviderDefinition(providerId)?.business?.({
+        t: ((key: string) => key) as never,
+      }).deployment === 'local') {
         systemOneLocalTokens.value += inputTokens
       }
       else {
@@ -211,7 +215,7 @@ export const useSystemOneStore = defineStore('system-one', () => {
 
       return res
     }
-    catch (err: any) {
+    catch (err: unknown) {
       lastError.value = err?.message || String(err)
       lastLatencyMs.value = Math.round(performance.now() - t0)
       throw err
@@ -255,7 +259,9 @@ export const useSystemOneStore = defineStore('system-one', () => {
     const res = await execute(`Reasoning snippet to evaluate: ${snippet}`, JEV_COT_SALIENCE_SCHEMA)
     const ans = res.answers?.salience || {}
     const isSalient = ans.choice === 'salient_event'
-    const confidence = typeof ans.confidence === 'number' ? ans.confidence : (isSalient ? 0.85 : 0.2)
+    const confidence = typeof ans.confidence === 'number'
+      ? ans.confidence
+      : (isSalient ? 0.85 : 0.2)
     return {
       isSalient,
       choice: ans.choice || 'routine_computation',
@@ -274,10 +280,12 @@ export const useSystemOneStore = defineStore('system-one', () => {
     if (options?.signal?.aborted)
       throw new DOMException('Aborted', 'AbortError')
 
-    const questions: Record<string, any> = {}
+    const questions: Record<string, unknown> = {}
     for (let idx = 0; idx < pool.length; idx++) {
       const cand = pool[idx]
-      const snippet = cand.text.length > 380 ? cand.text.slice(0, 380) : cand.text
+      const snippet = cand.text.length > 380
+        ? cand.text.slice(0, 380)
+        : cand.text
       questions[`cand_${idx}`] = {
         type: 'score',
         instructions: `Candidate Fact: "${snippet}"\nEvaluate how directly and accurately this candidate provides the key answer or essential evidence for the question.`,
@@ -290,7 +298,9 @@ export const useSystemOneStore = defineStore('system-one', () => {
 
     const ranked: RankedCandidateItem[] = pool.map((cand, idx) => {
       const ans = answers[`cand_${idx}`] || {}
-      const rawScore = typeof ans.score === 'number' ? ans.score : 1.0 // 0..3 scale
+      const rawScore = typeof ans.score === 'number'
+        ? ans.score
+        : 1.0 // 0..3 scale
       const normJevScore = Math.max(0, Math.min(1, rawScore / 3.0))
       const originalScore = cand.score ?? 0.5
       const finalScore = (normJevScore * 0.7) + (originalScore * 0.3)
@@ -379,11 +389,13 @@ export const useSystemOneStore = defineStore('system-one', () => {
     const BATCH_SIZE = 10
     for (let i = 0; i < candidates.length; i += BATCH_SIZE) {
       const batch = candidates.slice(i, i + BATCH_SIZE)
-      const questions: Record<string, any> = {}
+      const questions: Record<string, unknown> = {}
       const stateLines: string[] = ['Dialogue Context & Target Mentions to Classify:']
 
       batch.forEach((c, idx) => {
-        stateLines.push(`[Mention #${idx + 1}]: "${c.mention}"${c.context ? ` (Context: "${c.context}")` : ''}`)
+        stateLines.push(`[Mention #${idx + 1}]: "${c.mention}"${c.context
+          ? ` (Context: "${c.context}")`
+          : ''}`)
         questions[`mention_${idx}`] = {
           type: 'choice',
           instructions: `Classify the candidate mention "${c.mention}". If it is an ordinary conversational word, sentence starter, adverb, reaction, or not a genuine entity/concept, choose conversational_artifact.`,
@@ -399,7 +411,9 @@ export const useSystemOneStore = defineStore('system-one', () => {
           const choice = (ans.choice || 'conversational_artifact') as EntityClassificationAudit['choice']
           results.set(c.mention, {
             choice,
-            confidence: typeof ans.confidence === 'number' ? ans.confidence : 0.85,
+            confidence: typeof ans.confidence === 'number'
+              ? ans.confidence
+              : 0.85,
             probabilities: ans.probabilities || {},
             model: activeModel.value,
             provider: activeProvider.value,

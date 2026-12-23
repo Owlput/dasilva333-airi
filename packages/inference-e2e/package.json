@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
+    "@moeru/std": "catalog:",
     "@proj-airi/inference-kokoro": "workspace:^",
     "@proj-airi/inference-needle": "workspace:^",
     "@proj-airi/inference-onnxruntime": "workspace:^",

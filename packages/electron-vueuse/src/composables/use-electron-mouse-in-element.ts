@@ -35,7 +35,7 @@ export function useElectronMouseInElement(
   const elementWidth = shallowRef(0)
   const isOutside = shallowRef(true)
 
-  function resolveElement(val: any): HTMLElement | SVGElement | null {
+  function resolveElement(val: unknown): HTMLElement | SVGElement | null {
     let el = val
     while (el && typeof el === 'object') {
       if ('value' in el) {
@@ -48,7 +48,9 @@ export function useElectronMouseInElement(
         break
       }
     }
-    return (el instanceof HTMLElement || el instanceof SVGElement) ? el : null
+    return (el instanceof HTMLElement || el instanceof SVGElement)
+      ? el
+      : null
   }
 
   const resolvedElement = computed(() => resolveElement(targetRef.value))
@@ -68,8 +70,12 @@ export function useElectronMouseInElement(
       height,
     } = el.getBoundingClientRect()
 
-    elementPositionX.value = left + (type === 'page' ? window.pageXOffset : 0)
-    elementPositionY.value = top + (type === 'page' ? window.pageYOffset : 0)
+    elementPositionX.value = left + (type === 'page'
+      ? window.pageXOffset
+      : 0)
+    elementPositionY.value = top + (type === 'page'
+      ? window.pageYOffset
+      : 0)
     elementHeight.value = height
     elementWidth.value = width
 

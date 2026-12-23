@@ -1,10 +1,12 @@
+import fs from 'node:fs'
 /**
  * CLI Facade for @proj-airi/stage-edge deployment and OAuth authorization helper.
  * Run via `npx airi-edge deploy` or `pnpm -F @proj-airi/stage-edge deploy`.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
+
+import { errorMessageFrom } from '@moeru/std'
 
 import { CloudflareStageDeployer } from './deployer/index'
 
@@ -34,13 +36,13 @@ async function runCli() {
     const { loginWithCloudflareOAuth } = await import('./deployer/oauth')
     try {
       const tokens = await loginWithCloudflareOAuth()
-      console.log('\n=== OAuth Tokens Successfully Captured! ===\n')
-      console.log(`Access Token:  ${tokens.accessToken.slice(0, 15)}...`)
-      console.log(`Refresh Token: ${tokens.refreshToken.slice(0, 15)}...`)
-      console.log(`Expires In:    ${tokens.expiresIn} seconds\n`)
+      console.info('\n=== OAuth Tokens Successfully Captured! ===\n')
+      console.info(`Access Token:  ${tokens.accessToken.slice(0, 15)}...`)
+      console.info(`Refresh Token: ${tokens.refreshToken.slice(0, 15)}...`)
+      console.info(`Expires In:    ${tokens.expiresIn} seconds\n`)
     }
-    catch (err: any) {
-      console.error('❌ OAuth Login Failed:', err.message)
+    catch (err: unknown) {
+      console.error('❌ OAuth Login Failed:', errorMessageFrom(err) ?? String(err))
       process.exit(1)
     }
     return
@@ -54,16 +56,16 @@ async function runCli() {
     }
     const deployer = new CloudflareStageDeployer({ apiToken, accountId: '' })
     const accounts = await deployer.getAccounts()
-    console.log('\n=== Available Cloudflare Accounts ===\n')
+    console.info('\n=== Available Cloudflare Accounts ===\n')
     for (const acc of accounts) {
-      console.log(`Account Name: ${acc.name} | ID: ${acc.id}`)
+      console.info(`Account Name: ${acc.name} | ID: ${acc.id}`)
     }
-    console.log('\nSet CLOUDFLARE_ACCOUNT_ID="<ID>" to target your account.\n')
+    console.info('\nSet CLOUDFLARE_ACCOUNT_ID="<ID>" to target your account.\n')
     return
   }
 
   if (command === 'deploy') {
-    console.log('\n=== AIRI Stage Edge: Baseline Automated Deployment ===\n')
+    console.info('\n=== AIRI Stage Edge: Baseline Automated Deployment ===\n')
     const apiToken = process.env.CLOUDFLARE_API_TOKEN
     let accountId = process.env.CLOUDFLARE_ACCOUNT_ID
 
@@ -93,7 +95,7 @@ async function runCli() {
         discordBotToken: process.env.DISCORD_BOT_TOKEN,
         memoryMode: 'unlimited',
       })
-      console.log(`\n🚀 Deployment complete! Live URL: ${result.workerUrl}\n`)
+      console.info(`\n🚀 Deployment complete! Live URL: ${result.workerUrl}\n`)
       return
     }
 
@@ -107,11 +109,11 @@ async function runCli() {
       memoryMode: 'unlimited',
     })
 
-    console.log(`\n🚀 Deployment complete! Live URL: ${result.workerUrl}\n`)
+    console.info(`\n🚀 Deployment complete! Live URL: ${result.workerUrl}\n`)
     return
   }
 
-  console.log(`
+  console.info(`
 AIRI Stage Edge CLI Facade (npx airi-edge)
 
 Commands:

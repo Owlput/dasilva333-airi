@@ -38,10 +38,22 @@ export async function setupInlayWindow(params: {
   const width = mapForBreakpoints(
     displayBounds.width,
     {
-      '720p': widthFrom(displayBounds, { percentage: 1, max: { percentage: 0.5 } }),
-      '1080p': widthFrom(displayBounds, { percentage: 1, max: { percentage: 0.33 } }),
-      '2k': widthFrom(displayBounds, { percentage: 0.25, max: { actual: 710 } }),
-      '4k': widthFrom(displayBounds, { percentage: 0.2, max: { actual: 768 } }),
+      '720p': widthFrom(displayBounds, {
+        percentage: 1,
+        max: { percentage: 0.5 },
+      }),
+      '1080p': widthFrom(displayBounds, {
+        percentage: 1,
+        max: { percentage: 0.33 },
+      }),
+      '2k': widthFrom(displayBounds, {
+        percentage: 0.25,
+        max: { actual: 710 },
+      }),
+      '4k': widthFrom(displayBounds, {
+        percentage: 0.2,
+        max: { actual: 768 },
+      }),
     },
     { breakpoints: resolutionBreakpoints },
   )

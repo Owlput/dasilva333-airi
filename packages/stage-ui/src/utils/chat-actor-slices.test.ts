@@ -51,9 +51,19 @@ describe('actor-aware chat slices', () => {
     appendActorAwareTextSlice(slices, 'I am great, thanks.', state)
 
     expect(slices).toEqual([
-      { type: 'text', text: 'Hi, how are you?', actorId: 'actor_one', startsActor: true },
+      {
+        type: 'text',
+        text: 'Hi, how are you?',
+        actorId: 'actor_one',
+        startsActor: true,
+      },
       tool,
-      { type: 'text', text: 'I am great, thanks.', actorId: 'actor_two', startsActor: true },
+      {
+        type: 'text',
+        text: 'I am great, thanks.',
+        actorId: 'actor_two',
+        startsActor: true,
+      },
     ])
   })
 
@@ -68,9 +78,19 @@ describe('actor-aware chat slices', () => {
     appendActorAwareTextSlice(slices, 'Continuation.', state)
 
     expect(slices).toEqual([
-      { type: 'text', text: 'First block.', actorId: 'actor_one', startsActor: true },
+      {
+        type: 'text',
+        text: 'First block.',
+        actorId: 'actor_one',
+        startsActor: true,
+      },
       tool,
-      { type: 'text', text: 'Continuation.', actorId: 'actor_one', startsActor: false },
+      {
+        type: 'text',
+        text: 'Continuation.',
+        actorId: 'actor_one',
+        startsActor: false,
+      },
     ])
   })
 
@@ -87,7 +107,12 @@ describe('actor-aware chat slices', () => {
     appendActorAwareTextSlice(slices, 'Text after the tool.', state)
     expect(slices).toEqual([
       tool,
-      { type: 'text', text: 'Text after the tool.', actorId: 'actor_one', startsActor: true },
+      {
+        type: 'text',
+        text: 'Text after the tool.',
+        actorId: 'actor_one',
+        startsActor: true,
+      },
     ])
   })
 
@@ -100,7 +125,12 @@ describe('actor-aware chat slices', () => {
     appendActorAwareTextSlice(slices, 'now.', state)
 
     expect(slices).toEqual([
-      { type: 'text', text: 'Streaming now.', actorId: 'nords', startsActor: true },
+      {
+        type: 'text',
+        text: 'Streaming now.',
+        actorId: 'nords',
+        startsActor: true,
+      },
     ])
   })
 })
@@ -118,9 +148,19 @@ describe('legacy actor slice hydration', () => {
       slices,
       '<|ACTOR:actor_one|>Hi, how are you?<|ACT:emotion="happy"|><|ACTOR:actor_two|>I am great, thanks.',
     )).toEqual([
-      { type: 'text', text: 'Hi, how are you?', actorId: 'actor_one', startsActor: true },
+      {
+        type: 'text',
+        text: 'Hi, how are you?',
+        actorId: 'actor_one',
+        startsActor: true,
+      },
       tool,
-      { type: 'text', text: 'I am great, thanks.', actorId: 'actor_two', startsActor: true },
+      {
+        type: 'text',
+        text: 'I am great, thanks.',
+        actorId: 'actor_two',
+        startsActor: true,
+      },
     ])
   })
 
@@ -133,8 +173,18 @@ describe('legacy actor slice hydration', () => {
       slices,
       '<|ACTOR:first|>First.<|ACTOR:second|>Second.',
     )).toEqual([
-      { type: 'text', text: 'First.', actorId: 'first', startsActor: true },
-      { type: 'text', text: 'Second.', actorId: 'second', startsActor: true },
+      {
+        type: 'text',
+        text: 'First.',
+        actorId: 'first',
+        startsActor: true,
+      },
+      {
+        type: 'text',
+        text: 'Second.',
+        actorId: 'second',
+        startsActor: true,
+      },
     ])
   })
 

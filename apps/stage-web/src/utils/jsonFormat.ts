@@ -16,7 +16,7 @@ export async function generateObject<S extends Schema, R extends SchemaOrString<
   // Use the shared canary structured output protocol
   return await sharedGenerateObject({
     ...options,
-    schema: schema as any,
+    schema: schema as unknown,
     maxAttempts: 3,
   }) as R
 }

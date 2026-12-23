@@ -85,7 +85,9 @@ function handleContentMessage(message: ContentToBackgroundMessage) {
     case 'content:page': {
       const payload = {
         ...message.payload,
-        site: message.payload.site === 'unknown' ? detectSiteFromUrl(message.payload.url) : message.payload.site,
+        site: message.payload.site === 'unknown'
+          ? detectSiteFromUrl(message.payload.url)
+          : message.payload.site,
       }
       handlePageContext(state, settings, payload)
       emitStatus()
@@ -94,16 +96,22 @@ function handleContentMessage(message: ContentToBackgroundMessage) {
     case 'content:video': {
       const payload = {
         ...message.payload,
-        site: message.payload.site === 'unknown' ? detectSiteFromUrl(message.payload.url) : message.payload.site,
+        site: message.payload.site === 'unknown'
+          ? detectSiteFromUrl(message.payload.url)
+          : message.payload.site,
       }
-      handleVideoContext(state, settings, payload, { notify: shouldNotifyVideo(payload) })
+      handleVideoContext(state, settings, payload, {
+        notify: shouldNotifyVideo(payload),
+      })
       emitStatus()
       break
     }
     case 'content:subtitle': {
       const payload = {
         ...message.payload,
-        site: message.payload.site === 'unknown' ? detectSiteFromUrl(message.payload.url) : message.payload.site,
+        site: message.payload.site === 'unknown'
+          ? detectSiteFromUrl(message.payload.url)
+          : message.payload.site,
       }
       handleSubtitle(state, settings, payload)
       emitStatus()
@@ -164,7 +172,10 @@ export default defineBackground(() => {
   browser.storage.onChanged.addListener((changes) => {
     if (changes[STORAGE_KEY]) {
       const next = changes[STORAGE_KEY].newValue as ExtensionSettings | undefined
-      settings = { ...DEFAULT_SETTINGS, ...next }
+      settings = {
+        ...DEFAULT_SETTINGS,
+        ...next,
+      }
       void refreshClient()
       emitStatus()
     }

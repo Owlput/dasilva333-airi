@@ -18,7 +18,10 @@ describe('widgets tool helpers', () => {
     })
 
     it('passes through object inputs', () => {
-      const payload = { foo: 'bar', nested: { a: 1 } }
+      const payload = {
+        foo: 'bar',
+        nested: { a: 1 },
+      }
       expect(normalizeComponentProps(payload)).toBe(payload)
     })
 

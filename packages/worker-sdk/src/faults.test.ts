@@ -21,7 +21,12 @@ describe('worker faults', () => {
       expect(toWorkerFault('model exploded')).toEqual({ name: 'Error', message: 'model exploded' })
     })
 
-    it.each([undefined, null, 0, Symbol('x')])('never throws on %p', (value) => {
+    it.each([
+      undefined,
+      null,
+      0,
+      Symbol('x'),
+    ])('never throws on %p', (value) => {
       expect(() => toWorkerFault(value)).not.toThrow()
       expect(isWorkerFault(toWorkerFault(value))).toBe(true)
     })

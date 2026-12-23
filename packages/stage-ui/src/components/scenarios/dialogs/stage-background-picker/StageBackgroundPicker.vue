@@ -3,6 +3,8 @@ import { useBackgroundStore } from '@proj-airi/stage-ui/stores'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { computed, ref } from 'vue'
 
+import ConfirmationDialog from '../../../misc/confirmation-dialog.vue'
+
 const props = withDefaults(defineProps<{
   cardId?: string
   gridMaxHeightClass?: string
@@ -31,6 +33,7 @@ const cardStore = useAiriCardStore()
 const backgroundStore = useBackgroundStore()
 const isRefreshingGallery = ref(false)
 const localSelectedId = ref<string>()
+const pendingDeleteId = ref<string | null>(null)
 
 // Get selected card data
 const selectedCard = computed(() => {
@@ -91,10 +94,21 @@ function handleSetAsBackground(id: string) {
   activeBackgroundId.value = id
 }
 
-async function handleDeleteEntry(id: string) {
-  if (confirm('Are you sure you want to delete this image?')) {
-    await backgroundStore.removeBackground(id)
-  }
+function handleDeleteEntry(id: string) {
+  pendingDeleteId.value = id
+}
+
+function handleDeleteConfirmOpenChange(open: boolean) {
+  if (!open)
+    pendingDeleteId.value = null
+}
+
+async function confirmDeleteEntry() {
+  const id = pendingDeleteId.value
+  if (!id)
+    return
+  pendingDeleteId.value = null
+  await backgroundStore.removeBackground(id)
 }
 
 async function handleRefreshGallery() {
@@ -333,4 +347,13 @@ function handlePreviewEntry(id: string, title: string) {
       </div>
     </div>
   </div>
+  <ConfirmationDialog
+    :model-value="pendingDeleteId !== null"
+    title="Delete background?"
+    description="Are you sure you want to delete this image?"
+    confirm-label="Delete"
+    variant="danger"
+    @update:model-value="handleDeleteConfirmOpenChange"
+    @confirm="confirmDeleteEntry"
+  />
 </template>

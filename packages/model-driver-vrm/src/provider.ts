@@ -36,6 +36,7 @@ import type {
 import type { VRMManagerCall, VRMProviderReply } from './protocol'
 import type { StoredVRM } from './storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   ActTokenKind,
   ContractFailureCode,
@@ -68,7 +69,12 @@ import {
 } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 const NO_STORAGE = 'The VRM provider entry is not activated in this window'
 
@@ -89,7 +95,11 @@ function descriptorFor(record: StoredVRM): ModelDescriptor {
     modelId: record.modelId,
     name: record.name,
     importedAt: record.importedAt,
-    ...(record.authorName ? { author: { name: record.authorName } } : {}),
+    ...(record.authorName
+      ? {
+          author: { name: record.authorName },
+        }
+      : {}),
     byteSize: record.byteSize,
   }
 }
@@ -101,9 +111,15 @@ function rowsFor(records: StoredVRM[]): ModelSummary[] {
     profileId: profile.profileId,
     name: record.name,
     profileName: profile.name,
-    ...(record.authorName ? { author: { name: record.authorName } } : {}),
+    ...(record.authorName
+      ? {
+          author: { name: record.authorName },
+        }
+      : {}),
     // The mount wrote this once it had rendered the model (D-8); a row without one is a model nobody has seen yet.
-    ...(record.preview ? { preview: record.preview } : {}),
+    ...(record.preview
+      ? { preview: record.preview }
+      : {}),
     byteSize: record.byteSize,
     importedAt: record.importedAt,
   })))
@@ -120,7 +136,9 @@ function capabilitiesFor(record: StoredVRM): ModelCapabilityDescriptor[] {
       key: animation.label,
       kind: ModelCapabilityKind.MOTION,
       label: animation.label,
-      group: animation.source === 'vrma' ? ['custom'] : ['clip'],
+      group: animation.source === 'vrma'
+        ? ['custom']
+        : ['clip'],
     })),
     // Mesh toggles are the wardrobe surface: a boolean unit, so PARAMETER — the shape's only settable knob
     // kind. The appearance panel draws them as checkboxes, and a gaze token must not collide with a mesh name.
@@ -243,7 +261,9 @@ const provider: ModelProvider = {
     if (!store)
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
     const record = await readModelRecord(store, modelId)
-    return ok(record ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name })) : [])
+    return ok(record
+      ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name }))
+      : [])
   },
 
   async saveProfile(modelId, profileId, options: ModelProfileSaveOptions) {
@@ -319,7 +339,7 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
       answer = await target.sink.handle(envelope)
     }
     catch (error) {
-      return fail(ContractFailureCode.INTERNAL, `VRM mount \`${target.mountId}\` threw while handling a cue: ${error instanceof Error ? error.message : String(error)}`)
+      return fail(ContractFailureCode.INTERNAL, `VRM mount \`${target.mountId}\` threw while handling a cue: ${errorMessageFrom(error) ?? (String(error))}`)
     }
     if (!answer.ok) {
       lastError = answer.error
@@ -338,7 +358,9 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
   return ok({
     nonce: envelope.nonce,
     modelDriverId: VRM_DRIVER_ID,
-    ...(targets.length === 1 ? { mountId: targets[0].mountId } : {}),
+    ...(targets.length === 1
+      ? { mountId: targets[0].mountId }
+      : {}),
     results: merged,
     handled: merged.every(outcome => outcome.status === 'resolved'),
   })
@@ -365,11 +387,25 @@ async function queryMount(selection: MountSelection, query: MountQuery): Promise
   return vrmSession.allMounts()
     .filter(mount => matches(mount, selection))
     .map((mount) => {
-      if (query.kind === 'readiness')
-        return { kind: 'readiness' as const, mountId: mount.mountId, readiness: mount.readiness() }
-      if (query.kind === 'occupiesPoint')
-        return { kind: 'occupiesPoint' as const, mountId: mount.mountId, occupies: mount.occupiesPoint(query.point) }
-      return { kind: 'hitTest' as const, mountId: mount.mountId, area: mount.hitTest(query.point) }
+      if (query.kind === 'readiness') {
+        return {
+          kind: 'readiness' as const,
+          mountId: mount.mountId,
+          readiness: mount.readiness(),
+        }
+      }
+      if (query.kind === 'occupiesPoint') {
+        return {
+          kind: 'occupiesPoint' as const,
+          mountId: mount.mountId,
+          occupies: mount.occupiesPoint(query.point),
+        }
+      }
+      return {
+        kind: 'hitTest' as const,
+        mountId: mount.mountId,
+        area: mount.hitTest(query.point),
+      }
     })
 }
 
@@ -423,11 +459,19 @@ async function handleCall(call: VRMManagerCall, reply: (message: VRMProviderRepl
       case 'list-models': {
         const store = storage()
         if (!store) {
-          reply({ type: 'error', id: call.id, error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE } })
+          reply({
+            type: 'error',
+            id: call.id,
+            error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE },
+          })
           return
         }
         const records = await listModelRecords(store)
-        reply({ type: 'result', id: call.id, value: rowsFor(records) })
+        reply({
+          type: 'result',
+          id: call.id,
+          value: rowsFor(records),
+        })
         return
       }
 
@@ -438,7 +482,9 @@ async function handleCall(call: VRMManagerCall, reply: (message: VRMProviderRepl
         reply({
           type: 'result',
           id: call.id,
-          value: answer.ok ? answer.value : { failure: answer.error },
+          value: answer.ok
+            ? answer.value
+            : { failure: answer.error },
         })
         return
       }
@@ -466,7 +512,7 @@ async function handleCall(call: VRMManagerCall, reply: (message: VRMProviderRepl
       id: call.id,
       error: {
         code: ContractFailureCode.INTERNAL,
-        message: `The VRM driver failed to answer \`${call.method}\`: ${error instanceof Error ? error.message : String(error)}`,
+        message: `The VRM driver failed to answer \`${call.method}\`: ${errorMessageFrom(error) ?? (String(error))}`,
       },
     })
   }
@@ -496,7 +542,10 @@ function createRuntime(): ModelDriverRuntime {
       const records = await listModelRecords(services.storage)
       await publishAllVRMPrompts(services, records, modelId => listVrmaRecords(services.storage, modelId))
 
-      return { ok: true, value: { warnings: [] } }
+      return {
+        ok: true,
+        value: { warnings: [] },
+      }
     },
 
     async deactivate() {

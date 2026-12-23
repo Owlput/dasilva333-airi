@@ -32,12 +32,16 @@ const LAYA_MODEL_MIN_BYTES = 50_000_000
 
 /** Which file an id denotes. Unknown ids get the INT8 build, which the repo defaults to. */
 function modelFile(modelId: string): string {
-  return modelId.includes('fp16') ? LAYA_FP16_MODEL_FILE : LAYA_INT8_MODEL_FILE
+  return modelId.includes('fp16')
+    ? LAYA_FP16_MODEL_FILE
+    : LAYA_INT8_MODEL_FILE
 }
 
 /** Which repo an id denotes. */
 function modelRepo(modelId: string): string {
-  return modelId.includes('fp16') ? LAYA_FP16_HF_REPO : LAYA_HF_REPO
+  return modelId.includes('fp16')
+    ? LAYA_FP16_HF_REPO
+    : LAYA_HF_REPO
 }
 
 function modelUrl(modelId: string, fileName: string): string {
@@ -81,12 +85,22 @@ async function fetchFile(store: ModelStore, modelId: string, fileName: string, o
         await store.clear(fileUrl)
       }
       else {
-        options?.onProgress?.({ file: fileName, loaded: size, total: size, percentage: 100 })
+        options?.onProgress?.({
+          file: fileName,
+          loaded: size,
+          total: size,
+          percentage: 100,
+        })
         return
       }
     }
     else {
-      options?.onProgress?.({ file: fileName, loaded: 1, total: 1, percentage: 100 })
+      options?.onProgress?.({
+        file: fileName,
+        loaded: 1,
+        total: 1,
+        percentage: 100,
+      })
       return
     }
   }
@@ -110,7 +124,12 @@ async function fetchFile(store: ModelStore, modelId: string, fileName: string, o
       ? Math.min(100, Math.round((receivedBytes / contentLength) * 100))
       : 0
 
-    options?.onProgress?.({ file: fileName, loaded: receivedBytes, total: contentLength, percentage })
+    options?.onProgress?.({
+      file: fileName,
+      loaded: receivedBytes,
+      total: contentLength,
+      percentage,
+    })
   }
 
   if (contentLength > 0 && receivedBytes < contentLength)

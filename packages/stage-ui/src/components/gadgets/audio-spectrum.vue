@@ -25,7 +25,11 @@ function handleAnalyze() {
     return
   }
 
-  const audioContext = new (window.AudioContext || (window as unknown as any).webkitAudioContext)()
+  const AudioContextConstructor = window.AudioContext
+    || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!AudioContextConstructor)
+    return
+  const audioContext = new AudioContextConstructor()
   const source = audioContext.createMediaStreamSource(props.stream)
   const analyser = audioContext.createAnalyser()
 

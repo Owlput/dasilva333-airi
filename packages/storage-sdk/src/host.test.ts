@@ -3,7 +3,7 @@ import type { SnapshotResult } from './types'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { StorageHostError, createStorageHost } from './host'
+import { createStorageHost, StorageHostError } from './host'
 import { createMemoryBackend } from './testing/memory-backend'
 
 const encoder = new TextEncoder()
@@ -11,10 +11,6 @@ const decoder = new TextDecoder()
 
 function bytes(value: string): Uint8Array {
   return encoder.encode(value)
-}
-
-function text(value: Uint8Array): string {
-  return decoder.decode(value)
 }
 
 function setup() {
@@ -260,12 +256,12 @@ describe('records and atomic change sets', () => {
     const found = await handle.read('a')
     if (found.outcome !== 'found')
       throw new Error('expected found')
-    expect(text(found.value)).toBe('hello')
+    expect(decoder.decode(found.value)).toBe('hello')
     found.value[0] = 0
     const again = await handle.read('a')
     if (again.outcome !== 'found')
       throw new Error('expected found')
-    expect(text(again.value)).toBe('hello')
+    expect(decoder.decode(again.value)).toBe('hello')
 
     const second = await handle.commit({
       puts: [
@@ -527,9 +523,10 @@ describe('records and atomic change sets', () => {
         { key: 'a', revision: 'r' },
       ],
     })).rejects.toMatchObject({ code: 'invalid-request' })
+    const notBytes: unknown = 'not bytes'
     await expect(handle.commit({
       puts: [
-        { key: 'a', value: 'not bytes' as unknown as Uint8Array },
+        { key: 'a', value: notBytes as Uint8Array },
       ],
     }))
       .rejects

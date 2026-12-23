@@ -175,9 +175,9 @@ export function installRenderPipeline(target: RenderTarget, options: PipelineOpt
   if (originalStartRandomMotion && startMotion) {
     manager.startRandomMotion = function patchedStartRandomMotion(group: string, priority?: number) {
       const policy = options.motionPolicy?.()
-      // No policy is "this caller did not opt in", not "hold": a direct caller that never set one keeps the library's
-      // behaviour rather than silently freezing its avatar. A request that is not the library's own idle start — a
-      // caller naming a group, or a different priority — is that caller's random pick and is delegated unchanged.
+      // No policy means the caller did not opt in, not "hold": keep the library's
+      // default rather than freezing the avatar. Requests that are not the library's
+      // idle start (named group or different priority) are the caller's random pick.
       if (!policy || priority !== IDLE_PRIORITY)
         return originalStartRandomMotion.call(manager, group, priority)
 
@@ -203,7 +203,9 @@ export function installRenderPipeline(target: RenderTarget, options: PipelineOpt
 
   const read = (id: string, fallback: number): number => {
     const value = target.coreModel?.getParameterValueById?.(id)
-    return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+    return typeof value === 'number' && Number.isFinite(value)
+      ? value
+      : fallback
   }
 
   manager.update = function patchedUpdate(model: unknown, seconds: number): boolean {
@@ -213,15 +215,18 @@ export function installRenderPipeline(target: RenderTarget, options: PipelineOpt
 
     // Milliseconds since the previous frame, clamped: a hidden window resumes with one enormous delta, and a blink that
     // shuts on it (the legacy renderer's five-second bug) is worse than a blink that shuts a frame later.
-    const elapsed = lastAt === undefined ? 0 : Math.max(0, Math.min(250, (seconds - lastAt) * 1_000))
+    const elapsed = lastAt === undefined
+      ? 0
+      : Math.max(0, Math.min(250, (seconds - lastAt) * 1_000))
     lastAt = seconds
 
-    // Gaze: the pointer while tracking is on **and there is a pointer**, this mount's own drift otherwise. A cursor
-    // that has never been inside this box, or one that just left it, is not a reason to stare dead ahead — and with
-    // tracking on the pointer target is the only thing that can cancel the drift, so falling back is the whole of the
-    // "an idle face stays alive" rule (P3-D31). `instant` because the smoothing belongs to `stepFocus`, and two
-    // springs in series would lag visibly.
-    const pointer = settings.mouseTracking ? options.pointerTarget() : undefined
+    // Gaze uses the pointer while tracking is on and one exists; otherwise the mount's
+    // drift. A missing or just-left pointer must not freeze the gaze, and tracking makes
+    // the pointer the only drift canceler (P3-D31). `instant` because stepFocus already
+    // smooths; two springs would lag.
+    const pointer = settings.mouseTracking
+      ? options.pointerTarget()
+      : undefined
     const targetPoint = pointer ?? options.driftTarget(seconds)
     gaze = stepFocus(gaze, targetPoint, settings.followSpeed)
     target.focusController?.focus(gaze.x, gaze.y, true)

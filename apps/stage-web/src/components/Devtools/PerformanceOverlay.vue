@@ -12,10 +12,26 @@ const { enabled, buffers, recording } = storeToRefs(store)
 const hovered = ref(false)
 
 const metrics: Array<{ key: LagMetric, label: string, enabled: () => boolean }> = [
-  { key: 'fps', label: 'FPS', enabled: () => enabled.value.fps },
-  { key: 'frameDuration', label: 'Frame (ms)', enabled: () => enabled.value.frameDuration },
-  { key: 'longtask', label: 'Long task (ms)', enabled: () => enabled.value.longtask },
-  { key: 'memory', label: 'Memory (MB)', enabled: () => enabled.value.memory },
+  {
+    key: 'fps',
+    label: 'FPS',
+    enabled: () => enabled.value.fps,
+  },
+  {
+    key: 'frameDuration',
+    label: 'Frame (ms)',
+    enabled: () => enabled.value.frameDuration,
+  },
+  {
+    key: 'longtask',
+    label: 'Long task (ms)',
+    enabled: () => enabled.value.longtask,
+  },
+  {
+    key: 'memory',
+    label: 'Memory (MB)',
+    enabled: () => enabled.value.memory,
+  },
 ]
 
 const visibleMetrics = computed(() => metrics.filter(metric => metric.enabled()))
@@ -77,13 +93,13 @@ function toggleRecording() {
     flex="~ col gap-2"
     rounded="xl"
     bg="neutral-900/80"
-    text="white sm"
+    text="sm white"
     shadow="xl"
     transition="opacity 200ms ease"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
   >
-    <div flex="~ row items-center gap-2" justify-between>
+    <div flex="~ row gap-2 items-center" justify-between>
       <div text="xs neutral-200" uppercase tracking="wide">
         Performance Overlay
       </div>
@@ -101,7 +117,7 @@ function toggleRecording() {
     </div>
 
     <div v-for="metric in metricsWithStats" :key="metric.key" flex="~ col gap-1">
-      <div flex="~ row items-center justify-between">
+      <div flex="~ row justify-between items-center">
         <span text="xs neutral-100">{{ metric.label }}</span>
         <span text="xs neutral-300">
           <template v-if="metric.stats.latest">

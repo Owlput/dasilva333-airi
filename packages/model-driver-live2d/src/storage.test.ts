@@ -45,7 +45,9 @@ function memoryStorage(): HostStorageInterface & { dump: () => Record<string, un
     },
     getBytes: (key: string) => {
       const value = values.get(key)
-      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+      return Promise.resolve(value instanceof Uint8Array
+        ? value
+        : undefined)
     },
     setBytes: async (key: string, bytes: Uint8Array) => {
       values.set(key, bytes)
@@ -54,7 +56,9 @@ function memoryStorage(): HostStorageInterface & { dump: () => Record<string, un
       values.delete(key)
       return Promise.resolve()
     },
-    keys: () => Promise.resolve([...values.keys()]),
+    keys: () => Promise.resolve([
+      ...values.keys(),
+    ]),
     watch: () => () => {},
     dump: () => Object.fromEntries(values),
   }
@@ -66,9 +70,15 @@ const RECORD: StoredLive2DModel = {
   importedAt: 1,
   byteSize: 3,
   settingsFile: 'Hiyori.model3.json',
-  profiles: [{ profileId: 'profile_1', name: 'Default' }],
-  expressions: [{ key: 'happy', label: 'Happy' }],
-  motions: [{ key: 'Idle#0', group: 'Idle', index: 0 }],
+  profiles: [
+    { profileId: 'profile_1', name: 'Default' },
+  ],
+  expressions: [
+    { key: 'happy', label: 'Happy' },
+  ],
+  motions: [
+    { key: 'Idle#0', group: 'Idle', index: 0 },
+  ],
   hitAreas: ['Head'],
 }
 
@@ -145,7 +155,12 @@ describe('live2d storage', () => {
     await storage.set(modelProfileKey(RECORD.modelId, 'profile_1'), { profileId: 'profile_1' })
     // `prompt.ts` nests its own key under the profile; the sweep has to reach it or a removed model leaves a prompt
     // behind that belongs to no address.
-    await storage.set(`${modelProfileKey(RECORD.modelId, 'profile_1')}.prompt`, { text: '', tokens: [], version: 1, publishedAt: 1 })
+    await storage.set(`${modelProfileKey(RECORD.modelId, 'profile_1')}.prompt`, {
+      text: '',
+      tokens: [],
+      version: 1,
+      publishedAt: 1,
+    })
 
     await removeModelRecord(storage, RECORD.modelId)
     expect(await readModelRecord(storage, RECORD.modelId)).toBeUndefined()

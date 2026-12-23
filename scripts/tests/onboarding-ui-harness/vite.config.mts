@@ -62,7 +62,9 @@ export default defineConfig({
   },
   server: {
     // Every source file the panel imports lives outside this directory.
-    fs: { allow: [repo] },
+    fs: {
+      allow: [repo],
+    },
   },
   optimizeDeps: {
     exclude: workspacePackages,

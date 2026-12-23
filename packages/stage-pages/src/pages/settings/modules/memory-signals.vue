@@ -7,7 +7,7 @@ import { computed } from 'vue'
 const airiCardStore = useAiriCardStore()
 const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 
-function updateDreamState(patch: Record<string, any>) {
+function updateDreamState(patch: Record<string, unknown>) {
   const cardId = activeCardId.value
   const card = activeCard.value
   if (!cardId || !card)
@@ -24,7 +24,7 @@ function updateDreamState(patch: Record<string, any>) {
         },
       },
     },
-  } as any)
+  } as unknown)
 }
 
 const dreamStateEnabled = computed({
@@ -64,9 +64,17 @@ const lushnessOptions: Array<{ value: 'minimal' | 'balanced' | 'lush', label: st
 ]
 
 const statusChips = computed(() => [
-  { label: afkGating.value ? 'AFK Gated' : 'AFK Optional', icon: 'i-solar:ghost-bold-duotone', active: afkGating.value },
+  {
+    label: afkGating.value ? 'AFK Gated' : 'AFK Optional',
+    icon: 'i-solar:ghost-bold-duotone',
+    active: afkGating.value,
+  },
   { label: `Max ${maxSessions.value} Sessions/Day`, icon: 'i-solar:calendar-limit-bold-duotone', active: true },
-  { label: dreamStateEnabled.value ? 'Idle Consolidation' : 'Dream State Disabled', icon: 'i-solar:moon-stars-bold-duotone', active: dreamStateEnabled.value },
+  {
+    label: dreamStateEnabled.value ? 'Idle Consolidation' : 'Dream State Disabled',
+    icon: 'i-solar:moon-stars-bold-duotone',
+    active: dreamStateEnabled.value,
+  },
   { label: 'Flavor Output', icon: 'i-solar:magic-stick-3-bold-duotone', active: true },
 ])
 </script>

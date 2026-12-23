@@ -56,7 +56,7 @@ interface Props {
 const props = defineProps<Props>()
 
 const emit = defineEmits<{
-  (e: 'sparkle-click', fieldId: string): void
+  (e: 'sparkleClick', fieldId: string): void
 }>()
 
 const capabilities = useActingCapabilities({
@@ -72,6 +72,12 @@ const actingMannerismOptions = computed(() => props.actingMannerismOptions ?? ca
 const actingSpeechCapabilitiesLoading = computed(() => props.actingSpeechCapabilitiesLoading ?? capabilities.actingSpeechCapabilitiesLoading.value)
 const isLive2d = computed(() => props.isLive2d ?? capabilities.isLive2d.value)
 const selectedSpeechProviderLabel = computed(() => props.selectedSpeechProviderLabel || props.selectedSpeechProvider || capabilities.defaultSpeechModel.value || 'none')
+
+// Existing Acting Models
+const selectedActingModelExpressionPrompt = defineModel<string>('selectedActingModelExpressionPrompt', { required: true })
+const selectedActingSpeechExpressionPrompt = defineModel<string>('selectedActingSpeechExpressionPrompt', { required: true })
+const selectedActingSpeechMannerismPrompt = defineModel<string>('selectedActingSpeechMannerismPrompt', { required: true })
+const selectedActingIdleAnimations = defineModel<string[]>('selectedActingIdleAnimations', { required: true })
 
 function insertModelEmotion(name: string) {
   if (props.insertModelEmotion) {
@@ -115,12 +121,6 @@ watch(() => props.selectedSpeechProvider, (newProvider) => {
   }
 }, { immediate: true })
 
-// Existing Acting Models
-const selectedActingModelExpressionPrompt = defineModel<string>('selectedActingModelExpressionPrompt', { required: true })
-const selectedActingSpeechExpressionPrompt = defineModel<string>('selectedActingSpeechExpressionPrompt', { required: true })
-const selectedActingSpeechMannerismPrompt = defineModel<string>('selectedActingSpeechMannerismPrompt', { required: true })
-const selectedActingIdleAnimations = defineModel<string[]>('selectedActingIdleAnimations', { required: true })
-
 // Autonomous Cues (System-1 Interceptor) & Allowlist Models
 const selectedActingCueAllowlist = defineModel<CharacterCueAllowlist | undefined>('selectedActingCueAllowlist')
 const autoCuesEnabled = defineModel<boolean>('autoCuesEnabled', { default: false })
@@ -133,7 +133,9 @@ function openEmotionCalibration() {
   const modelId = props.selectedDisplayModelId || capabilities.activeModelId.value
   router.push({
     path: '/settings/models/emotions',
-    query: modelId ? { model: modelId } : {},
+    query: modelId
+      ? { model: modelId }
+      : {},
   })
 }
 
@@ -151,8 +153,12 @@ const hasCalibratedAllowlist = computed(() => {
 
 function syncPromptFromAllowlist() {
   const allowlist = selectedActingCueAllowlist.value
-  const emotions = allowlist?.emotions ? Object.keys(allowlist.emotions) : []
-  const motions = allowlist?.motions ? Object.keys(allowlist.motions) : []
+  const emotions = allowlist?.emotions
+    ? Object.keys(allowlist.emotions)
+    : []
+  const motions = allowlist?.motions
+    ? Object.keys(allowlist.motions)
+    : []
 
   if (emotions.length === 0 && motions.length === 0) {
     const usableEmotions = actingModelEmotionOptions.value
@@ -254,8 +260,12 @@ function syncAllowlistFromPrompt() {
   }
 
   const preview = matchedTokens.slice(0, 6).join(', ')
-  const suffix = matchedTokens.length > 6 ? ` (+${matchedTokens.length - 6} more)` : ''
-  toast.success(`Synced ${matchedTokens.length} emotion cue${matchedTokens.length === 1 ? '' : 's'} from Directives`, {
+  const suffix = matchedTokens.length > 6
+    ? ` (+${matchedTokens.length - 6} more)`
+    : ''
+  toast.success(`Synced ${matchedTokens.length} emotion cue${matchedTokens.length === 1
+    ? ''
+    : 's'} from Directives`, {
     description: `Added to Allowlist: ${preview}${suffix}`,
   })
 }
@@ -287,11 +297,36 @@ type ActingSubTabId = 'expressions' | 'stickers' | 'speech' | 'pacing' | 'playgr
 const activeSubTab = ref<ActingSubTabId>('expressions')
 
 const subTabs = [
-  { id: 'expressions' as const, label: 'Cues', icon: 'i-solar:smile-circle-bold-duotone', desc: 'Avatar gestures, ACT directives, autonomous cues & kinetic loops' },
-  { id: 'stickers' as const, label: 'Stickers', icon: 'i-solar:sticker-smile-circle-bold-duotone', desc: 'Chibi reaction stickers, in-chat visual slices & desktop stage slappers' },
-  { id: 'speech' as const, label: 'Voice', icon: 'i-solar:soundwave-bold-duotone', desc: 'Voice acting, audio tags, vocal mannerisms & caption FX' },
-  { id: 'pacing' as const, label: 'Thinking', icon: 'i-solar:hourglass-bold-duotone', desc: 'Thinking fillers, live spoken asides & deliberation cadence' },
-  { id: 'playground' as const, label: 'Lab', icon: 'i-solar:test-tube-minimalistic-bold-duotone', desc: 'Interactive reasoning, latency & audio audition sandbox' },
+  {
+    id: 'expressions' as const,
+    label: 'Cues',
+    icon: 'i-solar:smile-circle-bold-duotone',
+    desc: 'Avatar gestures, ACT directives, autonomous cues & kinetic loops',
+  },
+  {
+    id: 'stickers' as const,
+    label: 'Stickers',
+    icon: 'i-solar:sticker-smile-circle-bold-duotone',
+    desc: 'Chibi reaction stickers, in-chat visual slices & desktop stage slappers',
+  },
+  {
+    id: 'speech' as const,
+    label: 'Voice',
+    icon: 'i-solar:soundwave-bold-duotone',
+    desc: 'Voice acting, audio tags, vocal mannerisms & caption FX',
+  },
+  {
+    id: 'pacing' as const,
+    label: 'Thinking',
+    icon: 'i-solar:hourglass-bold-duotone',
+    desc: 'Thinking fillers, live spoken asides & deliberation cadence',
+  },
+  {
+    id: 'playground' as const,
+    label: 'Lab',
+    icon: 'i-solar:test-tube-minimalistic-bold-duotone',
+    desc: 'Interactive reasoning, latency & audio audition sandbox',
+  },
 ]
 
 const THINK_ALOUD_TEMPLATE = DEFAULT_THINK_ALOUD_PROMPT
@@ -349,10 +384,30 @@ const CAPTION_FX_STRUCTURAL_TAGS = [
 ]
 
 const ELEMENTAL_VFX_OPTIONS = [
-  { key: 'fire', label: '🔥 Fire Boost', token: '<|ACT:vfx="fire"|>', desc: 'Molten cinder fracture ground decal, bone-tethered ascending flame tongues & rising ember sparks.' },
-  { key: 'electric', label: '⚡ Electric Boost', token: '<|ACT:vfx="electric"|>', desc: 'Concentric high-voltage discharge ground ring, biological Fresnel rim & crackling arc sparks.' },
-  { key: 'magic', label: '✨ Magic Boost', token: '<|ACT:vfx="magic"|>', desc: 'Rotating arcane rune seal, ascending double-helical ribbons & floating starlight motes.' },
-  { key: 'verdant', label: '🍃 Verdant Boost', token: '<|ACT:vfx="verdant"|>', desc: 'Sacred 8-fold lotus blossom mandala, creeping vine field & drifting bio-spores.' },
+  {
+    key: 'fire',
+    label: '🔥 Fire Boost',
+    token: '<|ACT:vfx="fire"|>',
+    desc: 'Molten cinder fracture ground decal, bone-tethered ascending flame tongues & rising ember sparks.',
+  },
+  {
+    key: 'electric',
+    label: '⚡ Electric Boost',
+    token: '<|ACT:vfx="electric"|>',
+    desc: 'Concentric high-voltage discharge ground ring, biological Fresnel rim & crackling arc sparks.',
+  },
+  {
+    key: 'magic',
+    label: '✨ Magic Boost',
+    token: '<|ACT:vfx="magic"|>',
+    desc: 'Rotating arcane rune seal, ascending double-helical ribbons & floating starlight motes.',
+  },
+  {
+    key: 'verdant',
+    label: '🍃 Verdant Boost',
+    token: '<|ACT:vfx="verdant"|>',
+    desc: 'Sacred 8-fold lotus blossom mandala, creeping vine field & drifting bio-spores.',
+  },
 ]
 
 function onInsertVfx(vfxKey: string) {
@@ -363,7 +418,9 @@ function onInsertVfx(vfxKey: string) {
     const line = `- <|ACT:vfx="${vfxKey}"|>`
     if (selectedActingModelExpressionPrompt.value?.includes(line))
       return
-    const suffix = selectedActingModelExpressionPrompt.value?.endsWith('\n') || !selectedActingModelExpressionPrompt.value ? '' : '\n'
+    const suffix = selectedActingModelExpressionPrompt.value?.endsWith('\n') || !selectedActingModelExpressionPrompt.value
+      ? ''
+      : '\n'
     selectedActingModelExpressionPrompt.value = `${selectedActingModelExpressionPrompt.value || ''}${suffix}${line}\n`
   }
 }
@@ -416,7 +473,12 @@ async function refreshCacheStatuses() {
   }
 }
 
-watch([() => props.selectedSpeechProvider, () => props.selectedSpeechModel, () => props.selectedSpeechVoiceId, pacingFillers], () => {
+watch([
+  () => props.selectedSpeechProvider,
+  () => props.selectedSpeechModel,
+  () => props.selectedSpeechVoiceId,
+  pacingFillers,
+], () => {
   void refreshCacheStatuses()
 }, { deep: true })
 
@@ -448,7 +510,7 @@ async function handlePrewarm() {
         const providerInstance = await providersStore.getProviderInstance(voiceConfig.provider)
         if (!providerInstance)
           throw new Error(`Speech provider "${voiceConfig.provider}" unavailable`)
-        return speechStore.speech(providerInstance as any, voiceConfig.model, text, voiceConfig.voiceId)
+        return speechStore.speech(providerInstance as unknown, voiceConfig.model, text, voiceConfig.voiceId)
       },
       onProgress: (evt) => {
         prewarmProgress.value = evt
@@ -456,7 +518,7 @@ async function handlePrewarm() {
     })
     await refreshCacheStatuses()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     prewarmError.value = err?.message || String(err)
   }
   finally {
@@ -567,7 +629,7 @@ async function togglePlayFiller(phrase: ThinkingFillerPhrase) {
       const providerInstance = await providersStore.getProviderInstance(voiceConfig.provider)
       if (!providerInstance)
         return
-      const buf = await speechStore.speech(providerInstance as any, voiceConfig.model, phrase.text, voiceConfig.voiceId)
+      const buf = await speechStore.speech(providerInstance as unknown, voiceConfig.model, phrase.text, voiceConfig.voiceId)
       audioBlob = new Blob([buf], { type: 'audio/wav' })
     }
     catch (err) {
@@ -923,7 +985,7 @@ function resetThresholdsToDefaults() {
                     style="position: absolute; top: 8px; right: 8px; z-index: 50; display: flex; height: 32px; width: 32px; align-items: center; justify-center; border-radius: 8px; border: none; cursor: pointer; background: transparent;"
                     class="text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-primary-500 dark:hover:bg-neutral-800 dark:hover:text-primary-400"
                     title="Optimize with AI"
-                    @click.prevent="emit('sparkle-click', 'actingModelExpression')"
+                    @click.prevent="emit('sparkleClick', 'actingModelExpression')"
                   >
                     <span class="i-ph:sparkle animate-pulse text-lg" style="display: inline-block; width: 1.2em; height: 1.2em;" />
                   </button>
@@ -1057,7 +1119,7 @@ function resetThresholdsToDefaults() {
                   style="position: absolute; top: 8px; right: 8px; z-index: 50; display: flex; height: 32px; width: 32px; align-items: center; justify-content: center; border-radius: 8px; border: none; cursor: pointer; background: transparent;"
                   class="text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-primary-500 dark:hover:bg-neutral-800 dark:hover:text-primary-400"
                   title="Optimize with AI"
-                  @click.prevent="emit('sparkle-click', 'actingSpeechExpression')"
+                  @click.prevent="emit('sparkleClick', 'actingSpeechExpression')"
                 >
                   <span class="i-ph:sparkle animate-pulse text-lg" style="display: inline-block; width: 1.2em; height: 1.2em;" />
                 </button>

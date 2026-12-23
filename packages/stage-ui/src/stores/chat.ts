@@ -1,14 +1,16 @@
 import type { Nan0Observation, Nan0PreparedTurn } from '@proj-airi/nan0-runtime'
 import type { WebSocketEventInputs } from '@proj-airi/server-sdk'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
-import type { CommonContentPart, Message, ToolMessage } from '@xsai/shared-chat'
+import type { CommonContentPart, Message, Tool, ToolCall, ToolMessage } from '@xsai/shared-chat'
 
-import type { ChatAssistantMessage, ChatSlices, ChatStreamEventContext } from '../types/chat'
+import type { ChatAssistantMessage, ChatHistoryItem, ChatSlices, ChatSlicesToolCall, ChatStreamEvent, ChatStreamEventContext } from '../types/chat'
 import type { PacingMetrics } from '../types/pacing'
+import type { GroundingMessage, SemanticMemoryItem } from './chat/grounding-assembler'
 import type { ChatImageSendAttachment } from './chat/image-attachments'
 import type { ChatInputBridgePayload } from './chat/input-bridge'
 import type { StreamEvent, StreamOptions } from './llm'
 
+import { errorMessageFrom } from '@moeru/std'
 import { debug, healMozibake, isStageTamagotchi } from '@proj-airi/stage-shared'
 import { createQueue } from '@proj-airi/stream-kit'
 import { useBroadcastChannel } from '@vueuse/core'
@@ -97,7 +99,7 @@ export interface SendOptions {
   /**
    * Optional metadata to attach to the user message (e.g. source platform info).
    */
-  metadata?: Record<string, any>
+  metadata?: Record<string, unknown>
 }
 
 interface ForkOptions {
@@ -127,31 +129,80 @@ const chatLog = import.meta.env.DEV
   ? debug.bind(null, '[ChatDebug]')
   : () => {}
 
-// NOTICE: The hooks event bus is intentionally a module-level singleton, NOT created
-// inside the defineStore setup function. During Vite HMR, Pinia re-runs the store's
-// setup function which would create a new hooks instance. Long-lived components like
-// Stage.vue that subscribed to the old hooks would be stranded on a defunct event bus,
-// causing LLM responses to stop reaching the TTS pipeline ("chat text visible, no audio").
-// Keeping hooks at module scope ensures listeners survive store re-instantiation.
+// NOTICE: the hooks event bus is a module-level singleton, not created inside
+// defineStore setup. Pinia re-runs setup during Vite HMR, creating a new hooks instance;
+// components subscribed to the old bus would be stranded and LLM responses would stop
+// reaching TTS. Module scope keeps listeners alive across re-instantiation.
 const hooks = createChatHooks()
 
 // NOTICE: same module-scope reasoning as the hooks singleton above. Tracks every
 // in-flight performSend so stopCurrentGeneration() can capture the partial turn,
 // kill the HTTP stream, and finalize speech/caption state. Keyed by sessionId.
+type BuildingMessage = ChatAssistantMessage & {
+  categorization?: NonNullable<ChatAssistantMessage['categorization']> & {
+    pacingMetrics?: PacingMetrics
+    reasoningDurationSec?: number
+  }
+}
+
+type IntrusionBroadcastPayload
+  = | { type: 'journal', data: Parameters<typeof stageJournalIntrusion>[0] }
+    | { type: 'artistry', data: Parameters<typeof stageArtistryIntrusion>[0] }
+
+interface CaptionOverlayEvent {
+  type: 'caption-assistant'
+  segments: Array<{ text: string, color: string, isActive?: boolean }>
+}
+
+interface LegacyToolCall {
+  id?: string
+  index?: number
+  type?: string
+  toolCallId?: string
+  name?: string
+  function?: {
+    name?: string
+    arguments?: string
+  }
+}
+
+function isLegacyToolCall(value: unknown): value is LegacyToolCall {
+  return typeof value === 'object' && value !== null && ('function' in value || 'id' in value)
+}
+
+function normalizeToolCall(toolCall: ChatSlicesToolCall['toolCall']): ToolCall {
+  if (isLegacyToolCall(toolCall)) {
+    return {
+      id: toolCall.id || toolCall.toolCallId || '',
+      type: 'function',
+      function: {
+        name: toolCall.function?.name || toolCall.name || '',
+        arguments: toolCall.function?.arguments || '',
+      },
+    }
+  }
+  return {
+    id: toolCall.toolCallId,
+    type: 'function',
+    function: {
+      name: toolCall.toolName,
+      arguments: toolCall.args,
+    },
+  }
+}
+
 interface ActiveSendHandle {
   controller?: AbortController
   context: ChatStreamEventContext
-  buildingMessage: ChatAssistantMessage
+  buildingMessage: BuildingMessage
   getRawText: () => string
 }
 const activeSendHandles = new Map<string, ActiveSendHandle>()
 
-// Strategy C (HMR Async Epoch Guard): module-scope epoch bumped by the single
-// dispose handler below. Orphaned performSend loops from a superseded HMR
-// generation abort at their next shouldAbort() check instead of double-driving
-// speech/captions/history. Old closures read the OLD binding (bumped on
-// dispose); fresh generations start at 0. See
-// docs/project-hmr-resilience-architecture.md Strategies C & E.
+// Strategy C (HMR Async Epoch Guard): this module-scope epoch is bumped by the dispose
+// handler below. Orphaned performSend loops from a superseded HMR generation abort at
+// their next shouldAbort() check. Old closures keep the old binding; new generations
+// start at 0. See docs/project-hmr-resilience-architecture.md.
 let chatEpoch = 0
 
 // Strategy E: exactly ONE import.meta.hot.dispose() per module (Vite silently
@@ -206,13 +257,13 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
 
   // Cross-window intrusion staging channel
   const { data: intrusionBroadcast } = useBroadcastChannel<
-    { type: 'journal' | 'artistry', data: any },
-    { type: 'journal' | 'artistry', data: any }
+    IntrusionBroadcastPayload,
+    IntrusionBroadcastPayload
   >({ name: 'airi-intrusion-staging' })
 
-  const toolsResolver = ref<any>(null)
+  const toolsResolver = ref<StreamOptions['tools']>()
 
-  function setToolsResolver(resolver: any) {
+  function setToolsResolver(resolver: StreamOptions['tools']) {
     toolsResolver.value = resolver
   }
 
@@ -265,9 +316,9 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
         if (!handle.buildingMessage.categorization) {
           handle.buildingMessage.categorization = { speech: '', reasoning: '' }
         }
-        ;(handle.buildingMessage.categorization as any).pacingMetrics = telemetry
-        if (telemetry.ttftMs && !(handle.buildingMessage.categorization as any).reasoningDurationSec) {
-          ;(handle.buildingMessage.categorization as any).reasoningDurationSec = Number((telemetry.ttftMs / 1000).toFixed(1))
+        ;handle.buildingMessage.categorization.pacingMetrics = telemetry
+        if (telemetry.ttftMs && !handle.buildingMessage.categorization.reasoningDurationSec) {
+          ;handle.buildingMessage.categorization.reasoningDurationSec = Number((telemetry.ttftMs / 1000).toFixed(1))
         }
         break
       }
@@ -320,12 +371,12 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
 
   if (shouldListenToCaptions) {
     // Single Inter-Window IPC Listeners for real-time spoken sentence highlighting
-    const { data: captionData } = useBroadcastChannel<any, any>({ name: 'airi-caption-overlay' })
-    const { data: sessionUpdate } = useBroadcastChannel<any, any>({ name: 'airi-chat-stream' })
+    const { data: captionData } = useBroadcastChannel<CaptionOverlayEvent, CaptionOverlayEvent>({ name: 'airi-caption-overlay' })
+    const { data: sessionUpdate } = useBroadcastChannel<ChatStreamEvent, ChatStreamEvent>({ name: 'airi-chat-stream' })
 
     watch(captionData, (event) => {
       if (event?.type === 'caption-assistant') {
-        const activeSegment = event.segments.find((s: any) => s.isActive)
+        const activeSegment = event.segments.find(s => s.isActive)
         if (activeSegment) {
           activeSpokenText.value = activeSegment.text
           activeSpokenColor.value = activeSegment.color
@@ -533,7 +584,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
       })
 
       try {
-        const vlmProvider = await providersStore.getProviderInstance(visionStore.activeProvider) as any
+        const vlmProvider = await providersStore.getProviderInstance<ChatProvider>(visionStore.activeProvider)
 
         // Construct trimmed chat history message array for VLM context
         const currentMessages = chatSession.getSessionMessages(sessionId)
@@ -572,7 +623,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
         const vlmResponse = await llmStore.generate(
           visionStore.activeModel,
           vlmProvider,
-          vlmMessages as any,
+          vlmMessages as Message[],
           { vision: true },
         )
 
@@ -590,12 +641,9 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
         // Task 3: Provide explicit error traceability context
         vlmImageAnalysis = '[Visual analysis unavailable due to provider error]'
 
-        // NOTICE (KNOWLEDGE GUARD - BY DESIGN):
-        // We MUST strip image attachments here even when VLM analysis fails.
-        // Omitting images on failure is intentional: if finalAttachments retained image types,
-        // downstream logic (isVlmTurn) would observe the attachments and trigger a second,
-        // duplicate Direct VLM inference turn, causing rate-limit loops and desynchronization.
-        // Do NOT "fix" this by keeping images in finalAttachments.
+        // NOTICE: strip image attachments even when VLM analysis fails. Keeping them in
+        // finalAttachments would make downstream logic (isVlmTurn) see images and trigger
+        // a duplicate Direct VLM inference turn, causing rate-limit loops and desync.
         finalAttachments = finalAttachments.filter(a => a.type !== 'image')
       }
     }
@@ -638,7 +686,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
 
     const isForegroundSession = () => sessionId === activeSessionId.value
 
-    const buildingMessage: ChatAssistantMessage = reactive({
+    const buildingMessage: BuildingMessage = reactive({
       role: 'assistant',
       content: '',
       slices: [],
@@ -692,7 +740,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
 
     try {
       sending.value = true
-      let effectiveProvider: any = typeof options.chatProvider === 'string'
+      let effectiveProvider: ChatProvider = typeof options.chatProvider === 'string'
         ? await providersStore.getProviderInstance(options.chatProvider)
         : (options.chatProvider || await providersStore.getProviderInstance(activeProvider.value))
       let effectiveConfig = options.providerConfig
@@ -768,7 +816,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
       const autonomousTarget = activeCard.value?.extensions?.airi?.artistry?.autonomousTarget || 'user'
       if (autonomousTarget === 'user' && !options.triggerOnly) {
         const sessionMessagesForSend = chatSession.getSessionMessages(sessionId)
-        void artistryAutonomousStore.runArtistTask(sendingMessage, sessionMessagesForSend as any)
+        void artistryAutonomousStore.runArtistTask(sendingMessage, sessionMessagesForSend)
       }
       // --------------------------------
 
@@ -781,12 +829,12 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
             id: userMessageId,
           }
 
-      let inferenceMessages: any[] = []
+      let inferenceMessages: ChatHistoryItem[] = []
 
       // --- Grounding Injection ---
       // If grounding/sensors or memory is enabled, we sync and inject context payloads as system messages.
-      const groundingMessages: any[] = []
-      let retrievedSemanticMemories: any[] = []
+      const groundingMessages: GroundingMessage[] = []
+      let retrievedSemanticMemories: SemanticMemoryItem[] = []
 
       // 0. VLM Image Analysis (Forward Mode)
       // Injected unconditionally when a VLM forward hop produced a result — no toggle required.
@@ -837,7 +885,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
               const text = typeof msg.content === 'string'
                 ? msg.content
                 : Array.isArray(msg.content)
-                  ? msg.content.map((p: any) => p?.text || '').join(' ')
+                  ? msg.content.map(p => ('text' in p ? p.text : '')).join(' ')
                   : ''
               if (text.trim()) {
                 previousTurnText = text.trim()
@@ -906,7 +954,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
           inferenceMessages = nextInferenceMessages
         }
         else {
-          const nextInferenceMessages = [...sessionMessagesForSend, inferenceUserMessage]
+          const nextInferenceMessages = [...sessionMessagesForSend, inferenceUserMessage!]
           nextInferenceMessages.splice(sessionMessagesForSend.length, 0, ...budgetedGroundingMessages)
           inferenceMessages = nextInferenceMessages
         }
@@ -916,7 +964,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
           inferenceMessages = [...sessionMessagesForSend]
         }
         else {
-          inferenceMessages = [...sessionMessagesForSend, inferenceUserMessage]
+          inferenceMessages = [...sessionMessagesForSend, inferenceUserMessage!]
         }
       }
       // ----------------------------
@@ -942,10 +990,10 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
       const categorizer = createStreamingCategorizer({
         providerId: effectiveProviderId,
         onReasoningChunk: async (chunk) => {
-          if (!(buildingMessage as any).categorization) {
-            ;(buildingMessage as any).categorization = { speech: '', reasoning: '' }
+          if (!buildingMessage.categorization) {
+            ;buildingMessage.categorization = { speech: '', reasoning: '' }
           }
-          ;(buildingMessage as any).categorization.reasoning += chunk
+          ;buildingMessage.categorization.reasoning += chunk
           updateUI()
           await hooks.emitReasoningChunkHooks(chunk, streamingMessageContext)
         },
@@ -979,12 +1027,12 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
             const finalSpeech = current.speech || (cardFallback !== false && !hasToolCalls && current.reasoning
               ? current.reasoning
               : '')
-            const existingCategorization = (buildingMessage as any).categorization || {}
+            const existingCategorization = buildingMessage.categorization ?? { speech: '', reasoning: '' }
             const finalReasoning = current.reasoning && existingCategorization.reasoning && !existingCategorization.reasoning.includes(current.reasoning)
               ? `${existingCategorization.reasoning}\n\n${current.reasoning}`
               : (current.reasoning || existingCategorization.reasoning || '')
 
-            ;(buildingMessage as any).categorization = {
+            buildingMessage.categorization = {
               ...existingCategorization,
               speech: finalSpeech,
               reasoning: finalReasoning,
@@ -1018,50 +1066,48 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
               return
 
             if (ctx.data.type === 'tool-call') {
-              ;(buildingMessage.slices as any).push({
+              buildingMessage.slices.push({
                 ...ctx.data,
                 state: 'executing',
               })
               updateUI()
 
               // Manuel execution for bridged tool calls
-              if ((ctx.data as any).bridged) {
-                const toolCall = (ctx.data as any).toolCall
+              if (ctx.data.bridged) {
+                const toolCall = ctx.data.toolCall as LegacyToolCall
                 const resolvedTools = typeof options.tools === 'function'
                   ? await options.tools()
                   : options.tools
-                const tool = resolvedTools?.find(t => (t.function?.name || (t as any).name) === toolCall.function.name)
+                const tool = resolvedTools?.find(t => (t.function?.name || (t as Tool & { name?: string }).name) === toolCall.function?.name)
 
-                if (tool && (tool as any).execute) {
-                  chatLog(`Manually executing bridged tool: ${toolCall.function.name}`)
+                if (tool) {
+                  chatLog(`Manually executing bridged tool: ${toolCall.function?.name}`)
                   try {
-                    const parsedArgs = tryParseLenientJson(toolCall.function.arguments)
-                    const result = await (tool as any).execute(parsedArgs)
+                    const parsedArgs = tryParseLenientJson(toolCall.function?.arguments || '')
+                    const result = await (tool as Tool & { execute: (input: unknown) => unknown }).execute(parsedArgs)
                     toolCallQueue.enqueue({
                       type: 'tool-call-result',
-                      id: toolCall.id,
-                      result: (typeof result === 'string'
+                      id: toolCall.id || '',
+                      result: typeof result === 'string'
                         ? result
-                        : JSON.stringify(result)) as any,
+                        : JSON.stringify(result),
                     })
                   }
                   catch (err) {
-                    console.error(`[ChatDebug] Bridged tool execution failed: ${toolCall.function.name}`, err)
+                    console.error(`[ChatDebug] Bridged tool execution failed: ${toolCall.function?.name}`, err)
                     toolCallQueue.enqueue({
                       type: 'tool-call-result',
-                      id: toolCall.id,
-                      result: `Execution failed: ${err instanceof Error
-                        ? err.message
-                        : String(err)}`,
+                      id: toolCall.id || '',
+                      result: `Execution failed: ${errorMessageFrom(err) ?? (String(err))}`,
                     })
                   }
                 }
                 else {
-                  debug(`[ChatDebug] Tool not found or not executable: ${toolCall.function.name}`)
+                  debug(`[ChatDebug] Tool not found or not executable: ${toolCall.function?.name}`)
                   toolCallQueue.enqueue({
                     type: 'tool-call-result',
-                    id: toolCall.id,
-                    result: `Error: Tool "${toolCall.function.name}" not found or not executable.`,
+                    id: toolCall.id || '',
+                    result: `Error: Tool "${toolCall.function?.name}" not found or not executable.`,
                   })
                 }
               }
@@ -1070,13 +1116,13 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
             }
 
             if (ctx.data.type === 'tool-call-result') {
-              const resultData = ctx.data as any
+              const resultData = ctx.data
               buildingMessage.tool_results.push(resultData)
 
-              const slice = buildingMessage.slices.find((s: any) => {
+              const slice = buildingMessage.slices.find((s) => {
                 if (s.type !== 'tool-call')
                   return false
-                const tc = s.toolCall as any
+                const tc = s.toolCall as LegacyToolCall
                 return tc.id === resultData.id || tc.toolCallId === resultData.id
               })
               if (slice && slice.type === 'tool-call') {
@@ -1085,7 +1131,8 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
                 slice.result = ctx.data.result
 
                 // Log tool execution to Event Ledger
-                const toolName = (slice.toolCall as any)?.function?.name || (slice.toolCall as any)?.name || 'tool'
+                const toolCall = slice.toolCall as LegacyToolCall
+                const toolName = toolCall.function?.name || toolCall.name || 'tool'
                 const rawResultStr = typeof ctx.data.result === 'string'
                   ? ctx.data.result
                   : JSON.stringify(ctx.data.result || '')
@@ -1135,7 +1182,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
         const resolvedTools = typeof options.tools === 'function'
           ? await options.tools()
           : options.tools
-        const tool = resolvedTools?.find(t => (t.function?.name || (t as any).name) === toolName)
+        const tool = resolvedTools?.find(t => (t.function?.name || (t as Tool & { name?: string }).name) === toolName)
 
         if (!tool) {
           chatLog(`[ChatDebug] Marker found but tool not executable/found in this context: ${toolName}`)
@@ -1147,17 +1194,24 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
           const args = parseBridgeArguments(argumentsText)
 
           if (Object.keys(args).length > 0) {
+            const bridgeToolCallId = `bridge-${nanoid()}`
+            const bridgeToolArguments = JSON.stringify(args)
+            const bridgeToolCall: ChatSlicesToolCall['toolCall'] & LegacyToolCall = {
+              id: bridgeToolCallId,
+              index: 0,
+              type: 'function',
+              function: {
+                name: toolName,
+                arguments: bridgeToolArguments,
+              },
+              args: bridgeToolArguments,
+              toolCallId: bridgeToolCallId,
+              toolCallType: 'function',
+              toolName,
+            }
             toolCallQueue.enqueue({
               type: 'tool-call',
-              toolCall: {
-                id: `bridge-${nanoid()}`,
-                index: 0,
-                type: 'function',
-                function: {
-                  name: toolName,
-                  arguments: JSON.stringify(args),
-                },
-              } as any,
+              toolCall: bridgeToolCall,
               bridged: true,
             })
 
@@ -1174,7 +1228,12 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
       }
 
       let turnRawContent = ''
-      const bridgedTurnsHistory: { content: string, rawContent?: string, tool_calls?: any[], tool_results: any[] }[] = []
+      const bridgedTurnsHistory: Array<{
+        content: string
+        rawContent?: string
+        tool_calls?: ToolCall[]
+        tool_results: Array<{ id: string, result?: string | CommonContentPart[] }>
+      }> = []
 
       while (bridgedSteps < 5) {
         bridgedSteps++
@@ -1246,12 +1305,12 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
               reasoningFallback: cardFallback !== false && !hasToolCalls,
             })
 
-            const existingCategorization = (buildingMessage as any).categorization || {}
+            const existingCategorization = buildingMessage.categorization ?? { speech: '', reasoning: '' }
             const finalReasoning = finalCategorization.reasoning && existingCategorization.reasoning && !existingCategorization.reasoning.includes(finalCategorization.reasoning)
               ? `${existingCategorization.reasoning}\n\n${finalCategorization.reasoning}`
               : (finalCategorization.reasoning || existingCategorization.reasoning || '')
 
-            ;(buildingMessage as any).categorization = {
+            buildingMessage.categorization = {
               ...existingCategorization,
               speech: finalCategorization.speech,
               reasoning: finalReasoning,
@@ -1272,7 +1331,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
         let isCheckingNoReply = true
 
         // Reconstruct messages for this turn using the segmented bridgedTurnsHistory.
-        const cleanMessageContent = (content: any): any => {
+        const cleanMessageContent = (content: unknown): unknown => {
           if (typeof content === 'string') {
             // Regex to find markdown image patterns: ![Title](url)
             return content.replace(/!\[([^\]]*)\]\([^)]+\)/g, (_, title) => {
@@ -1293,7 +1352,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
           return content
         }
 
-        let newMessages = inferenceMessages.map((msg: any) => {
+        let newMessages = inferenceMessages.map((msg) => {
           const { context: _context, id: _id, createdAt: _createdAt, ...withoutContext } = msg
           const rawMessage = toRaw(withoutContext)
 
@@ -1333,7 +1392,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
           }
         }
 
-        const getMsgStringContent = (content: any): string => {
+        const getMsgStringContent = (content: unknown): string => {
           if (typeof content === 'string')
             return content
           if (Array.isArray(content)) {
@@ -1389,7 +1448,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
           const datingSim = (await import('@proj-airi/stage-ui/stores/dating-sim')).useDatingSimStore()
           if (datingSim.enabled && datingSim.settings?.gameMode === 'goal_driven') {
             const msgs = chatSession.messages || []
-            const turns = msgs.filter((m: any) => m.role === 'assistant').length
+            const turns = msgs.filter(m => m.role === 'assistant').length
             climaxPrompt = formatClimaxPrompt({
               enabled: datingSim.enabled,
               gameMode: datingSim.settings?.gameMode,
@@ -1533,7 +1592,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
         }
 
         // Evaluate Decoupled Two-Hop Cognition Pipeline
-        const airiExt = activeCard.value?.extensions?.airi as any
+        const airiExt = activeCard.value?.extensions?.airi
         const cognitionConfig = airiExt?.modules?.cognition ?? airiExt?.cognition
         const isCognitionEnabled = cognitionConfig?.enabled
           ?? (airiExt?.firstHopProcessor === 'nan0' || airiExt?.firstHopProcessor === 'local_nan0')
@@ -1562,7 +1621,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
                       : '')
 
                 const userProfileStore = useSettingsUserProfile()
-                const cardAnchor = (activeCard.value as any)?.extensions?.airi?.cognition?.affect?.companionAnchorOverride?.trim()
+                const cardAnchor = activeCard.value?.extensions?.airi?.cognition?.affect?.companionAnchorOverride?.trim()
                 const globalName = userProfileStore.name?.trim()
                 const effectiveOwnerName = cardAnchor || globalName || 'User'
 
@@ -1577,23 +1636,23 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
                   metadata: {
                     sessionId,
                     messageId: userMessageId,
-                    cardId: (activeCard.value as any)?.id || activeCardId.value,
+                    cardId: activeCard.value?.id || activeCardId.value,
                     pendingDreamMood: dreamState?.pendingDreamMood,
                   },
                 }
 
                 const mappedFacts = retrievedSemanticMemories.map(res => ({
-                  source: (res as any).isKgClaim
+                  source: res.isKgClaim
                     ? 'entity_ledger' as const
-                    : (res as any).kind === 'stmm_summary'
-                        ? 'stmm' as const
-                        : 'journal' as const,
+                    : res.kind === 'stmm_summary'
+                      ? 'stmm' as const
+                      : 'journal' as const,
                   title: res.title,
                   content: res.content,
                   relevance: res.score,
-                  subject: (res as any).subject,
-                  predicate: (res as any).predicate,
-                  object: (res as any).object,
+                  subject: res.subject,
+                  predicate: res.predicate,
+                  object: res.object,
                   date: res.createdAt
                     ? new Date(res.createdAt).toISOString()
                     : undefined,
@@ -1644,7 +1703,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
                         content: 'NO_REPLY',
                         rawContent: 'NO_REPLY',
                         slices: [],
-                      } as any,
+                      },
                     ])
                   }
 
@@ -1674,8 +1733,8 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
               }
               else {
                 // Pass-through proxy/default instructions
-                const firstHopProvider = await providersStore.getProviderInstance(firstHopProviderId)
-                const firstHopSystemPrompt = cognitionConfig.outputGuidance || `[COGNITIVE PROCESSOR]
+                const firstHopProvider = await providersStore.getProviderInstance<ChatProvider>(firstHopProviderId)
+                const firstHopSystemPrompt = cognitionConfig?.outputGuidance || `[COGNITIVE PROCESSOR]
 You are the inner thoughts, attention processor, and emotional monologue generator for the character.
 Analyze the conversation history and the latest user message. Generate a concise inner monologue detailing your emotional state, attention highlights, memories to fetch, and immediate conversational directives.
 Format your output as a raw thought log.`
@@ -1687,7 +1746,7 @@ Format your output as a raw thought log.`
 
                 const firstHopResponse = await llmStore.generate(
                   firstHopModelId,
-                  firstHopProvider as any,
+                  firstHopProvider,
                   firstHopMessages as Message[],
                   {
                     headers,
@@ -1803,7 +1862,7 @@ Format your output as a raw thought log.`
                 fullText += healedText
                 rawFullText += healedText
                 turnRawContent += healedText
-                ;(window as any).electron?.ipcRenderer?.send('llm-raw-output', {
+                window.electron?.ipcRenderer?.send('llm-raw-output', {
                   type: 'delta',
                   text: healedText,
                   sessionId,
@@ -1832,18 +1891,18 @@ Format your output as a raw thought log.`
               }
               case 'reasoning-delta': {
                 const healedText = healMozibake(event.text)
-                if (!(buildingMessage as any).categorization) {
-                  ;(buildingMessage as any).categorization = { speech: '', reasoning: '' }
+                if (!buildingMessage.categorization) {
+                  ;buildingMessage.categorization = { speech: '', reasoning: '' }
                 }
-                ;(buildingMessage as any).categorization.reasoning += healedText
+                ;buildingMessage.categorization.reasoning += healedText
                 updateUI()
                 categorizer.consumeReasoning(healedText)
                 await hooks.emitReasoningChunkHooks(healedText, streamingMessageContext)
                 break
               }
               case 'finish':
-                chatLog('Stream finished. Reason:', (event as any).finishReason, 'rawFullText length:', rawFullText.length)
-                ;(window as any).electron?.ipcRenderer?.send('llm-raw-output', {
+                chatLog('Stream finished. Reason:', event.finishReason, 'rawFullText length:', rawFullText.length)
+                window.electron?.ipcRenderer?.send('llm-raw-output', {
                   type: 'full',
                   text: rawFullText,
                   sessionId,
@@ -1923,8 +1982,8 @@ Format your output as a raw thought log.`
           content: turnSpeechContent,
           rawContent: turnRawContent,
           tool_calls: buildingMessage.slices
-            .filter(s => s.type === 'tool-call' && currentTurnResults.some(r => r.id === (s as any).toolCall?.id))
-            .map(s => (s as any).toolCall),
+            .filter((s): s is ChatSlicesToolCall => s.type === 'tool-call' && currentTurnResults.some(r => r.id === normalizeToolCall(s.toolCall).id))
+            .map(s => normalizeToolCall(s.toolCall)),
           tool_results: [...currentTurnResults],
         })
 
@@ -1944,15 +2003,15 @@ Format your output as a raw thought log.`
       const speechText = typeof buildingMessage.content === 'string'
         ? buildingMessage.content
         : ''
-      if (!speechText.trim() && (buildingMessage as any).categorization?.reasoning?.trim() && fallbackActive) {
-        const fallbackText = (buildingMessage as any).categorization.reasoning
+      if (!speechText.trim() && buildingMessage.categorization?.reasoning?.trim() && fallbackActive) {
+        const fallbackText = buildingMessage.categorization.reasoning
         buildingMessage.content = fallbackText
         fullText = fallbackText
         rawFullText = fallbackText
-        if (!(buildingMessage as any).categorization) {
-          ;(buildingMessage as any).categorization = { speech: '', reasoning: '' }
+        if (!buildingMessage.categorization) {
+          ;buildingMessage.categorization = { speech: '', reasoning: '' }
         }
-        ;(buildingMessage as any).categorization.speech = fallbackText
+        ;buildingMessage.categorization.speech = fallbackText
 
         // Check if there is no text slice to display, and add one if missing
         const textSlice = buildingMessage.slices.find(s => s.type === 'text')
@@ -1981,7 +2040,7 @@ Format your output as a raw thought log.`
               content: 'NO_REPLY',
               rawContent: 'NO_REPLY',
               slices: [],
-            } as any,
+            },
           ])
         }
 
@@ -2000,7 +2059,7 @@ Format your output as a raw thought log.`
 
       // Check if we have any meaningful content to persist
       const hasSlices = buildingMessage.slices.length > 0
-      const hasReasoning = !!(buildingMessage as any).categorization?.reasoning?.trim()
+      const hasReasoning = !!buildingMessage.categorization?.reasoning?.trim()
       const hasRawOutput = !!rawFullText?.trim()
 
       if (!isStaleGeneration() && (hasSlices || hasReasoning || hasRawOutput)) {
@@ -2009,15 +2068,15 @@ Format your output as a raw thought log.`
         // the tokens. This prevents behavioral drift where the model stops using tokens
         // because it never sees them in its own history.
         if (latestPacingTelemetry.value?.turnId === buildingMessage.id) {
-          if (!(buildingMessage as any).categorization) {
-            ;(buildingMessage as any).categorization = { speech: '', reasoning: '' }
+          if (!buildingMessage.categorization) {
+            ;buildingMessage.categorization = { speech: '', reasoning: '' }
           }
-          ;(buildingMessage as any).categorization.pacingMetrics = latestPacingTelemetry.value
-          if (latestPacingTelemetry.value.ttftMs && !(buildingMessage as any).categorization.reasoningDurationSec) {
-            ;(buildingMessage as any).categorization.reasoningDurationSec = Number((latestPacingTelemetry.value.ttftMs / 1000).toFixed(1))
+          ;buildingMessage.categorization.pacingMetrics = latestPacingTelemetry.value
+          if (latestPacingTelemetry.value.ttftMs && !buildingMessage.categorization.reasoningDurationSec) {
+            ;buildingMessage.categorization.reasoningDurationSec = Number((latestPacingTelemetry.value.ttftMs / 1000).toFixed(1))
           }
         }
-        ;(buildingMessage as any).rawContent = rawFullText
+        ;buildingMessage.rawContent = rawFullText
         console.info('[Chat:rawContent]', rawFullText)
         const currentMessages = chatSession.getSessionMessages(sessionId)
         chatSession.setSessionMessages(sessionId, [
@@ -2045,7 +2104,7 @@ Format your output as a raw thought log.`
 
         if (hasDreamLease && activeCard.value) {
           const currentDreamState = activeCard.value.extensions?.airi?.dreamState
-          void airiCardStore.updateCard((activeCard.value as any).id, {
+          void airiCardStore.updateCard(activeCard.value.id || activeCardId.value, {
             ...toRaw(activeCard.value),
             extensions: {
               ...activeCard.value.extensions,
@@ -2104,7 +2163,7 @@ Format your output as a raw thought log.`
       // --- AUTONOMOUS ARTISTRY HOOK (ASSISTANT-CENTRIC) ---
       const artistry = activeCard.value?.extensions?.airi?.artistry
       if (artistry?.autonomousEnabled && artistry?.autonomousTarget === 'assistant') {
-        void artistryAutonomousStore.runArtistTask(fullText, sessionMessagesForSend as any)
+        void artistryAutonomousStore.runArtistTask(fullText, sessionMessagesForSend)
       }
       // ---------------------------------------------------
 
@@ -2118,14 +2177,12 @@ Format your output as a raw thought log.`
         }
       }
     }
-    catch (error: any) {
+    catch (error: unknown) {
       if (activeNan0PreparedTurn) {
         void useNan0Store().failTurn({
           turnId: activeNan0PreparedTurn.turnId,
           thoughtId: activeNan0PreparedTurn.thoughtId,
-          error: error instanceof Error
-            ? error.message
-            : String(error || 'Turn generation aborted'),
+          error: errorMessageFrom(error) ?? (String(error || 'Turn generation aborted')),
           timestamp: Date.now(),
         }).catch((err) => {
           console.error('[Cognition] Failed to record Nan0 turn failure:', err)
@@ -2147,7 +2204,7 @@ Format your output as a raw thought log.`
           commitIntrusions(turnLeaseId)
           if (hasDreamLease && activeCard.value) {
             const currentDreamState = activeCard.value.extensions?.airi?.dreamState
-            void airiCardStore.updateCard((activeCard.value as any).id, {
+            void airiCardStore.updateCard(activeCard.value.id || activeCardId.value, {
               ...toRaw(activeCard.value),
               extensions: {
                 ...activeCard.value.extensions,
@@ -2210,10 +2267,10 @@ Format your output as a raw thought log.`
           output: {
             ...buildingMessage,
             error: { message: errorMessage, detail: technicalDetail },
-          } as any,
+          },
           outputText: String(buildingMessage.content || ''),
           toolCalls: [],
-        } as any, streamingMessageContext)
+        }, streamingMessageContext)
       }
       catch (hookErr) {
         console.error('Error in turn-complete hooks (error path):', hookErr)
@@ -2358,7 +2415,7 @@ Format your output as a raw thought log.`
       isSpeaking.value = false
       await hooks.emitGenerationStoppedHooks({
         session: { id: sessionId },
-      } as any)
+      })
       return
     }
 
@@ -2376,11 +2433,12 @@ Format your output as a raw thought log.`
       const rawText = handle.getRawText()
       console.info('[Chat:rawContent] (aborted)', rawText)
       const currentMessages = chatSession.getSessionMessages(sessionId)
+      const abortedMessage: ChatHistoryItem & { aborted: boolean } = { ...partialMessage, rawContent: rawText, aborted: true }
       chatSession.setSessionMessages(sessionId, [
         ...currentMessages,
         // NOTICE: keep rawContent (including orchestration tokens streamed so far) for the
         // same token-retention reason as the normal persist path.
-        { ...partialMessage, rawContent: rawText, aborted: true } as any,
+        abortedMessage,
       ])
     }
 

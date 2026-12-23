@@ -16,7 +16,9 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 const text = ref(props.initText)
 const highlightedClusterIndex = ref(-1)
 
-const segments = computed(() => [...segmenter.segment(text.value)])
+const segments = computed(() => [
+  ...segmenter.segment(text.value),
+])
 
 function enterAnimator(e: Element, done: () => void) {
   return animate(e, {
@@ -43,7 +45,7 @@ function leaveAnimator(e: Element, done: () => void) {
   <div class="w-full" grid="~ cols-[auto] md:cols-[min-content_auto]" overflow-hidden rounded-lg>
     <div
       bg="primary/5"
-      flex="~ items-center justify-start md:justify-end"
+      flex="~ justify-start items-center md:justify-end"
       p="2 md:e-0" text-sm font-semibold
     >
       {{ lang === 'zh-Hans' ? '文本' : 'Text' }}
@@ -54,12 +56,12 @@ function leaveAnimator(e: Element, done: () => void) {
 
     <div
       whitespace-nowrap bg="primary/10"
-      flex="~ items-center justify-start md:justify-end"
+      flex="~ justify-start items-center md:justify-end"
       p="2 md:e-0" text-sm font-semibold
     >
       {{ lang === 'zh-Hans' ? '字素簇' : 'Grapheme clusters' }}
     </div>
-    <div bg="primary/10" flex="~ row gap-2 wrap" p-2>
+    <div bg="primary/10" flex="~ row wrap gap-2" p-2>
       <TransitionGroup
         :css="false"
         @enter="enterAnimator"
@@ -79,12 +81,12 @@ function leaveAnimator(e: Element, done: () => void) {
 
     <div
       whitespace-nowrap bg="primary/15"
-      flex="~ items-center justify-start md:justify-end"
+      flex="~ justify-start items-center md:justify-end"
       p="2 md:e-0" text-sm font-semibold
     >
       {{ lang === 'zh-Hans' ? '字符' : 'Characters' }}
     </div>
-    <div bg="primary/15" flex="~ row gap-2 wrap" p-2>
+    <div bg="primary/15" flex="~ row wrap gap-2" p-2>
       <TransitionGroup
         :css="false"
         @enter="enterAnimator"

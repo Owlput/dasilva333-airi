@@ -85,14 +85,18 @@ export function parseVRMActToken(token: string): VRMActToken | undefined {
 
     if (verb === 'intensity') {
       const parsed = Number.parseFloat(value)
-      intensity = Number.isFinite(parsed) ? normalizeIntensity(parsed) : undefined
+      intensity = Number.isFinite(parsed)
+        ? normalizeIntensity(parsed)
+        : undefined
       continue
     }
 
     if (verb === 'duration') {
       const parsed = Number.parseFloat(value)
       // Seconds, and a negative one is a typo rather than an instruction to hold backwards.
-      durationSeconds = Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+      durationSeconds = Number.isFinite(parsed) && parsed >= 0
+        ? parsed
+        : undefined
       continue
     }
 
@@ -105,7 +109,11 @@ export function parseVRMActToken(token: string): VRMActToken | undefined {
 
   return {
     actions,
-    ...(intensity === undefined ? {} : { intensity }),
-    ...(durationSeconds === undefined ? {} : { durationMs: durationSeconds * 1000 }),
+    ...(intensity === undefined
+      ? {}
+      : { intensity }),
+    ...(durationSeconds === undefined
+      ? {}
+      : { durationMs: durationSeconds * 1000 }),
   }
 }

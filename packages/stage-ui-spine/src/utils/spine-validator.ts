@@ -48,7 +48,12 @@ export async function validateSpineZip(file: File): Promise<SpineValidationRepor
     const atlasCandidates = files.filter(name => /\.atlas(?:\.txt)?$/i.test(name))
     if (atlasCandidates.length === 0) {
       errors.push('No texture atlas (`.atlas` or `.atlas.txt`) found in the ZIP. A Spine export must include one.')
-      return { status: 'INVALID', errors, warnings, detected }
+      return {
+        status: 'INVALID',
+        errors,
+        warnings,
+        detected,
+      }
     }
     if (atlasCandidates.length > 1)
       warnings.push(`Multiple atlas files detected (${atlasCandidates.length}). The import will pick the one paired with a same-named skeleton.`)
@@ -58,7 +63,12 @@ export async function validateSpineZip(file: File): Promise<SpineValidationRepor
 
     if (skelCandidates.length === 0 && jsonCandidates.length === 0) {
       errors.push('No skeleton (`.skel` or `.json`) found in the ZIP.')
-      return { status: 'INVALID', errors, warnings, detected }
+      return {
+        status: 'INVALID',
+        errors,
+        warnings,
+        detected,
+      }
     }
 
     detected.atlasPath = atlasCandidates[0]
@@ -74,14 +84,29 @@ export async function validateSpineZip(file: File): Promise<SpineValidationRepor
     const textures = files.filter(name => /\.(?:png|webp|jpg|jpeg)$/i.test(name))
     if (textures.length === 0) {
       errors.push('No texture pages (`.png`/`.webp`/`.jpg`) found in the ZIP.')
-      return { status: 'INVALID', errors, warnings, detected }
+      return {
+        status: 'INVALID',
+        errors,
+        warnings,
+        detected,
+      }
     }
     detected.texturePaths = textures
   }
   catch (err) {
     errors.push(`Failed to read ZIP: ${errorMessageFrom(err) ?? 'Unknown error'}`)
-    return { status: 'INVALID', errors, warnings, detected }
+    return {
+      status: 'INVALID',
+      errors,
+      warnings,
+      detected,
+    }
   }
 
-  return { status: 'VALID', errors, warnings, detected }
+  return {
+    status: 'VALID',
+    errors,
+    warnings,
+    detected,
+  }
 }

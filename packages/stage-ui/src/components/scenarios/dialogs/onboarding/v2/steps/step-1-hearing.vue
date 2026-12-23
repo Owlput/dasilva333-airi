@@ -3,6 +3,7 @@ import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
 
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import { WHISPER_MODELS } from '@proj-airi/inference-sdk/constants'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
@@ -414,9 +415,7 @@ async function startTest() {
     }
   }
   catch (err) {
-    testError.value = err instanceof Error
-      ? err.message
-      : String(err)
+    testError.value = errorMessageFrom(err) ?? (String(err))
     verification.value = 'idle'
     testStatusMessage.value = ''
     isTesting.value = false

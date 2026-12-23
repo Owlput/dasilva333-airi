@@ -10,7 +10,7 @@ import { Screen } from '@proj-airi/ui'
   >
     <Variant id="default" title="Default">
       <div p="2">
-        <div w="100" h="100" outline="offset-1 1 red solid">
+        <div w="100" h="100" outline="1 red offset-1 solid">
           <Screen v-slot="{ width, height }">
             {{ `Screen size: ${width}x${height}` }}
           </Screen>

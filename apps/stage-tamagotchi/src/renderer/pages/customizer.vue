@@ -144,10 +144,15 @@ function onStripMouseUp() {
     const activeList = [...activeButtons.value]
     const [draggedItem] = activeList.splice(from, 1)
     // Adjust target index since we removed one item before it
-    const adjustedTo = from < to ? to - 1 : to
+    const adjustedTo = from < to
+      ? to - 1
+      : to
     activeList.splice(adjustedTo, 0, draggedItem)
     const disabledList = buttons.value.filter(btn => !btn.enabled)
-    buttons.value = [...activeList, ...disabledList]
+    buttons.value = [
+      ...activeList,
+      ...disabledList,
+    ]
   }
   stripDragIndex.value = null
   stripInsertAt.value = null
@@ -159,15 +164,21 @@ function onStripMouseUp() {
 function resetOrderOnly() {
   const orderMap = new Map(DEFAULT_ORDER.map((id, index) => [id, index]))
   const sorted = [...buttons.value].sort((a, b) => {
-    const aIndex = orderMap.has(a.id) ? orderMap.get(a.id)! : 9999
-    const bIndex = orderMap.has(b.id) ? orderMap.get(b.id)! : 9999
+    const aIndex = orderMap.has(a.id)
+      ? orderMap.get(a.id)!
+      : 9999
+    const bIndex = orderMap.has(b.id)
+      ? orderMap.get(b.id)!
+      : 9999
     return aIndex - bIndex
   })
   buttons.value = sorted
 }
 
 function disableButton(id: string) {
-  buttons.value = buttons.value.map(b => b.id === id ? { ...b, enabled: false } : b)
+  buttons.value = buttons.value.map(b => b.id === id
+    ? { ...b, enabled: false }
+    : b)
 }
 
 const toggleCustomizerVisibility = useElectronEventaInvoke(electronCustomizerToggleVisibility)
@@ -180,13 +191,19 @@ function getButtonIcon(btnId: string, defaultIcon: string): string {
     return 'i-ph:crosshair-bold'
   }
   if (btnId === 'theme-mode') {
-    return colorMode.value === 'light' ? 'i-solar:moon-linear' : 'i-solar:sun-linear'
+    return colorMode.value === 'light'
+      ? 'i-solar:moon-linear'
+      : 'i-solar:sun-linear'
   }
   if (btnId === 'caption-docking') {
-    return settingsStore.captionDocking === 'top' ? 'i-solar:align-top-line-duotone' : 'i-solar:align-bottom-line-duotone'
+    return settingsStore.captionDocking === 'top'
+      ? 'i-solar:align-top-line-duotone'
+      : 'i-solar:align-bottom-line-duotone'
   }
   if (btnId === 'caption-layout-mode') {
-    return settingsStore.captionLayoutMode === 'multi' ? 'i-solar:layers-linear' : 'i-solar:window-frame-linear'
+    return settingsStore.captionLayoutMode === 'multi'
+      ? 'i-solar:layers-linear'
+      : 'i-solar:window-frame-linear'
   }
   return defaultIcon
 }
@@ -286,7 +303,9 @@ function isUnboundToggleActive(itemId: string): boolean {
 function toggleUnboundState(itemId: string) {
   // Dispatch the action event locally
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('control-strip:action', { detail: { action: itemId } }))
+    window.dispatchEvent(new CustomEvent('control-strip:action', {
+      detail: { action: itemId },
+    }))
   }
   postControlStripAction(itemId)
 }
@@ -340,18 +359,23 @@ function toggleItemOnStrip(itemId: string) {
   const idx = buttons.value.findIndex(b => b.id === itemId)
   if (idx !== -1) {
     buttons.value = buttons.value.map((btn, i) =>
-      i === idx ? { ...btn, enabled: !btn.enabled } : btn,
+      i === idx
+        ? { ...btn, enabled: !btn.enabled }
+        : btn,
     )
   }
   else {
     const catalogItem = CUSTOMIZER_CATALOG.flatMap(g => g.items).find(i => i.id === itemId)
     if (catalogItem) {
-      buttons.value = [...buttons.value, {
-        id: catalogItem.id,
-        enabled: true,
-        label: catalogItem.label,
-        icon: catalogItem.icon,
-      }]
+      buttons.value = [
+        ...buttons.value,
+        {
+          id: catalogItem.id,
+          enabled: true,
+          label: catalogItem.label,
+          icon: catalogItem.icon,
+        },
+      ]
     }
   }
 }
@@ -360,7 +384,9 @@ function toggleItemOnStrip(itemId: string) {
 function handleAction(actionId: string) {
   console.info(`[Control Customizer] Triggering action direct dispatch: "${actionId}"`)
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('control-strip:action', { detail: { action: actionId } }))
+    window.dispatchEvent(new CustomEvent('control-strip:action', {
+      detail: { action: actionId },
+    }))
   }
   postControlStripAction(actionId)
 }
@@ -379,7 +405,7 @@ function resetStats() {
 
 onMounted(() => {
   if (window.electron?.ipcRenderer) {
-    const handleSetGroup = (_event: any, group: string) => {
+    const handleSetGroup = (_event: unknown, group: string) => {
       if (CUSTOMIZER_CATALOG.some(g => g.id === group)) {
         activeGroupId.value = group
       }
@@ -439,13 +465,13 @@ function getNewYorkDateInfo(timestamp: number) {
   }
 }
 
-function getMessageTokens(message: any) {
+function getMessageTokens(message: unknown) {
   if (typeof message.content === 'string') {
     return estimateTokens(message.content)
   }
   if (Array.isArray(message.content)) {
     const textOnly = message.content
-      .map((part: any) => {
+      .map((part: unknown) => {
         if (typeof part === 'string')
           return part
         if (part && typeof part === 'object' && 'text' in part && !('image_url' in part))
@@ -546,7 +572,9 @@ async function generateReport() {
             }
 
             const info = getNewYorkDateInfo(msgTime)
-            const label = timeSlice.value === 'day' ? info.dayStr : info.hourStr
+            const label = timeSlice.value === 'day'
+              ? info.dayStr
+              : info.hourStr
 
             if (label in timeSeriesMap) {
               const tokens = getMessageTokens(msg)
@@ -601,12 +629,16 @@ const chartSvgPath = computed(() => {
   const len = vals.length
 
   const points = vals.map((val, idx) => {
-    const x = len > 1 ? (idx / (len - 1)) * 100 : 50
+    const x = len > 1
+      ? (idx / (len - 1)) * 100
+      : 50
     const y = 90 - (val / max) * 80
     return { x, y }
   })
 
-  return points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ')
+  return points.map((p, i) => `${i === 0
+    ? 'M'
+    : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ')
 })
 
 const chartAreaPath = computed(() => {
@@ -614,7 +646,9 @@ const chartAreaPath = computed(() => {
   if (!linePath || !reportData.value)
     return ''
   const len = reportData.value.timeSeries.length
-  const lastX = len > 1 ? 100 : 50
+  const lastX = len > 1
+    ? 100
+    : 50
   return `${linePath} L ${lastX} 90 L 0 90 Z`
 })
 
@@ -626,7 +660,9 @@ const chartTicks = computed(() => {
   if (len <= 7) {
     return series.map((d, i) => {
       const cleanLabel = formatTickLabel(d.label)
-      const leftVal = len > 1 ? (i / (len - 1)) * 100 : 50
+      const leftVal = len > 1
+        ? (i / (len - 1)) * 100
+        : 50
       return { label: cleanLabel, left: `${leftVal}%` }
     })
   }

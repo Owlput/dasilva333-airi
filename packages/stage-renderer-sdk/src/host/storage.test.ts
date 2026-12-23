@@ -21,7 +21,9 @@ function createRecorder() {
     },
     async getBytes(key) {
       const value = map.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key, bytes) {
       map.set(key, bytes)
@@ -30,7 +32,9 @@ function createRecorder() {
       map.delete(key)
     },
     async keys(prefix = '') {
-      return [...map.keys()].filter(key => key.startsWith(prefix)).sort()
+      return [
+        ...map.keys(),
+      ].filter(key => key.startsWith(prefix)).sort()
     },
   }
   return { map, port }
@@ -62,7 +66,9 @@ describe('driver storage namespaces', () => {
     expect(await beta.keys()).toEqual(['b.one'])
 
     // The primitives hold the composed path, so the driver never named it.
-    expect([...map.keys()].sort()).toEqual([
+    expect([
+      ...map.keys(),
+    ].sort()).toEqual([
       `${driverStoragePrefix(ALPHA)}a.one`,
       `${driverStoragePrefix(ALPHA)}a.two`,
       `${driverStoragePrefix(BETA)}b.one`,
@@ -78,7 +84,9 @@ describe('driver storage namespaces', () => {
     expect(driverStorageRoot(ALPHA)).toBe(`airi-driver.${ALPHA}`)
     expect(driverStoragePrefix(ALPHA)).toBe(`airi-driver.${ALPHA}.`)
     // Nothing leading, trailing or doubled: a namespace is never empty.
-    expect([...map.keys()]).toEqual([`airi-driver.${ALPHA}.settings`])
+    expect([
+      ...map.keys(),
+    ]).toEqual([`airi-driver.${ALPHA}.settings`])
     for (const key of map.keys()) {
       expect(key).not.toContain('/')
       expect(key.split('.')).not.toContain('')
@@ -94,7 +102,9 @@ describe('driver storage namespaces', () => {
 
     expect(await alpha.get('settings')).toBe(true)
     expect(await alpha.get('volume')).toBe(0.5)
-    expect([...map.keys()].sort()).toEqual([
+    expect([
+      ...map.keys(),
+    ].sort()).toEqual([
       `${driverStoragePrefix(ALPHA)}settings`,
       `${driverStoragePrefix(ALPHA)}volume`,
     ])
@@ -156,7 +166,9 @@ describe('driver storage namespaces', () => {
     const written = alpha.set('settings', { scale: 1.5 })
 
     // The watcher hears the write now; the promise is the durability boundary.
-    expect(seen).toEqual([{ scale: 1.5 }])
+    expect(seen).toEqual([
+      { scale: 1.5 },
+    ])
     await written
     expect(map.get(`${driverStoragePrefix(ALPHA)}settings`)).toEqual({ scale: 1.5 })
     expect(await alpha.get('settings')).toEqual({ scale: 1.5 })

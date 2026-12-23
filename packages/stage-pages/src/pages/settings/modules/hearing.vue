@@ -3,6 +3,7 @@ import type { MicToggleHotkey } from '@proj-airi/stage-shared/shortcuts'
 
 import workletUrl from '@proj-airi/vad/process.worklet?worker&url'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useAudioAnalyzer, useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import {
@@ -92,7 +93,7 @@ const volumeThreshold = ref(15) // Local volume-based fallback threshold (1 - 80
 const useVADModel = ref(true) // Toggle between VAD and volume-based detection
 const shouldUseStreamInput = computed(() => supportsStreamInput.value && !!stream.value)
 
-const isElectron = typeof window !== 'undefined' && !!(window as any).electron
+const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
 const getMicToggleHotkeyInvoke = isElectron
   ? useElectronEventaInvoke(electronGetMicToggleHotkey)
   : null
@@ -221,9 +222,7 @@ async function setupAudioMonitoring() {
   }
   catch (error) {
     console.error('Error setting up audio monitoring:', error)
-    vadModelError.value = error instanceof Error
-      ? error.message
-      : String(error)
+    vadModelError.value = errorMessageFrom(error) ?? (String(error))
   }
 }
 
@@ -325,9 +324,7 @@ onStopRecord(async (recording) => {
       }
     }
     catch (err) {
-      testTranscriptionError.value = err instanceof Error
-        ? err.message
-        : String(err)
+      testTranscriptionError.value = errorMessageFrom(err) ?? (String(err))
       testStatusMessage.value = `Error: ${testTranscriptionError.value}`
       console.error('STT test transcription error:', err)
     }
@@ -445,9 +442,7 @@ async function startSTTTest() {
     }
   }
   catch (err) {
-    testTranscriptionError.value = err instanceof Error
-      ? err.message
-      : String(err)
+    testTranscriptionError.value = errorMessageFrom(err) ?? (String(err))
     testStatusMessage.value = `Error: ${testTranscriptionError.value}`
     isTranscribing.value = false
     isTestingSTT.value = false

@@ -67,7 +67,9 @@ describe('vite-wrapper-config', () => {
       capArgs: ['ios', '--target', 'iPhone 16 Pro'],
     })
     expect(config).toEqual({
-      plugins: [{ name: 'cap-vite:run-capacitor' }],
+      plugins: [
+        { name: 'cap-vite:run-capacitor' },
+      ],
       server: {
         port: 5173,
       },

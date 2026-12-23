@@ -43,7 +43,9 @@ async function collect() {
 beforeAll(async () => {
   const startedAt = Date.now()
   run = await collect()
-  stamp(`motion generated: ${run.value ? `${run.value.features.length} features` : 'no terminal item'}`, startedAt)
+  stamp(`motion generated: ${run.value
+    ? `${run.value.features.length} features`
+    : 'no terminal item'}`, startedAt)
   if (run.value) {
     await preserveJson('flowmdm', 'motion-features', {
       prompt: 'a person waves hello and then walks forward.',

@@ -63,7 +63,7 @@ import { useWindowStore } from '../stores/window'
 const { stagePaused } = storeToRefs(useStageWindowLifecycleStore())
 
 const widgetStageRef = ref<InstanceType<typeof WidgetStage>>()
-const tools = ref<any[]>([])
+const tools = ref<unknown[]>([])
 const controlStripRoot = computed(() => widgetStageRef.value?.controlStripElement)
 const componentStateStage = ref<'pending' | 'loading' | 'mounted'>('pending')
 
@@ -264,7 +264,7 @@ const lastPlacement = ref<'left' | 'right' | 'top' | 'bottom' | null>(null)
 const lastOrientation = ref<'vertical' | 'horizontal'>('vertical')
 
 const activeButtons = computed(() => {
-  return controlStripStore.buttons.filter((btn: any) => btn.enabled)
+  return controlStripStore.buttons.filter((btn: unknown) => btn.enabled)
 })
 
 const stripLength = computed(() => {
@@ -408,13 +408,10 @@ const hearingDialogOpen = ref(false)
 const whisperDockOpen = ref(false)
 const { x: relativeMouseX, y: relativeMouseY, sourceType: relativeMouseSource } = useElectronRelativeMouse()
 
-// The mounted model's gaze follows the OS cursor, not only the pointer events this window happens to receive: a
-// click-through stage forwards moves at best, and a cursor over a sibling overlay or outside the window produces no
-// event at all. The host converts it against the mount's box exactly like a DOM move (P3-D31).
-//
-// `null` is VueUse's "nothing has been seen yet", whose coordinates are `0, 0` — the window's corner. Feeding that
-// would park the gaze in the corner until the first real mouse move, so the platform has no position until it really
-// has one.
+// The model's gaze follows the OS cursor, not only DOM pointer events: focus
+// may be over a sibling overlay or outside this window (P3-D31). The host maps
+// the position against the mount's box. `null` means no cursor has been seen
+// yet; pass `undefined` instead of feeding `0, 0`.
 usePlatformCursor(useModelDriverHost(), () => relativeMouseSource.value === null
   ? undefined
   : { x: relativeMouseX.value, y: relativeMouseY.value })
@@ -744,21 +741,20 @@ function handleOpenSettings(e: Event) {
   openSettings({ route })
 }
 
-// Rewired (redesign v24): the idle cycle walks HOST records — the card's own `acting.idleAnimations` pool,
-// falling back to the display model's stored motion-capability catalogue (`useIdleAnimations`, the same
-// enumeration the settings modals use). Playback rides the official short ACT motion token through
-// ControlStripHost's `window.testMotion` pipeline to the card's bound driver as a MOTION cue; the driver
-// performs the animation, AIRI only knows the pool and the last pick.
+// Rewired (redesign v24): the idle cycle walks HOST records — the card's
+// `acting.idleAnimations` pool, else the display model's motion capability
+// catalogue. Playback rides an ACT motion token through ControlStripHost's
+// `window.testMotion` pipeline to the card's driver as a MOTION cue.
 const idleAnimations = useIdleAnimations()
 const idleCycleIndex = ref(0)
 
 function activeDisplayMotionKeys(): string[] {
-  return idleAnimations.getAvailableModelMotions((activeCard.value as any)?.extensions?.airi?.modules?.displayModelId)
+  return idleAnimations.getAvailableModelMotions((activeCard.value as unknown)?.extensions?.airi?.modules?.displayModelId)
 }
 
 function cycleAnimation() {
   const card = activeCard.value
-  const pool = (card as any)?.extensions?.airi?.acting?.idleAnimations || []
+  const pool = (card as unknown)?.extensions?.airi?.acting?.idleAnimations || []
 
   // "Character Fixed" parity with pre-v24: a single locked idle animation advances to the model's next
   // recorded motion, persisted back onto the card record — pure host data, so the write survives here.
@@ -774,16 +770,16 @@ function cycleAnimation() {
         extensions: {
           ...card.extensions,
           airi: {
-            ...(card.extensions as any)?.airi,
+            ...(card.extensions as unknown)?.airi,
             acting: {
-              ...(card.extensions as any)?.airi?.acting,
+              ...(card.extensions as unknown)?.airi?.acting,
               idleAnimations: [next],
             },
           },
         },
-      } as any)
+      } as unknown)
     }
-    ;(window as any).testMotion?.(next)
+    ;(window as unknown).testMotion?.(next)
     toast.info(`Character Fixed: ${next}`, { id: 'animation-cycle' })
     return
   }
@@ -798,7 +794,7 @@ function cycleAnimation() {
 
   const key = keys[idleCycleIndex.value % keys.length]
   idleCycleIndex.value++
-  ;(window as any).testMotion?.(key)
+  ;(window as unknown).testMotion?.(key)
   toast.info(`Cycling: ${key}`, { id: 'animation-cycle' })
 }
 
@@ -829,7 +825,7 @@ function handleControlStripAction(e: Event) {
           id: 'gemini-onboarding',
           route: '/notice/gemini',
           type: 'gemini-onboarding',
-        }).catch((err: any) => {
+        }).catch((err: unknown) => {
           console.error('Failed to open Gemini onboarding notice:', err)
         })
       }
@@ -874,8 +870,8 @@ onMounted(async () => {
     const w = mainConfig.width ?? 48
     const h = mainConfig.height ?? 48
 
-    const availLeft = (window.screen as any)?.availLeft ?? 0
-    const availTop = (window.screen as any)?.availTop ?? 0
+    const availLeft = (window.screen as unknown)?.availLeft ?? 0
+    const availTop = (window.screen as unknown)?.availTop ?? 0
     const availWidth = window.screen?.availWidth ?? window.innerWidth
     const availHeight = window.screen?.availHeight ?? window.innerHeight
     const threshold = 3
@@ -910,10 +906,10 @@ onMounted(async () => {
     : 48
   const current = await getBounds()
   if (current) {
-    const targetX = (mainConfig?.x !== undefined && !isNaN(mainConfig.x))
+    const targetX = (mainConfig?.x !== undefined && !Number.isNaN(mainConfig.x))
       ? mainConfig.x
       : current.x
-    const targetY = (mainConfig?.y !== undefined && !isNaN(mainConfig.y))
+    const targetY = (mainConfig?.y !== undefined && !Number.isNaN(mainConfig.y))
       ? mainConfig.y
       : current.y
     await setBounds([
@@ -958,8 +954,8 @@ onMounted(async () => {
         const w = config.width ?? 48
         const h = config.height ?? 48
 
-        const availLeft = (window.screen as any)?.availLeft ?? 0
-        const availTop = (window.screen as any)?.availTop ?? 0
+        const availLeft = (window.screen as unknown)?.availLeft ?? 0
+        const availTop = (window.screen as unknown)?.availTop ?? 0
         const availWidth = window.screen?.availWidth ?? window.innerWidth
         const availHeight = window.screen?.availHeight ?? window.innerHeight
         const threshold = 3

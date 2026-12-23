@@ -180,10 +180,14 @@ const childDetents = computed(() => {
   const count = children.length
   const span = Math.min(Math.PI * 1.4, count * 0.36)
   const start = -Math.PI / 2 - span / 2
-  const step = count > 1 ? span / (count - 1) : 0
+  const step = count > 1
+    ? span / (count - 1)
+    : 0
 
   return children.map((childId, idx) => {
-    const angle = count > 1 ? start + idx * step : -Math.PI / 2
+    const angle = count > 1
+      ? start + idx * step
+      : -Math.PI / 2
     return {
       id: childId,
       index: idx,

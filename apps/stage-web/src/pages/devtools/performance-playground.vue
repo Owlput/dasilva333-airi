@@ -82,7 +82,9 @@ const chatMessages = computed(() => {
       const text = typeof msg.content === 'string'
         ? msg.content
         : Array.isArray(msg.content)
-          ? msg.content.map((part: any) => typeof part === 'string' ? part : part.text ?? '').join('')
+          ? msg.content.map((part: unknown) => typeof part === 'string'
+              ? part
+              : part.text ?? '').join('')
           : JSON.stringify(msg.content ?? '')
       return { role: msg.role as 'user' | 'assistant', text }
     })
@@ -142,7 +144,7 @@ const speechPipeline = createSpeechPipeline<AudioBuffer>({
       return null
     }
 
-    const provider = await providersStore.getProviderInstance(activeSpeechProvider.value) as SpeechProviderWithExtraOptions<string, any>
+    const provider = await providersStore.getProviderInstance(activeSpeechProvider.value) as SpeechProviderWithExtraOptions<string, unknown>
     if (!provider) {
       console.error('Failed to initialize speech provider')
       return null
@@ -165,7 +167,9 @@ const speechPipeline = createSpeechPipeline<AudioBuffer>({
     if (signal.aborted)
       return null
 
-    log(`    - 排队：${request.text}${request.special ? ` [special: ${request.special}]` : ''}`)
+    log(`    - 排队：${request.text}${request.special
+      ? ` [special: ${request.special}]`
+      : ''}`)
     return audioContext.decodeAudioData(res)
   },
   playback: playbackManager,
@@ -260,7 +264,7 @@ onUnmounted(() => {
       Performance Layer Playground（复刻 Stage，去掉 Live2D）
     </div>
     <div grid gap-4 lg:grid-cols-2>
-      <div border="1 solid neutral-300/40 dark:neutral-700/40" h-100 min-h-80 flex flex-col overflow-hidden rounded-2xl>
+      <div border="1 neutral-300/40 solid dark:neutral-700/40" h-100 min-h-80 flex flex-col overflow-hidden rounded-2xl>
         <MountHost
           v-if="adapter && mountModel"
           :adapter="adapter"

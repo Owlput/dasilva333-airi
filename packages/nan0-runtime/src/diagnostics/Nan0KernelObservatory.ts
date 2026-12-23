@@ -1,5 +1,7 @@
 import type { Nan0DecisionRecord, Nan0Thought } from '../types'
 
+import { errorMessageFrom } from '@moeru/std'
+
 export type Nan0HeartbeatTerminalResult
   = | 'SPEAK'
     | 'CHOSEN_SILENCE'
@@ -145,7 +147,9 @@ function booleanFlag(value: unknown, fallback: boolean): boolean {
 }
 
 function positiveInteger(value: unknown, fallback: number, maximum: number): number {
-  const parsed = typeof value === 'number' ? value : Number(value)
+  const parsed = typeof value === 'number'
+    ? value
+    : Number(value)
   return Number.isFinite(parsed)
     ? Math.min(maximum, Math.max(1, Math.floor(parsed)))
     : fallback
@@ -168,17 +172,23 @@ export function resolveNan0KernelObservatoryConfiguration(
 }
 
 function bounded(value: string, maximum = MAX_STRING_LENGTH): string {
-  return value.length <= maximum ? value : `${value.slice(0, maximum)}…`
+  return value.length <= maximum
+    ? value
+    : `${value.slice(0, maximum)}…`
 }
 
 function asString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value : null
+  return typeof value === 'string' && value.trim()
+    ? value
+    : null
 }
 
 function reasonCodes(value: unknown): string[] {
   if (!Array.isArray(value))
     return []
-  return [...new Set(value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map(item => bounded(item, 240)))].slice(0, MAX_REASON_CODES)
+  return [
+    ...new Set(value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map(item => bounded(item, 240))),
+  ].slice(0, MAX_REASON_CODES)
 }
 
 function terminalResult(value: unknown): Nan0HeartbeatTerminalResult | null {
@@ -202,8 +212,11 @@ function jsonSafe(value: unknown, seen = new WeakSet<object>(), depth = 0): unkn
     return value
   if (typeof value === 'string')
     return bounded(value)
-  if (typeof value === 'number')
-    return Number.isFinite(value) ? value : null
+  if (typeof value === 'number') {
+    return Number.isFinite(value)
+      ? value
+      : null
+  }
   if (typeof value === 'bigint')
     return value.toString()
   if (typeof value !== 'object')
@@ -219,7 +232,12 @@ function jsonSafe(value: unknown, seen = new WeakSet<object>(), depth = 0): unkn
   return Object.fromEntries(
     Object.entries(record)
       .slice(0, 160)
-      .map(([key, item]) => [key, SECRET_KEY.test(key) ? '[redacted]' : jsonSafe(item, seen, depth + 1)]),
+      .map(([key, item]) => [
+        key,
+        SECRET_KEY.test(key)
+          ? '[redacted]'
+          : jsonSafe(item, seen, depth + 1),
+      ]),
   )
 }
 
@@ -274,8 +292,11 @@ export function formatNan0DiagnosticConsoleLine(
   verbose: boolean,
 ): string | null {
   if (!verbose) {
-    if (event.event === 'heartbeat.started' || event.event === 'heartbeat.stopped')
-      return `[Nan0 HB] ${event.event === 'heartbeat.started' ? 'started' : 'stopped'}`
+    if (event.event === 'heartbeat.started' || event.event === 'heartbeat.stopped') {
+      return `[Nan0 HB] ${event.event === 'heartbeat.started'
+        ? 'started'
+        : 'stopped'}`
+    }
     if (event.event !== 'heartbeat.tick.completed')
       return null
     const tick = event.details.tickNumber ?? event.heartbeatTickId ?? 'unknown'
@@ -329,7 +350,7 @@ export function createNan0KernelObservatory(options: {
   let sinkFailureReported = false
   let overflowReported = false
 
-  const drain = async (): Promise<void> => {
+  async function drain(): Promise<void> {
     if (!sink || draining)
       return draining ?? Promise.resolve()
     scheduled = false
@@ -342,7 +363,7 @@ export function createNan0KernelObservatory(options: {
         catch (error) {
           if (!sinkFailureReported) {
             sinkFailureReported = true
-            output.error(`[Nan0 Observatory] Diagnostic sink failed; cognition continues without blocking: ${error instanceof Error ? error.message : String(error)}`)
+            output.error(`[Nan0 Observatory] Diagnostic sink failed; cognition continues without blocking: ${errorMessageFrom(error) ?? (String(error))}`)
           }
         }
       }
@@ -354,7 +375,7 @@ export function createNan0KernelObservatory(options: {
     return draining
   }
 
-  const scheduleDrain = (): void => {
+  function scheduleDrain(): void {
     if (!sink || scheduled || draining)
       return
     scheduled = true
@@ -408,8 +429,16 @@ export function createNan0KernelObservatory(options: {
       result: input.result ?? terminalResult(rawDetails.result),
       failureLayer: input.failureLayer ?? asString(rawDetails.failureLayer),
       reasonCodes: reasonCodes(input.reasonCodes ?? rawDetails.reasonCodes),
-      ...(thought ? { privateSummary: thoughtSummary(thought) } : {}),
-      ...(thought && configuration.privateThoughts ? { privateText: thoughtText(thought) } : {}),
+      ...(thought
+        ? {
+            privateSummary: thoughtSummary(thought),
+          }
+        : {}),
+      ...(thought && configuration.privateThoughts
+        ? {
+            privateText: thoughtText(thought),
+          }
+        : {}),
       details: safeDetails,
     }
     if (configuration.console) {
@@ -437,10 +466,10 @@ export function createNan0KernelObservatory(options: {
         queue.splice(0, queue.length - configuration.bufferCapacity)
     },
     async flush() {
-      while (queue.length || draining) {
+      for (;;) {
         await drain()
-        if (draining)
-          await draining
+        if (!queue.length && !draining)
+          break
       }
     },
   }

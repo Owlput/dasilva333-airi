@@ -232,7 +232,9 @@ export const providerPocketTtsLocal = defineProvider<PocketTtsLocalConfig>({
         id: v.id,
         name: `★ ${v.name}`,
         provider: 'pocket-tts-local',
-        languages: [{ code: v.languageCode, title: v.languageTitle }],
+        languages: [
+          { code: v.languageCode, title: v.languageTitle },
+        ],
         gender: v.gender,
         description: v.description,
       }))
@@ -254,14 +256,23 @@ export const providerPocketTtsLocal = defineProvider<PocketTtsLocalConfig>({
               id: val.id,
               name: val.name,
               provider: 'pocket-tts-local',
-              languages: [{ code: 'en-US', title: 'English' }],
+              languages: [
+                { code: 'en-US', title: 'English' },
+              ],
             })
           }
         })
-        return [...starterVoices, ...builtin, ...customVoices]
+        return [
+          ...starterVoices,
+          ...builtin,
+          ...customVoices,
+        ]
       }
       catch {
-        return [...starterVoices, ...builtin]
+        return [
+          ...starterVoices,
+          ...builtin,
+        ]
       }
     },
   },

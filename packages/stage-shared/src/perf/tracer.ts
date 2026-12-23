@@ -3,7 +3,7 @@ export interface TraceEvent {
   name: string
   ts: number
   duration?: number
-  meta?: Record<string, any>
+  meta?: Record<string, unknown>
 }
 
 export type TraceSubscriber = (event: TraceEvent) => void
@@ -19,12 +19,12 @@ export interface PerfTracer {
     options?: { label?: string, onError?: (error: unknown, event: TraceEvent) => void },
   ) => () => void
   emit: (event: TraceEvent) => void
-  mark: (tracerId: string, name: string, meta?: Record<string, any>) => void
+  mark: (tracerId: string, name: string, meta?: Record<string, unknown>) => void
   withMeasure: <T>(
     tracerId: string,
     name: string,
     fn: () => Promise<T> | T,
-    meta?: Record<string, any>,
+    meta?: Record<string, unknown>,
   ) => Promise<T>
 }
 
@@ -87,10 +87,14 @@ export function createPerfTracer(): PerfTracer {
         subscriber(event)
       }
       catch (error) {
-        if (options?.onError)
+        if (options?.onError) {
           options.onError(error, event)
-        else
-          console.error(`[PerfTracer] subscriber${options?.label ? ` (${options.label})` : ''} threw`, error, event)
+        }
+        else {
+          console.error(`[PerfTracer] subscriber${options?.label
+            ? ` (${options.label})`
+            : ''} threw`, error, event)
+        }
       }
     }
     return subscribe(wrapped)
@@ -100,7 +104,7 @@ export function createPerfTracer(): PerfTracer {
     push(event, false)
   }
 
-  function mark(tracerId: string, name: string, meta?: Record<string, any>) {
+  function mark(tracerId: string, name: string, meta?: Record<string, unknown>) {
     push({
       tracerId,
       name,
@@ -113,7 +117,7 @@ export function createPerfTracer(): PerfTracer {
     tracerId: string,
     name: string,
     fn: () => Promise<T> | T,
-    meta?: Record<string, any>,
+    meta?: Record<string, unknown>,
   ) {
     const shouldEmit = enabled
     if (!shouldEmit)

@@ -593,10 +593,17 @@ describe('resolveFillerCandidate', () => {
 })
 
 describe('pacing preparation recovery', () => {
-  const voiceParams = { provider: 'test', model: 'tts', voiceId: 'voice', text: 'Hmm...' }
+  const voiceParams = {
+    provider: 'test',
+    model: 'tts',
+    voiceId: 'voice',
+    text: 'Hmm...',
+  }
   const bytes = new Uint8Array([1, 2, 3]).buffer
 
-  beforeEach(async () => { await clearThinkingAudioCache() })
+  beforeEach(async () => {
+    await clearThinkingAudioCache()
+  })
   afterEach(async () => {
     await clearThinkingAudioCache()
     vi.restoreAllMocks()
@@ -607,7 +614,11 @@ describe('pacing preparation recovery', () => {
     decodeAudio?: (buffer: ArrayBuffer) => Promise<{ duration: number }>
   } = {}) {
     const clock = new VirtualClock()
-    const playback = { schedule: vi.fn(), stopByIntent: vi.fn() }
+    const playback = {
+      schedule: vi.fn(),
+      stopByIntent: vi.fn(),
+    }
+    let bridge!: PacingPlaybackBridge<{ duration: number }>
     const coordinator = new TurnPacingCoordinator({
       turnId: 'recovery',
       generation: 1,
@@ -616,14 +627,22 @@ describe('pacing preparation recovery', () => {
       clock,
       onCancelFiller: reason => bridge.cancelFiller(reason),
     })
-    const bridge = new PacingPlaybackBridge({ coordinator, playback, voiceParams, clock, ...options })
+    bridge = new PacingPlaybackBridge({
+      coordinator,
+      playback,
+      voiceParams,
+      clock,
+      ...options,
+    })
     coordinator.dispatch()
     clock.advance(1800)
     return { clock, playback, coordinator, bridge }
   }
 
   it.each(['cached', 'dynamic'])('plays a %s retry after a diagnosed miss', async (kind) => {
-    const { clock, playback, coordinator, bridge } = setup({ synthesizeAudio: async () => bytes })
+    const { clock, playback, coordinator, bridge } = setup({
+      synthesizeAudio: async () => bytes,
+    })
     coordinator.notifyCacheMiss({ reason: 'synthesis_timeout', error: 'temporary outage' })
     if (kind === 'cached')
       await saveThinkingAudio(voiceParams, bytes, 1000)
@@ -666,7 +685,9 @@ describe('pacing preparation recovery', () => {
 
   it('does not start synthesis after an answer arrives during cache lookup', async () => {
     let resolveLookup!: (value: null) => void
-    vi.spyOn(pacingCache, 'getThinkingAudio').mockImplementationOnce(() => new Promise((resolve) => { resolveLookup = resolve }))
+    vi.spyOn(pacingCache, 'getThinkingAudio').mockImplementationOnce(() => new Promise((resolve) => {
+      resolveLookup = resolve
+    }))
     const synthesizeAudio = vi.fn(async () => bytes)
     const { coordinator, bridge, playback } = setup({ synthesizeAudio })
     const preparing = bridge.handleFillerArmed()
@@ -688,7 +709,10 @@ describe('pacing preparation recovery', () => {
 
   it('does not cache undecodable synthesis and decodes only once per attempt', async () => {
     const decodeAudio = vi.fn().mockRejectedValue(new Error('invalid audio'))
-    const { bridge, coordinator } = setup({ synthesizeAudio: async () => bytes, decodeAudio })
+    const { bridge, coordinator } = setup({
+      synthesizeAudio: async () => bytes,
+      decodeAudio,
+    })
     expect(await bridge.handleFillerArmed()).toBe(false)
     expect(coordinator.metrics.cacheMissReason).toBe('decode_failed')
     expect(decodeAudio).toHaveBeenCalledOnce()
@@ -701,7 +725,9 @@ describe('pacing preparation recovery', () => {
     const { coordinator, bridge, playback } = setup({
       synthesizeAudio: async (_text, value) => {
         signal = value
-        return new Promise((resolve) => { finish = resolve })
+        return new Promise((resolve) => {
+          finish = resolve
+        })
       },
     })
     const preparing = bridge.handleFillerArmed()
@@ -736,7 +762,9 @@ describe('pacing preparation recovery', () => {
   })
 
   it('settles canceled dynamic synthesis even if the provider ignores abort', async () => {
-    const { coordinator, bridge, playback } = setup({ synthesizeAudio: () => new Promise(() => {}) })
+    const { coordinator, bridge, playback } = setup({
+      synthesizeAudio: () => new Promise(() => {}),
+    })
     const preparing = bridge.handleDynamicAsideArmed({
       cueId: 'pending',
       turn: { turnId: 'recovery', generation: 1 },
@@ -754,6 +782,7 @@ describe('pacing preparation recovery', () => {
 
   it('stops the real playback intent on turn cancellation', async () => {
     const clock = new VirtualClock()
+    let bridge!: PacingPlaybackBridge
     const coordinator = new TurnPacingCoordinator({
       turnId: 'intent-test',
       generation: 1,
@@ -762,8 +791,11 @@ describe('pacing preparation recovery', () => {
       clock,
       onCancelFiller: reason => bridge.cancelFiller(reason),
     })
-    const playback = { schedule: vi.fn(), stopByIntent: vi.fn() }
-    const bridge = new PacingPlaybackBridge({
+    const playback = {
+      schedule: vi.fn(),
+      stopByIntent: vi.fn(),
+    }
+    bridge = new PacingPlaybackBridge({
       coordinator,
       playback,
       voiceParams,

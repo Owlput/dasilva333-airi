@@ -55,10 +55,18 @@ export function createFireBodyMaterial(pass: FlamePassType = FlamePass.FLAME): S
       uSeed: { value: 0 },
       uStrength: { value: 0 },
 
-      uRight: { value: new Vector3(1, 0, 0) },
-      uForward: { value: new Vector3(0, 0, 1) },
-      uBoneA: { value: Array.from({ length: MAX_FLAME_BONES }, () => new Vector4()) },
-      uBoneB: { value: Array.from({ length: MAX_FLAME_BONES }, () => new Vector4()) },
+      uRight: {
+        value: new Vector3(1, 0, 0),
+      },
+      uForward: {
+        value: new Vector3(0, 0, 1),
+      },
+      uBoneA: {
+        value: Array.from({ length: MAX_FLAME_BONES }, () => new Vector4()),
+      },
+      uBoneB: {
+        value: Array.from({ length: MAX_FLAME_BONES }, () => new Vector4()),
+      },
       uBoneCount: { value: 0 },
       uThickness: { value: 1.0 },
       uOffset: { value: 0.02 },
@@ -81,7 +89,9 @@ export function createFireBodyMaterial(pass: FlamePassType = FlamePass.FLAME): S
       uSwaySpeed: { value: 1.6 },
 
       uWidth: { value: 0.11 },
-      uWidthScale: { value: glow ? 2.2 : 1.0 },
+      uWidthScale: {
+        value: glow ? 2.2 : 1.0,
+      },
       uWidthVary: { value: 0.4 },
       uTaper: { value: 1.2 },
       uRootPinch: { value: 0.12 },
@@ -101,18 +111,30 @@ export function createFireBodyMaterial(pass: FlamePassType = FlamePass.FLAME): S
       uFlicker: { value: 0.25 },
       uFlickerSpeed: { value: 18.0 },
       uStrandFade: { value: 0.5 },
-      uPassOpacity: { value: glow ? 0.38 : 0.92 },
+      uPassOpacity: {
+        value: glow ? 0.38 : 0.92,
+      },
       uOpacity: { value: 1.0 },
-      uGlow: { value: glow ? 1.4 : 2.2 },
+      uGlow: {
+        value: glow ? 1.4 : 2.2,
+      },
       uSoftFade: { value: 0.25 },
 
-      uColorCore: { value: new Color(1, 0.95, 0.75) },
-      uColorFlame: { value: new Color(1, 0.45, 0.08) },
-      uColorEmber: { value: new Color(0.65, 0.12, 0.02) },
-      uColorSmoke: { value: new Color(0.08, 0.05, 0.05) },
+      uColorCore: {
+        value: new Color(1, 0.95, 0.75),
+      },
+      uColorFlame: {
+        value: new Color(1, 0.45, 0.08),
+      },
+      uColorEmber: {
+        value: new Color(0.65, 0.12, 0.02),
+      },
+      uColorSmoke: {
+        value: new Color(0.08, 0.05, 0.05),
+      },
     }),
-    vertexShader: FLAME_VERTEX,
-    fragmentShader: FLAME_FRAGMENT,
+    vertexShader: getFlameVertexShader(),
+    fragmentShader: getFlameFragmentShader(),
   })
 
   material.userData.sync = (state: FireBodySyncState) => {
@@ -150,7 +172,8 @@ export function createFireBodyMaterial(pass: FlamePassType = FlamePass.FLAME): S
   return material
 }
 
-const FLAME_VERTEX = /* glsl */ `
+function getFlameVertexShader(): string {
+  return /* glsl */ `
   #define PI  3.141592653589793
   #define TAU 6.283185307179586
 
@@ -309,8 +332,10 @@ const FLAME_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * mv;
   }
 `
+}
 
-const FLAME_FRAGMENT = /* glsl */ `
+function getFlameFragmentShader(): string {
+  return /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
   uniform float uStrength;
@@ -398,3 +423,4 @@ const FLAME_FRAGMENT = /* glsl */ `
     gl_FragColor = vec4(color, alpha);
   }
 `
+}

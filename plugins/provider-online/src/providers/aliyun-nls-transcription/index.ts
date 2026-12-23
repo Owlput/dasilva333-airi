@@ -12,6 +12,7 @@ import { ALIYUN_NLS_REGIONS } from './transport'
 
 const defaultRegion: AliyunNlsRegion = 'cn-shanghai'
 const defaultModel = 'aliyun-nls-v1'
+const aliyunNlsRegions: ReadonlySet<string> = new Set(ALIYUN_NLS_REGIONS)
 
 /**
  * What Aliyun NLS accepts: audio is pushed over a WebSocket whose handshake starts with a
@@ -33,11 +34,9 @@ const aliyunNlsFields = {
 } satisfies ProviderFormFields<AliyunNlsTranscriptionConfig>
 
 function toString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-function isAliyunNlsRegion(region: string): region is AliyunNlsRegion {
-  return (ALIYUN_NLS_REGIONS as readonly string[]).includes(region)
+  return typeof value === 'string'
+    ? value.trim()
+    : ''
 }
 
 export const providerAliyunNlsTranscription = defineProvider<AliyunNlsTranscriptionConfig>({
@@ -46,7 +45,13 @@ export const providerAliyunNlsTranscription = defineProvider<AliyunNlsTranscript
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.aliyun-nls.title'),
   description: 'Multilingual Powerhouse - Robust real-time STT with deep Chinese dialect support',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.aliyun-nls-transcription.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt', 'streaming-transcription'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+    'streaming-transcription',
+  ],
   icon: 'i-lobe-icons:alibabacloud',
   business: () => ({
     pricing: 'paid',
@@ -59,14 +64,16 @@ export const providerAliyunNlsTranscription = defineProvider<AliyunNlsTranscript
    * Socket transport. The hearing store calls it instead of the generation path, and
    * finds it by provider id.
    */
-  streamTranscription: options => streamAliyunTranscription(options),
+  streamTranscription: options => streamAliyunTranscription(options as Parameters<typeof streamAliyunTranscription>[0]),
 
   createProvider(config) {
     const accessKeyId = toString(config.accessKeyId)
     const accessKeySecret = toString(config.accessKeySecret)
     const appKey = toString(config.appKey)
     const region = toString(config.region)
-    const resolvedRegion = isAliyunNlsRegion(region) ? region : defaultRegion
+    const resolvedRegion = aliyunNlsRegions.has(region)
+      ? region as AliyunNlsRegion
+      : defaultRegion
 
     if (!accessKeyId || !accessKeySecret || !appKey)
       throw new Error('Aliyun NLS credentials are incomplete.')
@@ -106,34 +113,50 @@ export const providerAliyunNlsTranscription = defineProvider<AliyunNlsTranscript
 
   validationRequiredWhen: () => true,
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'aliyun-nls-transcription:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: (config) => {
-        const errors: Array<{ error: unknown }> = []
+    validateConfig: [
+      ({ t }) => ({
+        id: 'aliyun-nls-transcription:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: (config) => {
+          const errors: Array<{ error: unknown }> = []
 
-        const accessKeyId = toString(config.accessKeyId)
-        const accessKeySecret = toString(config.accessKeySecret)
-        const appKey = toString(config.appKey)
-        const region = toString(config.region)
+          const accessKeyId = toString(config.accessKeyId)
+          const accessKeySecret = toString(config.accessKeySecret)
+          const appKey = toString(config.appKey)
+          const region = toString(config.region)
 
-        if (!accessKeyId)
-          errors.push({ error: new Error('Access Key ID is required.') })
-        if (!accessKeySecret)
-          errors.push({ error: new Error('Access Key Secret is required.') })
-        if (!appKey)
-          errors.push({ error: new Error('App Key is required.') })
-        if (region && !isAliyunNlsRegion(region))
-          errors.push({ error: new Error('Region is invalid.') })
+          if (!accessKeyId) {
+            errors.push({
+              error: new Error('Access Key ID is required.'),
+            })
+          }
+          if (!accessKeySecret) {
+            errors.push({
+              error: new Error('Access Key Secret is required.'),
+            })
+          }
+          if (!appKey) {
+            errors.push({
+              error: new Error('App Key is required.'),
+            })
+          }
+          if (region && !aliyunNlsRegions.has(region)) {
+            errors.push({
+              error: new Error('Region is invalid.'),
+            })
+          }
 
-        return {
-          errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
-          reasonKey: '',
-          valid: errors.length === 0,
-        }
-      },
-    })],
+          return {
+            errors,
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
+            reasonKey: '',
+            valid: errors.length === 0,
+          }
+        },
+      }),
+    ],
   },
   capabilities: {
     transcription: {

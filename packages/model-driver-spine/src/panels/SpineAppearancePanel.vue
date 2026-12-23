@@ -17,6 +17,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 import type { SpineProfileBody } from '../profile'
 import type { StoredSpine } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -122,9 +123,7 @@ async function load(): Promise<void> {
       publish()
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -152,9 +151,7 @@ async function save(): Promise<void> {
     }, 1500)
   }
   catch (cause) {
-    notice.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    notice.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     saving.value = false

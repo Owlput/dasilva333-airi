@@ -28,12 +28,21 @@ export function quatInvert(q: Quat): Quat {
 
 export function quatNormalize(q: Quat): Quat {
   const len = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
-  return len > 1e-9 ? [q[0] / len, q[1] / len, q[2] / len, q[3] / len] : [0, 0, 0, 1]
+  return len > 1e-9
+    ? [
+        q[0] / len,
+        q[1] / len,
+        q[2] / len,
+        q[3] / len,
+      ]
+    : [0, 0, 0, 1]
 }
 
 export function normalizeVec3(v: Vec3): Vec3 {
   const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
-  return len > 1e-9 ? [v[0] / len, v[1] / len, v[2] / len] : [0, -1, 0]
+  return len > 1e-9
+    ? [v[0] / len, v[1] / len, v[2] / len]
+    : [0, -1, 0]
 }
 
 /**
@@ -44,7 +53,9 @@ export function shortestArcQuaternion(from: Vec3, to: Vec3): Quat {
   if (dot > 0.999999)
     return [0, 0, 0, 1]
   if (dot < -0.999999) {
-    const ax: Vec3 = Math.abs(from[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]
+    const ax: Vec3 = Math.abs(from[0]) < 0.9
+      ? [1, 0, 0]
+      : [0, 1, 0]
     const cx = from[1] * ax[2] - from[2] * ax[1]
     const cy = from[2] * ax[0] - from[0] * ax[2]
     const cz = from[0] * ax[1] - from[1] * ax[0]

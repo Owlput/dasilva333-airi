@@ -70,15 +70,42 @@ describe('storage key naming', () => {
 
     // Without the separator a scan would also match a sibling namespace with the same start.
     const scans: Array<[prefix: string, key: string]> = [
-      [HOST_STORAGE_KEY_PREFIX, HOST_STORAGE_KEYS.model(MODEL)],
-      [HOST_STORAGE_KEYS.models, HOST_STORAGE_KEYS.model(MODEL)],
-      [HOST_STORAGE_KEYS.profiles, HOST_STORAGE_KEYS.profile(PROFILE)],
-      [HOST_STORAGE_KEYS.prompts, HOST_STORAGE_KEYS.prompt(DRIVER, MODEL, PROFILE)],
-      [HOST_STORAGE_KEYS.pendingRoot, HOST_STORAGE_KEYS.pending('payload_1a2b')],
-      [HOST_STORAGE_KEYS.deletedRoot, HOST_STORAGE_KEYS.deleted(MODEL)],
-      [HOST_STORAGE_KEYS.modelMigrationMarkers, HOST_STORAGE_KEYS.modelMigrationMarker(MODEL)],
-      [HOST_STORAGE_KEYS.driverMigrationMarkers, HOST_STORAGE_KEYS.driverMigrationMarker(DRIVER)],
-      [HOST_STORAGE_KEYS.driverBundles, HOST_STORAGE_KEYS.driverBundle(DRIVER)],
+      [
+        HOST_STORAGE_KEY_PREFIX,
+        HOST_STORAGE_KEYS.model(MODEL),
+      ],
+      [
+        HOST_STORAGE_KEYS.models,
+        HOST_STORAGE_KEYS.model(MODEL),
+      ],
+      [
+        HOST_STORAGE_KEYS.profiles,
+        HOST_STORAGE_KEYS.profile(PROFILE),
+      ],
+      [
+        HOST_STORAGE_KEYS.prompts,
+        HOST_STORAGE_KEYS.prompt(DRIVER, MODEL, PROFILE),
+      ],
+      [
+        HOST_STORAGE_KEYS.pendingRoot,
+        HOST_STORAGE_KEYS.pending('payload_1a2b'),
+      ],
+      [
+        HOST_STORAGE_KEYS.deletedRoot,
+        HOST_STORAGE_KEYS.deleted(MODEL),
+      ],
+      [
+        HOST_STORAGE_KEYS.modelMigrationMarkers,
+        HOST_STORAGE_KEYS.modelMigrationMarker(MODEL),
+      ],
+      [
+        HOST_STORAGE_KEYS.driverMigrationMarkers,
+        HOST_STORAGE_KEYS.driverMigrationMarker(DRIVER),
+      ],
+      [
+        HOST_STORAGE_KEYS.driverBundles,
+        HOST_STORAGE_KEYS.driverBundle(DRIVER),
+      ],
     ]
 
     for (const [prefix, key] of scans) {

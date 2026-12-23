@@ -1,5 +1,6 @@
 import type { ElectronExecuteShellCommandResult } from '@proj-airi/stage-shared'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { electronExecuteShellCommand } from '@proj-airi/stage-shared'
 import { useLocalStorage } from '@vueuse/core'
@@ -28,8 +29,10 @@ export interface UseProcessSpawnerOptions {
 }
 
 export function useProcessSpawner(options: UseProcessSpawnerOptions) {
-  const isElectron = computed(() => typeof window !== 'undefined' && Boolean((window as any)?.electron))
-  const executeShellInvoke = isElectron.value ? useElectronEventaInvoke(electronExecuteShellCommand) : null
+  const isElectron = computed(() => typeof window !== 'undefined' && 'electron' in window && Boolean(window.electron))
+  const executeShellInvoke = isElectron.value
+    ? useElectronEventaInvoke(electronExecuteShellCommand)
+    : null
 
   const spawnCommand = useLocalStorage<string>(
     `${options.storageKeyPrefix}:spawn-command`,
@@ -94,24 +97,25 @@ export function useProcessSpawner(options: UseProcessSpawnerOptions) {
       }
       return res
     }
-    catch (err: any) {
+    catch (err: unknown) {
+      const message = errorMessageFrom(err) ?? 'Unknown error'
       lastResult.value = {
         action: 'spawn',
         success: false,
         exitCode: 1,
         stdout: '',
-        stderr: err.message,
-        error: err.message,
+        stderr: message,
+        error: message,
         timestamp: new Date().toLocaleTimeString(),
       }
       showLogs.value = true
-      toast.error(`Process spawner error: ${err.message}`)
+      toast.error(`Process spawner error: ${message}`)
       return {
         success: false,
         exitCode: 1,
         stdout: '',
-        stderr: err.message,
-        error: err.message,
+        stderr: message,
+        error: message,
       }
     }
     finally {
@@ -164,24 +168,25 @@ export function useProcessSpawner(options: UseProcessSpawnerOptions) {
       }
       return res
     }
-    catch (err: any) {
+    catch (err: unknown) {
+      const message = errorMessageFrom(err) ?? 'Unknown error'
       lastResult.value = {
         action: 'stop',
         success: false,
         exitCode: 1,
         stdout: '',
-        stderr: err.message,
-        error: err.message,
+        stderr: message,
+        error: message,
         timestamp: new Date().toLocaleTimeString(),
       }
       showLogs.value = true
-      toast.error(`Process stopper error: ${err.message}`)
+      toast.error(`Process stopper error: ${message}`)
       return {
         success: false,
         exitCode: 1,
         stdout: '',
-        stderr: err.message,
-        error: err.message,
+        stderr: message,
+        error: message,
       }
     }
     finally {
@@ -196,9 +201,15 @@ export function useProcessSpawner(options: UseProcessSpawnerOptions) {
     const text = [
       `=== Action: ${lastResult.value.action.toUpperCase()} (${lastResult.value.timestamp}) ===`,
       `Exit Code: ${lastResult.value.exitCode ?? 'N/A'}`,
-      lastResult.value.stdout ? `\n--- STDOUT ---\n${lastResult.value.stdout}` : '',
-      lastResult.value.stderr ? `\n--- STDERR ---\n${lastResult.value.stderr}` : '',
-      lastResult.value.error ? `\n--- ERROR ---\n${lastResult.value.error}` : '',
+      lastResult.value.stdout
+        ? `\n--- STDOUT ---\n${lastResult.value.stdout}`
+        : '',
+      lastResult.value.stderr
+        ? `\n--- STDERR ---\n${lastResult.value.stderr}`
+        : '',
+      lastResult.value.error
+        ? `\n--- ERROR ---\n${lastResult.value.error}`
+        : '',
     ].filter(Boolean).join('\n')
 
     navigator.clipboard.writeText(text)

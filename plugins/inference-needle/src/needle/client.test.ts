@@ -105,12 +105,17 @@ describe('needleProvider (Needle 2 Subconscious Runtime)', () => {
 
       const outcome = await Promise.race([
         activation,
-        new Promise(resolve => setTimeout(() => resolve('timeout'), 1000)),
+        new Promise(resolve => setTimeout(resolve, 1000, 'timeout')),
       ])
 
       // The point of the test: it settles now, not after the download timeout.
       expect(outcome).not.toBe('timeout')
-      expect(outcome).toMatchObject({ ok: true, value: { details: { wasm: false } } })
+      expect(outcome).toMatchObject({
+        ok: true,
+        value: {
+          details: { wasm: false },
+        },
+      })
     }
     finally {
       vi.unstubAllGlobals()

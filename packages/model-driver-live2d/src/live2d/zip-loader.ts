@@ -40,16 +40,15 @@ ZipLoader.createSettings = async (reader: JSZip) => {
 
   // NOTICE: authoring tools leave `""` texture slots behind for costume swaps. PIXI's texture loader then fetches
   // the empty string and crashes on a 404, which surfaces to the user as "the model did not load" with no cause.
-  const textures = (settings as unknown as { textures?: unknown }).textures
+  const textures = (settings as { textures?: unknown }).textures
   if (Array.isArray(textures))
-    (settings as unknown as { textures: unknown[] }).textures = textures.filter(texture => typeof texture === 'string' && texture.trim().length > 0)
+    (settings as { textures: unknown[] }).textures = textures.filter(texture => typeof texture === 'string' && texture.trim().length > 0)
 
   // `null` is not `undefined` to the library's own checks (`if (this.physics !== void 0)`), so a `null` file
   // reference would reach URL resolution and throw on a null path.
   for (const key of ['physics', 'pose'] as const) {
-    const holder = settings as unknown as Record<string, unknown>
-    if (holder[key] === null)
-      holder[key] = undefined
+    if (Reflect.get(settings, key) === null)
+      Reflect.set(settings, key, undefined)
   }
 
   return settings

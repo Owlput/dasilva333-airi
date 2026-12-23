@@ -30,8 +30,8 @@ env.cacheDir = path.join(HARNESS_ROOT, '.cache')
 export const CLIP_MODEL_ID = 'Xenova/clip-vit-base-patch32'
 export const CLIP_EMBEDDING_DIMS = 512
 
-let processorPromise: Promise<any> | null = null
-let visionModelPromise: Promise<any> | null = null
+let processorPromise: Promise<unknown> | null = null
+let visionModelPromise: Promise<unknown> | null = null
 
 export interface VisionEmbeddingResult {
   embedding: Float32Array
@@ -48,7 +48,7 @@ export type ProgressCallback = (info: {
   total?: number
 }) => void
 
-export async function loadVisionEncoder(onLog?: (msg: string) => void, onProgress?: ProgressCallback): Promise<[any, any]> {
+export async function loadVisionEncoder(onLog?: (msg: string) => void, onProgress?: ProgressCallback): Promise<[unknown, unknown]> {
   if (!processorPromise) {
     onLog?.(`Loading CLIP image processor (${CLIP_MODEL_ID})...`)
     processorPromise = AutoProcessor.from_pretrained(CLIP_MODEL_ID, {

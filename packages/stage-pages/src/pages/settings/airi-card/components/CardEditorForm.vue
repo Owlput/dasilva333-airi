@@ -46,7 +46,7 @@ const emit = defineEmits<{
 const FieldAiGeneratorModal = defineAsyncComponent(() => import('./FieldAiGeneratorModal.vue'))
 const ImageTagExtractorModal = defineAsyncComponent(() => import('./ImageTagExtractorModal.vue'))
 
-const tabLoaders: Record<string, () => Promise<any>> = {
+const tabLoaders: Record<string, () => Promise<unknown>> = {
   identity: () => import('./tabs/CardCreationTabIdentity.vue'),
   generation: () => import('./tabs/CardCreationTabGeneration.vue'),
   acting: () => import('./tabs/CardCreationTabActing.vue'),
@@ -102,7 +102,7 @@ const CardCreationTabStaging = defineAsyncComponent({
 
 function kebabcase(str: string): string {
   return str
-    .replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2')
+    .replace(/([a-z0-9]?)([A-Z])/g, '$1-$2')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -119,11 +119,10 @@ const providersStore = useProvidersStore()
 const displayModelsStore = useDisplayModelsStore()
 const stageModelStore = useSettingsStageModel()
 const backgroundStore = useBackgroundStore()
-// NOTICE (redesign v24): the five legacy renderer stores are gone with the detached islands — the Acting
-// tab's option lists now read ONLY the capability records stamped on the DisplayModel row (the same rows
-// the drivers push; see stores/display-models.ts pullRows). A model with no records yet lists nothing
-// until its driver first serves it in Settings → Model. `isVrmaExpression` rode the frozen factory-VRMA
-// constant; the child chip it fed is inert for driver models.
+// NOTICE (redesign v24): the legacy renderer stores are gone. The Acting tab's
+// option lists read only capability records on the DisplayModel row (pulled by
+// the driver). A model with no records lists nothing until its driver first
+// serves it in Settings → Model.
 
 const { sensorPayload } = storeToRefs(proactivityStore)
 const { activeProvider: consciousnessProvider, activeModel: defaultConsciousnessModel } = storeToRefs(consciousnessStore)
@@ -133,6 +132,7 @@ const { activeProvider: defaultArtistryProvider } = storeToRefs(artistryStore)
 
 // Determine if we're in edit mode
 const isEditMode = computed(() => !!props.cardId)
+const selectedDisplayModelId = ref<string>('')
 
 const isLive2d = computed(() => {
   const modelId = selectedDisplayModelId.value || defaultDisplayModelId.value
@@ -158,7 +158,6 @@ const selectedConsciousnessModel = ref<string>('')
 const selectedSpeechProvider = ref<string>('')
 const selectedSpeechModel = ref<string>('')
 const selectedSpeechVoiceId = ref<string>('')
-const selectedDisplayModelId = ref<string>('')
 const selectedActiveBackgroundId = ref<string>('none')
 const cognitivePipelineEnabled = ref<boolean>(false)
 const firstHopProcessor = ref<'none' | 'local_nan0' | 'universe_rag'>('none')
@@ -260,19 +259,24 @@ const selectedArtistryIntrusionPrompt = ref<string>('')
 // Resolve which visual asset (actor) corresponds to the currently active stage model.
 // Returns the actor key and its idleAnimations override, or null if no override exists.
 const activeActorIdleOverride = computed<{ key: string, idleAnimations: string[] } | null>(() => {
-  const card = isEditMode.value && props.cardId ? cardStore.getCard(props.cardId) : undefined
+  const card = isEditMode.value && props.cardId
+    ? cardStore.getCard(props.cardId)
+    : undefined
   if (!card)
     return null
-  const airiExt = card.extensions?.airi as any
+  const airiExt = card.extensions?.airi as unknown
   const visualAssets = airiExt?.visual_assets || {}
   const modelId = defaultDisplayModelId.value
   if (!modelId)
     return null
 
   for (const [key, asset] of Object.entries(visualAssets)) {
-    const a = asset as any
+    const a = asset as unknown
     if (a?.manifestation?.modelId === modelId && a.idleAnimations) {
-      return { key, idleAnimations: [...a.idleAnimations] }
+      return {
+        key,
+        idleAnimations: [...a.idleAnimations],
+      }
     }
   }
   return null
@@ -287,9 +291,13 @@ watch(defaultDisplayModelId, () => {
   }
   else {
     // Fall back to the global card-level idle animations
-    const card = isEditMode.value && props.cardId ? cardStore.getCard(props.cardId) : undefined
-    const airiExt = card?.extensions?.airi as any
-    selectedActingIdleAnimations.value = [...(airiExt?.acting?.idleAnimations || [])]
+    const card = isEditMode.value && props.cardId
+      ? cardStore.getCard(props.cardId)
+      : undefined
+    const airiExt = card?.extensions?.airi as unknown
+    selectedActingIdleAnimations.value = [
+      ...(airiExt?.acting?.idleAnimations || []),
+    ]
   }
 })
 
@@ -372,7 +380,12 @@ const screenWatchingCaptureIntervalMs = ref<number>(2000)
 const screenWatchingDownscalePercent = ref<number>(100)
 const screenWatchingWorkload = ref<'attention-guard' | 'screen:interpret'>('attention-guard')
 const screenWatchingPublishToContext = ref<boolean>(true)
-const screenWatchingInterestTags = ref<string[]>(['antigravity', 'terminal_error', 'youtube', 'discord'])
+const screenWatchingInterestTags = ref<string[]>([
+  'antigravity',
+  'terminal_error',
+  'youtube',
+  'discord',
+])
 const screenWatchingDeferWhileSpeaking = ref<boolean>(true)
 const screenWatchingMaxPerHour = ref<number>(4)
 const screenWatchingHysteresisMinutes = ref<number>(3)
@@ -424,7 +437,13 @@ const screenWatchingSentinelEvidenceEnabled = ref<boolean>(true)
 // Sensors & Event Ledger
 const eventLedgerEnabled = ref<boolean>(true)
 const eventLedgerSampleDepth = ref<number>(6)
-const eventLedgerDomains = ref<string[]>(['vision', 'tools', 'chat', 'memory', 'discord'])
+const eventLedgerDomains = ref<string[]>([
+  'vision',
+  'tools',
+  'chat',
+  'memory',
+  'discord',
+])
 
 // Short-Term Memory (24h Daily Summaries)
 const shortTermMemoryEnabled = ref<boolean>(true)
@@ -573,17 +592,24 @@ const displayModelOptions = computed(() => {
 const sceneOptions = computed(() => {
   const backgrounds = backgroundStore.getCharacterBackgrounds(props.cardId)
   return [
-    { value: 'none', label: t('settings.pages.card.creation.none') },
+    {
+      value: 'none',
+      label: t('settings.pages.card.creation.none'),
+    },
     ...backgrounds.map(bg => ({
       value: bg.id,
-      label: bg.type === 'journal' ? `Journal: ${bg.title}` : bg.title,
+      label: bg.type === 'journal'
+        ? `Journal: ${bg.title}`
+        : bg.title,
     })),
   ]
 })
 
 const activeCardModel = computed(() => {
   const modelId = selectedDisplayModelId.value || defaultDisplayModelId.value || cardStore.activeCard?.extensions?.airi?.modules?.displayModelId
-  return modelId ? displayModelsStore.displayModels.find(m => m.id === modelId) : null
+  return modelId
+    ? displayModelsStore.displayModels.find(m => m.id === modelId)
+    : null
 })
 
 const actingModelEmotionOptions = computed(() => {
@@ -591,7 +617,9 @@ const actingModelEmotionOptions = computed(() => {
   const mapped = (activeModel?.expressionCapabilities ?? [])
     .filter(c => c.usable)
     .map(c => c.label || c.rawKey)
-  return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
+  return [
+    ...new Set(mapped),
+  ].sort((a, b) => a.localeCompare(b))
 })
 
 const actingIdleAnimationOptions = computed(() => {
@@ -618,7 +646,9 @@ const actingGroupedExpressionTags = computed(() => {
     groups.get(key)!.push({ tag: tag.tag, description: tag.description })
   }
 
-  return [...groups.entries()]
+  return [
+    ...groups.entries(),
+  ]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([category, tags]) => ({
       category,
@@ -647,7 +677,9 @@ function appendUniqueLine(target: typeof selectedActingModelExpressionPrompt, li
   if (target.value.includes(line))
     return
 
-  const suffix = target.value.endsWith('\n') || !target.value ? '' : '\n'
+  const suffix = target.value.endsWith('\n') || !target.value
+    ? ''
+    : '\n'
   target.value = `${target.value}${suffix}${line}\n`
 }
 
@@ -675,17 +707,11 @@ function insertSpeechMannerism(id: string) {
   if (!snippet || selectedActingSpeechMannerismPrompt.value.includes(snippet.trim()))
     return
 
-  const suffix = selectedActingSpeechMannerismPrompt.value.endsWith('\n') || !selectedActingSpeechMannerismPrompt.value ? '' : '\n\n'
+  const suffix = selectedActingSpeechMannerismPrompt.value.endsWith('\n') || !selectedActingSpeechMannerismPrompt.value
+    ? ''
+    : '\n\n'
   selectedActingSpeechMannerismPrompt.value = `${selectedActingSpeechMannerismPrompt.value}${suffix}${snippet}`
 }
-
-onMounted(async () => {
-  toast.dismiss('character-config-opening')
-  if (cardsLoading.value) {
-    await until(cardsLoading).toBe(false)
-  }
-  card.value = initializeCard()
-})
 
 // Defer loading provider models/voices until user navigates away from the Identity tab
 let initialProvidersLoaded = false
@@ -800,8 +826,16 @@ const tabs: Tab[] = [
   { id: 'generation', label: 'Generation', icon: 'i-solar:tuning-square-bold-duotone' },
   { id: 'acting', label: 'Acting', icon: 'i-solar:mask-happly-bold-duotone' },
   { id: 'staging', label: 'Staging', icon: 'i-solar:clapperboard-play-bold-duotone' },
-  { id: 'artistry', label: t('settings.pages.card.creation.artistry', 'Artistry'), icon: 'i-solar:gallery-bold-duotone' },
-  { id: 'proactivity', label: t('settings.pages.card.creation.proactivity', 'Proactivity'), icon: 'i-solar:heart-pulse-bold-duotone' },
+  {
+    id: 'artistry',
+    label: t('settings.pages.card.creation.artistry', 'Artistry'),
+    icon: 'i-solar:gallery-bold-duotone',
+  },
+  {
+    id: 'proactivity',
+    label: t('settings.pages.card.creation.proactivity', 'Proactivity'),
+    icon: 'i-solar:heart-pulse-bold-duotone',
+  },
   { id: 'tools', label: 'Tools', icon: 'i-solar:widget-bold-duotone' },
   { id: 'cognition', label: 'Cognition', icon: 'i-solar:cpu-bolt-bold-duotone' },
 ]
@@ -810,7 +844,7 @@ const tabs: Tab[] = [
 const activeTab = computed({
   get: () => {
     // If current active tab is not in available tabs, reset to first tab
-    if (!tabs.find(tab => tab.id === activeTabId.value))
+    if (!tabs.some(tab => tab.id === activeTabId.value))
       return tabs[0]?.id || ''
     return activeTabId.value
   },
@@ -847,7 +881,7 @@ async function loadTab(tabId: string) {
     await loader()
     loadedTabs.value.add(tabId)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     if (activeTab.value === tabId) {
       console.error(`[CardEditorForm] Failed to load tab "${tabId}":`, err)
       tabLoadError.value = err?.message || 'Failed to load tab component'
@@ -885,7 +919,9 @@ async function saveCard(card: Card): Promise<boolean> {
 
   const normalizedVersion = (typeof rawCard.version === 'string' && rawCard.version.trim())
     ? rawCard.version.trim()
-    : (typeof (rawCard as any).version === 'number' ? String((rawCard as any).version) : '1.0.0')
+    : (typeof (rawCard as unknown).version === 'number'
+        ? String((rawCard as unknown).version)
+        : '1.0.0')
   rawCard.version = normalizedVersion
 
   if (!((rawCard.name?.length ?? 0) > 0)) {
@@ -934,7 +970,7 @@ async function saveCard(card: Card): Promise<boolean> {
     reasoningFallback: generationReasoningFallback.value,
     allowedTools: toRaw(generationAllowedTools.value),
   }
-  let generationAdvanced: Record<string, any> | undefined
+  let generationAdvanced: Record<string, unknown> | undefined
 
   try {
     generationAdvanced = generationAdvancedJson.value.trim()
@@ -947,7 +983,7 @@ async function saveCard(card: Card): Promise<boolean> {
     return false
   }
 
-  let artistryConfig: Record<string, any> | undefined
+  let artistryConfig: Record<string, unknown> | undefined
   try {
     artistryConfig = selectedArtistryConfigStr.value.trim()
       ? JSON.parse(selectedArtistryConfigStr.value)
@@ -1069,9 +1105,15 @@ async function saveCard(card: Card): Promise<boolean> {
           // Only write to the global fallback if no actor-specific override is active.
           // If an actor override is active, we write the idle animations to that actor's visual_assets block instead.
           idleAnimations: activeActorIdleOverride.value
-            ? [...(existingAiriExt?.acting?.idleAnimations || [])]
-            : [...(selectedActingIdleAnimations.value || [])],
-          cueAllowlist: selectedActingCueAllowlist.value ? JSON.parse(JSON.stringify(selectedActingCueAllowlist.value)) : undefined,
+            ? [
+                ...(existingAiriExt?.acting?.idleAnimations || []),
+              ]
+            : [
+                ...(selectedActingIdleAnimations.value || []),
+              ],
+          cueAllowlist: selectedActingCueAllowlist.value
+            ? JSON.parse(JSON.stringify(selectedActingCueAllowlist.value))
+            : undefined,
           autoCuesEnabled: autoCuesEnabled.value,
           autoCueExpressions: autoCueExpressions.value,
           autoCueMotions: autoCueMotions.value,
@@ -1090,7 +1132,7 @@ async function saveCard(card: Card): Promise<boolean> {
             candidateTtlMs: pacingCandidateTtlMs.value,
             maxFillerSynthesisBudgetMs: pacingMaxFillerSynthesisBudgetMs.value,
             maxSynthesisBudgetMs: pacingMaxSynthesisBudgetMs.value,
-            pacingProfile: pacingProfile.value as any,
+            pacingProfile: pacingProfile.value as unknown,
             experimentalOrganicPivots: pacingExperimentalOrganicPivots.value,
             fillers: pacingFillers.value.map(f => ({
               text: f.text,
@@ -1187,7 +1229,7 @@ async function saveCard(card: Card): Promise<boolean> {
     journalIntrusionPrompt: selectedJournalIntrusionPrompt.value,
   }
 
-  console.log('[CardCreationDialog] 📊 DUMPING SAVED CHARACTER PROFILE GRAPH:', {
+  console.info('[CardCreationDialog] 📊 DUMPING SAVED CHARACTER PROFILE GRAPH:', {
     isEditMode: isEditMode.value,
     cardId: props.cardId,
     name: cardWithModules.name,
@@ -1228,7 +1270,9 @@ function initializeCard(): Card {
   initializingDepth.value++
   try {
     // Extract existing card data if in edit mode
-    const existingCard = (isEditMode.value && props.cardId) ? cardStore.getCard(props.cardId) : undefined
+    const existingCard = (isEditMode.value && props.cardId)
+      ? cardStore.getCard(props.cardId)
+      : undefined
     const airiExt = existingCard?.extensions?.airi as AiriExtension | undefined
 
     // Initialize module selections with fallback logic (handles all cases: create, edit with/without extension)
@@ -1238,10 +1282,12 @@ function initializeCard(): Card {
     selectedSpeechModel.value = airiExt?.modules?.speech?.model || defaultSpeechModel.value
     selectedSpeechVoiceId.value = airiExt?.modules?.speech?.voice_id || defaultSpeechVoiceId.value
     selectedDisplayModelId.value = airiExt?.modules?.displayModelId || defaultDisplayModelId.value
-    const activeBg = airiExt?.modules?.activeBackgroundId || (airiExt?.modules as any)?.preferredBackgroundId
-    selectedActiveBackgroundId.value = !activeBg ? 'none' : activeBg
+    const activeBg = airiExt?.modules?.activeBackgroundId || (airiExt?.modules as unknown)?.preferredBackgroundId
+    selectedActiveBackgroundId.value = !activeBg
+      ? 'none'
+      : activeBg
 
-    const cognitionData = (airiExt as any)?.cognition || (airiExt?.modules as any)?.cognition
+    const cognitionData = (airiExt as unknown)?.cognition || (airiExt?.modules as unknown)?.cognition
     cognitivePipelineEnabled.value = cognitionData?.enabled ?? false
     firstHopProcessor.value = cognitionData?.processor ?? 'none'
     selectedFirstHopProvider.value = cognitionData?.provider || consciousnessProvider.value
@@ -1299,13 +1345,17 @@ function initializeCard(): Card {
     generationContextWidth.value = normalizeOptionalNumber(airiExt?.generation?.known?.contextWidth)
     generationReasoningFallback.value = airiExt?.generation?.known?.reasoningFallback ?? true
     generationAllowedTools.value = airiExt?.generation?.known?.allowedTools
-    generationAdvancedJson.value = airiExt?.generation?.advanced ? JSON.stringify(airiExt.generation.advanced, null, 2) : '{\n  \n}'
+    generationAdvancedJson.value = airiExt?.generation?.advanced
+      ? JSON.stringify(airiExt.generation.advanced, null, 2)
+      : '{\n  \n}'
     selectedActingModelExpressionPrompt.value = airiExt?.acting?.modelExpressionPrompt ?? DEFAULT_ACTING_MODEL_PROMPT
     selectedActingSpeechExpressionPrompt.value = airiExt?.acting?.speechExpressionPrompt ?? DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT
     selectedActingSpeechMannerismPrompt.value = airiExt?.acting?.speechMannerismPrompt ?? DEFAULT_ACTING_SPEECH_MANNERISM_PROMPT
     selectedActingCueAllowlist.value = airiExt?.acting?.cueAllowlist
       ? JSON.parse(JSON.stringify(airiExt.acting.cueAllowlist))
-      : (airiExt?.acting?.compiledWhitelist ? JSON.parse(JSON.stringify(airiExt.acting.compiledWhitelist)) : undefined)
+      : (airiExt?.acting?.compiledWhitelist
+          ? JSON.parse(JSON.stringify(airiExt.acting.compiledWhitelist))
+          : undefined)
     autoCuesEnabled.value = airiExt?.acting?.autoCuesEnabled ?? false
     autoCueExpressions.value = airiExt?.acting?.autoCueExpressions ?? true
     autoCueMotions.value = airiExt?.acting?.autoCueMotions ?? false
@@ -1322,7 +1372,7 @@ function initializeCard(): Card {
     pacingCandidateTtlMs.value = airiExt?.acting?.pacing?.candidateTtlMs ?? 15000
     pacingMaxFillerSynthesisBudgetMs.value = airiExt?.acting?.pacing?.maxFillerSynthesisBudgetMs ?? 3200
     pacingMaxSynthesisBudgetMs.value = airiExt?.acting?.pacing?.maxSynthesisBudgetMs ?? 3200
-    pacingProfile.value = (airiExt?.acting?.pacing as any)?.pacingProfile ?? 'balanced'
+    pacingProfile.value = (airiExt?.acting?.pacing as unknown)?.pacingProfile ?? 'balanced'
     pacingExperimentalOrganicPivots.value = airiExt?.acting?.pacing?.experimentalOrganicPivots ?? false
     pacingFillers.value = airiExt?.acting?.pacing?.fillers && airiExt.acting.pacing.fillers.length > 0
       ? JSON.parse(JSON.stringify(airiExt.acting.pacing.fillers))
@@ -1334,7 +1384,7 @@ function initializeCard(): Card {
     let resolvedIdleAnims = airiExt?.acting?.idleAnimations || []
     if (currentModelId) {
       for (const asset of Object.values(visualAssets)) {
-        const a = asset as any
+        const a = asset as unknown
         if (a?.manifestation?.modelId === currentModelId && a.idleAnimations) {
           resolvedIdleAnims = a.idleAnimations
           break
@@ -1345,7 +1395,9 @@ function initializeCard(): Card {
     compactionStrategy.value = airiExt?.generation?.compaction?.strategy || 'none'
     compactionMinKeepTurns.value = airiExt?.generation?.compaction?.minKeepTurns ?? 15
     try {
-      selectedArtistryConfigStr.value = airiExt?.artistry?.options ? JSON.stringify(airiExt.artistry.options, null, 2) : '{\n  \n}'
+      selectedArtistryConfigStr.value = airiExt?.artistry?.options
+        ? JSON.stringify(airiExt.artistry.options, null, 2)
+        : '{\n  \n}'
     }
     catch {
       selectedArtistryConfigStr.value = '{\n  \n}'
@@ -1382,9 +1434,16 @@ function initializeCard(): Card {
     screenWatchingCaptureIntervalMs.value = airiExt?.screenWatching?.captureIntervalMs ?? 2000
     screenWatchingDownscalePercent.value = airiExt?.screenWatching?.downscalePercent ?? 100
     const loadedWorkload = airiExt?.screenWatching?.workload
-    screenWatchingWorkload.value = (loadedWorkload === 'screen:interpret') ? 'screen:interpret' : 'attention-guard'
+    screenWatchingWorkload.value = (loadedWorkload === 'screen:interpret')
+      ? 'screen:interpret'
+      : 'attention-guard'
     screenWatchingPublishToContext.value = airiExt?.screenWatching?.publishToContext ?? true
-    screenWatchingInterestTags.value = airiExt?.screenWatching?.interestTags ?? ['antigravity', 'terminal_error', 'youtube', 'discord']
+    screenWatchingInterestTags.value = airiExt?.screenWatching?.interestTags ?? [
+      'antigravity',
+      'terminal_error',
+      'youtube',
+      'discord',
+    ]
     screenWatchingDeferWhileSpeaking.value = airiExt?.screenWatching?.deferWhileSpeaking ?? true
     screenWatchingMaxPerHour.value = airiExt?.screenWatching?.maxPerHour ?? 4
     screenWatchingHysteresisMinutes.value = airiExt?.screenWatching?.hysteresisMinutes ?? 3
@@ -1404,10 +1463,16 @@ function initializeCard(): Card {
     // Sensors & Event Ledger
     eventLedgerEnabled.value = airiExt?.eventLedger?.enabled ?? true
     eventLedgerSampleDepth.value = airiExt?.eventLedger?.sampleDepth ?? 6
-    eventLedgerDomains.value = airiExt?.eventLedger?.domains ?? ['vision', 'tools', 'chat', 'memory', 'discord']
+    eventLedgerDomains.value = airiExt?.eventLedger?.domains ?? [
+      'vision',
+      'tools',
+      'chat',
+      'memory',
+      'discord',
+    ]
 
     // Short-Term Memory (24h Daily Summaries)
-    shortTermMemoryEnabled.value = airiExt?.shortTermMemory ? true : true
+    shortTermMemoryEnabled.value = true
     shortTermMemoryWindowSize.value = airiExt?.shortTermMemory?.windowSize ?? 3
     shortTermMemoryTokenBudget.value = airiExt?.shortTermMemory?.tokenBudgetPerDay ?? 1000
 
@@ -1431,7 +1496,9 @@ function initializeCard(): Card {
         ...raw,
         version: (typeof raw.version === 'string' && raw.version.trim())
           ? raw.version.trim()
-          : (typeof (raw as any).version === 'number' ? String((raw as any).version) : '1.0.0'),
+          : (typeof (raw as unknown).version === 'number'
+              ? String((raw as unknown).version)
+              : '1.0.0'),
       }
     }
 
@@ -1458,6 +1525,14 @@ function initializeCard(): Card {
 
 const card = ref<Card>(initializeCard())
 
+onMounted(async () => {
+  toast.dismiss('character-config-opening')
+  if (cardsLoading.value) {
+    await until(cardsLoading).toBe(false)
+  }
+  card.value = initializeCard()
+})
+
 // Reinitialize when cardId changes
 watch(() => props.cardId, async () => {
   if (cardsLoading.value) {
@@ -1480,7 +1555,9 @@ function makeComputed<T extends keyof Card>(
     set: (val: string) => { // Set,
       const input = val.trim() // We first trim the value
       card.value[key] = (input.length > 0
-        ? (transform ? transform(input) : input) // then potentially transform it
+        ? (transform
+            ? transform(input)
+            : input) // then potentially transform it
         : '') as Card[T]// or default to empty string value if nothing was given
     },
   })
@@ -1505,8 +1582,11 @@ const cardSystemPrompt = makeComputed('systemPrompt')
 const cardPostHistoryInstructions = makeComputed('postHistoryInstructions')
 
 function normalizeOptionalNumber(value: unknown): number | undefined {
-  if (typeof value === 'number')
-    return Number.isFinite(value) ? value : undefined
+  if (typeof value === 'number') {
+    return Number.isFinite(value)
+      ? value
+      : undefined
+  }
 
   if (typeof value === 'string') {
     const trimmed = value.trim()
@@ -1514,7 +1594,9 @@ function normalizeOptionalNumber(value: unknown): number | undefined {
       return undefined
 
     const parsed = Number(trimmed)
-    return Number.isFinite(parsed) ? parsed : undefined
+    return Number.isFinite(parsed)
+      ? parsed
+      : undefined
   }
 
   return undefined
@@ -1585,7 +1667,10 @@ const generatorActingContext = computed(() => {
 
   return {
     isLive2d: isLive2d.value,
-    modelExpressions: [...(actingModelEmotionOptions.value || []), ...(actingModelMotionOptions.value || [])],
+    modelExpressions: [
+      ...(actingModelEmotionOptions.value || []),
+      ...(actingModelMotionOptions.value || []),
+    ],
     speechTags: flatSpeechTags,
     speechProvider: selectedSpeechProvider.value || speechProvider.value || 'none',
   }

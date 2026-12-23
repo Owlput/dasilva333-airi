@@ -169,7 +169,7 @@ export async function setupDashboardWindow(params: {
    * Workaround: https://github.com/noobfromph/electron-click-drag-plugin
    */
   if (!isLinux) {
-    function handleStartDraggingWindow(_payload: any, handlerOptions: any) {
+    function handleStartDraggingWindow(_payload: unknown, handlerOptions: unknown) {
       try {
         const sender = handlerOptions?.raw?.ipcMainEvent?.sender
         const win = sender

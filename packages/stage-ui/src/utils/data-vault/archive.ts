@@ -1,3 +1,10 @@
+import type { AiriCard } from '../../stores/modules/airi-card'
+import type { ChatSessionsExport } from '../../types/chat-session'
+import type { EchoChip } from '../../types/echo-chip'
+import type { LifetimeMemoryArtifact } from '../../types/lifetime-memory'
+import type { ShortTermMemoryBlock } from '../../types/short-term-memory'
+import type { TextJournalEntry } from '../../types/text-journal'
+
 import JSZip from 'jszip'
 
 export interface VaultManifest {
@@ -5,7 +12,7 @@ export interface VaultManifest {
   app: string
   createdAt: string
   domains: string[]
-  stats?: Record<string, any>
+  stats?: Record<string, unknown>
 }
 
 export interface BackgroundArchiveItem {
@@ -25,22 +32,43 @@ export interface BackgroundArchiveItem {
   blob: Blob
 }
 
+export interface VaultMemoryPayload {
+  format?: string
+  timestamp?: number
+  characterId?: string
+  shortTermBlocks?: ShortTermMemoryBlock[]
+  journalEntries?: TextJournalEntry[]
+  lifetimeArtifacts?: Record<string, LifetimeMemoryArtifact>
+  echoChips?: EchoChip[]
+}
+
+export interface ArchiveMemoryPayload {
+  shortTermBlocks?: unknown[]
+  journalEntries?: unknown[]
+  lifetimeArtifacts?: Record<string, unknown>
+  echoChips?: unknown[]
+}
+
+export interface ArchiveChatSessionsPayload {
+  sessions?: Record<string, unknown>
+}
+
 export interface ArchivePayload {
-  characters?: [string, any][]
-  chatSessions?: any
-  memory?: any
-  providers?: Record<string, any>
-  settings?: Record<string, any>
+  characters?: [string, AiriCard][]
+  chatSessions?: ArchiveChatSessionsPayload | ChatSessionsExport
+  memory?: ArchiveMemoryPayload | VaultMemoryPayload
+  providers?: Record<string, unknown>
+  settings?: Record<string, unknown>
   backgrounds?: BackgroundArchiveItem[]
 }
 
 export interface ExtractedVaultPayload {
   manifest: VaultManifest
-  characters?: [string, any][]
-  chatSessions?: any
-  memory?: any
-  providers?: Record<string, any>
-  settings?: Record<string, any>
+  characters?: [string, AiriCard][]
+  chatSessions?: ChatSessionsExport
+  memory?: VaultMemoryPayload
+  providers?: Record<string, unknown>
+  settings?: Record<string, unknown>
   backgrounds?: BackgroundArchiveItem[]
 }
 
@@ -67,7 +95,7 @@ function getExtensionForMimeType(mimeType?: string): string {
 export async function createDataVaultArchive(payload: ArchivePayload): Promise<Blob> {
   const zip = new JSZip()
   const domains: string[] = []
-  const stats: Record<string, any> = {}
+  const stats: Record<string, unknown> = {}
 
   if (payload.characters && payload.characters.length > 0) {
     domains.push('characters')
@@ -110,7 +138,7 @@ export async function createDataVaultArchive(payload: ArchivePayload): Promise<B
     domains.push('backgrounds')
     stats.backgroundsCount = payload.backgrounds.length
 
-    const bgMetadataList: any[] = []
+    const bgMetadataList: unknown[] = []
     for (const bg of payload.backgrounds) {
       const ext = getExtensionForMimeType(bg.blob.type)
       const filename = `${bg.metadata.id}${ext}`
@@ -146,16 +174,9 @@ export async function createDataVaultArchive(payload: ArchivePayload): Promise<B
  * Extracts a data vault ZIP archive and parses domain JSONs and binary blobs.
  */
 export async function extractDataVaultArchive(zipData: Blob | ArrayBuffer): Promise<ExtractedVaultPayload> {
-  let buffer: ArrayBuffer
-  if (zipData instanceof ArrayBuffer) {
-    buffer = zipData
-  }
-  else if (typeof (zipData as any)?.arrayBuffer === 'function') {
-    buffer = await (zipData as any).arrayBuffer()
-  }
-  else {
-    buffer = zipData as any
-  }
+  const buffer = zipData instanceof ArrayBuffer
+    ? zipData
+    : await zipData.arrayBuffer()
 
   const zip = await JSZip.loadAsync(buffer)
 
@@ -187,7 +208,9 @@ export async function extractDataVaultArchive(zipData: Blob | ArrayBuffer): Prom
     try {
       const text = await charFile.async('text')
       const parsed = JSON.parse(text)
-      result.characters = Array.isArray(parsed.cards) ? parsed.cards : parsed
+      result.characters = Array.isArray(parsed.cards)
+        ? parsed.cards
+        : parsed
       if (!manifest.domains.includes('characters')) {
         manifest.domains.push('characters')
       }

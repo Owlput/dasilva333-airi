@@ -1,3 +1,4 @@
+import { errorMessageFrom } from '@moeru/std'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
@@ -72,13 +73,9 @@ interface PluginHostDebugBridge {
 
 export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-debug', () => {
   // Runtime bridge injected by the renderer host (Electron).
-  //
-  // Why this exists:
-  // - `stage-pages` is shared by web + desktop.
-  // - Plugin-host IPC only exists in desktop (stage-tamagotchi main process).
-  // - This store keeps UI code shared, and receives runtime-specific operations via `setBridge(...)`.
-  //
-  // In web/non-electron runtimes, bridge stays undefined and debug actions fail with a clear message.
+  // The plugin-host IPC exists only in desktop; shared `stage-pages` UI receives
+  // desktop operations through `setBridge(...)`. In web/non-electron runtimes the
+  // bridge stays undefined and debug actions fail with a clear message.
   const bridge = ref<PluginHostDebugBridge>()
   const registry = ref<PluginRegistrySnapshot>()
   const sessions = ref<PluginHostSessionSummary[]>([])
@@ -133,7 +130,7 @@ export const usePluginHostInspectorStore = defineStore('devtools:plugin-host-deb
       return await run(bridge.value)
     }
     catch (cause) {
-      error.value = cause instanceof Error ? cause.message : 'Plugin host debug request failed.'
+      error.value = errorMessageFrom(cause) ?? ('Plugin host debug request failed.')
       throw cause
     }
     finally {

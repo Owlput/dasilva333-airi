@@ -63,13 +63,48 @@ const isFollowScrubber = ref(true)
 
 // Explicit 7-category taxonomy including Unknown
 const LANE_CATEGORIES: { type: EntityType, label: string, color: string, icon: string }[] = [
-  { type: 'person', label: 'People & Characters', color: '#38bdf8', icon: 'i-solar:users-group-two-rounded-bold-duotone' },
-  { type: 'place', label: 'Places & Environments', color: '#34d399', icon: 'i-solar:map-point-wave-bold-duotone' },
-  { type: 'organization', label: 'Factions & Organizations', color: '#c084fc', icon: 'i-solar:buildings-2-bold-duotone' },
-  { type: 'concept', label: 'Concepts & Theories', color: '#f472b6', icon: 'i-solar:atom-bold-duotone' },
-  { type: 'activity', label: 'Activities & Events', color: '#fbbf24', icon: 'i-solar:calendar-date-bold-duotone' },
-  { type: 'animal', label: 'Creatures & Animals', color: '#2dd4bf', icon: 'i-solar:cat-bold-duotone' },
-  { type: 'unknown', label: 'Other & Unclassified', color: '#9ca3af', icon: 'i-solar:question-circle-bold-duotone' },
+  {
+    type: 'person',
+    label: 'People & Characters',
+    color: '#38bdf8',
+    icon: 'i-solar:users-group-two-rounded-bold-duotone',
+  },
+  {
+    type: 'place',
+    label: 'Places & Environments',
+    color: '#34d399',
+    icon: 'i-solar:map-point-wave-bold-duotone',
+  },
+  {
+    type: 'organization',
+    label: 'Factions & Organizations',
+    color: '#c084fc',
+    icon: 'i-solar:buildings-2-bold-duotone',
+  },
+  {
+    type: 'concept',
+    label: 'Concepts & Theories',
+    color: '#f472b6',
+    icon: 'i-solar:atom-bold-duotone',
+  },
+  {
+    type: 'activity',
+    label: 'Activities & Events',
+    color: '#fbbf24',
+    icon: 'i-solar:calendar-date-bold-duotone',
+  },
+  {
+    type: 'animal',
+    label: 'Creatures & Animals',
+    color: '#2dd4bf',
+    icon: 'i-solar:cat-bold-duotone',
+  },
+  {
+    type: 'unknown',
+    label: 'Other & Unclassified',
+    color: '#9ca3af',
+    icon: 'i-solar:question-circle-bold-duotone',
+  },
 ]
 
 // Lane metrics
@@ -82,7 +117,9 @@ const totalHeight = computed(() => HEADER_HEIGHT + LANE_CATEGORIES.length * LANE
 
 function getLaneY(type: EntityType): number {
   const idx = LANE_CATEGORIES.findIndex(l => l.type === type)
-  const laneIndex = idx !== -1 ? idx : LANE_CATEGORIES.length - 1
+  const laneIndex = idx !== -1
+    ? idx
+    : LANE_CATEGORIES.length - 1
   return HEADER_HEIGHT + laneIndex * LANE_HEIGHT + LANE_HEIGHT / 2
 }
 
@@ -264,16 +301,18 @@ const entityLifelines = computed<EntityLifeline[]>(() => {
   const y = getLaneY(ent.type)
   const categoryInfo = LANE_CATEGORIES.find(l => l.type === ent.type)
 
-  return [{
-    entityId: ent.id,
-    label: ent.label,
-    type: ent.type,
-    color: categoryInfo?.color || '#9ca3af',
-    startX: timeToScreenX(minTs),
-    endX: timeToScreenX(maxTs),
-    y,
-    mentionsCount: mentions.length,
-  }]
+  return [
+    {
+      entityId: ent.id,
+      label: ent.label,
+      type: ent.type,
+      color: categoryInfo?.color || '#9ca3af',
+      startX: timeToScreenX(minTs),
+      endX: timeToScreenX(maxTs),
+      y,
+      mentionsCount: mentions.length,
+    },
+  ]
 })
 
 // Deterministic vertical packing and screen-space label culling
@@ -514,7 +553,9 @@ const dateGridMarkers = computed(() => {
   else
     stepDays = 1
 
-  const stepMs = totalDays <= 1 ? (4 * 60 * 60 * 1000) : stepDays * dayMs
+  const stepMs = totalDays <= 1
+    ? (4 * 60 * 60 * 1000)
+    : stepDays * dayMs
 
   let curr = start
   while (curr <= end) {
@@ -573,7 +614,7 @@ const playheadX = computed(() => timeToScreenX(props.currentScrubTimestamp))
 // Zoom & Pan setup
 const MAX_ZOOM = 4.0 // Closest zoom level available
 const MIN_ZOOM = 0.25
-let zoomHandler: any = null
+let zoomHandler: unknown = null
 
 function setupZoom() {
   if (!svgRef.value)
@@ -742,7 +783,6 @@ watch(() => [props.minTimestamp, props.maxTimestamp], () => {
 
 <template>
   <div
-    ref="containerRef"
     class="relative h-full w-full select-none overflow-x-hidden overflow-y-auto bg-neutral-950 text-neutral-100"
   >
     <!-- Sticky Left Category Sidebar -->

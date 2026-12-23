@@ -52,11 +52,9 @@ beforeAll(async () => {
     // that refuses fp16 graphs.
     dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' },
     // CPU even under `AIRI_E2E_GPU=1`: the q4 merged decoder produces an empty
-    // token sequence on DirectML (measured — `token_ids must be a non-empty array
-    // of integers` from the decode step, with the same bytes that transcribe
-    // correctly on CPU). Pinning the provider keeps this suite measuring the
-    // graph the browser ships rather than a different dtype that happens to run
-    // on the GPU.
+    // token sequence on DirectML (`token_ids must be a non-empty array of integers`,
+    // measured with the same bytes that work on CPU). Pinning CPU keeps this suite
+    // measuring the graph the browser ships rather than a different dtype.
     device: 'cpu',
   })
   stamp('whisper-tiny ready (cpu)', startedAt)
@@ -67,7 +65,9 @@ beforeAll(async () => {
   stamp(`speech ready: ${(pcm.length / 16_000).toFixed(2)}s at 16kHz`, startedAt)
 
   const result = await transcribe(pcm, { language: 'en', task: 'transcribe' })
-  transcript = (Array.isArray(result) ? result[0]?.text : result.text) ?? ''
+  transcript = (Array.isArray(result)
+    ? result[0]?.text
+    : result.text) ?? ''
   stamp(`transcript: "${transcript}"`, startedAt)
 })
 

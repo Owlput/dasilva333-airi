@@ -61,17 +61,25 @@ export interface PluginHostService {
  * manifest path (§4.5) and names resolve through the old `known` map.
  */
 function migrateLegacyPolicy(raw: Record<string, unknown>): Partial<PolicyState> {
-  const knownMap = (typeof raw.known === 'object' && raw.known !== null ? raw.known : {}) as Record<string, { path?: string }>
-  const legacyEnabled = Array.isArray(raw.enabled) ? raw.enabled.filter((entry): entry is string => typeof entry === 'string') : []
+  const knownMap = (typeof raw.known === 'object' && raw.known !== null
+    ? raw.known
+    : {}) as Record<string, { path?: string }>
+  const legacyEnabled = Array.isArray(raw.enabled)
+    ? raw.enabled.filter((entry): entry is string => typeof entry === 'string')
+    : []
   const resolve = (name: string) => knownMap[name]?.path ?? name
   return {
-    enabled: [...new Set(legacyEnabled.map(resolve))],
+    enabled: [
+      ...new Set(legacyEnabled.map(resolve)),
+    ],
     disabled: [],
     boot: [],
-    known: [...new Set([
-      ...Object.keys(knownMap).map(name => knownMap[name]?.path ?? name),
-      ...legacyEnabled.map(resolve),
-    ])],
+    known: [
+      ...new Set([
+        ...Object.keys(knownMap).map(name => knownMap[name]?.path ?? name),
+        ...legacyEnabled.map(resolve),
+      ]),
+    ],
   }
 }
 
@@ -87,7 +95,7 @@ function createMigratedPolicyStore(path: string): PolicyStore {
       if (looksNew) {
         return raw
       }
-      const migrated = migrateLegacyPolicy(raw as unknown as Record<string, unknown>)
+      const migrated = migrateLegacyPolicy(raw as Record<string, unknown>)
       // Rewrite the file once, immediately: keeping the legacy shape on disk
       // would re-migrate every boot (and hide the true persisted state from
       // the devtools inspector). Decisions are preserved, never dropped.
@@ -153,11 +161,10 @@ export async function setupPluginHost(params: SetupPluginHostParams): Promise<Pl
 
   const { context } = createContext(ipcMain)
 
-  // The `providers` hook does not live here (handover plan §6.2): the provider
-  // destination — catalogue, credentials, engines — is the renderer, so the
-  // installing hook is the renderer platform's. A disk plugin declaring
-  // `providers` records an Unfulfilled SDK status on this instance until the
-  // P2 relay hands its namespace to the renderer; the devtools seam shows it.
+  // The `providers` hook belongs to the renderer: producer catalogue,
+  // credentials, and engines live there. A disk plugin declaring `providers`
+  // records an Unfulfilled SDK status until the P2 relay hands its namespace
+  // to the renderer.
 
   log.withFields({ pluginsRoot }).log('starting plugin host')
   // `isNew` (§7.1 first-sight badge) must be measured BEFORE this run's

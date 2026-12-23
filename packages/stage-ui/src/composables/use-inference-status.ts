@@ -99,7 +99,9 @@ export function useInferenceStatus() {
 
     const sum = loadingModels.reduce((acc, m) => {
       const p = m.progress?.percent ?? 0
-      return acc + (p >= 0 ? p : 0)
+      return acc + (p >= 0
+        ? p
+        : 0)
     }, 0)
 
     return Math.round(sum / loadingModels.length)

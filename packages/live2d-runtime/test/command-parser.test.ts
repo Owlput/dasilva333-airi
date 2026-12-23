@@ -4,11 +4,21 @@ import { parseCommandChain, parseMotionRef } from '../src/dsl/command-parser'
 
 describe('parseMotionRef — Group[#lane][:item] grammar', () => {
   it('plain group', () => {
-    expect(parseMotionRef('B40')).toEqual({ group: 'B40', lane: undefined, item: undefined, raw: 'B40' })
+    expect(parseMotionRef('B40')).toEqual({
+      group: 'B40',
+      lane: undefined,
+      item: undefined,
+      raw: 'B40',
+    })
   })
 
   it('group with lane hint (Sound#1)', () => {
-    expect(parseMotionRef('Sound#1')).toEqual({ group: 'Sound', lane: 1, item: undefined, raw: 'Sound#1' })
+    expect(parseMotionRef('Sound#1')).toEqual({
+      group: 'Sound',
+      lane: 1,
+      item: undefined,
+      raw: 'Sound#1',
+    })
   })
 
   it('group with lane and item (Sound#1:011501_051_01_01)', () => {
@@ -30,7 +40,12 @@ describe('parseMotionRef — Group[#lane][:item] grammar', () => {
   })
 
   it('high lane numbers are parsed (RepairTimer#99)', () => {
-    expect(parseMotionRef('RepairTimer#99')).toEqual({ group: 'RepairTimer', lane: 99, item: undefined, raw: 'RepairTimer#99' })
+    expect(parseMotionRef('RepairTimer#99')).toEqual({
+      group: 'RepairTimer',
+      lane: 99,
+      item: undefined,
+      raw: 'RepairTimer#99',
+    })
   })
 
   it('item with lane and Chinese name (送礼#99:香水)', () => {
@@ -56,9 +71,18 @@ describe('parseCommandChain — verbs', () => {
     // docs 2262182171 Start Entry 0
     const cmds = parseCommandChain('start_mtn B10;start_mtn Sound#1:011501_051_01_01;start_mtn Face#2:07;clear_exp')
     expect(cmds).toHaveLength(4)
-    expect(cmds[0]).toMatchObject({ kind: 'start_mtn', target: { group: 'B10', lane: undefined, item: undefined } })
-    expect(cmds[1]).toMatchObject({ kind: 'start_mtn', target: { group: 'Sound', lane: 1, item: '011501_051_01_01' } })
-    expect(cmds[2]).toMatchObject({ kind: 'start_mtn', target: { group: 'Face', lane: 2, item: '07' } })
+    expect(cmds[0]).toMatchObject({
+      kind: 'start_mtn',
+      target: { group: 'B10', lane: undefined, item: undefined },
+    })
+    expect(cmds[1]).toMatchObject({
+      kind: 'start_mtn',
+      target: { group: 'Sound', lane: 1, item: '011501_051_01_01' },
+    })
+    expect(cmds[2]).toMatchObject({
+      kind: 'start_mtn',
+      target: { group: 'Face', lane: 2, item: '07' },
+    })
     expect(cmds[3]).toMatchObject({ kind: 'clear_exp' })
   })
 
@@ -69,7 +93,9 @@ describe('parseCommandChain — verbs', () => {
 
   it('change_cos carries the model file', () => {
     const cmds = parseCommandChain('change_cos model1.json')
-    expect(cmds).toEqual([{ kind: 'change_cos', modelFile: 'model1.json', raw: 'change_cos model1.json' }])
+    expect(cmds).toEqual([
+      { kind: 'change_cos', modelFile: 'model1.json', raw: 'change_cos model1.json' },
+    ])
   })
 
   it('motions enable/disable parse with target group', () => {

@@ -201,28 +201,11 @@ export const useContextBridgeStore = defineStore('mods:api:context-bridge', () =
             messageText = `${overrides.messagePrefix}${text}`
           }
 
-          // TODO(@nekomeowww): This only guard for input:text events handling and doesn't cover the entire ingestion
-          // process. Another critical path of spark:notify is affected too, I think for better future development
-          // experience, we should discover and find either a leader election or distributed lock solution to
-          // coordinate the modules that handles context bridge ingestion across multiple windows/tabs.
-          //
-          // Background behind this, as server-sdk is in fact integrated in every Stage Web window/tab, each
-          // window/tab has its own connection & chat orchestrator instance, when multiple windows/tabs are open,
-          // each of them will receive the same input:text event and process ingestion independently, causing
-          // duplicated messages handling and output:* events emission.
-          //
-          // We don't have ability to control how many windows/tabs the user will open (sometimes) user will forget
-          // to close the extra windows/tabs, so we need a way to coordinate the ingestion processing to
-          // ensure only one window/tab is handling the ingestion at a time.
-          //
-          // SharedWorker solution was considered but it's completely disabled in Chromium based Android browsers
-          // (which is a big portion of mobile Stage Web users as stage-ui serves as the unified / universal
-          // api wrapper for most of the shared logic across Web, Pocket, and Tamagotchi).
-          //
-          // Read more here:
-          // - https://chromestatus.com/feature/6265472244514816
-          // - https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker
-          // - https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API
+          // TODO: This lock only guards input:text; spark:notify is also affected.
+          // Each tab runs its own SDK connection and chat orchestrator, so multiple tabs
+          // can ingest the same input:text and emit duplicates. Use leader election or a
+          // distributed lock (SharedWorker is unavailable on Chromium Android) to ensure
+          // one owner.
           navigator.locks.request('context-bridge:event:input:text', { ifAvailable: true }, async (lock) => {
             if (!lock) {
               return
@@ -259,13 +242,23 @@ export const useContextBridgeStore = defineStore('mods:api:context-bridge', () =
           }
 
           debug('[Context Bridge] Broadcasting before-compose', { message })
-          broadcastStreamEvent({ type: 'before-compose', message, sessionId: chatSession.activeSessionId, context: JSON.parse(JSON.stringify(toRaw(context))) })
+          broadcastStreamEvent({
+            type: 'before-compose',
+            message,
+            sessionId: chatSession.activeSessionId,
+            context: JSON.parse(JSON.stringify(toRaw(context))),
+          })
         }),
         chatOrchestrator.onAfterMessageComposed(async (message, context) => {
           if (isProcessingRemoteStream)
             return
 
-          broadcastStreamEvent({ type: 'after-compose', message, sessionId: chatSession.activeSessionId, context: JSON.parse(JSON.stringify(toRaw(context))) })
+          broadcastStreamEvent({
+            type: 'after-compose',
+            message,
+            sessionId: chatSession.activeSessionId,
+            context: JSON.parse(JSON.stringify(toRaw(context))),
+          })
         }),
         chatOrchestrator.onBeforeSend(async (message, context) => {
           if (isProcessingRemoteStream) {
@@ -274,13 +267,23 @@ export const useContextBridgeStore = defineStore('mods:api:context-bridge', () =
           }
 
           debug('[Context Bridge] Broadcasting before-send', { message })
-          broadcastStreamEvent({ type: 'before-send', message, sessionId: chatSession.activeSessionId, context: JSON.parse(JSON.stringify(toRaw(context))) })
+          broadcastStreamEvent({
+            type: 'before-send',
+            message,
+            sessionId: chatSession.activeSessionId,
+            context: JSON.parse(JSON.stringify(toRaw(context))),
+          })
         }),
         chatOrchestrator.onAfterSend(async (message, context) => {
           if (isProcessingRemoteStream)
             return
 
-          broadcastStreamEvent({ type: 'after-send', message, sessionId: chatSession.activeSessionId, context: JSON.parse(JSON.stringify(toRaw(context))) })
+          broadcastStreamEvent({
+            type: 'after-send',
+            message,
+            sessionId: chatSession.activeSessionId,
+            context: JSON.parse(JSON.stringify(toRaw(context))),
+          })
         }),
         // NOTICE: per-token deltas carry ONLY the replay-guard ids — never the
         // full context. Cloning composedMessage (full history + base64 image
@@ -293,31 +296,55 @@ export const useContextBridgeStore = defineStore('mods:api:context-bridge', () =
           }
 
           // console.log(`[PipelineTTS:Bridge] Broadcasting token-literal in ${window.location.hash || 'main'}`, { literal: literal.slice(0, 50) })
-          broadcastStreamEvent({ type: 'token-literal', literal, sessionId: chatSession.activeSessionId, context: slimDeltaContext(context) })
+          broadcastStreamEvent({
+            type: 'token-literal',
+            literal,
+            sessionId: chatSession.activeSessionId,
+            context: slimDeltaContext(context),
+          })
         }),
         chatOrchestrator.onTokenSpecial(async (special, context) => {
           if (isProcessingRemoteStream)
             return
 
-          broadcastStreamEvent({ type: 'token-special', special, sessionId: chatSession.activeSessionId, context: slimDeltaContext(context) })
+          broadcastStreamEvent({
+            type: 'token-special',
+            special,
+            sessionId: chatSession.activeSessionId,
+            context: slimDeltaContext(context),
+          })
         }),
         chatOrchestrator.onReasoningChunk(async (text, context) => {
           if (isProcessingRemoteStream)
             return
 
-          broadcastStreamEvent({ type: 'reasoning-chunk', text, sessionId: chatSession.activeSessionId, context: slimDeltaContext(context) })
+          broadcastStreamEvent({
+            type: 'reasoning-chunk',
+            text,
+            sessionId: chatSession.activeSessionId,
+            context: slimDeltaContext(context),
+          })
         }),
         chatOrchestrator.onStreamEnd(async (context) => {
           if (isProcessingRemoteStream)
             return
 
-          broadcastStreamEvent({ type: 'stream-end', sessionId: chatSession.activeSessionId, context: JSON.parse(JSON.stringify(toRaw(context))) })
+          broadcastStreamEvent({
+            type: 'stream-end',
+            sessionId: chatSession.activeSessionId,
+            context: JSON.parse(JSON.stringify(toRaw(context))),
+          })
         }),
         chatOrchestrator.onAssistantResponseEnd(async (message, context) => {
           if (isProcessingRemoteStream)
             return
 
-          broadcastStreamEvent({ type: 'assistant-end', message, sessionId: chatSession.activeSessionId, context: JSON.parse(JSON.stringify(toRaw(context))) })
+          broadcastStreamEvent({
+            type: 'assistant-end',
+            message,
+            sessionId: chatSession.activeSessionId,
+            context: JSON.parse(JSON.stringify(toRaw(context))),
+          })
         }),
 
         chatOrchestrator.onAssistantMessage(async (message, _messageText, context) => {

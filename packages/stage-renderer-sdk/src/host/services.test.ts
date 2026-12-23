@@ -15,10 +15,27 @@ import { createDriverWindowServices } from './services'
 const DRIVER = 'ai.moeru.airi.test.services'
 
 function createServices(overrides: Partial<DriverWindowServicesOptions> = {}) {
-  const logger: HostLogger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-  const cues = { send: vi.fn(), withdraw: vi.fn() } as unknown as CueChannel
-  const storage = { get: vi.fn(), set: vi.fn(), remove: vi.fn(), keys: vi.fn(), watch: vi.fn() } as unknown as HostStorageInterface
-  const prompt = { publish: vi.fn(), onResolution: vi.fn() } as unknown as HostPromptService
+  const logger: HostLogger = {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+  }
+  const cues = {
+    send: vi.fn(),
+    withdraw: vi.fn(),
+  } as unknown as CueChannel
+  const storage = {
+    get: vi.fn(),
+    set: vi.fn(),
+    remove: vi.fn(),
+    keys: vi.fn(),
+    watch: vi.fn(),
+  } as unknown as HostStorageInterface
+  const prompt = {
+    publish: vi.fn(),
+    onResolution: vi.fn(),
+  } as unknown as HostPromptService
 
   const services = createDriverWindowServices({
     driverId: DRIVER,
@@ -30,7 +47,13 @@ function createServices(overrides: Partial<DriverWindowServicesOptions> = {}) {
     ...overrides,
   })
 
-  return { services, logger, cues, storage, prompt }
+  return {
+    services,
+    logger,
+    cues,
+    storage,
+    prompt,
+  }
 }
 
 afterEach(() => {
@@ -51,7 +74,9 @@ describe('driver window services', () => {
   })
 
   it('lets a host build the container for a revision it validated a manifest against', () => {
-    const { services } = createServices({ contract: { major: 1, minor: 4, patch: 0 } })
+    const { services } = createServices({
+      contract: { major: 1, minor: 4, patch: 0 },
+    })
 
     expect(services.contract).toEqual({ major: 1, minor: 4, patch: 0 })
   })

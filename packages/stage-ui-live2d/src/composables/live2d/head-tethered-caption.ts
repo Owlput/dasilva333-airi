@@ -11,6 +11,7 @@
  */
 
 import type { Application } from '@pixi/app'
+import type { Renderer } from '@pixi/core'
 import type { Container } from '@pixi/display'
 import type {
   AnalyzedSentenceEffects,
@@ -18,17 +19,24 @@ import type {
   BubbleTailStyle,
   CaptionEffectCue,
 } from '@proj-airi/stage-shared/utils/caption-sentiment'
+import type { Live2DModel } from 'pixi-live2d-display/cubism4'
+
+import type { Live2DCoreModel } from '../../types/live2d'
+import type { PixiLive2DInternalModel } from './motion-manager'
 
 import { BatchRenderer } from '@pixi/core'
 import { Container as PixiContainer } from '@pixi/display'
 import { Graphics } from '@pixi/graphics'
 import { Text } from '@pixi/text'
+import { UPDATE_PRIORITY } from '@pixi/ticker'
 import {
   poseToCaptionTransform,
 } from '@proj-airi/stage-shared/utils/caption-perspective'
 import {
   analyzeCaptionSentence,
 } from '@proj-airi/stage-shared/utils/caption-sentiment'
+
+import { getLive2DCoreModelInternals } from '../../types/live2d'
 
 export type {
   AnalyzedSentenceEffects,
@@ -38,22 +46,20 @@ export type {
 }
 export { analyzeCaptionSentence }
 
-// NOTICE: PIXI v6's scoped packages do NOT self-register object renderers, and
-// this app's stage only ever rendered the Live2D model — which draws through
-// its own Cubism GL path, not PIXI's batch pipeline. `Graphics`/`Text` both
-// carry `pluginName = 'batch'` and look up `renderer.plugins.batch` at render
-// time. With nothing registering `BatchRenderer`, that lookup is undefined and
-// the render pass dies with `Cannot read properties of undefined (reading
-// 'MAX_TEXTURES')` — the model survives because it never touches the batcher.
-//
-// `extensions.add(BatchRenderer)` only affects renderers constructed AFTER
-// registration (`initPlugins` runs in the Renderer constructor), so for the
-// already-live stage renderer we inject the plugin directly. The constructor
-// self-subscribes to `renderer.runners.contextChange` / `prerender`; the one
-// manual `contextChange()` call recomputes MAX_TEXTURES against the live GL
-// context instead of the constructor default of 1.
+type HeadTetheredModel = Live2DModel<PixiLive2DInternalModel> & {
+  getParameterValueById?: (id: string) => number
+}
+
+interface CaptionDebugWindow extends Window {
+  __AIRI_DEBUG_CAPTIONS__?: boolean
+}
+
+// NOTICE: PIXI v6's scoped packages do not register batch renderers themselves.
+// `Graphics`/`Text` need `renderer.plugins.batch` at render time, so inject a
+// BatchRenderer into the already-created renderer (new renderers pick it up from
+// `extensions.add`), then refresh its GL-dependent state.
 function ensureBatchRendererOnLiveRenderer(app: Application) {
-  const renderer = app?.renderer as any
+  const renderer = app?.renderer as Renderer | undefined
   if (!renderer)
     return
   // NOTICE: pixi 7's `renderer.plugins` is a getter-only accessor over the PluginSystem bag,
@@ -85,7 +91,7 @@ export interface AttachLive2DHeadTetheredCaptionResult {
 
 export interface Live2DHeadTetheredCaptionAttachOptions {
   app: Application
-  model: any
+  model: HeadTetheredModel | null | undefined
   text: string
   followStrength: number
   offset: { x: number, y: number }
@@ -129,7 +135,7 @@ function normalizeParamId(value: unknown): string {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 
-function readCoreModelParamValue(coreModel: any, aliases: readonly string[]): number {
+function readCoreModelParamValue(coreModel: Live2DCoreModel | null | undefined, aliases: readonly string[]): number {
   if (!coreModel)
     return 0
 
@@ -138,11 +144,10 @@ function readCoreModelParamValue(coreModel: any, aliases: readonly string[]): nu
   // `_model` reference is wired lazily. The wrapper's own `_parameterIds` /
   // `_parameterValues` parallel arrays are reliable and updated every frame by
   // the runtime, so we read those first.
-  const directIds = coreModel._parameterIds as any
-  const directValues = coreModel._parameterValues as any
-  const hasDirectIds = Array.isArray(directIds) && directIds.length > 0
-  const hasDirectValues = directValues && typeof directValues.length === 'number'
-  if (hasDirectIds && hasDirectValues) {
+  const internals = getLive2DCoreModelInternals(coreModel)
+  const directIds = internals._parameterIds
+  const directValues = internals._parameterValues
+  if (Array.isArray(directIds) && directIds.length > 0 && directValues) {
     for (const alias of aliases) {
       const aliasNorm = normalizeParamId(alias)
       for (let i = 0; i < directIds.length; i += 1) {
@@ -191,10 +196,14 @@ function readCoreModelParamValue(coreModel: any, aliases: readonly string[]): nu
 
 // Diagnostic: dump every param id the model actually exposes, once per attach.
 // Helps when a model uses non-standard IDs and the alias list needs to grow.
-function dumpModelParameterIds(coreModel: any, model: any): void {
+function dumpModelParameterIds(
+  coreModel: Live2DCoreModel | null | undefined,
+  model: HeadTetheredModel | null | undefined,
+): void {
   try {
-    const directIds = (Array.isArray(coreModel?._parameterIds)
-      ? coreModel._parameterIds
+    const internals = coreModel ? getLive2DCoreModelInternals(coreModel) : undefined
+    const directIds = (Array.isArray(internals?._parameterIds)
+      ? internals._parameterIds
       : []) as string[]
 
     const yawVal = readCoreModelParamValue(coreModel, PARAM_ID_ALIASES.yaw)
@@ -218,7 +227,7 @@ function dumpModelParameterIds(coreModel: any, model: any): void {
   }
 }
 
-function findHeadAnchorPoint(model: any, frameCount = 0): { x: number, y: number } | null {
+function findHeadAnchorPoint(model: HeadTetheredModel | null | undefined, frameCount = 0): { x: number, y: number } | null {
   if (!model)
     return null
 
@@ -265,7 +274,7 @@ function findHeadAnchorPoint(model: any, frameCount = 0): { x: number, y: number
   return anchor
 }
 
-function measureModelHeightPx(model: any): number {
+function measureModelHeightPx(model: HeadTetheredModel | null | undefined): number {
   try {
     const bounds = model?.getBounds?.()
     if (bounds && Number.isFinite(bounds.height) && bounds.height > 0)
@@ -279,7 +288,7 @@ export interface Live2DHeadTetheredCaptionAttachOptions {
   /** Pixi application that hosts the Live2D model. */
   app: Application
   /** The active Live2D PIXI displayObject (from `useLive2d().model`). */
-  model: any
+  model: HeadTetheredModel | null | undefined
   /** Bubble text. */
   text: string
   /** 0..100 — strength of the perspective response. */
@@ -999,11 +1008,12 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
     const clampedX = Math.max(minX, Math.min(transform.x, maxX))
     const clampedY = Math.max(12, transform.y)
 
-    const isDebug = typeof window !== 'undefined' && Boolean((window as any).__AIRI_DEBUG_CAPTIONS__)
+    const isDebug = typeof window !== 'undefined' && Boolean((window as CaptionDebugWindow).__AIRI_DEBUG_CAPTIONS__)
     if (isDebug && (frameCount === 1 || frameCount % 180 === 0)) {
-      const idxX = coreModel._parameterIds?.indexOf?.('ParamAngleX') ?? -1
-      const idxY = coreModel._parameterIds?.indexOf?.('ParamAngleY') ?? -1
-      const idxZ = coreModel._parameterIds?.indexOf?.('ParamAngleZ') ?? -1
+      const internals = getLive2DCoreModelInternals(coreModel)
+      const idxX = internals._parameterIds?.indexOf('ParamAngleX') ?? -1
+      const idxY = internals._parameterIds?.indexOf('ParamAngleY') ?? -1
+      const idxZ = internals._parameterIds?.indexOf('ParamAngleZ') ?? -1
 
       console.info('[live2d-head-tethered-caption] stage telemetry sample', {
         frameCount,
@@ -1023,13 +1033,13 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
           directArrayParam: {
             idxX,
             valX: idxX >= 0
-              ? coreModel._parameterValues?.[idxX]
+              ? internals._parameterValues?.[idxX]
               : null,
             valY: idxY >= 0
-              ? coreModel._parameterValues?.[idxY]
+              ? internals._parameterValues?.[idxY]
               : null,
             valZ: idxZ >= 0
-              ? coreModel._parameterValues?.[idxZ]
+              ? internals._parameterValues?.[idxZ]
               : null,
           },
         },
@@ -1067,9 +1077,7 @@ export function attachLive2DHeadTetheredCaption(opts: Live2DHeadTetheredCaptionA
   }
 
   // UPDATE_PRIORITY.LOW runs after NORMAL (model update) and before render.
-  // In PIXI v6 the enum lives on the ticker class itself.
-  const priority = (app.ticker as any)?.constructor?.UPDATE_PRIORITY?.LOW ?? -25
-  app.ticker?.add(tick, undefined, priority)
+  app.ticker?.add(tick, undefined, UPDATE_PRIORITY.LOW)
 
   // Kick one immediate frame so the plank does not flash at origin on attach.
   tick()

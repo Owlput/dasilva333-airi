@@ -125,7 +125,9 @@ export function bindProviderContractClient<C extends WorkerContract>(
     transport: {
       // Reuse the real Eventa plumbing, but never spawn: the factory below hands
       // back the handle the caller already owns.
-      connect: () => createEventaClientTransport({ createWorker: () => worker }).connect(),
+      connect: () => createEventaClientTransport({
+        createWorker: () => worker,
+      }).connect(),
     },
   })
 }

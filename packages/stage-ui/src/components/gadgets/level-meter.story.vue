@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
-
 import { LevelMeter } from '@proj-airi/ui'
+import { onMounted, onUnmounted, ref } from 'vue'
 
 // Reactive data for demos
 const audioLevel = ref(45)

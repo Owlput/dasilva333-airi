@@ -24,7 +24,7 @@ const sessionTokenCount = computed(() => {
     }
     else if (Array.isArray(msg.content)) {
       const textOnly = msg.content
-        .map((part: any) => {
+        .map((part: unknown) => {
           if (typeof part === 'string')
             return part
           if (part && typeof part === 'object' && 'text' in part && !('image_url' in part))

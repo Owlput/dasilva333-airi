@@ -23,7 +23,9 @@ describe('pacing-prewarm', () => {
 
     // Prewarm
     const result = await prewarmThinkingFillers({
-      phrases: [{ text: 'Hello world', category: 'generic', enabled: true }],
+      phrases: [
+        { text: 'Hello world', category: 'generic', enabled: true },
+      ],
       voice: testVoice,
       synthesize: async () => new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer,
     })
@@ -37,7 +39,9 @@ describe('pacing-prewarm', () => {
 
     // Running again recognizes it as cached
     const result2 = await prewarmThinkingFillers({
-      phrases: [{ text: 'Hello world', category: 'generic', enabled: true }],
+      phrases: [
+        { text: 'Hello world', category: 'generic', enabled: true },
+      ],
       voice: testVoice,
       synthesize: async () => new Uint8Array([1, 2, 3, 4]).buffer,
     })

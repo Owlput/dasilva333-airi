@@ -21,6 +21,21 @@ export interface FilterChip {
   value: string
 }
 
+type CharacterTuple = [
+  id: string,
+  copyrightIndex: number,
+  name: string,
+  trigger: string,
+  tags: string,
+  traits: [number, number, number, number],
+]
+
+interface AnimaDexCatalog {
+  copyrights: string[]
+  facets: Record<string, string[]>
+  characters: CharacterTuple[]
+}
+
 export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
   const customCharactersStore = useCustomCharactersStore()
   const catalogLoaded = ref(false)
@@ -58,12 +73,12 @@ export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
       return
     try {
       const response = await fetch(catalogUrl)
-      const data = await response.json()
+      const data = await response.json() as AnimaDexCatalog
       copyrights.value = data.copyrights
       facets.value = data.facets
 
       // Map arrays to our CharacterItem format
-      characters.value = data.characters.map((c: any) => ({
+      characters.value = data.characters.map(c => ({
         id: c[0],
         copyrightIndex: c[1],
         name: c[2],
@@ -115,7 +130,7 @@ export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
   }
 
   function bindVoiceToCharacter(characterId: string, voice: { baseProvider: string, baseModel: string, baseVoice: string }) {
-    boundVoices.value[characterId] = voice as any
+    boundVoices.value[characterId] = voice
   }
 
   function clearBasket() {
@@ -165,7 +180,10 @@ export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
     }
 
     // 3. Copyright matches
-    const allCps = Array.from(new Set([...(copyrights.value || []), ...customCharactersStore.customEntries.map(c => c.copyright).filter(Boolean)]))
+    const allCps = Array.from(new Set([
+      ...(copyrights.value || []),
+      ...customCharactersStore.customEntries.map(c => c.copyright).filter(Boolean),
+    ]))
     for (const copyright of allCps) {
       if (copyright.toLowerCase().includes(query)) {
         list.push({ type: 'copyright', label: copyright })
@@ -176,7 +194,10 @@ export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
 
     // 4. Character name matches (up to 5 to avoid overcrowding)
     let charCount = 0
-    const allCharsForSuggestions = [...customCharactersStore.asCharacterItems, ...characters.value]
+    const allCharsForSuggestions = [
+      ...customCharactersStore.asCharacterItems,
+      ...characters.value,
+    ]
     for (const char of allCharsForSuggestions) {
       if (char.name.toLowerCase().includes(query)) {
         list.push({
@@ -265,7 +286,7 @@ export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
             if (!binding || !binding.displayModelId)
               return false
           }
-          catch (e) {
+          catch {
             return false
           }
         }
@@ -278,11 +299,14 @@ export const useAnimaDexWizardStore = defineStore('animadex-wizard', () => {
     })
   })
 
-  function findCatalogCharacter(promptOrText: string | undefined): any | undefined {
+  function findCatalogCharacter(promptOrText: string | undefined): unknown | undefined {
     if (!promptOrText)
       return undefined
     const textLower = promptOrText.trim().toLowerCase()
-    const allChars = [...customCharactersStore.asCharacterItems, ...characters.value]
+    const allChars = [
+      ...customCharactersStore.asCharacterItems,
+      ...characters.value,
+    ]
     return allChars.find((c) => {
       const triggerLower = c.trigger.toLowerCase()
       return textLower === triggerLower || textLower.startsWith(`${triggerLower},`) || textLower.startsWith(`${triggerLower} `)

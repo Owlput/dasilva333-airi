@@ -179,7 +179,9 @@ export function computeTransmissionPose(
   }
 
   const activeStep = steps[activeStepIndex]
-  const stepProgress = activeStep.durationMs > 0 ? stepElapsed / activeStep.durationMs : 1.0
+  const stepProgress = activeStep.durationMs > 0
+    ? stepElapsed / activeStep.durationMs
+    : 1.0
   const currentStepDeltas = computeStepDeltas(activeStep.innerDelta, stepProgress)
 
   const currentAngles: [number, number, number] = [

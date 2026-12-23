@@ -28,7 +28,9 @@ function servedPlatform({ plugins, policy }: {
   if (policy) {
     storage.setItem('airi:plugins:v1', JSON.stringify(policy))
   }
-  const platform = createPlatform({ store: createStoragePolicyStore(storage, 'airi:plugins:v1') })
+  const platform = createPlatform({
+    store: createStoragePolicyStore(storage, 'airi:plugins:v1'),
+  })
   let current = plugins
   platform.addSource(createServedSource({
     id: 'served',
@@ -50,12 +52,31 @@ function servedPlatform({ plugins, policy }: {
 
 describe('§5.5 web entry — same guarantees as the native one', () => {
   it('manifests only at boot, ZERO bytes unless asked (§5.4)', async () => {
-    const namespace = { registerChat: () => ({ send: (t: string) => `web ${t}` }) }
+    const namespace = {
+      registerChat: () => ({
+        send: (t: string) => `web ${t}`,
+      }),
+    }
     const { platform, loads } = servedPlatform({
-      plugins: [{ path: 'https://cdn.example/airi_plugin_manifest.json', manifest: { apiVersion: 'v1', kind: KIND, id: 'web-greeter', name: 'web-greeter', version: '1.0.0', sdkKeys: ['chat'] }, namespace }],
+      plugins: [
+        {
+          path: 'https://cdn.example/airi_plugin_manifest.json',
+          manifest: {
+            apiVersion: 'v1',
+            kind: KIND,
+            id: 'web-greeter',
+            name: 'web-greeter',
+            version: '1.0.0',
+            sdkKeys: ['chat'],
+          },
+          namespace,
+        },
+      ],
     })
     const chatHandoffs: unknown[] = []
-    await platform.registerSdkHook('chat', { onHandoffInProcess: ns => chatHandoffs.push(ns) })
+    await platform.registerSdkHook('chat', {
+      onHandoffInProcess: ns => chatHandoffs.push(ns),
+    })
 
     const boot = await platform.start()
     expect(boot.loadedAtBoot).toEqual([])
@@ -71,12 +92,36 @@ describe('§5.5 web entry — same guarantees as the native one', () => {
   })
 
   it('boot opt-in works on the web entry too (§5.4, §7.1)', async () => {
-    const namespace = { registerChat: () => ({ send: (t: string) => t }) }
+    const namespace = {
+      registerChat: () => ({
+        send: (t: string) => t,
+      }),
+    }
     const { platform, loads } = servedPlatform({
-      plugins: [{ path: 'https://cdn.example/booter/airi_plugin_manifest.json', manifest: { apiVersion: 'v1', kind: KIND, id: 'web-booter', name: 'booter', version: '1.0.0', sdkKeys: ['chat'] }, namespace }],
-      policy: { enabled: ['web-booter'], boot: ['web-booter'], disabled: [], known: [] },
+      plugins: [
+        {
+          path: 'https://cdn.example/booter/airi_plugin_manifest.json',
+          manifest: {
+            apiVersion: 'v1',
+            kind: KIND,
+            id: 'web-booter',
+            name: 'booter',
+            version: '1.0.0',
+            sdkKeys: ['chat'],
+          },
+          namespace,
+        },
+      ],
+      policy: {
+        enabled: ['web-booter'],
+        boot: ['web-booter'],
+        disabled: [],
+        known: [],
+      },
     })
-    await platform.registerSdkHook('chat', { onHandoffInProcess: () => {} })
+    await platform.registerSdkHook('chat', {
+      onHandoffInProcess: () => {},
+    })
     const boot = await platform.start()
     expect(boot.loadedAtBoot).toEqual(['web-booter'])
     expect(loads()).toBe(1)
@@ -87,7 +132,17 @@ describe('§5.5 web entry — same guarantees as the native one', () => {
     await platform.start()
     expect(platform.view()).toHaveLength(0)
 
-    addServed({ path: 'https://cdn.example/fresh/airi_plugin_manifest.json', manifest: { apiVersion: 'v1', kind: KIND, name: 'fresh', version: '1.0.0', sdkKeys: ['chat'] }, namespace: {} })
+    addServed({
+      path: 'https://cdn.example/fresh/airi_plugin_manifest.json',
+      manifest: {
+        apiVersion: 'v1',
+        kind: KIND,
+        name: 'fresh',
+        version: '1.0.0',
+        sdkKeys: ['chat'],
+      },
+      namespace: {},
+    })
     await platform.discover()
     const record = platform.view().find(entry => entry.name === 'fresh')
     expect(record?.state).toBe(RegistryState.Disabled) // user category default
@@ -95,23 +150,56 @@ describe('§5.5 web entry — same guarantees as the native one', () => {
 
   it('storage-backed policy round-trips through a fresh platform (§7.1)', async () => {
     const storage = fakeStorage()
-    const first = createPlatform({ store: createStoragePolicyStore(storage, 'airi:plugins:v1') })
+    const first = createPlatform({
+      store: createStoragePolicyStore(storage, 'airi:plugins:v1'),
+    })
     first.addSource(createServedSource({
       id: 'served',
       category: 'user',
-      list: async () => [{ path: 'https://cdn.example/g/airi_plugin_manifest.json', manifest: { apiVersion: 'v1', kind: KIND, id: 'g', name: 'g', version: '1.0.0', sdkKeys: ['chat'] } }],
+      list: async () => [
+        {
+          path: 'https://cdn.example/g/airi_plugin_manifest.json',
+          manifest: {
+            apiVersion: 'v1',
+            kind: KIND,
+            id: 'g',
+            name: 'g',
+            version: '1.0.0',
+            sdkKeys: ['chat'],
+          },
+        },
+      ],
       importEntry: async () => ({}),
     }))
-    await first.registerSdkHook('chat', { onHandoffInProcess: () => {} })
+    await first.registerSdkHook('chat', {
+      onHandoffInProcess: () => {},
+    })
     await first.start()
     await first.enable('g')
-    expect(JSON.parse(storage.dump()['airi:plugins:v1'])).toMatchObject({ enabled: ['g'], known: expect.arrayContaining(['g']) })
+    expect(JSON.parse(storage.dump()['airi:plugins:v1'])).toMatchObject({
+      enabled: ['g'],
+      known: expect.arrayContaining(['g']),
+    })
 
-    const second = createPlatform({ store: createStoragePolicyStore(storage, 'airi:plugins:v1') })
+    const second = createPlatform({
+      store: createStoragePolicyStore(storage, 'airi:plugins:v1'),
+    })
     second.addSource(createServedSource({
       id: 'served',
       category: 'user',
-      list: async () => [{ path: 'https://cdn.example/g/airi_plugin_manifest.json', manifest: { apiVersion: 'v1', kind: KIND, id: 'g', name: 'g', version: '1.0.0', sdkKeys: ['chat'] } }],
+      list: async () => [
+        {
+          path: 'https://cdn.example/g/airi_plugin_manifest.json',
+          manifest: {
+            apiVersion: 'v1',
+            kind: KIND,
+            id: 'g',
+            name: 'g',
+            version: '1.0.0',
+            sdkKeys: ['chat'],
+          },
+        },
+      ],
       importEntry: async () => ({}),
     }))
     await second.start()
@@ -129,7 +217,10 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
         if (opts.failFetch) {
           throw new TypeError('offline')
         }
-        return { ok: !opts.notOk, json: async () => ({ plugins }) }
+        return {
+          ok: !opts.notOk,
+          json: async () => ({ plugins }),
+        }
       },
       importImpl: async (url) => {
         imports.push(url)
@@ -149,12 +240,21 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
 
   it('maps the listing to artifact URLs and loads through them', async () => {
     const { source, imports } = apiSource([
-      { slug: 'good', manifest: manifest({ id: 'ai.moeru.good', name: 'good', entrypoints: { web: 'entry.mjs' } }) },
+      {
+        slug: 'good',
+        manifest: manifest({
+          id: 'ai.moeru.good',
+          name: 'good',
+          entrypoints: { web: 'entry.mjs' },
+        }),
+      },
     ])
     const platform = createPlatform({ store: null })
     platform.addSource(source)
     const handoffs: Array<Record<string, unknown>> = []
-    await platform.registerSdkHook('providers', { onHandoffInProcess: ns => handoffs.push(ns as Record<string, unknown>) })
+    await platform.registerSdkHook('providers', {
+      onHandoffInProcess: ns => handoffs.push(ns as Record<string, unknown>),
+    })
     await platform.start()
     await platform.enable('ai.moeru.good')
     await platform.ensureLoaded('ai.moeru.good')
@@ -165,12 +265,28 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
 
   it('runtime keys resolve web-first with the default fallback, and a missing entry lists then faults (§4.1, §5.1)', async () => {
     const { source, imports } = apiSource([
-      { slug: 'both', manifest: manifest({ id: 'a.both', name: 'both', entrypoints: { node: 'n.mjs', default: 'd.mjs' } }) },
-      { slug: 'orphan', manifest: manifest({ id: 'a.orphan', name: 'orphan', entrypoints: { node: 'n.mjs' } }) },
+      {
+        slug: 'both',
+        manifest: manifest({
+          id: 'a.both',
+          name: 'both',
+          entrypoints: { node: 'n.mjs', default: 'd.mjs' },
+        }),
+      },
+      {
+        slug: 'orphan',
+        manifest: manifest({
+          id: 'a.orphan',
+          name: 'orphan',
+          entrypoints: { node: 'n.mjs' },
+        }),
+      },
     ])
     const platform = createPlatform({ store: null })
     platform.addSource(source)
-    await platform.registerSdkHook('providers', { onHandoffInProcess: () => {} })
+    await platform.registerSdkHook('providers', {
+      onHandoffInProcess: () => {},
+    })
     await platform.start()
 
     // web key absent → default wins; node-only → NOT picked.
@@ -186,7 +302,14 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
 
   it('a failed or non-OK refetch keeps the last snapshot; disappearance sweeps via probe (§7.2)', async () => {
     let plugins: Array<{ slug: string, manifest: unknown }> = [
-      { slug: 'steady', manifest: manifest({ id: 'a.steady', name: 'steady', entrypoints: { web: 'e.mjs' } }) },
+      {
+        slug: 'steady',
+        manifest: manifest({
+          id: 'a.steady',
+          name: 'steady',
+          entrypoints: { web: 'e.mjs' },
+        }),
+      },
     ]
     let mode: Record<string, boolean> = {}
     const source = createPluginsApiSource({
@@ -196,15 +319,23 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
           throw new TypeError('offline')
         }
         if (mode.notOk) {
-          return { ok: false, json: async () => ({ plugins: [] }) }
+          return {
+            ok: false,
+            json: async () => ({ plugins: [] }),
+          }
         }
-        return { ok: true, json: async () => ({ plugins }) }
+        return {
+          ok: true,
+          json: async () => ({ plugins }),
+        }
       },
       importImpl: async () => ({}),
     })
     const platform = createPlatform({ store: null })
     platform.addSource(source)
-    await platform.registerSdkHook('providers', { onHandoffInProcess: () => {} })
+    await platform.registerSdkHook('providers', {
+      onHandoffInProcess: () => {},
+    })
     await platform.start()
     await platform.enable('a.steady')
 
@@ -228,11 +359,20 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
 
   it('reimport busts the module cache with a fresh fragment (§8.3)', async () => {
     const { source, imports } = apiSource([
-      { slug: 'good', manifest: manifest({ id: 'ai.moeru.good', name: 'good', entrypoints: { web: 'entry.mjs' } }) },
+      {
+        slug: 'good',
+        manifest: manifest({
+          id: 'ai.moeru.good',
+          name: 'good',
+          entrypoints: { web: 'entry.mjs' },
+        }),
+      },
     ])
     const platform = createPlatform({ store: null })
     platform.addSource(source)
-    await platform.registerSdkHook('providers', { onHandoffInProcess: () => {} })
+    await platform.registerSdkHook('providers', {
+      onHandoffInProcess: () => {},
+    })
     await platform.start()
     await platform.enable('ai.moeru.good')
     await platform.ensureLoaded('ai.moeru.good')

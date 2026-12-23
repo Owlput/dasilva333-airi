@@ -1,10 +1,11 @@
+import type { Buffer } from 'node:buffer'
+
+import crypto from 'node:crypto'
 /**
  * Native Cloudflare OAuth 2.0 PKCE Authentication Server for AIRI Stage Edge.
  * Spawns a temporary http://localhost:8976 callback listener, opens default browser,
  * and automatically exchanges PKCE code for Cloudflare Access & Refresh tokens.
  */
-
-import crypto from 'node:crypto'
 import http from 'node:http'
 
 import open from 'open'
@@ -14,6 +15,13 @@ export interface OAuthTokens {
   refreshToken: string
   expiresIn: number
   accountId?: string
+}
+
+interface CloudflareOAuthTokenResponse {
+  access_token: string
+  refresh_token: string
+  expires_in: number
+  account_id?: string
 }
 
 const CLOUDFLARE_OAUTH_CLIENT_ID = '54d11594-84e4-41aa-b438-e81b8fa78ee7' // Official Wrangler Public Client ID
@@ -109,7 +117,7 @@ export async function loginWithCloudflareOAuth(): Promise<OAuthTokens> {
           return
         }
 
-        const tokenData: any = await tokenRes.json()
+        const tokenData = await tokenRes.json() as CloudflareOAuthTokenResponse
 
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         res.end(`
@@ -149,9 +157,9 @@ export async function loginWithCloudflareOAuth(): Promise<OAuthTokens> {
     })
 
     server.listen(8976, async () => {
-      console.log('\n=== AIRI Cloudflare OAuth 2.0 PKCE Login ===\n')
-      console.log(`Opening browser for Cloudflare authorization...`)
-      console.log(`URL: ${authUrl.toString()}\n`)
+      console.info('\n=== AIRI Cloudflare OAuth 2.0 PKCE Login ===\n')
+      console.info(`Opening browser for Cloudflare authorization...`)
+      console.info(`URL: ${authUrl.toString()}\n`)
       await open(authUrl.toString())
     })
   })
@@ -173,7 +181,7 @@ export async function refreshOAuthToken(refreshToken: string): Promise<OAuthToke
     throw new Error(`Token refresh failed: ${err}`)
   }
 
-  const data: any = await res.json()
+  const data = await res.json() as CloudflareOAuthTokenResponse
   return {
     accessToken: data.access_token,
     refreshToken: data.refresh_token || refreshToken,

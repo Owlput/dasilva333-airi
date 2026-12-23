@@ -18,7 +18,7 @@ export const JEV_RERANK_CRITERIA = [
  * @param {string} question
  * @param {Array<{ id: string, text: string, rawText?: string, score?: number, refDiaId?: string }>} candidates
  * @param {number} [maxCandidates=10]
- * @returns {Promise<Array<{ id: string, text: string, rawText?: string, originalScore: number, jevScore: number, finalScore: number, refDiaId?: string }>>}
+ * @returns {Promise<Array<{ id: string, text: string, rawText?: string, originalScore: number, jevScore: number, finalScore: number, refDiaId?: string }>>} Candidates reranked by Jev score.
  */
 export async function jevRerankCandidates(jev, question, candidates, maxCandidates = 10) {
   const pool = candidates.slice(0, maxCandidates)
@@ -64,7 +64,9 @@ export async function jevRerankCandidates(jev, question, candidates, maxCandidat
 
   const reranked = pool.map((cand, idx) => {
     const ans = answers[`cand_${idx}`] || {}
-    const rawScore = typeof ans.score === 'number' ? ans.score : 1.0 // 0..3 scale
+    const rawScore = typeof ans.score === 'number'
+      ? ans.score
+      : 1.0 // 0..3 scale
     const normJevScore = Math.max(0, Math.min(1, rawScore / 3.0)) // normalize to 0..1
     const originalScore = cand.fusedScore ?? cand.score ?? 0.5
     const finalScore = (normJevScore * 0.7) + (originalScore * 0.3)

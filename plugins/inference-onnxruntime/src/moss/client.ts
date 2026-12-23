@@ -92,14 +92,10 @@ export function createMossProvider(): MossProvider {
     }
   }
 
-  // The residency host, with its GPU half unused: MOSS runs on WASM under its own
-  // thread budget, so nothing here allocates VRAM or takes the shared GPU slot. What
-  // it does buy is supervision — lazy spawn, one owner for `terminate()`, crash
-  // detection, restart backoff and the OOM-storm halt.
-  //
-  // TTL is off: this provider has no "unload the weights, keep the worker" op, and the
-  // 100 MB model re-downloads from cache on every reload, so an idle eviction costs
-  // far more than the idle heap it frees.
+  // Residency host, GPU half unused: MOSS runs on WASM with its own thread budget,
+  // allocating no VRAM or shared GPU slot. It buys supervision: lazy spawn, one
+  // terminate() owner, crash detection, restart backoff and the OOM-storm halt.
+  // TTL is off — no unload-weights op; the 100 MB model re-downloads on reload.
   const host = createGpuWorkerHost({
     modelId: MOSS_STATUS_ID,
     createWorker: () => {
@@ -138,7 +134,9 @@ export function createMossProvider(): MossProvider {
 
         try {
           const rpc = host.ensure()
-          const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+          const hfToken = typeof localStorage !== 'undefined'
+            ? localStorage.getItem('settings/connection/hf-token') || undefined
+            : undefined
           const stream = rpc.load(
             { device: 'wasm', dtype: 'fp32', hfToken },
             { signal: options?.signal },
@@ -149,12 +147,15 @@ export function createMossProvider(): MossProvider {
             options?.onProgress?.(progress)
           }).catch((error) => {
             // Normalize caller-driven aborts so the caller sees CANCELLED.
-            if (options?.signal?.aborted)
-              throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            if (options?.signal?.aborted) {
+              throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                ? options.signal.reason
+                : undefined)
+            }
             throw error
           })
 
-          const codec = (readyInfo?.metadata as any)?.codecConfig
+          const codec = readyInfo?.metadata?.codecConfig as { sample_rate?: unknown, channels?: unknown } | undefined
           if (codec && typeof codec.sample_rate === 'number' && typeof codec.channels === 'number') {
             codecConfig = { sample_rate: codec.sample_rate, channels: codec.channels }
           }
@@ -169,10 +170,19 @@ export function createMossProvider(): MossProvider {
         }
       })
 
-      return { ok: true, value: { model: MOSS_MODEL_ID, details: { codec: codecConfig } } }
+      return {
+        ok: true,
+        value: {
+          model: MOSS_MODEL_ID,
+          details: { codec: codecConfig },
+        },
+      }
     }
     catch (error) {
-      return { ok: false, error: toContractFailure(error, 'load') }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -224,7 +234,7 @@ export function createMossProvider(): MossProvider {
             try {
               const { default: localforage } = await import('localforage')
               const metaStore = localforage.createInstance({ name: 'moss-voice-profiles-metadata' })
-              const existing = await metaStore.getItem<any>(input.voiceId)
+              const existing = await metaStore.getItem<unknown>(input.voiceId)
               if (existing) {
                 await metaStore.setItem(input.voiceId, { ...existing, promptAudioCodes: freshlyEncodedCodes })
               }
@@ -247,8 +257,11 @@ export function createMossProvider(): MossProvider {
           // A caller cancellation is request-level: the worker and the loaded
           // model are intact, so return to 'ready' and report CANCELLED.
           state = 'ready'
-          if (options?.signal?.aborted)
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+          if (options?.signal?.aborted) {
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
+          }
           throw error
         }
       })
@@ -256,7 +269,10 @@ export function createMossProvider(): MossProvider {
       return { ok: true, value: clip }
     }
     catch (error) {
-      return { ok: false, error: toContractFailure(error, 'inference') }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'inference'),
+      }
     }
   }
 

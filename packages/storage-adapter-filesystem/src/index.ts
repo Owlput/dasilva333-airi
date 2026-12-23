@@ -11,11 +11,12 @@ import { randomUUID } from 'node:crypto'
 import { access, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
-  StorageBackendError,
   applyBackendClear,
   applyBackendCommit,
   cloneBackendState,
+  StorageBackendError,
   validateBackendStateLimits,
 } from '@proj-airi/storage-sdk'
 import { lock as acquireLock } from 'proper-lockfile'
@@ -38,9 +39,7 @@ function toBackendError(error: unknown): StorageBackendError {
   const code = (error as NodeJS.ErrnoException | undefined)?.code
   if (code === 'ENOSPC' || code === 'EDQUOT')
     return new StorageBackendError('capacity-exceeded', 'The filesystem has no space for the namespace')
-  return new StorageBackendError('unavailable', error instanceof Error
-    ? error.message
-    : String(error))
+  return new StorageBackendError('unavailable', errorMessageFrom(error) ?? (String(error)))
 }
 
 function delay(milliseconds: number): Promise<void> {

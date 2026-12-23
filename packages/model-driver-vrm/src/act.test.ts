@@ -12,9 +12,17 @@ import { normalizeIntensity, parseVRMActToken } from './act'
 
 describe('vrm act tokens', () => {
   it('parses the two forms the prompt publishes', () => {
-    expect(parseVRMActToken('<|ACT:emotion="happy"|>')).toEqual({ actions: [{ kind: 'emotion', key: 'happy' }] })
+    expect(parseVRMActToken('<|ACT:emotion="happy"|>')).toEqual({
+      actions: [
+        { kind: 'emotion', key: 'happy' },
+      ],
+    })
     expect(parseVRMActToken('<|ACT:motion="Wave (right)"|>'))
-      .toEqual({ actions: [{ kind: 'motion', key: 'Wave (right)' }] })
+      .toEqual({
+        actions: [
+          { kind: 'motion', key: 'Wave (right)' },
+        ],
+      })
   })
 
   it('carries both actions in the order the token names them', () => {
@@ -41,7 +49,9 @@ describe('vrm act tokens', () => {
 
   it('keeps one action per verb — a repeat is the same intent written twice', () => {
     const parsed = parseVRMActToken('<|ACT:emotion="happy",emotion="sad"|>')
-    expect(parsed?.actions).toEqual([{ kind: 'emotion', key: 'happy' }])
+    expect(parsed?.actions).toEqual([
+      { kind: 'emotion', key: 'happy' },
+    ])
   })
 
   it('refuses a bare key, an empty key, an unknown verb, and a token with no action', () => {

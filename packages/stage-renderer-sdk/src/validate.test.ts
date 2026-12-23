@@ -75,7 +75,9 @@ function validManifest(): ModelDriverManifest {
 
 function envelope(overrides: Partial<CueEnvelope> = {}): CueEnvelope {
   return {
-    cues: [{ kind: CueKind.LOAD, modelId: 'model-1' }],
+    cues: [
+      { kind: CueKind.LOAD, modelId: 'model-1' },
+    ],
     source: CueSource.AGENT,
     override: true,
     nonce: 1,
@@ -128,9 +130,14 @@ describe('validateManifest', () => {
   })
 
   it('names the missing capability key', () => {
-    const capabilities: Record<string, unknown> = { ...completeCapabilities() }
+    const capabilities: Record<string, unknown> = {
+      ...completeCapabilities(),
+    }
     delete capabilities.prompt
-    const result = validateManifest({ ...validManifest(), capabilities })
+    const result = validateManifest({
+      ...validManifest(),
+      capabilities,
+    })
     expect(result.ok).toBe(false)
     if (result.ok)
       throw new Error('expected a rejection')
@@ -151,7 +158,10 @@ describe('validateManifest', () => {
   })
 
   it('rejects a 0.0 declaration after the shape is sound', () => {
-    const result = validateManifest({ ...validManifest(), contractVersion: { major: 0, minor: 0, patch: 0 } })
+    const result = validateManifest({
+      ...validManifest(),
+      contractVersion: { major: 0, minor: 0, patch: 0 },
+    })
     expect(result.ok).toBe(false)
     if (result.ok)
       throw new Error('expected a rejection')
@@ -159,14 +169,20 @@ describe('validateManifest', () => {
   })
 
   it('rejects a contract revision that is not a complete semantic version', () => {
-    const missingPatch = validateManifest({ ...validManifest(), contractVersion: { major: 0, minor: 1 } })
+    const missingPatch = validateManifest({
+      ...validManifest(),
+      contractVersion: { major: 0, minor: 1 },
+    })
     expect(missingPatch.ok).toBe(false)
     if (missingPatch.ok)
       throw new Error('expected a rejection')
     expect(missingPatch.error.code).toBe('invalid-package')
     expect(missingPatch.error.message).toContain('semantic version')
 
-    const negative = validateManifest({ ...validManifest(), contractVersion: { major: 0, minor: 1, patch: -1 } })
+    const negative = validateManifest({
+      ...validManifest(),
+      contractVersion: { major: 0, minor: 1, patch: -1 },
+    })
     expect(negative.ok).toBe(false)
   })
 
@@ -184,7 +200,9 @@ describe('assertCapabilityCompleteness', () => {
 
   it('rejects a record missing any key', () => {
     for (const key of MODEL_DRIVER_CAPABILITY_KEYS) {
-      const partial: Record<string, unknown> = { ...completeCapabilities() }
+      const partial: Record<string, unknown> = {
+        ...completeCapabilities(),
+      }
       delete partial[key]
       const result = assertCapabilityCompleteness(partial)
       expect(result.ok, `deleting ${key} should fail`).toBe(false)
@@ -194,7 +212,10 @@ describe('assertCapabilityCompleteness', () => {
   })
 
   it('rejects a key this revision does not define', () => {
-    const result = assertCapabilityCompleteness({ ...completeCapabilities(), futureThing: true })
+    const result = assertCapabilityCompleteness({
+      ...completeCapabilities(),
+      futureThing: true,
+    })
     expect(result.ok).toBe(false)
     if (!result.ok)
       expect(result.error.message).toContain('futureThing')
@@ -252,7 +273,10 @@ describe('validateCueEnvelope', () => {
 
   it('accepts capture sharing an envelope, in the order the caller wrote', () => {
     const result = validateCueEnvelope(envelope({
-      cues: [{ kind: CueKind.CAPTURE }, { kind: CueKind.ACT, actToken: 'joy' }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+        { kind: CueKind.ACT, actToken: 'joy' },
+      ],
     }))
     expect(result.ok).toBe(true)
     if (result.ok) {
@@ -262,7 +286,11 @@ describe('validateCueEnvelope', () => {
   })
 
   it('accepts capture alone', () => {
-    expect(validateCueEnvelope(envelope({ cues: [{ kind: CueKind.CAPTURE }] })).ok).toBe(true)
+    expect(validateCueEnvelope(envelope({
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
+    })).ok).toBe(true)
   })
 
   it('refuses a transient load, reset or caption', () => {
@@ -271,27 +299,38 @@ describe('validateCueEnvelope', () => {
       { kind: CueKind.RESET, scope: ResetScope.ALL },
       { kind: CueKind.CAPTION, text: 'hi', utteranceId: 'u1' },
     ]) {
-      const result = validateCueEnvelope(envelope({ cues: [cue as never], persistent: false }))
+      const result = validateCueEnvelope(envelope({
+        cues: [cue as never],
+        persistent: false,
+      }))
       expect(result.ok).toBe(false)
     }
   })
 
   it('accepts a transient expression', () => {
     const result = validateCueEnvelope(envelope({
-      cues: [{ kind: CueKind.EXPRESSION, key: 'joy' }],
+      cues: [
+        { kind: CueKind.EXPRESSION, key: 'joy' },
+      ],
       persistent: false,
     }))
     expect(result.ok).toBe(true)
   })
 
   it('refuses an unknown cue kind', () => {
-    const result = validateCueEnvelope(envelope({ cues: [{ kind: 'teleport' } as never] }))
+    const result = validateCueEnvelope(envelope({
+      cues: [
+        { kind: 'teleport' } as never,
+      ],
+    }))
     expect(result.ok).toBe(false)
   })
 
   it('requires the point of interest a gaze names', () => {
     const result = validateCueEnvelope(envelope({
-      cues: [{ kind: CueKind.GAZE, mode: GazeMode.POINT_OF_INTEREST }],
+      cues: [
+        { kind: CueKind.GAZE, mode: GazeMode.POINT_OF_INTEREST },
+      ],
     }))
     expect(result.ok).toBe(false)
   })
@@ -302,7 +341,12 @@ describe('assertAckShape', () => {
     const result = assertAckShape({
       nonce: 1,
       modelDriverId: 'ai.moeru.airi.stage.test',
-      results: [{ status: 'resolved', value: { kind: CueKind.LOAD } }],
+      results: [
+        {
+          status: 'resolved',
+          value: { kind: CueKind.LOAD },
+        },
+      ],
       handled: true,
     }, 1)
     expect(result.ok).toBe(true)
@@ -324,7 +368,9 @@ describe('assertAckShape', () => {
     const result = assertAckShape({
       nonce: 1,
       modelDriverId: 'ai.moeru.airi.stage.test',
-      results: [{ status: 'rejected', reason: CueRejection.NO_TARGET }],
+      results: [
+        { status: 'rejected', reason: CueRejection.NO_TARGET },
+      ],
       handled: true,
     }, 1)
     expect(result.ok).toBe(false)
@@ -336,7 +382,9 @@ describe('assertAckShape', () => {
     const result = assertAckShape({
       nonce: 7,
       modelDriverId: 'ai.moeru.airi.stage.test',
-      results: [{ status: 'rejected', reason: CueRejection.NO_TARGET }],
+      results: [
+        { status: 'rejected', reason: CueRejection.NO_TARGET },
+      ],
       handled: false,
     }, 1)
     expect(result.ok).toBe(true)
@@ -345,7 +393,12 @@ describe('assertAckShape', () => {
   it('requires the answering driver', () => {
     const result = assertAckShape({
       nonce: 1,
-      results: [{ status: 'resolved', value: { kind: CueKind.ACT } }],
+      results: [
+        {
+          status: 'resolved',
+          value: { kind: CueKind.ACT },
+        },
+      ],
       handled: true,
     }, 1)
     expect(result.ok).toBe(false)
@@ -360,7 +413,18 @@ describe('assertAckShape', () => {
       const result = assertAckShape({
         nonce: 1,
         modelDriverId: 'ai.moeru.airi.stage.test',
-        results: [{ status: 'resolved', value: { kind: CueKind.CAPTURE, mime: 'image/png', data, width: 2, height: 1 } }],
+        results: [
+          {
+            status: 'resolved',
+            value: {
+              kind: CueKind.CAPTURE,
+              mime: 'image/png',
+              data,
+              width: 2,
+              height: 1,
+            },
+          },
+        ],
         handled: true,
       }, 1)
       expect(result.ok).toBe(true)
@@ -371,7 +435,18 @@ describe('assertAckShape', () => {
     const result = assertAckShape({
       nonce: 1,
       modelDriverId: 'ai.moeru.airi.stage.test',
-      results: [{ status: 'resolved', value: { kind: CueKind.CAPTURE, mime: 'image/png', data: 'iVBORw0KGgo=', width: 2, height: 1 } }],
+      results: [
+        {
+          status: 'resolved',
+          value: {
+            kind: CueKind.CAPTURE,
+            mime: 'image/png',
+            data: 'iVBORw0KGgo=',
+            width: 2,
+            height: 1,
+          },
+        },
+      ],
       handled: true,
     }, 1)
 
@@ -387,7 +462,18 @@ describe('assertAckShape', () => {
     const result = assertAckShape({
       nonce: 1,
       modelDriverId: 'ai.moeru.airi.stage.test',
-      results: [{ status: 'resolved', value: { kind: CueKind.CAPTURE, mime: '', data: new ArrayBuffer(4), width: 0, height: 1 } }],
+      results: [
+        {
+          status: 'resolved',
+          value: {
+            kind: CueKind.CAPTURE,
+            mime: '',
+            data: new ArrayBuffer(4),
+            width: 0,
+            height: 1,
+          },
+        },
+      ],
       handled: true,
     }, 1)
 
@@ -401,11 +487,24 @@ describe('assertAckShape', () => {
 
 describe('validateWithdrawalRequest', () => {
   it('accepts every request kind with a well-formed target', () => {
-    for (const kind of [CueWithdrawalKind.CANCEL, CueWithdrawalKind.ABORT, CueWithdrawalKind.ABORT_CURRENT, CueWithdrawalKind.DUMP]) {
-      expect(validateWithdrawalRequest({ kind, modelDriverId: 'd', nonces: [1] }).ok, kind).toBe(true)
+    for (const kind of [
+      CueWithdrawalKind.CANCEL,
+      CueWithdrawalKind.ABORT,
+      CueWithdrawalKind.ABORT_CURRENT,
+      CueWithdrawalKind.DUMP,
+    ]) {
+      expect(validateWithdrawalRequest({
+        kind,
+        modelDriverId: 'd',
+        nonces: [1],
+      }).ok, kind).toBe(true)
     }
     for (const kind of [CueWithdrawalKind.POP, CueWithdrawalKind.POP_ALL]) {
-      expect(validateWithdrawalRequest({ kind, modelDriverId: 'd', address: { surface: 'stage' } }).ok, kind).toBe(true)
+      expect(validateWithdrawalRequest({
+        kind,
+        modelDriverId: 'd',
+        address: { surface: 'stage' },
+      }).ok, kind).toBe(true)
     }
   })
 
@@ -420,7 +519,11 @@ describe('validateWithdrawalRequest', () => {
   })
 
   it('refuses `pop` naming correlations', () => {
-    const result = validateWithdrawalRequest({ kind: CueWithdrawalKind.POP, modelDriverId: 'd', nonces: [1] })
+    const result = validateWithdrawalRequest({
+      kind: CueWithdrawalKind.POP,
+      modelDriverId: 'd',
+      nonces: [1],
+    })
     expect(result.ok).toBe(false)
     if (!result.ok)
       expect(result.error.message).toContain('address')
@@ -435,7 +538,11 @@ describe('validateWithdrawalRequest', () => {
   })
 
   it('refuses an unknown request kind', () => {
-    expect(validateWithdrawalRequest({ kind: 'nuke', modelDriverId: 'd', nonces: [1] }).ok).toBe(false)
+    expect(validateWithdrawalRequest({
+      kind: 'nuke',
+      modelDriverId: 'd',
+      nonces: [1],
+    }).ok).toBe(false)
   })
 })
 

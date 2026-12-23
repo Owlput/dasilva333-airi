@@ -21,10 +21,25 @@ const nameBySlot = new Map<MorphSlot, string>([
   ['vowelO', 'お'],
   ['blink', 'まばたする'],
 ])
-const rawMorphs = new Set(['笑い', '悲しい顔', '怒り', '困る', 'あ', 'お', 'まばたする', 'カスタム'])
+const rawMorphs = new Set([
+  '笑い',
+  '悲しい顔',
+  '怒り',
+  '困る',
+  'あ',
+  'お',
+  'まばたする',
+  'カスタム',
+])
 
 function targets(key: string, intensity?: number) {
-  return expressionTargets(key, { nameBySlot, rawMorphs, ...(intensity !== undefined ? { intensity } : {}) })
+  return expressionTargets(key, {
+    nameBySlot,
+    rawMorphs,
+    ...(intensity !== undefined
+      ? { intensity }
+      : {}),
+  })
 }
 
 describe('blend math', () => {
@@ -76,7 +91,10 @@ describe('expressionTargets: emotion keys', () => {
   })
 
   it('refuses an emotion whose slots this rig lacks entirely', () => {
-    expect(expressionTargets('angry', { nameBySlot: new Map(), rawMorphs })).toBeUndefined()
+    expect(expressionTargets('angry', {
+      nameBySlot: new Map(),
+      rawMorphs,
+    })).toBeUndefined()
   })
 
   it('uses the table blend duration', () => {
@@ -90,12 +108,20 @@ describe('expressionTargets: slot and raw keys', () => {
     const smile = targets('smile')
     expect(smile?.emotion).toBeUndefined()
     expect(smile?.duration).toBe(0.3)
-    expect([...smile?.weights.entries() ?? []]).toEqual([['笑い', 1]])
+    expect([
+      ...smile?.weights.entries() ?? [],
+    ]).toEqual([
+      ['笑い', 1],
+    ])
   })
 
   it('resolves a raw morph name the rig carries', () => {
     const raw = targets('カスタム')
-    expect([...raw?.weights.entries() ?? []]).toEqual([['カスタム', 1]])
+    expect([
+      ...raw?.weights.entries() ?? [],
+    ]).toEqual([
+      ['カスタム', 1],
+    ])
   })
 
   it('scales slot and raw hits by intensity too', () => {
@@ -110,7 +136,9 @@ describe('expressionTargets: slot and raw keys', () => {
 describe('restTargets', () => {
   it('zeros every resolved slot with no resting expression', () => {
     const rest = restTargets(undefined, { nameBySlot, rawMorphs })
-    expect([...rest.values()]).toEqual([0, 0, 0, 0, 0, 0, 0])
+    expect([
+      ...rest.values(),
+    ]).toEqual([0, 0, 0, 0, 0, 0, 0])
     expect(rest.get('まばたする')).toBe(0)
   })
 
@@ -131,6 +159,8 @@ describe('restTargets', () => {
 
   it('degrades to all-zeros when the resting name no longer resolves', () => {
     const rest = restTargets('deleted-morph', { nameBySlot, rawMorphs })
-    expect([...rest.values()].every(value => value === 0)).toBe(true)
+    expect([
+      ...rest.values(),
+    ].every(value => value === 0)).toBe(true)
   })
 })

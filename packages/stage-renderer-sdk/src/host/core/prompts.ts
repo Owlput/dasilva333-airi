@@ -65,7 +65,10 @@ export function createPromptStore(port: WindowStorage): PromptStore {
         HOST_STORAGE_KEYS.prompt(incoming.modelDriverId, incoming.modelId, incoming.profileId),
         incoming,
       )
-      return { ok: true, value: { state: PromptState.PUBLISHED, current: incoming } }
+      return {
+        ok: true,
+        value: { state: PromptState.PUBLISHED, current: incoming },
+      }
     },
 
     get(driverId, modelId, profileId) {

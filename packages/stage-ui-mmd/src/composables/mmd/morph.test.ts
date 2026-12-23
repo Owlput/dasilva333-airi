@@ -15,7 +15,7 @@ function fakeMesh(names: string[]): SkinnedMesh {
     morphTargetDictionary: dictionary,
     morphTargetInfluences: Array.from({ length: names.length }).fill(0),
   }
-  return mesh as unknown as SkinnedMesh
+  return mesh as SkinnedMesh
 }
 
 describe('createMorphController', () => {

@@ -18,6 +18,8 @@ import type { HostStorageInterface, ModelId } from '@proj-airi/stage-renderer-sd
 
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { findArchiveEntry, isArchiveJunk } from '../archive'
 import { readModelBytes, readModelRecord } from '../storage'
 
@@ -43,11 +45,11 @@ function texturePathsOf(settings: unknown): string[] {
   const references = (settings as { FileReferences?: { Textures?: unknown } } | undefined)?.FileReferences
   const textures = references?.Textures
   if (!Array.isArray(textures))
-    throw new Error('The Live2D settings file declares no `FileReferences.Textures` array')
+    throw new TypeError('The Live2D settings file declares no `FileReferences.Textures` array')
 
   return textures.map((entry) => {
     if (typeof entry !== 'string')
-      throw new Error('The Live2D settings file declares a texture that is not a path')
+      throw new TypeError('The Live2D settings file declares a texture that is not a path')
     return entry
   })
 }
@@ -81,7 +83,7 @@ export async function exportPatchedArchive(options: ExportPatchedArchiveOptions)
     zip = await JSZip.loadAsync(bytes)
   }
   catch (error) {
-    throw new Error(`The stored archive for \`${modelId}\` is not a readable zip: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`The stored archive for \`${modelId}\` is not a readable zip: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
   const settingsPath = record?.settingsFile

@@ -3,6 +3,7 @@ import type { PerceptionState, VrmPoseTargets } from '@proj-airi/model-driver-me
 import type { LiveMediaStreamCapture } from '@proj-airi/multimodal-sdk'
 import type { Vector3Like } from 'three'
 
+import { errorMessageFrom } from '@moeru/std'
 /**
  * Dev-only route: `/devtools/model-driver-mediapipe`.
  *
@@ -65,7 +66,7 @@ const poseTargetRows = computed(() => Object.entries(latestPoseTargets.value ?? 
   bone,
   text: (['rotation', 'pole', 'position'] as const)
     .map((field) => {
-      const v = (target as unknown as Record<string, Vector3Like | undefined>)[field]
+      const v = Reflect.get(target, field) as Vector3Like | undefined
       return v
         ? `${field} ${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z.toFixed(2)}`
         : ''
@@ -147,9 +148,7 @@ async function startCamera() {
   }
   catch (err) {
     status.value = 'error'
-    errorMessage.value = err instanceof Error
-      ? err.message
-      : String(err)
+    errorMessage.value = errorMessageFrom(err) ?? (String(err))
     console.error('Failed to start camera or pipeline:', err)
 
     syncingToggleState.value = true
@@ -231,9 +230,7 @@ async function startPipeline() {
           return
         }
 
-        errorMessage.value = err instanceof Error
-          ? err.message
-          : String(err)
+        errorMessage.value = errorMessageFrom(err) ?? (String(err))
         // Ensure resources are released, but keep the error status visible.
         stop()
         status.value = 'error'

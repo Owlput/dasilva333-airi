@@ -110,7 +110,10 @@ export function createPluginService(rootDir?: string): PluginService {
 
     const pluginRoot = join(rootDir, slug)
     try {
-      const [realAbs, realRoot] = await Promise.all([realpath(join(pluginRoot, ...segments)), realpath(pluginRoot)])
+      const [realAbs, realRoot] = await Promise.all([
+        realpath(join(pluginRoot, ...segments)),
+        realpath(pluginRoot),
+      ])
       // A link leaving the plugin's own folder is refused (§5.5: resolve, then
       // contain). realpath canonicalizes Windows path casing and 8.3 forms on
       // BOTH sides, so a plain prefix compare is sound on every platform.

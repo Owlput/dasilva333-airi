@@ -65,7 +65,7 @@ function fallbackMediaPlugin() {
     name: 'vite-plugin-fallback-media',
     enforce: 'pre' as const,
     resolveId(id: string) {
-      if (/\.(mp4|gif)$/i.test(id) || id.startsWith('/assets/tutorial-')) {
+      if (/\.(?:mp4|gif)$/i.test(id) || id.startsWith('/assets/tutorial-')) {
         return `\0virtual-media:${id}`
       }
       return null
@@ -206,7 +206,7 @@ export default defineConfig({
         audio: false,
         ThemedVideo: false,
         ThemedImage: false,
-      } as any,
+      } as unknown,
     },
   },
   lastUpdated: true,
@@ -863,8 +863,8 @@ export default defineConfig({
       // NOTICE: vitepress 2 bundles markdown-it 15 (self-typed), while the plugin
       // ecosystem still types against @types/markdown-it 14; the runtime `.use`
       // contract is unchanged, so bridge the two type copies at the boundary.
-      md.use(tasklist as unknown as Parameters<typeof md.use>[0])
-      md.use(footnote as unknown as Parameters<typeof md.use>[0])
+      md.use(tasklist as typeof tasklist & Parameters<typeof md.use>[0])
+      md.use(footnote as typeof footnote & Parameters<typeof md.use>[0])
     },
     anchor: {
       callback(token: Token) {
@@ -892,11 +892,11 @@ export default defineConfig({
             'aria-label': `Permalink to "${title}"`,
           }
         },
-      }),
+      }) as ReturnType<typeof anchor.permalink.linkInsideHeader> & NonNullable<VitepressAnchorOptions['permalink']>,
       // NOTICE: vitepress 2 bundles markdown-it 15 (self-typed) while markdown-it-anchor
       // is still typed against @types/markdown-it 14; the plugin contract is unchanged
       // at runtime, so bridge the two type copies at the config boundary.
-    } as unknown as VitepressAnchorOptions,
+    },
   },
   transformPageData(pageData) {
     if (pageData.frontmatter.sidebar != null)

@@ -15,6 +15,13 @@ export function hexToBytes(hex: string): Uint8Array {
   return bytes
 }
 
+export interface SSEAudioEvent {
+  data?: {
+    audio?: string
+    status?: number
+  }
+}
+
 /**
  * Reads an SSE stream from a Response body, extracts audio chunks via a parser callback,
  * and concatenates them into a single audio Response.
@@ -25,7 +32,7 @@ export function hexToBytes(hex: string): Uint8Array {
  */
 export async function readSSEAudioStream(
   response: Response,
-  extractAudioChunk: (event: any) => Uint8Array | null | undefined,
+  extractAudioChunk: (event: SSEAudioEvent) => Uint8Array | null | undefined,
   contentType = 'audio/mpeg',
 ): Promise<Response> {
   if (!response.body) {

@@ -6,7 +6,9 @@ const persistedValues = vi.hoisted(() => new Map<string, unknown>())
 
 vi.mock('@proj-airi/stage-shared/composables', () => ({
   useLocalStorageManualReset<T>(key: string, initialValue: T) {
-    const storedValue = persistedValues.has(key) ? persistedValues.get(key) as T : initialValue
+    const storedValue = persistedValues.has(key)
+      ? persistedValues.get(key) as T
+      : initialValue
     const state = ref(storedValue)
     return Object.assign(state, {
       reset: () => {
@@ -55,13 +57,10 @@ describe('live2d MAGIC settings', () => {
   })
 
   // ROOT CAUSE:
-  //
   // The settings store trusted the TypeScript type of a value loaded from localStorage.
-  // The old `idle-excited` value remained after the profile was renamed, so Stage indexed the
-  // profile registry with an unknown key and read `dataset` from `undefined`.
-  //
-  // Before the fix, the store returned `idle-excited` unchanged.
-  // We fixed this by resetting unknown persisted profile IDs at the storage boundary.
+  // An old `idle-excited` persisted after the profile was renamed, so Stage indexed the
+  // registry with an unknown key and read `dataset` from undefined.
+  // FIXED BY: reset unknown persisted profile IDs at the storage boundary.
   it('resets a persisted profile ID that is not in the profile registry', async () => {
     persistedValues.set('settings/live2d/magic/profile', 'idle-excited')
     const { live2dMotionMagicProfiles, useLive2DMotionMagicSettings } = await import('./index')

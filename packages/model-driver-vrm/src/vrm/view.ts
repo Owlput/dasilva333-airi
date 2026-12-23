@@ -25,6 +25,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { VRMProfileBody } from '../profile'
 import type { VRMViewSettings } from '../settings'
 
+import { errorMessageFrom } from '@moeru/std'
 import { VRMExpression, VRMExpressionMorphTargetBind, VRMLoaderPlugin } from '@pixiv/three-vrm'
 import { createVRMAnimationClip, VRMAnimationLoaderPlugin, VRMLookAtQuaternionProxy } from '@pixiv/three-vrm-animation'
 import {
@@ -216,7 +217,7 @@ export class VRMView {
       return { ok: true }
     }
     catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessageFrom(error) ?? (String(error))
       this.callbacks.onError?.(message)
       return { ok: false, message }
     }
@@ -281,7 +282,9 @@ export class VRMView {
 
     // Replacing the face: any other held expression is zeroed now rather than faded, because two held
     // emotions layered on one face is not a transition, it is a bug.
-    for (const held of [...this.emotes.keys()]) {
+    for (const held of [
+      ...this.emotes.keys(),
+    ]) {
       if (held === name)
         continue
       const resolved = resolveExpressionName(manager, held)
@@ -290,18 +293,26 @@ export class VRMView {
       this.emotes.delete(held)
     }
 
-    const hold = holdMs === undefined ? DEFAULT_EXPRESSION_HOLD_MS : Math.max(0, holdMs)
+    const hold = holdMs === undefined
+      ? DEFAULT_EXPRESSION_HOLD_MS
+      : Math.max(0, holdMs)
     this.emotes.set(name, {
       weight: Math.min(1, Math.max(0, intensity)),
-      remaining: hold > 0 ? hold / 1000 : Number.POSITIVE_INFINITY,
+      remaining: hold > 0
+        ? hold / 1000
+        : Number.POSITIVE_INFINITY,
     })
     return true
   }
 
   stopAll(): void {
     const manager = this.vrm?.expressionManager
-    for (const held of [...this.emotes.keys()]) {
-      const resolved = manager ? resolveExpressionName(manager, held) : undefined
+    for (const held of [
+      ...this.emotes.keys(),
+    ]) {
+      const resolved = manager
+        ? resolveExpressionName(manager, held)
+        : undefined
       if (resolved)
         manager?.setValue(resolved, 0)
     }
@@ -314,7 +325,9 @@ export class VRMView {
   /** `RESET(EXPRESSION)`: every held transient goes back to the rest face, which keeps holding. */
   clearExpressions(): void {
     const manager = this.vrm?.expressionManager
-    for (const held of [...this.emotes.keys()]) {
+    for (const held of [
+      ...this.emotes.keys(),
+    ]) {
       if (held !== this.restExpression)
         manager?.setValue(held, 0)
       this.emotes.delete(held)
@@ -411,7 +424,9 @@ export class VRMView {
     if (this.vrm && this.metrics)
       this.frameCamera()
     if (this.vrm?.expressionManager) {
-      const rest = body.expression ? resolveExpressionName(this.vrm.expressionManager, body.expression) : undefined
+      const rest = body.expression
+        ? resolveExpressionName(this.vrm.expressionManager, body.expression)
+        : undefined
       this.restExpression = rest
       // The rest face needs no hold entry — `updateEmotes` paints it every frame when nothing transient is on
       // top — but an empty `expression` genuinely means "no rest face", so clear any face still held.
@@ -448,7 +463,9 @@ export class VRMView {
 
   setSettings(settings: VRMViewSettings): void {
     this.settings = settings
-    this.frameInterval = settings.maxFps > 0 ? 1 / settings.maxFps : 0
+    this.frameInterval = settings.maxFps > 0
+      ? 1 / settings.maxFps
+      : 0
   }
 
   // --------------------------------------------------------------------------- gaze
@@ -565,9 +582,15 @@ export class VRMView {
     const corner = new Vector3()
     for (let i = 0; i < 8; i++) {
       corner.set(
-        i & 1 ? box.max.x : box.min.x,
-        i & 2 ? box.max.y : box.min.y,
-        i & 4 ? box.max.z : box.min.z,
+        i & 1
+          ? box.max.x
+          : box.min.x,
+        i & 2
+          ? box.max.y
+          : box.min.y,
+        i & 4
+          ? box.max.z
+          : box.min.z,
       )
       corner.project(this.camera)
       minX = Math.min(minX, corner.x)
@@ -664,8 +687,11 @@ export class VRMView {
       return
     // The rest face (P3-D39's rule, VRM-shaped): the profile's expression is what the face returns to when no
     // transient is held — zeroing it while an emote is on top, because two blended expressions is not a face.
-    if (this.restExpression)
-      manager.setValue(this.restExpression, this.emotes.size > 0 ? 0 : 1)
+    if (this.restExpression) {
+      manager.setValue(this.restExpression, this.emotes.size > 0
+        ? 0
+        : 1)
+    }
     for (const [name, emote] of [...this.emotes]) {
       if (Number.isFinite(emote.remaining)) {
         emote.remaining -= delta

@@ -101,7 +101,9 @@ export function createPluginHost({
   function registerRecord(source: PluginSource, raw: DiscoveredRaw): RegistryRecord {
     const validation = validateManifestGrammar(raw.manifest)
     const manifest = raw.manifest as Record<string, unknown> | null
-    const id = typeof manifest?.id === 'string' && manifest.id.length > 0 ? manifest.id : null
+    const id = typeof manifest?.id === 'string' && manifest.id.length > 0
+      ? manifest.id
+      : null
     const name = typeof manifest?.name === 'string' && manifest.name.length > 0
       ? manifest.name
       : (raw.path ?? '(unreadable)')
@@ -167,7 +169,9 @@ export function createPluginHost({
     // enabled vs disabled at discovery; loading still waits for policy + ask.
     registry.setState(
       record.recordKey,
-      policy.isAllowed(record.address, record.category) ? State.Enabled : State.Disabled,
+      policy.isAllowed(record.address, record.category)
+        ? State.Enabled
+        : State.Disabled,
       'policy applied',
     )
   }
@@ -242,7 +246,11 @@ export function createPluginHost({
       throw new Error(`Wiring fault: duplicate SDK-hook key for "${address}"; no partial hand-off (§5.2)`)
     }
     if (entry.state === State.Loaded && cachedNamespaces.has(entry.recordKey)) {
-      return { address, namespace: cachedNamespaces.get(entry.recordKey), alreadyLoaded: true }
+      return {
+        address,
+        namespace: cachedNamespaces.get(entry.recordKey),
+        alreadyLoaded: true,
+      }
     }
     if (entry.category === 'bridge') {
       throw new Error(`Bridge records hand off at session establishment, not module load (§5.4). Use the hub path for "${address}".`)
@@ -265,7 +273,13 @@ export function createPluginHost({
       // §5.2 — hand-off to EVERY registered hook the manifest declares.
       // Order not guaranteed; partial coverage is the plugin's choice.
       for (const key of sdkKeysOf(entry)) {
-        await hooks.handoff({ key, record: entry, payload: namespace, category: 'in-process', reason })
+        await hooks.handoff({
+          key,
+          record: entry,
+          payload: namespace,
+          category: 'in-process',
+          reason,
+        })
       }
 
       registry.setState(entry.recordKey, State.Loaded, 'entrypoint handed off')
@@ -274,7 +288,10 @@ export function createPluginHost({
     catch (error) {
       // §7.5 — crash / byte-acquisition timeout => faulted (runtime). Persisted
       // enablement untouched; no automatic crash-loop retry.
-      registry.setState(entry.recordKey, State.Faulted, { faultKind: Fault.Runtime, detail: String((error as Error)?.message ?? error) })
+      registry.setState(entry.recordKey, State.Faulted, {
+        faultKind: Fault.Runtime,
+        detail: String((error as Error)?.message ?? error),
+      })
       throw error
     }
   }
@@ -318,7 +335,10 @@ export function createPluginHost({
           loadedAtBoot.push(entry.address)
         }
         catch (error) {
-          log.warn('boot load failed', { address: entry.address, error: String((error as Error)?.message ?? error) })
+          log.warn('boot load failed', {
+            address: entry.address,
+            error: String((error as Error)?.message ?? error),
+          })
         }
       }
     }
@@ -356,7 +376,13 @@ export function createPluginHost({
       // Re-enable re-hands the same cached namespace (no fresh import).
       const namespace = cachedNamespaces.get(entry.recordKey)
       for (const key of sdkKeysOf(entry)) {
-        await hooks.handoff({ key, record: registry.get(entry.recordKey)!, payload: namespace, category: 'in-process', reason: 're-enable' })
+        await hooks.handoff({
+          key,
+          record: registry.get(entry.recordKey)!,
+          payload: namespace,
+          category: 'in-process',
+          reason: 're-enable',
+        })
       }
       registry.setState(entry.recordKey, State.Loaded, 're-handed cached namespace')
     }
@@ -412,7 +438,13 @@ export function createPluginHost({
     if (!reimport && cachedNamespaces.has(entry.recordKey)) {
       const namespace = cachedNamespaces.get(entry.recordKey)
       for (const key of sdkKeysOf(entry)) {
-        await hooks.handoff({ key, record: registry.get(entry.recordKey)!, payload: namespace, category: 'in-process', reason: 'reload' })
+        await hooks.handoff({
+          key,
+          record: registry.get(entry.recordKey)!,
+          payload: namespace,
+          category: 'in-process',
+          reason: 'reload',
+        })
       }
       registry.setState(entry.recordKey, State.Loaded, 'reload: re-handed cached namespace')
       return { address, namespace, mode: 'hot' }
@@ -446,7 +478,13 @@ export function createPluginHost({
         continue
       }
       if (entry.state === State.Loaded || entry.state === State.HandedOff) {
-        await hooks.notifyDisable({ record: entry, category: entry.category === 'bridge' ? 'bridge' : 'in-process', reason: 'wiring-fault' })
+        await hooks.notifyDisable({
+          record: entry,
+          category: entry.category === 'bridge'
+            ? 'bridge'
+            : 'in-process',
+          reason: 'wiring-fault',
+        })
       }
       registry.setState(entry.recordKey, State.Faulted, { faultKind: Fault.Wiring, detail: `duplicate SDK-hook key "${key}"` })
     }
@@ -461,7 +499,9 @@ export function createPluginHost({
       if (entry.faultKind !== Fault.Wiring || !sdkKeysOf(entry).includes(key)) {
         continue
       }
-      const state: RegistryStateType = policy.isAllowed(entry.address, entry.category) ? State.Enabled : State.Disabled
+      const state: RegistryStateType = policy.isAllowed(entry.address, entry.category)
+        ? State.Enabled
+        : State.Disabled
       registry.setState(entry.recordKey, state, 'wiring fixed')
     }
   }
@@ -502,7 +542,9 @@ export function createPluginHost({
 
   function cachedNamespace(address: string): unknown | undefined {
     const entry = findRecord(address)
-    return entry ? cachedNamespaces.get(entry.recordKey) : undefined
+    return entry
+      ? cachedNamespaces.get(entry.recordKey)
+      : undefined
   }
 
   return {
@@ -530,7 +572,9 @@ export type PluginHost = ReturnType<typeof createPluginHost>
 /** §4.1: the declared SDK keys of a record — empty when the manifest is unreadable. */
 export function sdkKeysOf(record: RegistryRecord | null | undefined): string[] {
   const keys = record?.manifest ? (record.manifest as { sdkKeys?: unknown }).sdkKeys : undefined
-  return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : []
+  return Array.isArray(keys)
+    ? keys.filter((key): key is string => typeof key === 'string')
+    : []
 }
 
 export { createHookStore } from './hooks'

@@ -177,7 +177,15 @@ const salienceGatingEnabled = ref<boolean>(draft.state.salienceGatingEnabled !==
 const eventLedgerEnabled = ref<boolean>(draft.state.eventLedgerEnabled !== false)
 const eventLedgerSampleDepth = ref<number>(draft.state.eventLedgerSampleDepth || 6)
 const eventLedgerDomains = ref<string[]>(
-  draft.state.eventLedgerDomains ? [...draft.state.eventLedgerDomains] : ['vision', 'tools', 'chat', 'memory', 'discord'],
+  draft.state.eventLedgerDomains
+    ? [...draft.state.eventLedgerDomains]
+    : [
+        'vision',
+        'tools',
+        'chat',
+        'memory',
+        'discord',
+      ],
 )
 
 // --- Calculated Circadian Status ---

@@ -41,7 +41,11 @@ function handleResize() {
   canvasRef.value.height = Math.max(1, Math.floor(props.height * props.resolution))
 }
 
-watch([() => props.width, () => props.height, () => props.resolution], handleResize)
+watch([
+  () => props.width,
+  () => props.height,
+  () => props.resolution,
+], handleResize)
 
 onMounted(() => {
   if (containerRef.value)

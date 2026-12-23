@@ -46,7 +46,9 @@ function createPorts(overrides: Partial<MigrationPorts> = {}, state: Partial<Por
   }
 
   const holder: PortState = {
-    rows: state.rows ?? [row()],
+    rows: state.rows ?? [
+      row(),
+    ],
     imported: state.imported ?? new Map(),
     ...state,
   }
@@ -61,21 +63,41 @@ function createPorts(overrides: Partial<MigrationPorts> = {}, state: Partial<Por
       legacyModelId: item.legacyModelId,
       meta: { name: item.name },
       settings: { values: {} },
-      files: [{ name: 'model.bin', bytes: new Uint8Array([1]) }],
+      files: [
+        {
+          name: 'model.bin',
+          bytes: new Uint8Array([1]),
+        },
+      ],
     }),
     migrate: async (entry) => {
       calls.migrate += 1
-      if (holder.retain === false)
-        return { ok: true, value: { retained: false } }
-      if (holder.refuseMigrate)
-        return { ok: false, error: { code: ContractFailureCode.INVALID_PACKAGE, message: 'refused' } }
+      if (holder.retain === false) {
+        return {
+          ok: true,
+          value: { retained: false },
+        }
+      }
+      if (holder.refuseMigrate) {
+        return {
+          ok: false,
+          error: { code: ContractFailureCode.INVALID_PACKAGE, message: 'refused' },
+        }
+      }
       holder.imported?.set(entry.legacyModelId, { modelId: entry.modelId, profileId: 'profile_1' })
-      return { ok: true, value: { retained: true } }
+      return {
+        ok: true,
+        value: { retained: true },
+      }
     },
     importModel: async () => {
       calls.import += 1
-      if (holder.failImport)
-        return { ok: false, error: { code: ContractFailureCode.INTERNAL, message: 'quota exceeded' } }
+      if (holder.failImport) {
+        return {
+          ok: false,
+          error: { code: ContractFailureCode.INTERNAL, message: 'quota exceeded' },
+        }
+      }
       return { ok: true, value: undefined }
     },
     commit: async () => {
@@ -101,33 +123,62 @@ function createPorts(overrides: Partial<MigrationPorts> = {}, state: Partial<Por
 
 describe('the storage gate', () => {
   it('needs the whole legacy library free in normal mode', () => {
-    const verdict = assessMigrationStorage({ mode: 'normal', estimate: { quota: 1000, usage: 100 }, rows: [row()] })
+    const verdict = assessMigrationStorage({
+      mode: 'normal',
+      estimate: { quota: 1000, usage: 100 },
+      rows: [
+        row(),
+      ],
+    })
     expect(verdict.ok).toBe(true)
     expect(verdict.required).toBe(100)
     expect(verdict.free).toBe(900)
   })
 
   it('blocks a normal run that does not fit, and offers progressive when that would', () => {
-    const rows = [row(), row({ legacyModelId: 'legacy-b', name: 'Beta' })]
-    const verdict = assessMigrationStorage({ mode: 'normal', estimate: { quota: 250, usage: 100 }, rows })
+    const rows = [
+      row(),
+      row({ legacyModelId: 'legacy-b', name: 'Beta' }),
+    ]
+    const verdict = assessMigrationStorage({
+      mode: 'normal',
+      estimate: { quota: 250, usage: 100 },
+      rows,
+    })
 
     expect(verdict.ok).toBe(false)
     expect(verdict.reason).toBe('insufficient-space')
     expect(verdict.recommendation).toBe('progressive')
     expect(verdict.required).toBe(200)
 
-    const progressive = assessMigrationStorage({ mode: 'progressive', estimate: { quota: 250, usage: 100 }, rows })
+    const progressive = assessMigrationStorage({
+      mode: 'progressive',
+      estimate: { quota: 250, usage: 100 },
+      rows,
+    })
     expect(progressive.ok).toBe(true)
     expect(progressive.required).toBe(100)
   })
 
   it('refuses to guess when free space cannot be measured, and recommends progressive', () => {
-    const normal = assessMigrationStorage({ mode: 'normal', estimate: undefined, rows: [row()] })
+    const normal = assessMigrationStorage({
+      mode: 'normal',
+      estimate: undefined,
+      rows: [
+        row(),
+      ],
+    })
     expect(normal.ok).toBe(false)
     expect(normal.measurable).toBe(false)
     expect(normal.recommendation).toBe('progressive')
 
-    const progressive = assessMigrationStorage({ mode: 'progressive', estimate: undefined, rows: [row()] })
+    const progressive = assessMigrationStorage({
+      mode: 'progressive',
+      estimate: undefined,
+      rows: [
+        row(),
+      ],
+    })
     expect(progressive.ok).toBe(true)
     expect(progressive.measurable).toBe(false)
   })
@@ -136,7 +187,9 @@ describe('the storage gate', () => {
     const verdict = assessMigrationStorage({
       mode: 'progressive',
       estimate: { quota: 500, usage: 0 },
-      rows: [row({ legacyByteSize: 10, estimatedImportByteSize: 400 })],
+      rows: [
+        row({ legacyByteSize: 10, estimatedImportByteSize: 400 }),
+      ],
     })
     expect(verdict.required).toBe(400)
   })
@@ -145,7 +198,10 @@ describe('the storage gate', () => {
     const verdict = assessMigrationStorage({
       mode: 'progressive',
       estimate: { quota: 100, usage: 0 },
-      rows: [row({ legacyByteSize: 50 }), row({ legacyModelId: 'legacy-big', name: 'Huge', legacyByteSize: 400 })],
+      rows: [
+        row({ legacyByteSize: 50 }),
+        row({ legacyModelId: 'legacy-big', name: 'Huge', legacyByteSize: 400 }),
+      ],
     })
     expect(verdict.ok).toBe(false)
     expect(verdict.largest?.name).toBe('Huge')
@@ -190,7 +246,10 @@ describe('a run', () => {
 
   it('parks a refused model on the legacy path and continues the run', async () => {
     const { ports, calls } = createPorts({}, {
-      rows: [row(), row({ legacyModelId: 'legacy-b', name: 'Beta' })],
+      rows: [
+        row(),
+        row({ legacyModelId: 'legacy-b', name: 'Beta' }),
+      ],
       refuseMigrate: true,
     })
     const report = await runDriverMigration({ driverId: 'driver', mode: 'normal', ports })
@@ -212,13 +271,23 @@ describe('a run', () => {
   })
 
   it('parks a quota shortfall and leaves every committed model standing', async () => {
-    const { ports } = createPorts({}, { rows: [row(), row({ legacyModelId: 'legacy-b', name: 'Beta' })] })
+    const { ports } = createPorts({}, {
+      rows: [
+        row(),
+        row({ legacyModelId: 'legacy-b', name: 'Beta' }),
+      ],
+    })
     let attempted = 0
     const original = ports.importModel
     ports.importModel = async (input) => {
       attempted += 1
       // Only the first model runs out of space; the second proves the run continued.
-      return attempted === 1 ? { ok: false, error: { code: ContractFailureCode.INTERNAL, message: 'quota exceeded' } } : original(input)
+      return attempted === 1
+        ? {
+            ok: false,
+            error: { code: ContractFailureCode.INTERNAL, message: 'quota exceeded' },
+          }
+        : original(input)
     }
 
     const report = await runDriverMigration({ driverId: 'driver', mode: 'progressive', ports })
@@ -229,7 +298,12 @@ describe('a run', () => {
   })
 
   it('resumes a model a previous attempt already imported, without minting a second identity', async () => {
-    const imported = new Map([['legacy-a', { modelId: 'model_existing', profileId: 'profile_1' }]])
+    const imported = new Map([
+      [
+        'legacy-a',
+        { modelId: 'model_existing', profileId: 'profile_1' },
+      ],
+    ])
     const { ports, calls } = createPorts({}, { imported })
 
     const report = await runDriverMigration({ driverId: 'driver', mode: 'normal', ports })
@@ -242,7 +316,12 @@ describe('a run', () => {
   })
 
   it('stops between models and reports `N of M`', async () => {
-    const { ports } = createPorts({}, { rows: [row(), row({ legacyModelId: 'legacy-b', name: 'Beta' })] })
+    const { ports } = createPorts({}, {
+      rows: [
+        row(),
+        row({ legacyModelId: 'legacy-b', name: 'Beta' }),
+      ],
+    })
     let visited = 0
     const report = await runDriverMigration({
       driverId: 'driver',
@@ -257,7 +336,9 @@ describe('a run', () => {
   })
 
   it('creates nothing when the gate blocks the driver', async () => {
-    const { ports, calls } = createPorts({ estimateStorage: async () => ({ quota: 50, usage: 0 }) })
+    const { ports, calls } = createPorts({
+      estimateStorage: async () => ({ quota: 50, usage: 0 }),
+    })
     const report = await runDriverMigration({ driverId: 'driver', mode: 'normal', ports })
 
     expect(report.blocked).toBe(true)

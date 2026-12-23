@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import type {
+  AiriCardStore,
+  AudioStore,
+  ConsciousnessStore,
+  ProviderDefinitionLike,
+  ProviderSettingsStore,
+  ProviderValidationRefs,
+  SpeechStore,
+} from './host-types'
+
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -20,13 +30,13 @@ import SpeechPlayground from './speech-playground.vue'
 const props = defineProps<{
   providerId: string
   /** Host-owned stores injected by the app's Pinia layer. */
-  providersStore: any
-  speechStore: any
-  consciousnessStore: any
-  airiCardStore: any
-  audioStore: any
-  getProviderDefinition: (providerId: string) => any
-  useProviderValidation: (providerId: string) => any
+  providersStore: ProviderSettingsStore
+  speechStore: SpeechStore
+  consciousnessStore: ConsciousnessStore
+  airiCardStore: AiriCardStore
+  audioStore: AudioStore
+  getProviderDefinition: (providerId: string) => ProviderDefinitionLike | undefined
+  useProviderValidation: (providerId: string) => ProviderValidationRefs
 }>()
 
 const providersStore = props.providersStore

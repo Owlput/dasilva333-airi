@@ -33,7 +33,7 @@ export function whenStageModelReady(timeoutMs: number): Promise<boolean> {
   if (ready)
     return Promise.resolve(true)
   if (typeof window === 'undefined')
-    return new Promise(resolve => setTimeout(() => resolve(false), timeoutMs))
+    return new Promise(resolve => setTimeout(resolve, timeoutMs, false))
 
   return new Promise<boolean>((resolve) => {
     let settled = false

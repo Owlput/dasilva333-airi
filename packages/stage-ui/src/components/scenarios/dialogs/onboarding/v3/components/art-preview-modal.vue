@@ -33,7 +33,9 @@ const generationError = ref('')
 const generationLatency = ref('')
 const generatedImageUrl = ref('')
 
-const generateInvoke = (window as any)?.electron ? useElectronEventaInvoke(artistryGenerateHeadless) : null
+const generateInvoke = (window as unknown)?.electron
+  ? useElectronEventaInvoke(artistryGenerateHeadless)
+  : null
 
 /** Render one sample in the browser through the driver the selection names. */
 async function renderInBrowser() {
@@ -56,8 +58,11 @@ async function renderInBrowser() {
     throw new Error(result.error)
 
   const bytes = result.artifact?.base64
-  if (bytes)
-    return bytes.startsWith('data:image/') ? bytes : `data:image/png;base64,${bytes}`
+  if (bytes) {
+    return bytes.startsWith('data:image/')
+      ? bytes
+      : `data:image/png;base64,${bytes}`
+  }
   if (result.artifact?.url)
     return result.artifact.url
   throw new Error('No image was returned from generator.')
@@ -109,7 +114,7 @@ async function runGeneration() {
     generatedImageUrl.value = resultUrl
     generationLatency.value = `${((Date.now() - startTime) / 1000).toFixed(1)}s`
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[ArtPreviewModal] Generation failed:', err)
     generationError.value = err?.message || 'Image generation failed. Please check your provider settings.'
   }

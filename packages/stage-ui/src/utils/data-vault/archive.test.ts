@@ -6,8 +6,14 @@ describe('data-vault archive (ZIP bundling & extraction)', () => {
   it('creates a zip bundle with manifest and domain JSONs and extracts them cleanly', async () => {
     const mockPayload = {
       characters: [
-        ['default', { name: 'ReLU', nickname: 'ReLU' }],
-        ['yuriel-id', { name: 'Yuriel', nickname: 'Yuriel' }],
+        [
+          'default',
+          { name: 'ReLU', nickname: 'ReLU' },
+        ],
+        [
+          'yuriel-id',
+          { name: 'Yuriel', nickname: 'Yuriel' },
+        ],
       ] as [string, any][],
       chatSessions: {
         format: 'chat-sessions-index:v1',
@@ -25,7 +31,9 @@ describe('data-vault archive (ZIP bundling & extraction)', () => {
         sessions: {
           'sess-1': {
             meta: { sessionId: 'sess-1', characterId: 'yuriel-id' },
-            messages: [{ id: 'm-1', role: 'assistant', content: 'Hello Sorako' }],
+            messages: [
+              { id: 'm-1', role: 'assistant', content: 'Hello Sorako' },
+            ],
           },
         },
       },
@@ -71,13 +79,15 @@ describe('data-vault archive (ZIP bundling & extraction)', () => {
     expect(extracted.chatSessions?.sessions['sess-1'].messages[0].content).toBe('Hello Sorako')
     expect(extracted.memory?.shortTermBlocks).toHaveLength(1)
     expect(extracted.memory?.lifetimeArtifacts?.['yuriel-id']).toBeDefined()
-    expect(extracted.providers?.['openai-1'].name).toBe('OpenAI')
+    expect((extracted.providers?.['openai-1'] as { name?: string }).name).toBe('OpenAI')
     expect(extracted.settings?.theme).toBe('dark')
   })
 
   it('stores raw binary images in backgrounds/ directory without base64 bloat', async () => {
     // 4-byte mock png blob
-    const sampleBlob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
+    const sampleBlob = new Blob([
+      new Uint8Array([137, 80, 78, 71]),
+    ], { type: 'image/png' })
 
     const mockPayload = {
       backgrounds: [

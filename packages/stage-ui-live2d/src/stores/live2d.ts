@@ -1,6 +1,8 @@
+import type { DslMotionGroup, DSLVirtualMachine } from '@proj-airi/live2d-runtime'
 import type { Live2DModel } from 'pixi-live2d-display/cubism4'
 
 import type { PixiLive2DInternalModel } from '../composables/live2d'
+import type { Live2DExpressionFile } from '../types/live2d'
 
 import { debug } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
@@ -63,28 +65,25 @@ export const useLive2d = defineStore('live2d', () => {
   const shouldUpdateViewHooks = ref(new Set<(reason?: string) => void>())
   const triggerMotionHooks = ref(new Set<(group: string, index?: number) => void>())
   const triggerEmotionHooks = ref(new Set<(name: string, intensity: number, duration?: number) => void>())
-  const activeEmotionTimers = ref<Record<string, any>>({})
+  const activeEmotionTimers = ref<Record<string, ReturnType<typeof setTimeout>>>({})
   const activeEmotionResets = ref<Record<string, () => void>>({})
 
   const model = shallowRef<Live2DModel<PixiLive2DInternalModel>>()
-  const dslGroups = ref<any[]>([])
-  const rawSettings = ref<any>(null)
-  const dslVM = shallowRef<any>(null)
+  const dslGroups = ref<DslMotionGroup[]>([])
+  const rawSettings = ref<unknown>(null)
+  const dslVM = shallowRef<DSLVirtualMachine | null>(null)
+
+  const availableMotions = useLocalStorageManualReset<{ motionName: string, motionIndex: number, fileName: string, sound?: string, text?: string, language?: string }[]>('settings/live2d/available-motions', () => [])
+  const motionMap = useLocalStorageManualReset<Record<string, string>>('settings/live2d/motion-map', {})
+  const modelParameters = useLocalStorageManualReset<Record<string, number>>('settings/live2d/parameters', defaultModelParameters)
 
   function setVarFloat(name: string, value: number) {
-    if (dslVM.value?.vars) {
-      if (typeof dslVM.value.vars.set === 'function') {
-        dslVM.value.vars.set(name, value)
-      }
-      else {
-        dslVM.value.vars[name] = value
-      }
-    }
+    dslVM.value?.vars.set(name, value)
   }
 
   function setParamValue(paramId: string, value: number) {
     modelParameters.value[paramId] = value
-    const coreModel = (model.value?.internalModel as any)?.coreModel
+    const coreModel = model.value?.internalModel?.coreModel
     if (coreModel && typeof coreModel.setParameterValueById === 'function') {
       try {
         coreModel.setParameterValueById(paramId, value)
@@ -95,16 +94,16 @@ export const useLive2d = defineStore('live2d', () => {
 
   function selectChoice(choiceText: string, nextMtn?: string) {
     if (dslVM.value) {
-      const pending = dslVM.value.getPendingChoices?.()
+      const pending = dslVM.value.getPendingChoices()
       if (pending && Array.isArray(pending.choices)) {
-        const idx = pending.choices.findIndex((c: any) => c.text === choiceText)
-        if (idx >= 0 && typeof dslVM.value.selectChoice === 'function') {
+        const idx = pending.choices.findIndex(c => c.text === choiceText)
+        if (idx >= 0) {
           dslVM.value.selectChoice(idx)
         }
       }
     }
     if (nextMtn) {
-      if (dslVM.value && typeof dslVM.value.dispatch === 'function') {
+      if (dslVM.value) {
         dslVM.value.dispatch(nextMtn)
       }
       triggerMotion(nextMtn)
@@ -193,8 +192,6 @@ export const useLive2d = defineStore('live2d', () => {
     y: `${position.value.y}%`,
   }))
   const currentMotion = useLocalStorageManualReset<{ group: string, index?: number }>('settings/live2d/current-motion', () => ({ group: 'Idle', index: 0 }))
-  const availableMotions = useLocalStorageManualReset<{ motionName: string, motionIndex: number, fileName: string, sound?: string, text?: string, language?: string }[]>('settings/live2d/available-motions', () => [])
-  const motionMap = useLocalStorageManualReset<Record<string, string>>('settings/live2d/motion-map', {})
   const scale = useLocalStorageManualReset('settings/live2d/scale', 1)
 
   // Meta information from CDI and EXP files (In-memory refs to prevent localStorage QuotaExceededError)
@@ -203,10 +200,7 @@ export const useLive2d = defineStore('live2d', () => {
   const emotionMappings = useLocalStorageManualReset<Record<string, string>>('settings/live2d/emotion-mappings', {})
   const modelParamReplayDisabled = useLocalStorageManualReset<Record<string, boolean>>('settings/live2d/model-param-replay-disabled', {})
   const activeExpressions = useLocalStorageManualReset<Record<string, number>>('settings/live2d/active-expressions', {})
-  const expressionData = ref<Array<{ name: string, fileName: string, data: any }>>([])
-
-  // Live2D model parameters
-  const modelParameters = useLocalStorageManualReset<Record<string, number>>('settings/live2d/parameters', defaultModelParameters)
+  const expressionData = ref<Live2DExpressionFile[]>([])
 
   function resetState() {
     position.reset()
@@ -265,11 +259,44 @@ export const useLive2d = defineStore('live2d', () => {
       let searchKeywords = [keyLower]
 
       const emotionClusters = [
-        ['happy', 'smile', 'joy', 'laugh', 'glad', 'fun', '喜', '笑'],
-        ['angry', 'anger', 'mad', 'frown', 'disgust', 'upset', 'hate', '怒'],
-        ['sad', 'cry', 'tear', 'sorrow', 'depressed', '泣', '悲'],
+        [
+          'happy',
+          'smile',
+          'joy',
+          'laugh',
+          'glad',
+          'fun',
+          '喜',
+          '笑',
+        ],
+        [
+          'angry',
+          'anger',
+          'mad',
+          'frown',
+          'disgust',
+          'upset',
+          'hate',
+          '怒',
+        ],
+        [
+          'sad',
+          'cry',
+          'tear',
+          'sorrow',
+          'depressed',
+          '泣',
+          '悲',
+        ],
         ['surprise', 'shock', 'gasp', '驚'],
-        ['blush', 'shy', 'embarrass', 'red', '照', '恥'],
+        [
+          'blush',
+          'shy',
+          'embarrass',
+          'red',
+          '照',
+          '恥',
+        ],
         ['wink', 'smug', 'proud', 'heh', 'ドヤ'],
         ['think', 'confused', 'what', '困', '思'],
         ['sleep', 'close', '眠', '閉'],
@@ -312,7 +339,7 @@ export const useLive2d = defineStore('live2d', () => {
       if (!matchedExp)
         continue
 
-      const expEntry = expressionData.value.find((e: any) => {
+      const expEntry = expressionData.value.find((e) => {
         if (e.fileName === fileName)
           return true
         const eBase = e.fileName.split(/[\\/]/).pop()?.toLowerCase()
@@ -379,7 +406,12 @@ export const useLive2d = defineStore('live2d', () => {
     onTriggerEmotion,
     triggerEmotion(emotionKey: string, intensity: number = 1, duration?: number) {
       console.info('[Live2D Store] Posting trigger-emotion event via BroadcastChannel:', { emotionKey, intensity, duration })
-      post({ type: 'live2d-trigger-emotion', name: emotionKey, intensity, duration })
+      post({
+        type: 'live2d-trigger-emotion',
+        name: emotionKey,
+        intensity,
+        duration,
+      })
       triggerEmotionHooks.value.forEach(hook => hook(emotionKey, intensity, duration))
       return executeTriggerEmotion(emotionKey, intensity, duration)
     },

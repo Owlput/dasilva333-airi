@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { BasicContentEditable, InputMic } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -18,7 +19,7 @@ import { useConsciousnessStore } from '../../../stores/modules/consciousness'
 import { useOnboardingStore } from '../../../stores/onboarding'
 
 const props = withDefaults(defineProps<{
-  tools?: any[]
+  tools?: unknown[]
   placeholder?: string
   disabled?: boolean
   showAttachments?: boolean
@@ -110,9 +111,7 @@ const {
     emit('send', messageInput.value)
   },
   onSendError: (err) => {
-    const message = err instanceof Error
-      ? err.message
-      : String(err)
+    const message = errorMessageFrom(err) ?? (String(err))
     console.error('[WhisperComposerBar] Send error occurred:', err)
     if (message.includes('No active AI provider') || message.includes('未选择模型') || !activeModel.value) {
       showConfigPrompt('Error sending message')
@@ -172,7 +171,7 @@ async function handleProducerSubmit(payload: { guidance: string, contextDepth: n
 
     const choices = await generateSuggestions({
       characterName: characterNameVal,
-      messages: messagesVal as any,
+      messages: messagesVal as unknown,
       guidance: payload.guidance || undefined,
       contextDepth: payload.contextDepth,
       count: payload.count,
@@ -187,9 +186,7 @@ async function handleProducerSubmit(payload: { guidance: string, contextDepth: n
   catch (err) {
     console.error('[WhisperComposerBar] Failed to generate suggestions:', err)
     producerSuggestion.value = null
-    const msg = err instanceof Error
-      ? err.message
-      : String(err)
+    const msg = errorMessageFrom(err) ?? (String(err))
     if (msg.includes('No active AI provider') || msg.includes('未选择模型') || !activeModel.value) {
       showConfigPrompt('Error generating suggestions')
     }

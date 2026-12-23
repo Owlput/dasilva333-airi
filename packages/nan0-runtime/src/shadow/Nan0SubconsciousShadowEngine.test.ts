@@ -1,5 +1,7 @@
 import type { Nan0TurnSnapshot } from './Nan0ShadowTypes'
 
+import { Buffer } from 'node:buffer'
+
 import { describe, expect, it } from 'vitest'
 
 import { createMockSystemOneProvider } from '../test-utils/mock-system-one'
@@ -155,13 +157,15 @@ describe('nan0SubconsciousShadowEngine isolation and invariance', () => {
       turnSeq: 1,
       text: 'The promised config is uploaded now.',
       expectedTaskId: 'config_upload',
-      trustedObservations: [{
-        id: 'obs_1',
-        source: 'trusted_task_store',
-        taskId: 'config_upload',
-        status: 'completed',
-        matchesRecordedCommitment: true,
-      }],
+      trustedObservations: [
+        {
+          id: 'obs_1',
+          source: 'trusted_task_store',
+          taskId: 'config_upload',
+          status: 'completed',
+          matchesRecordedCommitment: true,
+        },
+      ],
     }))
     expect(engine.getTelemetry()[0].outcomes.needleProposal?.suspicionDeltaSteps).toBe(-1)
     expect(engine.getTelemetry()[0].outcomes.needleProposal?.reason).toBe('host_verified_completed_repair')
@@ -171,13 +175,15 @@ describe('nan0SubconsciousShadowEngine isolation and invariance', () => {
       turnSeq: 2,
       text: 'The config is done.',
       expectedTaskId: 'config_upload',
-      trustedObservations: [{
-        id: 'obs_2',
-        source: 'trusted_task_store',
-        taskId: 'wash_dishes',
-        status: 'completed',
-        matchesRecordedCommitment: true,
-      }],
+      trustedObservations: [
+        {
+          id: 'obs_2',
+          source: 'trusted_task_store',
+          taskId: 'wash_dishes',
+          status: 'completed',
+          matchesRecordedCommitment: true,
+        },
+      ],
     }))
     expect(engine.getTelemetry()[1].outcomes.needleProposal?.suspicionDeltaSteps).toBe(0)
     expect(engine.getTelemetry()[1].outcomes.needleProposal?.reason).toBe('unverified_or_mismatched_completion_claim')
@@ -187,13 +193,15 @@ describe('nan0SubconsciousShadowEngine isolation and invariance', () => {
       turnSeq: 3,
       text: 'The config is done.',
       expectedTaskId: 'config_upload',
-      trustedObservations: [{
-        id: 'obs_3',
-        source: 'trusted_task_store',
-        taskId: 'config_backup',
-        status: 'completed',
-        matchesRecordedCommitment: true,
-      }],
+      trustedObservations: [
+        {
+          id: 'obs_3',
+          source: 'trusted_task_store',
+          taskId: 'config_backup',
+          status: 'completed',
+          matchesRecordedCommitment: true,
+        },
+      ],
     }))
     expect(engine.getTelemetry()[2].outcomes.needleProposal?.suspicionDeltaSteps).toBe(0)
   })

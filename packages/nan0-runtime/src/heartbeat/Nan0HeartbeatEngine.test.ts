@@ -10,7 +10,15 @@ describe('nan0HeartbeatEngine', () => {
     vi.setSystemTime(0)
     let release!: (value: { nextEvaluationAt: null }) => void
     const evaluate = vi.fn(() => new Promise<{ nextEvaluationAt: null }>(resolve => release = resolve))
-    const heartbeat = createNan0HeartbeatEngine({ evaluate, isHostReady: () => true, baseIntervalMs: 1_000, minimumIntervalMs: 750, maximumIntervalMs: 1_250, jitterRatio: 0.25, random: () => 1 })
+    const heartbeat = createNan0HeartbeatEngine({
+      evaluate,
+      isHostReady: () => true,
+      baseIntervalMs: 1_000,
+      minimumIntervalMs: 750,
+      maximumIntervalMs: 1_250,
+      jitterRatio: 0.25,
+      random: () => 1,
+    })
     heartbeat.start()
     heartbeat.start()
     heartbeat.notify('state-change')
@@ -21,7 +29,10 @@ describe('nan0HeartbeatEngine', () => {
     for (let index = 0; index < 10; index++)
       await Promise.resolve()
     expect(evaluate).toHaveBeenCalledTimes(2)
-    expect(evaluate).toHaveBeenLastCalledWith('manual', expect.objectContaining({ heartbeatTickId: expect.any(String), tickNumber: 2 }))
+    expect(evaluate).toHaveBeenLastCalledWith('manual', expect.objectContaining({
+      heartbeatTickId: expect.any(String),
+      tickNumber: 2,
+    }))
     heartbeat.stop()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(evaluate).toHaveBeenCalledTimes(2)
@@ -32,7 +43,15 @@ describe('nan0HeartbeatEngine', () => {
     let ready = false
     const evaluate = vi.fn(async () => ({ nextEvaluationAt: null }))
     const diagnostic = vi.fn()
-    const heartbeat = createNan0HeartbeatEngine({ evaluate, isHostReady: () => ready, baseIntervalMs: 1_000, minimumIntervalMs: 1_000, maximumIntervalMs: 1_000, jitterRatio: 0, diagnostic })
+    const heartbeat = createNan0HeartbeatEngine({
+      evaluate,
+      isHostReady: () => ready,
+      baseIntervalMs: 1_000,
+      minimumIntervalMs: 1_000,
+      maximumIntervalMs: 1_000,
+      jitterRatio: 0,
+      diagnostic,
+    })
     heartbeat.start()
     heartbeat.notify('state-change')
     await vi.advanceTimersByTimeAsync(3_000)
@@ -95,7 +114,10 @@ describe('nan0HeartbeatEngine', () => {
     expect(() => heartbeat.start()).not.toThrow()
     expect(evaluate).not.toHaveBeenCalled()
     expect(diagnostic.mock.calls.filter(([event]) => event === 'heartbeat.tick.completed')).toEqual([
-      ['heartbeat.tick.completed', expect.objectContaining({ result: 'FAILURE_SILENCE', failureLayer: 'host-readiness' })],
+      [
+        'heartbeat.tick.completed',
+        expect.objectContaining({ result: 'FAILURE_SILENCE', failureLayer: 'host-readiness' }),
+      ],
     ])
     heartbeat.stop()
   })

@@ -42,14 +42,14 @@ export function setupChatWindowReusableFunc(params: {
 }): ChatWindowManager {
   const reusable = createReusableWindow(async () => {
     const getConfig = () => params.appConfig.get() ?? { language: 'en', windows: [], microphoneToggleHotkey: 'Scroll' as const }
-    const chatConfig = getConfig().windows?.find((w: any) => w.title === 'AIRI' && w.tag === 'chat')
+    const chatConfig = getConfig().windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'chat')
 
     let initialWidth = chatConfig?.width ?? 600.0
     let initialHeight = chatConfig?.height ?? 800.0
     let initialX = chatConfig?.x
     let initialY = chatConfig?.y
 
-    if (initialX !== undefined && initialY !== undefined && !isNaN(initialX) && !isNaN(initialY)) {
+    if (initialX !== undefined && initialY !== undefined && !Number.isNaN(initialX) && !Number.isNaN(initialY)) {
       const valid = ensureWindowInVisibleBounds({
         x: Math.round(initialX),
         y: Math.round(initialY),
@@ -79,12 +79,12 @@ export function setupChatWindowReusableFunc(params: {
 
     function restoreBounds() {
       const config = getConfig()
-      const currentChatConfig = config.windows?.find((w: any) => w.title === 'AIRI' && w.tag === 'chat')
+      const currentChatConfig = config.windows?.find((w: unknown) => w.title === 'AIRI' && w.tag === 'chat')
       const x = currentChatConfig?.x
       const y = currentChatConfig?.y
       const width = currentChatConfig?.width ?? 600.0
       const height = currentChatConfig?.height ?? 800.0
-      if (x !== undefined && y !== undefined && !isNaN(x) && !isNaN(y)) {
+      if (x !== undefined && y !== undefined && !Number.isNaN(x) && !Number.isNaN(y)) {
         const valid = ensureWindowInVisibleBounds({
           x: Math.round(x),
           y: Math.round(y),
@@ -97,21 +97,21 @@ export function setupChatWindowReusableFunc(params: {
 
     window.on('ready-to-show', () => {
       restoreBounds()
-      console.log(`[Main Process] [Chat Window] Event: "ready-to-show" triggered. isChatVisible: ${isChatVisible}`)
+      console.info(`[Main Process] [Chat Window] Event: "ready-to-show" triggered. isChatVisible: ${isChatVisible}`)
       if (isChatVisible) {
         window.show()
       }
-      setTimeout(() => restoreBounds(), 500)
+      setTimeout(restoreBounds, 500)
     })
     window.on('show', () => {
-      console.log('[Main Process] [Chat Window] Event: "show" triggered.')
+      console.info('[Main Process] [Chat Window] Event: "show" triggered.')
       isChatVisible = true
       const allWins = BrowserWindow.getAllWindows()
-      const mainWin = allWins.find(w => (w as any).__is_main_window === true)
-      console.log(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
+      const mainWin = allWins.find(w => (w as unknown).__is_main_window === true)
+      console.info(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         try {
-          console.log('[Main Process] [Chat Window] Sending "chat-window-state" -> true to main window webContents')
+          console.info('[Main Process] [Chat Window] Sending "chat-window-state" -> true to main window webContents')
           mainWin.webContents.send('chat-window-state', true)
         }
         catch (e) {
@@ -120,14 +120,14 @@ export function setupChatWindowReusableFunc(params: {
       }
     })
     window.on('hide', () => {
-      console.log('[Main Process] [Chat Window] Event: "hide" triggered.')
+      console.info('[Main Process] [Chat Window] Event: "hide" triggered.')
       isChatVisible = false
       const allWins = BrowserWindow.getAllWindows()
-      const mainWin = allWins.find(w => (w as any).__is_main_window === true)
-      console.log(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
+      const mainWin = allWins.find(w => (w as unknown).__is_main_window === true)
+      console.info(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         try {
-          console.log('[Main Process] [Chat Window] Sending "chat-window-state" -> false to main window webContents')
+          console.info('[Main Process] [Chat Window] Sending "chat-window-state" -> false to main window webContents')
           mainWin.webContents.send('chat-window-state', false)
         }
         catch (e) {
@@ -136,14 +136,14 @@ export function setupChatWindowReusableFunc(params: {
       }
     })
     window.on('closed', () => {
-      console.log('[Main Process] [Chat Window] Event: "closed" triggered.')
+      console.info('[Main Process] [Chat Window] Event: "closed" triggered.')
       isChatVisible = false
       const allWins = BrowserWindow.getAllWindows()
-      const mainWin = allWins.find(w => (w as any).__is_main_window === true)
-      console.log(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
+      const mainWin = allWins.find(w => (w as unknown).__is_main_window === true)
+      console.info(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         try {
-          console.log('[Main Process] [Chat Window] Sending "chat-window-state" -> false to main window webContents')
+          console.info('[Main Process] [Chat Window] Sending "chat-window-state" -> false to main window webContents')
           mainWin.webContents.send('chat-window-state', false)
         }
         catch (e) {
@@ -161,7 +161,7 @@ export function setupChatWindowReusableFunc(params: {
         config.windows = []
       }
 
-      const existingConfigIndex = config.windows.findIndex((w: any) => w.title === 'AIRI' && w.tag === 'chat')
+      const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'chat')
 
       if (existingConfigIndex === -1) {
         config.windows.push({

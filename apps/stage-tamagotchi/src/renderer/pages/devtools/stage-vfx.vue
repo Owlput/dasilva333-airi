@@ -19,6 +19,7 @@ import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/m
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
+
 import { CueKind, CueSource, GazeMode, HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind, ResetScope } from '@proj-airi/stage-renderer-sdk'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
@@ -77,7 +78,7 @@ async function refresh() {
 function onSelect(selection: { modelId: string, profileId: string }) {
   selected.value = rows.value.find(row =>
     row.modelId === selection.modelId && row.profileId === selection.profileId)
-    ?? rows.value.find(row => row.modelId === selection.modelId)
+  ?? rows.value.find(row => row.modelId === selection.modelId)
 }
 
 async function onImported(entries: ModelImportCommitEntry[]) {
@@ -134,7 +135,7 @@ async function sendCue(label: string, cue: Record<string, unknown>) {
   if (!current)
     return
   const sent = await current.cues.send({
-    cues: [cue as any],
+    cues: [cue as unknown],
     source: CueSource.USER,
     override: true,
     target: target(),
@@ -152,11 +153,15 @@ async function sendCue(label: string, cue: Record<string, unknown>) {
   for (const result of settled.value.results) {
     if (result.status === 'resolved') {
       const value = result.value as { kind: string, mime?: string, width?: number, height?: number, data?: ArrayBuffer }
-      const capture = value.kind === CueKind.CAPTURE ? ` — ${value.mime} ${value.width}x${value.height}, ${value.data?.byteLength ?? 0} bytes` : ''
+      const capture = value.kind === CueKind.CAPTURE
+        ? ` — ${value.mime} ${value.width}x${value.height}, ${value.data?.byteLength ?? 0} bytes`
+        : ''
       say(`${label}: resolved on mount (${value.kind})${capture}`)
     }
     else {
-      say(`${label}: ${result.status} — ${'reason' in result ? result.reason : 'no detail'}`)
+      say(`${label}: ${result.status} — ${'reason' in result
+        ? result.reason
+        : 'no detail'}`)
     }
   }
 }
@@ -174,7 +179,11 @@ function sendMotion() {
 }
 
 function sendGaze() {
-  void sendCue(`GAZE ${gazeX.value},${gazeY.value}`, { kind: CueKind.GAZE, mode: GazeMode.TARGET, point: { x: gazeX.value, y: gazeY.value } })
+  void sendCue(`GAZE ${gazeX.value},${gazeY.value}`, {
+    kind: CueKind.GAZE,
+    mode: GazeMode.TARGET,
+    point: { x: gazeX.value, y: gazeY.value },
+  })
 }
 
 function sendCaption() {

@@ -39,16 +39,24 @@ export function parseModel0(text: string | undefined): SpineModel0 | undefined {
     return undefined
   }
 
-  const options = typeof root.options === 'object' && root.options !== null ? root.options as Record<string, unknown> : {}
+  const options = typeof root.options === 'object' && root.options !== null
+    ? root.options as Record<string, unknown>
+    : {}
   const rawFactor = options.scale_factor
-  const scaleFactor = typeof rawFactor === 'number' && Number.isFinite(rawFactor) && rawFactor > 0 ? rawFactor : undefined
+  const scaleFactor = typeof rawFactor === 'number' && Number.isFinite(rawFactor) && rawFactor > 0
+    ? rawFactor
+    : undefined
 
-  const hitAreas = Array.isArray(root.hit_areas) ? root.hit_areas as Array<{ name?: unknown }> : []
+  const hitAreas = Array.isArray(root.hit_areas)
+    ? root.hit_areas as Array<{ name?: unknown }>
+    : []
   const hitAreaNames = hitAreas
     .filter(area => typeof area?.name === 'string' && (area.name as string).length > 0)
     .map(area => area.name as string)
 
-  const motions = typeof root.motions === 'object' && root.motions !== null ? root.motions as Record<string, unknown> : {}
+  const motions = typeof root.motions === 'object' && root.motions !== null
+    ? root.motions as Record<string, unknown>
+    : {}
   const motionKeys = Object.keys(motions)
 
   const unused: string[] = []
@@ -59,9 +67,22 @@ export function parseModel0(text: string | undefined): SpineModel0 | undefined {
   if (Array.isArray(root.cameras))
     unused.push('cameras')
   for (const key of Object.keys(root)) {
-    if (!['options', 'hit_areas', 'motions', 'sounds', 'physics', 'cameras'].includes(key))
+    if (![
+      'options',
+      'hit_areas',
+      'motions',
+      'sounds',
+      'physics',
+      'cameras',
+    ].includes(key)) {
       unused.push(key)
+    }
   }
 
-  return { scaleFactor, hitAreaNames, motionKeys, unused: unused.sort() }
+  return {
+    scaleFactor,
+    hitAreaNames,
+    motionKeys,
+    unused: unused.sort(),
+  }
 }

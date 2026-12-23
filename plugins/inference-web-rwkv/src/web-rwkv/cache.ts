@@ -40,6 +40,10 @@ export interface CachedTensor {
   data: Uint8Array
 }
 
+type IterableDirectoryHandle = FileSystemDirectoryHandle & {
+  values: () => AsyncIterableIterator<FileSystemHandle>
+}
+
 /**
  * Write sink for streaming converted tensors to OPFS during a model download.
  *
@@ -189,7 +193,12 @@ export async function createCacheWriter(key: string): Promise<ModelCacheWriter> 
         cursor += byteLength
         // Slot by header index so the index array is in header order regardless of
         // which concurrent write landed first.
-        entries[index] = { name: tensor.name, shape: tensor.shape, offset, byteLength }
+        entries[index] = {
+          name: tensor.name,
+          shape: tensor.shape,
+          offset,
+          byteLength,
+        }
       }
       catch (error) {
         failed = true
@@ -217,7 +226,7 @@ export async function createCacheWriter(key: string): Promise<ModelCacheWriter> 
         try {
           const dir = await openCacheDir(false)
           const currentFileName = cacheFileName(key)
-          for await (const entry of (dir as any).values()) {
+          for await (const entry of (dir as IterableDirectoryHandle).values()) {
             if (entry.kind === 'file' && entry.name.endsWith('.f16cache') && entry.name !== currentFileName) {
               console.info(`[web-rwkv:cache] single-slot eviction: removing previous model cache ${entry.name}`)
               await dir.removeEntry(entry.name)
@@ -398,7 +407,7 @@ export async function writeCachedPrefab(key: string, data: Uint8Array): Promise<
 
     // Single-slot eviction: remove any other .f16cache or .prefabcache files
     try {
-      for await (const entry of (dir as any).values()) {
+      for await (const entry of (dir as IterableDirectoryHandle).values()) {
         if (entry.kind === 'file' && (entry.name.endsWith('.f16cache') || entry.name.endsWith('.prefabcache')) && entry.name !== fileName) {
           console.info(`[web-rwkv:cache] single-slot eviction: removing previous cache ${entry.name}`)
           await dir.removeEntry(entry.name)

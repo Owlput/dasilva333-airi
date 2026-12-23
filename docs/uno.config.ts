@@ -248,7 +248,10 @@ export default defineConfig({
     'bg-gradient-radial': 'bg-gradient-radial-[var(--tw-gradient-stops)]',
   },
   rules: [
-    [/^bg-gradient-radial-\[(.+)\]$/, ([, d]) => ({ 'background-image': `radial-gradient(${d})` })],
+    [
+      /^bg-gradient-radial-\[(.+)\]$/,
+      ([, d]) => ({ 'background-image': `radial-gradient(${d})` }),
+    ],
   ],
   preflights: [
     {

@@ -14,12 +14,18 @@ async function main() {
     .option(
       '--get-filename <ext>',
       'Get the release artifact filename for a specific extension (e.g., deb, rpm, dmg, exe)',
-      { default: '', type: [String] },
+      {
+        default: '',
+        type: [String],
+      },
     )
     .option(
       '--get-output-filename <ext>',
       'Get the build output filename for a specific extension (pre-rename)',
-      { default: '', type: [String] },
+      {
+        default: '',
+        type: [String],
+      },
     )
     .option(
       '--auto-tag',
@@ -29,7 +35,10 @@ async function main() {
     .option(
       '--tag <tag>',
       'Tag to use for the release',
-      { default: '', type: [String] },
+      {
+        default: '',
+        type: [String],
+      },
     )
     .option(
       '--get-bundle-name',

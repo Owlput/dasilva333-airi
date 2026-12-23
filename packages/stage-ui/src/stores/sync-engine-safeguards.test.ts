@@ -236,18 +236,27 @@ describe('sync-engine-safeguards', () => {
       // Seed a local size-matched setting
       await storage.setItem('local:settings/appearance', { theme: 'dark' })
       const appearanceRaw = await storage.getItemRaw('local:settings/appearance')
-      const appearanceSerialized = typeof appearanceRaw === 'string' ? appearanceRaw : JSON.stringify(appearanceRaw, null, 2)
+      const appearanceSerialized = typeof appearanceRaw === 'string'
+        ? appearanceRaw
+        : JSON.stringify(appearanceRaw, null, 2)
       const appearanceSize = new TextEncoder().encode(appearanceSerialized).byteLength
 
       // Seed up-to-date cards with matching etag and newer local timestamp
-      await storage.setItem('local:airi-cards', [{ id: 'card-1' }])
+      await storage.setItem('local:airi-cards', [
+        { id: 'card-1' },
+      ])
       await storage.setItemRaw('local:sync-metadata/timestamps/airi-cards', 2500)
       await storage.setItemRaw('local:sync-metadata/etags/airi-cards', 'cards-etag-matching')
       storageState.isImportingRemoteData = false
 
       // Configure mock remote files in the simulated backup share
       const remoteFiles = [
-        { relPath: 'db/chat/index/default.json', mtime: 1000, size: 500, etag: 'idx-etag' },
+        {
+          relPath: 'db/chat/index/default.json',
+          mtime: 1000,
+          size: 500,
+          etag: 'idx-etag',
+        },
         // Sylvia session (selected, newer remote -> SHOULD be downloaded)
         { relPath: 'db/chat/sessions/sylvia-1.json', mtime: 2000, size: 800 },
         // Bronya sessions (unselected -> MUST NOT be downloaded)
@@ -258,7 +267,12 @@ describe('sync-engine-safeguards', () => {
         // Size matched setting (size match short-circuit -> MUST NOT be downloaded)
         { relPath: 'db/settings/appearance.json', mtime: 2000, size: appearanceSize },
         // Up-to-date cards (etag matches & local is newer -> MUST NOT be downloaded)
-        { relPath: 'db/airi-cards.json', mtime: 2000, size: 9999, etag: 'cards-etag-matching' },
+        {
+          relPath: 'db/airi-cards.json',
+          mtime: 2000,
+          size: 9999,
+          etag: 'cards-etag-matching',
+        },
       ]
 
       ;(window as any).electron = {
@@ -270,10 +284,17 @@ describe('sync-engine-safeguards', () => {
               return { success: true, files: remoteFiles }
             if (channel === 'byos-fs:read-file') {
               readCalls.push(payload.relPath)
-              return { success: true, content: JSON.stringify({ id: 'sylvia-session-data' }) }
+              return {
+                success: true,
+                content: JSON.stringify({ id: 'sylvia-session-data' }),
+              }
             }
-            if (channel === 'byos-fs:write-file')
-              return { success: true, mtime: Date.now() }
+            if (channel === 'byos-fs:write-file') {
+              return {
+                success: true,
+                mtime: Date.now(),
+              }
+            }
             return { success: true }
           }),
         },
@@ -341,15 +362,29 @@ describe('sync-engine-safeguards', () => {
       const sampleChatIndex = {
         userId: 'user-1',
         characters: {
-          sylvia: { sessions: { 'sylvia-1': { characterId: 'sylvia' } } },
-          bronya: { sessions: { 'bronya-1': { characterId: 'bronya' } } },
+          sylvia: {
+            sessions: {
+              'sylvia-1': { characterId: 'sylvia' },
+            },
+          },
+          bronya: {
+            sessions: {
+              'bronya-1': { characterId: 'bronya' },
+            },
+          },
         },
       }
       await storage.setItem('local:chat/index/default', sampleChatIndex)
 
       // Populate local session data
-      await storage.setItemRaw('local:chat/sessions/sylvia-1', { id: 'sylvia-1', meta: { characterId: 'sylvia' } })
-      await storage.setItemRaw('local:chat/sessions/bronya-1', { id: 'bronya-1', meta: { characterId: 'bronya' } })
+      await storage.setItemRaw('local:chat/sessions/sylvia-1', {
+        id: 'sylvia-1',
+        meta: { characterId: 'sylvia' },
+      })
+      await storage.setItemRaw('local:chat/sessions/bronya-1', {
+        id: 'bronya-1',
+        meta: { characterId: 'bronya' },
+      })
 
       // Put both in outbox queue
       await storage.setItemRaw('outbox:queue/chat/sessions/sylvia-1', {
@@ -370,7 +405,10 @@ describe('sync-engine-safeguards', () => {
               return { success: true }
             if (channel === 'byos-fs:write-file') {
               writeCalls.push(payload.relPath)
-              return { success: true, mtime: Date.now() }
+              return {
+                success: true,
+                mtime: Date.now(),
+              }
             }
             return { success: true }
           }),

@@ -26,7 +26,9 @@ function asSource(value: unknown): Nan0ObservationSource {
 }
 
 function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value : undefined
+  return typeof value === 'string' && value.trim()
+    ? value
+    : undefined
 }
 
 function turnStatusRank(turn: Nan0ConversationTurn): number {
@@ -61,7 +63,9 @@ export function normalizeTimelineState(value: Partial<Nan0TimelineState> | undef
     eventById.set(event.eventId, { ...event, schemaVersion: 1 })
   }
 
-  const events = [...eventById.values()]
+  const events = [
+    ...eventById.values(),
+  ]
     .sort((a, b) => a.sequence - b.sequence
       || a.observedAt - b.observedAt
       || a.recordedAt - b.recordedAt
@@ -91,12 +95,16 @@ export function normalizeConversationTurns(turns: Nan0ConversationTurn[] | undef
         ...turn,
         schemaVersion: 2,
         proposedDecision: turn.proposedDecision
-          ?? (typeof turn.metadata?.proposedDecision === 'string' ? turn.metadata.proposedDecision : undefined),
+          ?? (typeof turn.metadata?.proposedDecision === 'string'
+            ? turn.metadata.proposedDecision
+            : undefined),
       })
     }
   }
 
-  return [...turnById.values()]
+  return [
+    ...turnById.values(),
+  ]
     .sort((a, b) => a.sequence - b.sequence || a.startedAt - b.startedAt || a.turnId.localeCompare(b.turnId))
     .map((turn, index) => ({ ...turn, sequence: index + 1 }))
 }
@@ -117,7 +125,10 @@ export function mergeTimelineStates(
           startedAt: Math.min(current.startedAt, session.startedAt),
           resumedAt: Math.max(current.resumedAt, session.resumedAt),
           endedAt: Math.max(current.endedAt ?? 0, session.endedAt ?? 0) || null,
-          metadata: { ...current.metadata, ...session.metadata },
+          metadata: {
+            ...current.metadata,
+            ...session.metadata,
+          },
         }
       : session
   }
@@ -128,7 +139,10 @@ export function mergeTimelineStates(
     nextTurnSequence: Math.max(left.nextTurnSequence, right.nextTurnSequence),
     activeSessionId: right.activeSessionId ?? left.activeSessionId,
     sessions,
-    events: [...left.events, ...right.events],
+    events: [
+      ...left.events,
+      ...right.events,
+    ],
   })
   merged.nextTurnSequence = Math.max(left.nextTurnSequence, right.nextTurnSequence)
   return merged
@@ -138,7 +152,10 @@ export function mergeConversationTurns(
   persisted: Nan0ConversationTurn[] | undefined,
   candidate: Nan0ConversationTurn[] | undefined,
 ): Nan0ConversationTurn[] {
-  return normalizeConversationTurns([...(persisted ?? []), ...(candidate ?? [])])
+  return normalizeConversationTurns([
+    ...(persisted ?? []),
+    ...(candidate ?? []),
+  ])
 }
 
 export function ensureTimelineSession(
@@ -156,7 +173,10 @@ export function ensureTimelineSession(
         ...current,
         startedAt: Math.min(current.startedAt, input.observedAt),
         resumedAt: Math.max(current.resumedAt, input.observedAt),
-        metadata: { ...current.metadata, ...input.metadata },
+        metadata: {
+          ...current.metadata,
+          ...input.metadata,
+        },
       }
     : {
         schemaVersion: 1,
@@ -202,7 +222,7 @@ export function appendTimelineEvent(
 }
 
 function memorySource(memory: Nan0MemoryRecord): Nan0ObservationSource {
-  return asSource((memory.metadata.ownership as any)?.source ?? memory.tags[0])
+  return asSource((memory.metadata.ownership as { source?: Nan0ObservationSource } | undefined)?.source ?? memory.tags[0])
 }
 
 function memorySessionId(memory: Nan0MemoryRecord): string {
@@ -246,8 +266,14 @@ export function migrateLegacyTimeline(state: Nan0KernelState): Nan0KernelState {
     const thoughtId = memoryThoughtId(memory)
     const appended = appendTimelineEvent(timeline, {
       eventId,
-      eventType: isOutputMemory(memory) ? 'output' : isInputMemory(memory) ? 'input' : 'legacy-memory',
-      actorId: isOutputMemory(memory) ? 'nan0' : memory.actorId ?? 'unknown',
+      eventType: isOutputMemory(memory)
+        ? 'output'
+        : isInputMemory(memory)
+          ? 'input'
+          : 'legacy-memory',
+      actorId: isOutputMemory(memory)
+        ? 'nan0'
+        : memory.actorId ?? 'unknown',
       source,
       sessionId,
       turnId: null,
@@ -284,31 +310,36 @@ export function migrateLegacyTimeline(state: Nan0KernelState): Nan0KernelState {
 
     const output = outputsByThought.get(thoughtId)
     const inputEvent = eventsByMemory.get(input.id)
-    const outputEvent = output ? eventsByMemory.get(output.id) : undefined
+    const outputEvent = output
+      ? eventsByMemory.get(output.id)
+      : undefined
     if (!output || !inputEvent || !outputEvent)
       continue
 
     const turnId = `turn:${thoughtId}`
-    turns = normalizeConversationTurns([...turns, {
-      schemaVersion: 1,
-      turnId,
-      thoughtId,
-      sessionId: inputEvent.sessionId,
-      sequence: timeline.nextTurnSequence,
-      source: inputEvent.source,
-      startedAt: input.createdAt,
-      completedAt: output.createdAt,
-      elapsedMs: Math.max(0, output.createdAt - input.createdAt),
-      inputEventId: inputEvent.eventId,
-      outputEventId: outputEvent.eventId,
-      inputActorId: input.actorId ?? 'unknown',
-      outputActorId: 'nan0',
-      inputContentReference: input.id,
-      outputContentReference: output.id,
-      decision: 'SPEAK',
-      status: 'completed',
-      metadata: { migratedFromMemories: true },
-    }])
+    turns = normalizeConversationTurns([
+      ...turns,
+      {
+        schemaVersion: 1,
+        turnId,
+        thoughtId,
+        sessionId: inputEvent.sessionId,
+        sequence: timeline.nextTurnSequence,
+        source: inputEvent.source,
+        startedAt: input.createdAt,
+        completedAt: output.createdAt,
+        elapsedMs: Math.max(0, output.createdAt - input.createdAt),
+        inputEventId: inputEvent.eventId,
+        outputEventId: outputEvent.eventId,
+        inputActorId: input.actorId ?? 'unknown',
+        outputActorId: 'nan0',
+        inputContentReference: input.id,
+        outputContentReference: output.id,
+        decision: 'SPEAK',
+        status: 'completed',
+        metadata: { migratedFromMemories: true },
+      },
+    ])
     timeline = {
       ...timeline,
       nextTurnSequence: turns.length + 1,
@@ -349,7 +380,9 @@ export function subjectiveTime(
   sessionId: string | null = timeline.activeSessionId,
   ownerId?: string,
 ): Nan0SubjectiveTime {
-  const events = timelineEvents(timeline, sessionId ? { sessionId } : {})
+  const events = timelineEvents(timeline, sessionId
+    ? { sessionId }
+    : {})
   const session = sessionId ? timeline.sessions[sessionId] : undefined
   const effectiveOwnerId = ownerId?.trim().toLowerCase()
   const lastKyo = [...events].reverse().find(event =>
@@ -363,8 +396,14 @@ export function subjectiveTime(
   return {
     at,
     sessionId,
-    sinceSessionStartMs: session ? Math.max(0, at - session.startedAt) : null,
-    sinceLastKyoInteractionMs: lastKyo ? Math.max(0, at - lastKyo.observedAt) : null,
-    sinceLastNan0ExpressionMs: lastNan0 ? Math.max(0, at - lastNan0.observedAt) : null,
+    sinceSessionStartMs: session
+      ? Math.max(0, at - session.startedAt)
+      : null,
+    sinceLastKyoInteractionMs: lastKyo
+      ? Math.max(0, at - lastKyo.observedAt)
+      : null,
+    sinceLastNan0ExpressionMs: lastNan0
+      ? Math.max(0, at - lastNan0.observedAt)
+      : null,
   }
 }

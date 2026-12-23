@@ -10,7 +10,7 @@ type SchemaOrString<S extends Schema | undefined | unknown> = S extends unknown 
 
 async function parseJSONFormat<S extends Schema, R extends SchemaOrString<S>>(content: string, options: { messages: Message[], apiKey?: string, baseURL: string, model: string } & Partial<CommonRequestOptions>, schema?: S, erroredValue?: string, errorMessage?: string): Promise<R> {
   if (!schema)
-    return content as unknown as R
+    return content as R
 
   try {
     let parsedContent: Infer<S>

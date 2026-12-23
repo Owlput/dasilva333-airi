@@ -107,17 +107,24 @@ export function createLocalVisionProvider(): LocalVisionProvider {
       const result = await host.runExclusive(async () => {
         throwIfAborted(options?.signal)
         host.setPhase('loading')
-        updateInferenceStatus(MODEL_NAMES.BLIP, { state: 'downloading', device: requestedDevice as any })
+        updateInferenceStatus(MODEL_NAMES.BLIP, { state: 'downloading', device: requestedDevice })
 
         return host.runOnGpu(MODEL_NAMES.BLIP, GPU_PRIORITY.BLIP_LOAD, options?.signal, async ({ crashSignal }) => {
           throwIfAborted(options?.signal)
           const rpc = host.ensure()
 
-          const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+          const hfToken = typeof localStorage !== 'undefined'
+            ? localStorage.getItem('settings/connection/hf-token') || undefined
+            : undefined
 
           const stream = rpc.load(
             { device: requestedDevice, model, hfToken },
-            { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_TIMEOUT), crashSignal]) },
+            {
+              signal: AbortSignal.any([
+                signalWithTimeout(options?.signal, LOAD_TIMEOUT),
+                crashSignal,
+              ]),
+            },
           )
 
           let info
@@ -127,8 +134,11 @@ export function createLocalVisionProvider(): LocalVisionProvider {
               options?.onProgress?.(progress)
             }).catch((error) => {
               // Normalize caller-driven aborts so the outer catch reports CANCELLED.
-              if (options?.signal?.aborted)
-                throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+              if (options?.signal?.aborted) {
+                throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                  ? options.signal.reason
+                  : undefined)
+              }
               throw error
             })
           }
@@ -145,7 +155,7 @@ export function createLocalVisionProvider(): LocalVisionProvider {
 
           host.allocate(MODEL_NAMES.BLIP, estimate)
           host.setPhase('ready')
-          updateInferenceStatus(MODEL_NAMES.BLIP, { state: 'ready', device: info.device as any })
+          updateInferenceStatus(MODEL_NAMES.BLIP, { state: 'ready', device: info.device })
           host.recordSuccess()
 
           loaded = { model, device: info.device }
@@ -155,13 +165,22 @@ export function createLocalVisionProvider(): LocalVisionProvider {
 
       return {
         ok: true,
-        value: { model: result.model, details: { device: result.device } },
+        value: {
+          model: result.model,
+          details: { device: result.device },
+        },
       }
     }
     catch (error) {
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -193,13 +212,20 @@ export function createLocalVisionProvider(): LocalVisionProvider {
               generalThreshold: input.generalThreshold,
               characterThreshold: input.characterThreshold,
             },
-            { signal: AbortSignal.any([signalWithTimeout(options?.signal, PROCESS_TIMEOUT), crashSignal]) },
+            {
+              signal: AbortSignal.any([
+                signalWithTimeout(options?.signal, PROCESS_TIMEOUT),
+                crashSignal,
+              ]),
+            },
           ))
         }
         catch (error) {
           if (options?.signal?.aborted) {
             host.setPhase('ready')
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
           }
           throw error
         }
@@ -221,9 +247,15 @@ export function createLocalVisionProvider(): LocalVisionProvider {
       const requestLevel = error === notReadyError
         || error === emptyCaptionError
         || (error as Error)?.name === 'AbortError'
-      if (!requestLevel)
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'inference') }
+      if (!requestLevel) {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'inference'),
+      }
     }
   }
 
@@ -233,7 +265,11 @@ export function createLocalVisionProvider(): LocalVisionProvider {
     invoke: unary<'text', BlipConvertInput, string>(captionImage),
     terminate: host.terminate,
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'processing' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'processing'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

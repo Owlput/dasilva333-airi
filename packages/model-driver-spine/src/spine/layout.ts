@@ -35,24 +35,32 @@ export const SPINE_AUDIO_EXTENSIONS = ['.wav', '.mp3', '.ogg']
 export function extensionOf(path: string): string {
   const base = basename(path)
   const dot = base.lastIndexOf('.')
-  return dot === -1 ? '' : base.slice(dot).toLowerCase()
+  return dot === -1
+    ? ''
+    : base.slice(dot).toLowerCase()
 }
 
 export function basename(path: string): string {
   const normalized = path.replace(/\\/g, '/')
   const slash = normalized.lastIndexOf('/')
-  return slash === -1 ? normalized : normalized.slice(slash + 1)
+  return slash === -1
+    ? normalized
+    : normalized.slice(slash + 1)
 }
 
 export function stripExt(name: string): string {
   const dot = name.lastIndexOf('.')
-  return dot === -1 ? name : name.slice(0, dot)
+  return dot === -1
+    ? name
+    : name.slice(0, dot)
 }
 
 export function dirname(path: string): string {
   const normalized = path.replace(/\\/g, '/')
   const slash = normalized.lastIndexOf('/')
-  return slash === -1 ? '' : normalized.slice(0, slash + 1)
+  return slash === -1
+    ? ''
+    : normalized.slice(0, slash + 1)
 }
 
 export function isTexturePath(name: string): boolean {
@@ -102,7 +110,7 @@ export function detectAtlasPma(atlasText: string): boolean {
     const trimmed = line.trim()
     if (trimmed === '' || line[0] === ' ' || line[0] === '\t')
       continue
-    if (!trimmed.includes(':') && !trimmed.match(/\.(png|webp|jpg|jpeg)$/i))
+    if (!trimmed.includes(':') && !/\.(?:png|webp|jpg|jpeg)$/i.test(trimmed))
       break
     if (trimmed.toLowerCase() === 'pma:true')
       return true
@@ -197,7 +205,9 @@ export function detectSpineVariants(entries: Record<string, string>, atlasText: 
     if (!skel)
       continue
 
-    variants.push(buildVariant(candidate, skel, isSkeletonBinaryPath(skel) ? 'binary' : 'json', entries, atlasText))
+    variants.push(buildVariant(candidate, skel, isSkeletonBinaryPath(skel)
+      ? 'binary'
+      : 'json', entries, atlasText))
   }
 
   return variants
@@ -213,8 +223,15 @@ function buildVariant(
   const dir = dirname(atlasPath)
   const baseName = stripExt(stripExt(basename(atlasPath)))
   return {
-    name: dir ? dir.replace(/\/$/, '').split('/').pop()! : baseName,
-    layout: { skeletonPath, skeletonFormat, atlasPath, texturePaths: resolveAtlasTextures(atlasPath, entries, atlasText) },
+    name: dir
+      ? dir.replace(/\/$/, '').split('/').pop()!
+      : baseName,
+    layout: {
+      skeletonPath,
+      skeletonFormat,
+      atlasPath,
+      texturePaths: resolveAtlasTextures(atlasPath, entries, atlasText),
+    },
     premultipliedAlpha: detectAtlasPma(atlasText[atlasPath] ?? ''),
   }
 }

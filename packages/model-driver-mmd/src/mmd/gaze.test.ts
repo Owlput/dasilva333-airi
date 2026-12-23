@@ -14,8 +14,8 @@ import {
   EYE_LIMITS,
   EYE_PITCH_LIMIT,
   EYE_YAW_LIMIT,
-  gazeEuler,
   GAZE_DAMPING,
+  gazeEuler,
   HEAD_LIMITS,
   resolveGazeBones,
   SACCADE_MAX_MS,
@@ -66,20 +66,44 @@ describe('dampGaze', () => {
 
 describe('desiredGaze mode routing', () => {
   it('camera and none aim straight ahead', () => {
-    expect(desiredGaze({ mode: 'none', mouseTracking: true, saccade: { x: 1, y: 1 } })).toEqual({ x: 0, y: 0 })
-    expect(desiredGaze({ mode: 'camera', pointer: { x: 1, y: 1 }, mouseTracking: true, saccade: { x: 1, y: 1 } })).toEqual({ x: 0, y: 0 })
+    expect(desiredGaze({
+      mode: 'none',
+      mouseTracking: true,
+      saccade: { x: 1, y: 1 },
+    })).toEqual({ x: 0, y: 0 })
+    expect(desiredGaze({
+      mode: 'camera',
+      pointer: { x: 1, y: 1 },
+      mouseTracking: true,
+      saccade: { x: 1, y: 1 },
+    })).toEqual({ x: 0, y: 0 })
   })
 
   it('target mode reads the cue target', () => {
-    expect(desiredGaze({ mode: 'target', target: { x: 0.3, y: -0.2 }, mouseTracking: false, saccade: { x: 9, y: 9 } })).toEqual({ x: 0.3, y: -0.2 })
+    expect(desiredGaze({
+      mode: 'target',
+      target: { x: 0.3, y: -0.2 },
+      mouseTracking: false,
+      saccade: { x: 9, y: 9 },
+    })).toEqual({ x: 0.3, y: -0.2 })
   })
 
   it('pointer with tracking follows the pointer stream', () => {
-    expect(desiredGaze({ mode: 'pointer', pointer: { x: 0.9, y: 0.1 }, mouseTracking: true, saccade: { x: 0, y: 0 } })).toEqual({ x: 0.9, y: 0.1 })
+    expect(desiredGaze({
+      mode: 'pointer',
+      pointer: { x: 0.9, y: 0.1 },
+      mouseTracking: true,
+      saccade: { x: 0, y: 0 },
+    })).toEqual({ x: 0.9, y: 0.1 })
   })
 
   it('pointer without tracking demotes to idle saccades (the legacy fallback)', () => {
-    expect(desiredGaze({ mode: 'pointer', pointer: { x: 0.9, y: 0.1 }, mouseTracking: false, saccade: { x: 0.2, y: 0.3 } })).toEqual({ x: 0.2, y: 0.3 })
+    expect(desiredGaze({
+      mode: 'pointer',
+      pointer: { x: 0.9, y: 0.1 },
+      mouseTracking: false,
+      saccade: { x: 0.2, y: 0.3 },
+    })).toEqual({ x: 0.2, y: 0.3 })
   })
 })
 

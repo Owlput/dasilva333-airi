@@ -119,7 +119,9 @@ describe('useNan0Store (Host Orchestrator Integration)', () => {
   "interpretation": "User interacted with Nan0.",
   "privateText": "Subconscious reflection on user input.",
   "decision": "${decisionVal}",
-  "speakability": ${decisionVal === 'SPEAK' ? '0.85' : '0.1'},
+  "speakability": ${decisionVal === 'SPEAK'
+    ? '0.85'
+    : '0.1'},
   "confidence": 0.9,
   "mood": "guarded",
   "reasonCodes": ["test.${decisionVal.toLowerCase()}"],

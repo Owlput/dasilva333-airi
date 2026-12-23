@@ -131,7 +131,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
         handleFrame(state, frame)
       }
       catch (error) {
-        log.warn('bridge frame failed', { error: String((error as Error)?.message ?? error) })
+        log.warn('bridge frame failed', {
+          error: String((error as Error)?.message ?? error),
+        })
       }
     })
 
@@ -139,7 +141,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
       // §7.2 — a bridge peer dropping its connection is NORMAL lifecycle, not
       // a fault: notify the SDKs, keep the record and its enablement, no
       // fault prompt. Reconnection re-hands the session if still enabled.
-      const record = state.recordKey ? registry.get(state.recordKey) : null
+      const record = state.recordKey
+        ? registry.get(state.recordKey)
+        : null
       state.closed = true
       links.delete(conn.id)
       if (record) {
@@ -172,7 +176,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
 
     // Everything after hand-off is SDK vocabulary; the hub only gates delivery.
     if (frame?.t === 'sdk') {
-      const record = state.recordKey ? registry.get(state.recordKey) : null
+      const record = state.recordKey
+        ? registry.get(state.recordKey)
+        : null
       state.stats.fromPeer += 1
       if (!record || !deliverable(state, record)) {
         // §7.2 — after disable, the hub delivers NOTHING from a disabled peer
@@ -196,7 +202,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
           handler(frame.msg)
         }
         catch (error) {
-          log.warn('SDK message handler failed', { error: String((error as Error)?.message ?? error) })
+          log.warn('SDK message handler failed', {
+            error: String((error as Error)?.message ?? error),
+          })
         }
       }
     }
@@ -204,17 +212,21 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
 
   function announce(state: LinkState, data: unknown) {
     const candidate = data as { id?: unknown, name?: unknown } | null
-    const name = typeof candidate?.name === 'string' && candidate.name.length > 0 ? candidate.name : `(unreadable:${state.conn.id})`
+    const name = typeof candidate?.name === 'string' && candidate.name.length > 0
+      ? candidate.name
+      : `(unreadable:${state.conn.id})`
     const validation = validateAnnounceGrammar(data)
 
     if (validation.status === 'invalid') {
-      // §9.2 / §4.2: unknown apiVersion, missing id, empty sdkKeys — announce
-      // REJECTED, and the failure is LISTED (`invalid`, never silently
-      // dropped). The listing claims no identity: its address is synthetic so
-      // a bogus announcement can never quarantine or collide with a live
-      // record (§4.5 — rejection is the peer's problem, nothing is GC'd).
+      // §9.2 / §4.2: unknown apiVersion, missing id or empty sdkKeys → announce
+      // REJECTED, and the failure is LISTED (`invalid`, never silently dropped).
+      // The listing claims no identity: its synthetic address can never
+      // quarantine or collide with a live record (§4.5; rejection is the peer's
+      // problem, nothing is GC'd).
       const recordKey = `bridge-listed:${state.conn.id}`
-      const manifest = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>
+      const manifest = (typeof data === 'object' && data !== null
+        ? data
+        : {}) as Record<string, unknown>
       const listed = registry.add({
         recordKey,
         address: recordKey,
@@ -252,7 +264,11 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
       // hub refuses the announce; no record is created, no delivery is
       // established, and the incumbent is unaffected. Two peers announcing
       // the same id: the second lands here too.
-      state.conn.send({ t: 'announce:fail', status: 'late-join', reasons: [`id "${address}" is already claimed by a live record (§4.5)`] })
+      state.conn.send({
+        t: 'announce:fail',
+        status: 'late-join',
+        reasons: [`id "${address}" is already claimed by a live record (§4.5)`],
+      })
       state.conn.close(4003, 'late join')
       state.closed = true
       links.delete(state.conn.id)
@@ -334,7 +350,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
   }
 
   async function handoffRecord(state: LinkState) {
-    const record = state.recordKey ? registry.get(state.recordKey) : null
+    const record = state.recordKey
+      ? registry.get(state.recordKey)
+      : null
     if (!record || record.state === State.HandedOff) {
       return
     }
@@ -359,13 +377,21 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
       // that kept handlers attached resumes on the identical session.
       let channel = state.channels.get(key)
       if (!channel) {
-        channel = { handlers: new Set(), sessionView: null as unknown as SessionView }
-        channel.sessionView = createSessionView(state, record, key, channel)
+        const handlers = new Set<(msg: unknown) => void>()
+        channel = {
+          handlers,
+          sessionView: createSessionView(state, record, key, { handlers }),
+        }
         state.channels.set(key, channel)
       }
       // Awaited so callers observe settled per-SDK statuses when enable()
       // resolves (hand-off ORDER across SDKs remains unordered, §5.2).
-      await hooks.handoff({ key, record, payload: channel.sessionView, category: 'bridge' })
+      await hooks.handoff({
+        key,
+        record,
+        payload: channel.sessionView,
+        category: 'bridge',
+      })
     }
   }
 
@@ -390,7 +416,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
    * a disabled bridge is cut BOTH ways, not cooperatively.
    */
   function outbound(state: LinkState, sdkKey: string, msg: unknown): boolean {
-    const record = state.recordKey ? registry.get(state.recordKey) : null
+    const record = state.recordKey
+      ? registry.get(state.recordKey)
+      : null
     if (!record || !deliverable(state, record)) {
       state.stats.blockedAfterDisable += 1
       return false
@@ -402,8 +430,12 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
 
   /** §7.1/§9.2 — enabling a known, connected peer re-hands the LIVE session. */
   async function onEnabled(address: string): Promise<boolean> {
-    for (const state of [...links.values()]) {
-      const record = state.recordKey ? registry.get(state.recordKey) : null
+    for (const state of [
+      ...links.values(),
+    ]) {
+      const record = state.recordKey
+        ? registry.get(state.recordKey)
+        : null
       if (record?.address === address && (record.state === State.Connected || record.state === State.Disabled || record.state === State.Disconnected)) {
         await handoffRecord(state)
         return true
@@ -421,7 +453,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
   function onDisabled(address: string): boolean {
     let touched = false
     for (const state of links.values()) {
-      const record = state.recordKey ? registry.get(state.recordKey) : null
+      const record = state.recordKey
+        ? registry.get(state.recordKey)
+        : null
       if (record?.address === address && (record.state === State.HandedOff || record.state === State.Connected)) {
         if (record.state === State.HandedOff) {
           void hooks.notifyDisable({ record, category: 'bridge', reason: 'user-disabled' }).catch(() => {})
@@ -440,7 +474,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
    */
   async function overrideHandoff(address: string): Promise<boolean> {
     for (const state of links.values()) {
-      const record = state.recordKey ? registry.get(state.recordKey) : null
+      const record = state.recordKey
+        ? registry.get(state.recordKey)
+        : null
       if (record?.address === address && record.state === State.Connected) {
         state.overrideHandoff = true
         await handoffRecord(state)
@@ -458,7 +494,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
    */
   async function reload(address: string): Promise<boolean> {
     for (const state of links.values()) {
-      const record = state.recordKey ? registry.get(state.recordKey) : null
+      const record = state.recordKey
+        ? registry.get(state.recordKey)
+        : null
       if (record?.address === address && (record.state === State.HandedOff || record.state === State.Connected)) {
         await hooks.notifyDisable({ record, category: 'bridge', reason: 'reload' })
         state.conn.close(4004, 'reload: reconnect')
@@ -478,7 +516,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
     if (!state) {
       return null
     }
-    const record = state.recordKey ? registry.get(state.recordKey) : null
+    const record = state.recordKey
+      ? registry.get(state.recordKey)
+      : null
     if (!record) {
       // Attached but not (yet) announced: auth-only transport peer. The
       // hand-off gate cannot apply to something the platform has no record
@@ -490,7 +530,9 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
 
   function stats(address: string) {
     for (const state of links.values()) {
-      const record = state.recordKey ? registry.get(state.recordKey) : null
+      const record = state.recordKey
+        ? registry.get(state.recordKey)
+        : null
       if (record?.address === address) {
         return { ...state.stats }
       }
@@ -498,7 +540,16 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
     return null
   }
 
-  return { attach, onEnabled, onDisabled, overrideHandoff, reload, deliveryAllowed, stats, validateAnnounceGrammar }
+  return {
+    attach,
+    onEnabled,
+    onDisabled,
+    overrideHandoff,
+    reload,
+    deliveryAllowed,
+    stats,
+    validateAnnounceGrammar,
+  }
 }
 
 export type BridgeHub = ReturnType<typeof createBridgeHub>

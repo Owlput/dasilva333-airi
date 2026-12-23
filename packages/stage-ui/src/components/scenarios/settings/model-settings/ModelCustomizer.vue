@@ -57,8 +57,8 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<{
-  (e: 'insert-token', token: string): void
-  (e: 'update:visible-capabilities', payload: { emotions: string[], motions: string[] }): void
+  (e: 'insertToken', token: string): void
+  (e: 'update:visibleCapabilities', payload: { emotions: string[], motions: string[] }): void
 }>()
 
 // Setup Stores
@@ -148,7 +148,7 @@ function handleSelectChoice(choiceText: string, nextMtn?: string) {
   toast.info(`Selected: ${choiceText}`)
 }
 
-function handleTriggerReaction(reaction: any) {
+function handleTriggerReaction(reaction: unknown) {
   if (reaction.sound) {
     try {
       const audio = new Audio(reaction.sound)
@@ -195,7 +195,9 @@ async function handleTranslateAll() {
 }
 
 const dslIntimacyScore = computed(() => {
-  return props.modelId ? dslIntimacyStore.getRaw(props.modelId) : 0
+  return props.modelId
+    ? dslIntimacyStore.getRaw(props.modelId)
+    : 0
 })
 
 // Unified interface mappings
@@ -238,7 +240,7 @@ const newKeywordInputs = ref<Record<string, string>>({
 const capabilitiesLoading = ref(false)
 const modelOutfits = ref<AiriOutfit[]>([])
 
-function applyModelMappings(model?: any) {
+function applyModelMappings(model?: unknown) {
   if (!model)
     return
   if (model.expressionCapabilities) {
@@ -247,7 +249,9 @@ function applyModelMappings(model?: any) {
   if (model.motionCapabilities) {
     motionCapabilities.value = JSON.parse(JSON.stringify(model.motionCapabilities))
   }
-  modelOutfits.value = [...(model.outfits || [])]
+  modelOutfits.value = [
+    ...(model.outfits || []),
+  ]
   if (model.vfxMappings) {
     vfxMappings.value = JSON.parse(JSON.stringify(model.vfxMappings))
   }
@@ -270,6 +274,7 @@ function applyModelMappings(model?: any) {
 }
 
 // React when currentModel in store updates (e.g. from IndexedDB or background sync)
+const editingKey = ref<string | null>(null)
 watch(currentModel, (model) => {
   if (model && !editingKey.value) {
     applyModelMappings(model)
@@ -290,10 +295,10 @@ watch(() => props.modelId, async (newId) => {
   if (!model) {
     const rawModel = await displayModelsStore.getDisplayModel(newId)
     if (rawModel)
-      model = rawModel as any
+      model = rawModel as unknown
   }
 
-  console.log(`[ModelCustomizer] modelId changed → ${newId}`, {
+  console.info(`[ModelCustomizer] modelId changed → ${newId}`, {
     found: !!model,
     format: model?.format,
     expressionCapabilities: model?.expressionCapabilities?.length ?? 'none',
@@ -310,7 +315,7 @@ watch(() => props.modelId, async (newId) => {
     const caps = await displayModelsStore.getOrLoadModelCapabilities(newId)
     expressionCapabilities.value = JSON.parse(JSON.stringify(caps.expressionCapabilities || []))
     motionCapabilities.value = JSON.parse(JSON.stringify(caps.motionCapabilities || []))
-    console.log(`[ModelCustomizer] capabilities resolved for ${newId}:`, {
+    console.info(`[ModelCustomizer] capabilities resolved for ${newId}:`, {
       expressions: caps.expressionCapabilities?.length,
       motions: caps.motionCapabilities?.length,
     })
@@ -364,7 +369,7 @@ const rawExpressions = computed<UnifiedExpression[]>(() => {
       isActive = mmdStore.previewExpression === item.rawKey
     }
     else if (mType === 'spine') {
-      const match = item.rawKey.match(/^(.+?)\s*\[(.+?)\]$/)
+      const match = item.rawKey.match(/^([^[]+)\[([^\]]+)\]$/)
       if (match) {
         isActive = spineStore.currentVariant === match[1].trim() && spineStore.currentSkin === match[2].trim()
       }
@@ -378,7 +383,9 @@ const rawExpressions = computed<UnifiedExpression[]>(() => {
       displayName: item.label,
       isActive,
       usable: item.usable,
-      category: item.rawKey === item.rawKey.toUpperCase() ? 'preset' : 'custom',
+      category: item.rawKey === item.rawKey.toUpperCase()
+        ? 'preset'
+        : 'custom',
       expressionCategory: classifyExpression(item.label || item.rawKey),
     }
   })
@@ -398,7 +405,9 @@ const rawMotions = computed<UnifiedMotion[]>(() => {
       displayName: option.label,
       isActive: modelStore.vrmIdleAnimation === option.value,
       usable: true,
-      group: option.value.startsWith('custom-vrma:') ? 'Custom Animations' : 'Built-in Animations',
+      group: option.value.startsWith('custom-vrma:')
+        ? 'Custom Animations'
+        : 'Built-in Animations',
       duration: 3.0,
       hasSound: false,
       isInIdleCycle: idleCycles.includes(option.value),
@@ -428,10 +437,10 @@ const rawMotions = computed<UnifiedMotion[]>(() => {
 
     if (mType === 'live2d') {
       isActive = live2dStore.currentMotion?.group === item.rawKey
-      const cutscene = live2dCaps.value.reactions.find((c: any) =>
+      const cutscene = live2dCaps.value.reactions.find((c: unknown) =>
         c.group === item.rawKey || (c.sound && (c.sound.includes(item.rawKey) || item.rawKey.includes(c.sound.split(/[\\/]/).pop() || ''))),
       )
-      const available = live2dStore.availableMotions.find((m: any) =>
+      const available = live2dStore.availableMotions.find((m: unknown) =>
         m.fileName === item.rawKey || m.motionName === item.rawKey,
       )
       hasSound = Boolean(cutscene?.sound || available?.sound)
@@ -439,7 +448,9 @@ const rawMotions = computed<UnifiedMotion[]>(() => {
     }
     else if (mType === 'mmd') {
       isActive = mmdStore.currentMotion === item.rawKey
-      group = item.rawKey.endsWith('.vmd') ? 'Built-in Animations' : 'Custom Animations'
+      group = item.rawKey.endsWith('.vmd')
+        ? 'Built-in Animations'
+        : 'Custom Animations'
     }
     else if (mType === 'spine') {
       group = 'Animations'
@@ -464,7 +475,13 @@ export type CustomizerTab = 'expressions' | 'motions' | 'outfits' | 'vfx' | 'swi
 const activeTab = ref<CustomizerTab>('expressions')
 
 const isAdvancedTabActive = computed(() => {
-  return ['switches', 'choices', 'reactions', 'paramValues', 'intimacy'].includes(activeTab.value)
+  return [
+    'switches',
+    'choices',
+    'reactions',
+    'paramValues',
+    'intimacy',
+  ].includes(activeTab.value)
 })
 
 const activeAdvancedTabLabel = computed(() => {
@@ -496,7 +513,6 @@ const allExpressionsCount = computed(() => rawExpressions.value.length)
 const usableMotionsCount = computed(() => rawMotions.value.filter(m => m.usable).length)
 const allMotionsCount = computed(() => rawMotions.value.length)
 
-const editingKey = ref<string | null>(null)
 const editingValue = ref('')
 
 const showEmotionCalibrationConfirm = ref(false)
@@ -506,14 +522,16 @@ function openEmotionCalibration() {
   showEmotionCalibrationConfirm.value = false
   router.push({
     path: '/settings/models/emotions',
-    query: props.modelId ? { model: props.modelId } : {},
+    query: props.modelId
+      ? { model: props.modelId }
+      : {},
   }).catch((err) => {
     console.error('[ModelCustomizer] Emotion Calibration navigation failed:', err)
   })
 }
 
 // === Inline Wardrobe Builder State ===
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as any).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
 const isBuildingOutfit = ref(false)
 const isSavingOutfit = ref(false)
 const isSyncingStageMate = ref(false)
@@ -535,7 +553,9 @@ async function syncStageMateSidecar(reload = false) {
     const rawOutfits = toRaw(modelOutfits.value) || []
     const plainOutfits = rawOutfits.map((o) => {
       const plainObj = toRaw(o)
-      const rawMeshes = plainObj.meshes ? toRaw(plainObj.meshes) : []
+      const rawMeshes = plainObj.meshes
+        ? toRaw(plainObj.meshes)
+        : []
       return {
         name: String(plainObj.name || ''),
         tag: String(plainObj.tag || ''),
@@ -574,7 +594,7 @@ async function handleManualStageMateSync() {
       toast.error('Failed to sync Stage-Mate outfits sidecar.', { id: toastId })
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(`Failed to sync Stage-Mate: ${err?.message || 'Unknown error'}`, { id: toastId })
   }
   finally {
@@ -720,7 +740,7 @@ async function saveOutfitSlot() {
     cancelBuildingOutfit()
     toast.success('Wardrobe slot saved.', { id: toastId })
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[ModelCustomizer] Failed to save outfit slot:', err)
     toast.error(`Failed to save outfit: ${err?.message || 'Unknown error'}`, { id: toastId })
   }
@@ -779,7 +799,7 @@ const motionsToRender = computed(() => {
 })
 
 watch([expressionsToRender, motionsToRender], () => {
-  emit('update:visible-capabilities', {
+  emit('update:visibleCapabilities', {
     emotions: rawExpressions.value.filter(e => e.usable).map(e => e.displayName),
     motions: rawMotions.value.filter(m => m.usable).map(m => m.displayName),
   })
@@ -809,7 +829,7 @@ function triggerExpressionEffect(key: string) {
     }, 2000)
   }
   else if (modelType.value === 'spine') {
-    const match = key.match(/^(.+?)\s*\[(.+?)\]$/)
+    const match = key.match(/^([^[]+)\[([^\]]+)\]$/)
     if (match) {
       const variant = match[1].trim()
       const skin = match[2].trim()
@@ -826,7 +846,7 @@ function triggerMotionEffect(key: string) {
   if (modelType.value === 'live2d') {
     live2dStore.triggerMotion(key)
     const base = key.split(/[\\/]/).pop() || key
-    const cutscene = live2dCaps.value.reactions.find((c: any) =>
+    const cutscene = live2dCaps.value.reactions.find((c: unknown) =>
       c.group === key || (c.sound && (c.sound.includes(base) || base.includes(c.sound.split(/[\\/]/).pop() || ''))),
     )
     if (cutscene?.sound) {
@@ -920,7 +940,9 @@ function removeKeyword(vfxKey: string, keyword: string) {
 }
 
 function resetVfxDefaults(vfxKey: string) {
-  vfxMappings.value[vfxKey] = [...(DEFAULT_VFX_MAPPINGS[vfxKey] || [])]
+  vfxMappings.value[vfxKey] = [
+    ...(DEFAULT_VFX_MAPPINGS[vfxKey] || []),
+  ]
   void saveVfxMetadata()
   toast.success(`Reset ${vfxKey} bindings to default`)
 }
@@ -1016,7 +1038,9 @@ async function toggleUsable(key: string) {
 
 // Loop / Cycle Toggle for Cards
 function isMotionInCycle(key: string) {
-  const prefix = modelType.value === 'vrm' ? key : `${modelType.value}:${key}`
+  const prefix = modelType.value === 'vrm'
+    ? key
+    : `${modelType.value}:${key}`
   return activeCard.value?.extensions?.airi?.acting?.idleAnimations?.includes(prefix) ?? false
 }
 
@@ -1024,7 +1048,9 @@ function toggleMotionCycle(key: string) {
   if (!activeCardId.value || !activeCard.value)
     return
 
-  const prefix = modelType.value === 'vrm' ? key : `${modelType.value}:${key}`
+  const prefix = modelType.value === 'vrm'
+    ? key
+    : `${modelType.value}:${key}`
   const current = activeCard.value.extensions.airi.acting?.idleAnimations || []
   const next = current.includes(prefix)
     ? current.filter(k => k !== prefix)
@@ -1337,7 +1363,7 @@ function toggleMotionCycle(key: string) {
                   v-if="props.showInsertActions"
                   class="cursor-pointer rounded p-1 text-neutral-400 hover:bg-primary-500/10 dark:text-neutral-500 hover:text-primary-500"
                   title="Insert into Sandbox"
-                  @click.stop="emit('insert-token', `<|ACT:emotion=\x22${exp.displayName}\x22|>`)"
+                  @click.stop="emit('insertToken', `<|ACT:emotion=\x22${exp.displayName}\x22|>`)"
                 >
                   <div class="i-solar:document-add-bold-duotone text-sm" />
                 </button>
@@ -1441,7 +1467,7 @@ function toggleMotionCycle(key: string) {
                     v-if="props.showInsertActions"
                     class="cursor-pointer rounded p-1 text-neutral-400 hover:bg-primary-500/10 dark:text-neutral-500 hover:text-primary-500"
                     title="Insert into Sandbox"
-                    @click.stop="emit('insert-token', `<|ACT:motion=\x22${mot.displayName}\x22|>`)"
+                    @click.stop="emit('insertToken', `<|ACT:motion=\x22${mot.displayName}\x22|>`)"
                   >
                     <div class="i-solar:document-add-bold-duotone text-sm" />
                   </button>
@@ -1791,7 +1817,7 @@ function toggleMotionCycle(key: string) {
                         v-if="props.showInsertActions"
                         class="flex cursor-pointer items-center gap-1 rounded-md bg-neutral-100 px-2 py-1 text-[11px] text-neutral-700 font-medium transition-colors dark:bg-neutral-800 hover:bg-primary-500/10 dark:text-neutral-200 hover:text-primary-600 dark:hover:text-primary-400"
                         title="Insert ACT token into prompt"
-                        @click="emit('insert-token', `<|ACT:vfx=&quot;${vfx.key}&quot;|>`); toast.info(`Inserted <|ACT:vfx=&quot;${vfx.key}&quot;|> token`)"
+                        @click="emit('insertToken', `<|ACT:vfx=&quot;${vfx.key}&quot;|>`); toast.info(`Inserted <|ACT:vfx=&quot;${vfx.key}&quot;|> token`)"
                       >
                         <div class="i-solar:add-circle-bold-duotone size-3.5 text-primary-500" />
                         <span>Insert</span>

@@ -1,11 +1,13 @@
 #!/usr/bin/env tsx
 
-import { env, exit } from 'node:process'
+import process, { env, exit } from 'node:process'
 
 import { createServer } from '../server'
 
 const server = createServer({
-  port: env.PORT ? Number.parseInt(env.PORT) : 6121,
+  port: env.PORT
+    ? Number.parseInt(env.PORT)
+    : 6121,
 })
 
 let stopping = false

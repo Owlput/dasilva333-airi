@@ -117,7 +117,9 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
   // Synthesis keeps the prefix the user configured — the server's OpenAI-shaped route is
   // `/audio/speech`, appended by xsai — while the discovery probes need the explicit `/v1/` root.
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     const baseURL = normalizeProviderBaseUrl(config.baseUrl) || defaultBaseUrl
 
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
@@ -133,27 +135,39 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
 
   extraMethods: {
     listVoices: async (config): Promise<VoiceInfo[]> => {
-      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+      const apiKey = typeof config.apiKey === 'string'
+        ? config.apiKey.trim()
+        : ''
       const apiBaseUrl = toV1SpeechBaseUrl(config.baseUrl)
       if (!apiBaseUrl)
         return []
 
       try {
         const response = await fetch(`${apiBaseUrl}voices`, {
-          headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+          headers: apiKey
+            ? { Authorization: `Bearer ${apiKey}` }
+            : {},
         })
         if (!response.ok)
           return []
 
         const data = await response.json() as { voices?: AudioServerVoice[] }
-        const voices = Array.isArray(data?.voices) ? data.voices : []
+        const voices = Array.isArray(data?.voices)
+          ? data.voices
+          : []
         return voices.map(voice => ({
           id: voice.voice_id || voice.id || voice.name || '',
           name: voice.name || voice.voice_id || voice.id || '',
           provider: 'airi-audio-server',
-          description: voice.type === 'cloned' ? 'Cloned reference voice' : (voice.type === 'virtual' ? 'Preset voice' : 'Native voice'),
+          description: voice.type === 'cloned'
+            ? 'Cloned reference voice'
+            : (voice.type === 'virtual'
+                ? 'Preset voice'
+                : 'Native voice'),
           previewURL: voice.preview_url || voice.preview_audio_url,
-          languages: [{ code: 'en', title: 'English' }],
+          languages: [
+            { code: 'en', title: 'English' },
+          ],
           gender: voice.gender || voice.labels?.gender,
         }) satisfies VoiceInfo)
       }
@@ -162,20 +176,26 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
       }
     },
     listModels: async (config): Promise<ModelInfo[]> => {
-      const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+      const apiKey = typeof config.apiKey === 'string'
+        ? config.apiKey.trim()
+        : ''
       const apiBaseUrl = toV1SpeechBaseUrl(config.baseUrl)
       if (!apiBaseUrl)
         return bundledModels
 
       try {
         const response = await fetch(`${apiBaseUrl}models`, {
-          headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+          headers: apiKey
+            ? { Authorization: `Bearer ${apiKey}` }
+            : {},
         })
         if (!response.ok)
           throw new Error(`HTTP ${response.status}`)
 
         const data = await response.json() as { data?: AudioServerModel[] }
-        const models = Array.isArray(data?.data) ? data.data : []
+        const models = Array.isArray(data?.data)
+          ? data.data
+          : []
         if (models.length > 0) {
           return models.map(model => ({
             id: model.id,
@@ -199,70 +219,94 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
   // probe moot, and the probe is the only way to tell the user it is not running.
   validationRequiredWhen: () => true,
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'airi-audio-server:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: async (config) => {
-        const resolved = config as AiriAudioServerConfig
-        const errors: Array<{ error: unknown }> = []
-        const baseUrl = toV1SpeechBaseUrl(resolved.baseUrl)
-        const rootBaseUrl = toProviderRootBaseUrl(resolved.baseUrl)
-        const apiKey = typeof resolved.apiKey === 'string' ? resolved.apiKey.trim() : ''
+    validateConfig: [
+      ({ t }) => ({
+        id: 'airi-audio-server:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: async (config) => {
+          const resolved = config as AiriAudioServerConfig
+          const errors: Array<{ error: unknown }> = []
+          const baseUrl = toV1SpeechBaseUrl(resolved.baseUrl)
+          const rootBaseUrl = toProviderRootBaseUrl(resolved.baseUrl)
+          const apiKey = typeof resolved.apiKey === 'string'
+            ? resolved.apiKey.trim()
+            : ''
 
-        if (!baseUrl) {
-          errors.push({ error: new Error('Base URL is required') })
-        }
-        else if (!isUrl(baseUrl)) {
-          errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
-        }
+          if (!baseUrl) {
+            errors.push({
+              error: new Error('Base URL is required'),
+            })
+          }
+          else if (!isUrl(baseUrl)) {
+            errors.push({
+              error: new Error('Base URL is invalid. It must be an absolute URL.'),
+            })
+          }
 
-        if (errors.length > 0) {
+          if (errors.length > 0) {
+            return {
+              errors,
+              reason: errors.map(item => (item.error as Error).message).join(', '),
+              reasonKey: '',
+              valid: false,
+            }
+          }
+
+          // The server predates the `/v1/` prefix on some builds: any one of these answers
+          // means it is reachable.
+          const probeEndpoints = [
+            rootBaseUrl
+              ? `${rootBaseUrl}health`
+              : null,
+            baseUrl
+              ? `${baseUrl}models`
+              : null,
+            baseUrl
+              ? `${baseUrl}capabilities`
+              : null,
+            rootBaseUrl
+              ? `${rootBaseUrl}chatterbox/capabilities`
+              : null,
+          ].filter((endpoint): endpoint is string => endpoint !== null)
+
+          let lastError: Error | null = null
+          for (const endpoint of probeEndpoints) {
+            try {
+              const response = await fetch(endpoint, {
+                headers: apiKey
+                  ? { Authorization: `Bearer ${apiKey}` }
+                  : {},
+              })
+              if (response.ok) {
+                return {
+                  errors: [],
+                  reason: '',
+                  reasonKey: '',
+                  valid: true,
+                }
+              }
+              lastError = new Error(`HTTP ${response.status} from ${endpoint}`)
+            }
+            catch (error) {
+              lastError = error instanceof Error
+                ? error
+                : new Error(String(error))
+            }
+          }
+
+          const reason = `Connectivity check failed: ${lastError?.message || 'Server unreachable'}`
           return {
-            errors,
-            reason: errors.map(item => (item.error as Error).message).join(', '),
+            errors: [
+              {
+                error: new Error(reason),
+              },
+            ],
+            reason,
             reasonKey: '',
             valid: false,
           }
-        }
-
-        // The server predates the `/v1/` prefix on some builds: any one of these answers
-        // means it is reachable.
-        const probeEndpoints = [
-          rootBaseUrl ? `${rootBaseUrl}health` : null,
-          baseUrl ? `${baseUrl}models` : null,
-          baseUrl ? `${baseUrl}capabilities` : null,
-          rootBaseUrl ? `${rootBaseUrl}chatterbox/capabilities` : null,
-        ].filter((endpoint): endpoint is string => endpoint !== null)
-
-        let lastError: Error | null = null
-        for (const endpoint of probeEndpoints) {
-          try {
-            const response = await fetch(endpoint, {
-              headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-            })
-            if (response.ok) {
-              return {
-                errors: [],
-                reason: '',
-                reasonKey: '',
-                valid: true,
-              }
-            }
-            lastError = new Error(`HTTP ${response.status} from ${endpoint}`)
-          }
-          catch (error) {
-            lastError = error instanceof Error ? error : new Error(String(error))
-          }
-        }
-
-        const reason = `Connectivity check failed: ${lastError?.message || 'Server unreachable'}`
-        return {
-          errors: [{ error: new Error(reason) }],
-          reason,
-          reasonKey: '',
-          valid: false,
-        }
-      },
-    })],
+        },
+      }),
+    ],
   },
 })

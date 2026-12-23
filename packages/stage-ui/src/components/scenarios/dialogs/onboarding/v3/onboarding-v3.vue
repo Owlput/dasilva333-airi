@@ -53,14 +53,18 @@ function getStepLabel(step?: OnboardingV3StepDef): string {
   if (!step)
     return ''
   const key = `onboarding.steps.${step.id}.label`
-  return te(key) ? t(key) : step.label
+  return te(key)
+    ? t(key)
+    : step.label
 }
 
 function getStepSubtitle(step?: OnboardingV3StepDef): string {
   if (!step?.subtitle)
     return ''
   const key = `onboarding.steps.${step.id}.subtitle`
-  return te(key) ? t(key) : step.subtitle
+  return te(key)
+    ? t(key)
+    : step.subtitle
 }
 
 const onboardingStore = useOnboardingStore()
@@ -89,7 +93,9 @@ const activeSteps = computed<OnboardingV3StepDef[]>(() => {
 
 const activeIndex = computed(() => {
   const idx = activeSteps.value.findIndex(s => s.id === currentStepId.value)
-  return idx >= 0 ? idx : 0
+  return idx >= 0
+    ? idx
+    : 0
 })
 
 watch(activeSteps, (newSteps) => {

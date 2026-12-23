@@ -87,7 +87,9 @@ const STEPS = computed<V2StepDef[]>(() => {
 
 const stepIndex = computed(() => {
   const idx = STEPS.value.findIndex(s => s.id === v2State.value.stepId)
-  return idx === -1 ? 0 : idx
+  return idx === -1
+    ? 0
+    : idx
 })
 
 const currentStep = computed(() => STEPS.value[stepIndex.value] || STEPS.value[0])
@@ -104,7 +106,9 @@ function goTo(id: string) {
   const target = STEPS.value.findIndex(s => s.id === id)
   if (target === -1 || target === stepIndex.value)
     return
-  direction.value = target > stepIndex.value ? 'next' : 'previous'
+  direction.value = target > stepIndex.value
+    ? 'next'
+    : 'previous'
   v2State.value = { ...v2State.value, stepId: id }
 }
 

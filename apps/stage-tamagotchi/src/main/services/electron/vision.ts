@@ -9,7 +9,7 @@ import { screen } from 'electron'
  * Screen capture service that provides high-level screen/window capture
  * functionality via Eventa/IPC.
  */
-export function createVisionService(params: { context: any }) {
+export function createVisionService(params: { context: unknown }) {
   // Global permission checks (available to all windows)
   defineInvokeHandler(params.context, visionCheckPermission, async () => {
     try {

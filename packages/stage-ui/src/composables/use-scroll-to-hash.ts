@@ -71,7 +71,9 @@ export function useScrollToHash(
       return window
     if (typeof scrollContainer === 'string') {
       const el = document.querySelector(scrollContainer)
-      return el instanceof HTMLElement ? el : window
+      return el instanceof HTMLElement
+        ? el
+        : window
     }
     return scrollContainer
   }
@@ -87,7 +89,9 @@ export function useScrollToHash(
     }
 
     requestAnimationFrame(() => {
-      const el = hash.length > 1 ? document.getElementById(hash.slice(1)) : null
+      const el = hash.length > 1
+        ? document.getElementById(hash.slice(1))
+        : null
       if (el) {
         const container = getScrollContainer()
 
@@ -106,14 +110,16 @@ export function useScrollToHash(
 
       // Retry if element not yet found
       if (attempt < maxRetries) {
-        retryTimer = window.setTimeout(() => scrollToHash(hash, attempt + 1), retryDelay)
+        retryTimer = window.setTimeout(scrollToHash, retryDelay, hash, attempt + 1)
       }
     })
   }
 
   if (auto && hashRef) {
     watch(
-      () => (typeof hashRef === 'function' ? hashRef() : unref(hashRef)),
+      () => (typeof hashRef === 'function'
+        ? hashRef()
+        : unref(hashRef)),
       (newHash) => {
         if (newHash)
           scrollToHash(newHash)

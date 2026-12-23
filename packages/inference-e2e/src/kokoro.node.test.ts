@@ -45,11 +45,10 @@ async function synthesise(text: string): Promise<Clip> {
 
 beforeAll(async () => {
   const startedAt = Date.now()
-  // `q8` is the same quantisation the browser suite requests, so both modes run
-  // the same bytes. CPU rather than DirectML even under `AIRI_E2E_GPU=1`:
-  // `kokoro-js` exposes no `session_options`, so it cannot name the dedicated
-  // adapter, and DirectML's default adapter on a hybrid machine is the integrated
-  // one (see `src/support/node-device.ts`). An 82M model gains nothing there.
+  // `q8` is the same quantisation the browser suite requests. CPU rather than
+  // DirectML even under `AIRI_E2E_GPU=1`: `kokoro-js` exposes no `session_options`,
+  // so it cannot name the dedicated adapter, and DirectML defaults to the integrated
+  // one on a hybrid machine. An 82M model gains nothing there.
   tts = await KokoroTTS.from_pretrained(MODEL_ID, { dtype: 'q8', device: 'cpu' })
   stamp('kokoro q8 ready', startedAt)
 
@@ -75,7 +74,9 @@ describe('kokoro on onnxruntime-node', () => {
   it('produces audio, not a silent buffer', () => {
     expect(peak(audio.samples)).toBeGreaterThan(0.02)
 
-    const nonZero = audio.samples.reduce((count, value) => count + (Math.abs(value) > 1e-4 ? 1 : 0), 0)
+    const nonZero = audio.samples.reduce((count, value) => count + (Math.abs(value) > 1e-4
+      ? 1
+      : 0), 0)
     expect(nonZero).toBeGreaterThan(audio.samples.length * 0.5)
   })
 

@@ -13,7 +13,7 @@ import type { HostServices, ModelId } from '@proj-airi/stage-renderer-sdk'
 import type { AnnotationKind } from '../annotations'
 import type { MMDAnnotationEntry, StoredMMD, StoredMMDMotionRecord } from '../storage'
 
-import { findAnnotationConflict, motionNames, NOTE_MAX, normalizeAnnotationText, normalizeTokenName } from '../annotations'
+import { findAnnotationConflict, motionNames, normalizeAnnotationText, normalizeTokenName, NOTE_MAX } from '../annotations'
 import { buildMMDPrompt, publishMMDPrompt, readStoredPrompt } from '../prompt'
 import { listMotionRecords, readModelRecord, writeModelRecord } from '../storage'
 

@@ -62,7 +62,12 @@ export class EntityLedger {
 
   addMention({ mentionId = null, span, turnId, entityId }) {
     const id = mentionId || `m_${this.mentions.size + 1}`
-    const mention = { mentionId: id, span, turnId, entityId }
+    const mention = {
+      mentionId: id,
+      span,
+      turnId,
+      entityId,
+    }
     this.mentions.set(id, mention)
     if (entityId && this.entities.has(entityId)) {
       this.entities.get(entityId).mentions.add(id)
@@ -138,7 +143,7 @@ export class EntityLedger {
    * Query all pets owned or adopted by a person across all sessions (solves C1 multi-hop).
    * @param {string} ownerName - e.g. "James"
    * @param {string} [species] - e.g. "dog"
-   * @returns {{ names: string[], proofBundles: Array<{ name: string, evidence: string[], sourceText: string }> }}
+   * @returns {{ names: string[], proofBundles: Array<{ name: string, evidence: string[], sourceText: string }> }} Pet names and supporting proof bundles for the owner.
    */
   queryPetsByOwner(ownerName, species = null) {
     const normOwner = ownerName.trim().toLowerCase()
@@ -181,7 +186,7 @@ export class EntityLedger {
    * Query the event date or adoption date for a subject and target (solves C2 temporal).
    * @param {string} subject - e.g. "James"
    * @param {string} target - e.g. "Ned"
-   * @returns {{ formattedDate: string|null, evidence: string[], dateInfo: object|null }}
+   * @returns {{ formattedDate: string|null, evidence: string[], dateInfo: object|null }} Matching event date with supporting evidence, or empty values when not found.
    */
   queryEventDate(subject, target) {
     const normSubj = subject.trim().toLowerCase()
@@ -189,7 +194,7 @@ export class EntityLedger {
 
     for (const [subj, predMap] of this.bySubjectPredicate.entries()) {
       if (subj.toLowerCase() === normSubj) {
-        for (const [pred, claimSet] of predMap.entries()) {
+        for (const [, claimSet] of predMap.entries()) {
           for (const claimId of claimSet) {
             const claim = this.claims.get(claimId)
             if (typeof claim.object === 'string' && claim.object.toLowerCase() === normTarget) {
@@ -213,7 +218,7 @@ export class EntityLedger {
    * Query attribute of an entity or location (solves C4 literal and C3 entity isolation).
    * @param {string} subject
    * @param {string} attribute
-   * @returns {Array<{ value: any, evidence: string[] }>}
+   * @returns {Array<{ value: any, evidence: string[] }>} Known values and supporting evidence for the requested attribute.
    */
   queryAttribute(subject, attribute) {
     const normSubj = subject.trim().toLowerCase()
@@ -272,7 +277,10 @@ export class EntityLedger {
     }
     if (Array.isArray(data.entities)) {
       for (const e of data.entities) {
-        ledger.entities.set(e.entityId, { ...e, mentions: new Set(e.mentions || []) })
+        ledger.entities.set(e.entityId, {
+          ...e,
+          mentions: new Set(e.mentions || []),
+        })
         const norm = e.label.trim().toLowerCase()
         if (!ledger.byAlias.has(norm))
           ledger.byAlias.set(norm, new Set())
@@ -286,7 +294,10 @@ export class EntityLedger {
     }
     if (Array.isArray(data.events)) {
       for (const ev of data.events) {
-        ledger.events.set(ev.eventId, { ...ev, claimIds: new Set(ev.claimIds || []) })
+        ledger.events.set(ev.eventId, {
+          ...ev,
+          claimIds: new Set(ev.claimIds || []),
+        })
         ledger.byEvent.set(ev.eventId, new Set(ev.claimIds || []))
       }
     }

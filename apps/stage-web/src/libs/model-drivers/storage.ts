@@ -42,7 +42,9 @@ export interface UnstorageLike {
 export function createUnstoragePort(backend: UnstorageLike): WindowStorage {
   const toBackendKey = (key: string) => `${LOCAL_NAMESPACE}${key}`
   const fromBackendKey = (key: string) => {
-    let rest = key.startsWith(LOCAL_NAMESPACE) ? key.slice(LOCAL_NAMESPACE.length) : key
+    let rest = key.startsWith(LOCAL_NAMESPACE)
+      ? key.slice(LOCAL_NAMESPACE.length)
+      : key
     if (rest.startsWith(`${LOCAL_DRIVER_BASE}:`))
       rest = rest.slice(LOCAL_DRIVER_BASE.length + 1)
     return rest.replace(/:/g, '/')
@@ -52,7 +54,9 @@ export function createUnstoragePort(backend: UnstorageLike): WindowStorage {
     async get<T>(key: string) {
       const value = await backend.getItem<T>(toBackendKey(key))
       // `unstorage` says `null` for "absent"; the port says `undefined`, because a stored `null` is a value.
-      return value === null ? undefined : value
+      return value === null
+        ? undefined
+        : value
     },
     async set<T>(key: string, value: T) {
       await backend.setItem(toBackendKey(key), value)
@@ -60,7 +64,9 @@ export function createUnstoragePort(backend: UnstorageLike): WindowStorage {
     async getBytes(key: string) {
       const value = await backend.getItemRaw<unknown>(toBackendKey(key))
       // A key written as a base64 string is not bytes; `undefined` lets the driver decode its own old writes.
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, bytes: Uint8Array) {
       await backend.setItemRaw(toBackendKey(key), bytes)

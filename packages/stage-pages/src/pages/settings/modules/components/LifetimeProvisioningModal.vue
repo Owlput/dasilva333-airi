@@ -17,7 +17,7 @@ const emit = defineEmits<{
 const store = useMemoryLifetimeStore()
 const { isProvisioning, progress, error, activeSession } = storeToRefs(store)
 
-const sourceDocs = ref<any[]>([])
+const sourceDocs = ref<unknown[]>([])
 const sourceCounts = ref({ raw: 0, stmm: 0, ltmm: 0 })
 const isLoadingCounts = ref(false)
 const requestInterval = ref(0)
@@ -62,7 +62,9 @@ const estimatedDuration = computed(() => {
   // Assuming 10s per call avg
   const totalSeconds = totalCooldown + (totalCalls * 10)
   const mins = Math.floor(totalSeconds / 60)
-  return mins > 0 ? `${mins}m ${totalSeconds % 60}s` : `${totalSeconds}s`
+  return mins > 0
+    ? `${mins}m ${totalSeconds % 60}s`
+    : `${totalSeconds}s`
 })
 
 async function loadCounts() {

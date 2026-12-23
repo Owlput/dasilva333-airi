@@ -38,7 +38,9 @@ vi.mock('../providers', () => ({
   useProvidersStore: () => ({
     getProviderInstance: vi.fn(async () => ({})),
     getProviderConfig: vi.fn(() => ({})),
-    getModelsForProvider: vi.fn(() => [{ id: 'test-model', capabilities: [] }]),
+    getModelsForProvider: vi.fn(() => [
+      { id: 'test-model', capabilities: [] },
+    ]),
   }),
 }))
 
@@ -290,7 +292,10 @@ describe('chat orchestrator lifecycle contracts and hook traces', () => {
 
     llmStore.stream = vi.fn(async () => {
       const error: any = new Error('401 Unauthorized: Invalid API key')
-      error.response = { status: 401, error: { message: 'Incorrect API key provided' } }
+      error.response = {
+        status: 401,
+        error: { message: 'Incorrect API key provided' },
+      }
       throw error
     })
 

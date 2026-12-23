@@ -24,7 +24,7 @@ import { defineConfig } from 'vitest/config'
 // there would not reach.
 import { registerTS } from 'vue/compiler-sfc'
 
-import { sharedUnoConfig } from '../../uno.config.ts'
+import { sharedUnoConfig } from '../../uno.config'
 
 // NOTICE: same TS7 gap the app vite configs carry — TypeScript 7 no longer ships the JS
 // compiler API that compiler-sfc needs for imported-type resolution, so register the

@@ -1,8 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { setProviderDefinitionSource, resetProviderDefinitionSource } from './providers/catalog'
 import { useProviderCatalogStore } from './provider-catalog'
+import { resetProviderDefinitionSource, setProviderDefinitionSource } from './providers/catalog'
 
 /** A definition fixture; a `packages/` suite may not import the real one. */
 const fixtureDefinition = {
@@ -24,11 +24,27 @@ vi.mock('../composables/api', () => ({
   client: {
     api: {
       providers: {
-        '$get': vi.fn(async () => ({ ok: true, json: async () => [] })),
-        '$post': vi.fn(async () => ({ ok: true, json: async () => ({ id: 'real-id', definitionId: 'openai-compatible', name: 'OpenAI Compatible', config: {}, validated: false, validationBypassed: false }) })),
+        '$get': vi.fn(async () => ({
+          ok: true,
+          json: async () => [],
+        })),
+        '$post': vi.fn(async () => ({
+          ok: true,
+          json: async () => ({
+            id: 'real-id',
+            definitionId: 'openai-compatible',
+            name: 'OpenAI Compatible',
+            config: {},
+            validated: false,
+            validationBypassed: false,
+          }),
+        })),
         ':id': {
           $delete: vi.fn(async () => ({ ok: true })),
-          $patch: vi.fn(async () => ({ ok: true, json: async () => ({}) })),
+          $patch: vi.fn(async () => ({
+            ok: true,
+            json: async () => ({}),
+          })),
         },
       },
     },

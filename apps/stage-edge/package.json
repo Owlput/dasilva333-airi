@@ -19,6 +19,7 @@
     "typecheck": "node scripts/ensure-bundle-code.mjs && vue-tsc --noEmit"
   },
   "dependencies": {
+    "@moeru/std": "catalog:",
     "@proj-airi/i18n": "workspace:*",
     "cloudflare": "^7.5.0",
     "esbuild": "^0.28.2",

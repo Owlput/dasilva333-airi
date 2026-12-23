@@ -7,8 +7,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
-import { useProvidersStore } from '../stores/providers'
 import { useSystemOneStore } from '../stores/modules/system-one'
+import { useProvidersStore } from '../stores/providers'
 import {
   calculateWpmBudgetMs,
   containsExplicitActToken,
@@ -212,7 +212,9 @@ describe('use-autonomous-cues', () => {
     })
 
     it('matches directly against physical rig expressions when available', () => {
-      const res = resolveCueToken('Surprise_Rig_Key', { rigExpressions: ['Smile_Rig', 'Surprise_Rig_Key'] })
+      const res = resolveCueToken('Surprise_Rig_Key', {
+        rigExpressions: ['Smile_Rig', 'Surprise_Rig_Key'],
+      })
       expect(res).toEqual({ rawKey: 'Surprise_Rig_Key', label: 'Surprise_Rig_Key' })
     })
 
@@ -285,7 +287,7 @@ describe('use-autonomous-cues', () => {
             },
           },
         },
-      } as unknown as Card
+      } as Card
     }
 
     it('skips evaluation and records "disabled" when autoCuesEnabled is false', async () => {
@@ -609,7 +611,13 @@ The available tokens are:
 - cat_mouth
 `
       const extracted = extractTokensFromPrompt(prompt, candidateTokens)
-      expect(extracted).toEqual(['anger_hash', 'angry', 'cat_mouth', 'smile', 'blush'])
+      expect(extracted).toEqual([
+        'anger_hash',
+        'angry',
+        'cat_mouth',
+        'smile',
+        'blush',
+      ])
     })
 
     it('extracts tokens wrapped in backticks, single quotes, double quotes, or brackets', () => {
@@ -627,7 +635,13 @@ Tokens:
     it('extracts comma-separated tokens in prose', () => {
       const prompt = `Inject physical emotion cues sparingly: anger_hash, angry, arrow_eyes, pout, and shy at emotional peaks.`
       const extracted = extractTokensFromPrompt(prompt, candidateTokens)
-      expect(extracted).toEqual(['anger_hash', 'angry', 'arrow_eyes', 'pout', 'shy'])
+      expect(extracted).toEqual([
+        'anger_hash',
+        'angry',
+        'arrow_eyes',
+        'pout',
+        'shy',
+      ])
     })
 
     it('rejects partial matches and substring false-positives', () => {

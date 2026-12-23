@@ -19,7 +19,7 @@
 
 import * as v from 'valibot'
 
-import { pillText } from './metrics.js'
+import { pillText } from './metrics'
 
 /* -------------------------------------------------------------------------- */
 /* Schema (valibot — exact shape of production `ChipSchema`/`ArtifactsSchema`) */
@@ -114,7 +114,9 @@ function coercePill(raw: unknown): ValidatedPill | null {
     const alt = o.relevance ?? o.score ?? o.confidence
     if (typeof alt === 'string' && alt.trim().endsWith('%')) {
       const pct = Number(alt.trim().slice(0, -1))
-      relevance = Number.isFinite(pct) ? pct / 100 : Number.NaN
+      relevance = Number.isFinite(pct)
+        ? pct / 100
+        : Number.NaN
     }
     else {
       relevance = Number(alt)
@@ -126,14 +128,21 @@ function coercePill(raw: unknown): ValidatedPill | null {
 
   const evidenceRaw = Array.isArray(o.evidence_indices)
     ? o.evidence_indices
-    : (Array.isArray(o.evidenceIndices) ? o.evidenceIndices : [])
+    : (Array.isArray(o.evidenceIndices)
+        ? o.evidenceIndices
+        : [])
   const evidence = (evidenceRaw as unknown[]).filter(
     (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0,
   )
 
   const type = normalizeChipType(o.type ?? o.category ?? (o.mood ? 'mood' : 'flavor'))
 
-  const candidate = { content, type, relevanceScore: relevance, evidence_indices: evidence }
+  const candidate = {
+    content,
+    type,
+    relevanceScore: relevance,
+    evidence_indices: evidence,
+  }
   const parsed = v.safeParse(ChipSchema, candidate)
   return parsed.success ? (parsed.output as ValidatedPill) : null
 }
@@ -185,7 +194,9 @@ function salvagePills(text: string): ValidatedPill[] {
     const candidate = {
       content,
       type: normalizeChipType(typeM?.[1]),
-      relevanceScore: scoreM ? Math.min(1, Math.max(0, Number(scoreM[1]))) : 0.8,
+      relevanceScore: scoreM
+        ? Math.min(1, Math.max(0, Number(scoreM[1])))
+        : 0.8,
       evidence_indices: evidence,
     }
     const parsed = v.safeParse(ChipSchema, candidate)
@@ -209,11 +220,19 @@ export function parseEchoChips(rawOutput: string): ParseOutcome {
   const text = (rawOutput ?? '').trim()
 
   // Stage 1: direct parse.
-  let recovered = text ? tryParse(text) : undefined
+  let recovered = text
+    ? tryParse(text)
+    : undefined
   if (recovered !== undefined) {
     const pills = normalizeArtifacts(recovered)
-    if (pills.length > 0)
-      return { stage: REPAIR_STAGES[0], recovered, pills, neededRepair: false }
+    if (pills.length > 0) {
+      return {
+        stage: REPAIR_STAGES[0],
+        recovered,
+        pills,
+        neededRepair: false,
+      }
+    }
   }
 
   // Stage 2: brace substring.
@@ -223,8 +242,14 @@ export function parseEchoChips(rawOutput: string): ParseOutcome {
     recovered = tryParse(text.slice(first, last + 1))
     if (recovered !== undefined) {
       const pills = normalizeArtifacts(recovered)
-      if (pills.length > 0)
-        return { stage: REPAIR_STAGES[1], recovered, pills, neededRepair: true }
+      if (pills.length > 0) {
+        return {
+          stage: REPAIR_STAGES[1],
+          recovered,
+          pills,
+          neededRepair: true,
+        }
+      }
     }
   }
 
@@ -234,8 +259,14 @@ export function parseEchoChips(rawOutput: string): ParseOutcome {
     recovered = tryParse(unfenced)
     if (recovered !== undefined) {
       const pills = normalizeArtifacts(recovered)
-      if (pills.length > 0)
-        return { stage: REPAIR_STAGES[2], recovered, pills, neededRepair: true }
+      if (pills.length > 0) {
+        return {
+          stage: REPAIR_STAGES[2],
+          recovered,
+          pills,
+          neededRepair: true,
+        }
+      }
     }
     // Also try brace-slice after unfencing.
     const f = unfenced.indexOf('{')
@@ -244,17 +275,34 @@ export function parseEchoChips(rawOutput: string): ParseOutcome {
       recovered = tryParse(unfenced.slice(f, l + 1))
       if (recovered !== undefined) {
         const pills = normalizeArtifacts(recovered)
-        if (pills.length > 0)
-          return { stage: REPAIR_STAGES[2], recovered, pills, neededRepair: true }
+        if (pills.length > 0) {
+          return {
+            stage: REPAIR_STAGES[2],
+            recovered,
+            pills,
+            neededRepair: true,
+          }
+        }
       }
     }
   }
 
   // Stage 4: regex pill salvage.
   const salvaged = salvagePills(text)
-  if (salvaged.length > 0)
-    return { stage: REPAIR_STAGES[3], recovered: { pills: salvaged }, pills: salvaged, neededRepair: true }
+  if (salvaged.length > 0) {
+    return {
+      stage: REPAIR_STAGES[3],
+      recovered: { pills: salvaged },
+      pills: salvaged,
+      neededRepair: true,
+    }
+  }
 
   // Stage 5: failure.
-  return { stage: REPAIR_STAGES[4], recovered: null, pills: [], neededRepair: true }
+  return {
+    stage: REPAIR_STAGES[4],
+    recovered: null,
+    pills: [],
+    neededRepair: true,
+  }
 }

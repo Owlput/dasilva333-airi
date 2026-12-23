@@ -17,6 +17,7 @@ import type { ModelDriverPanelProps, Unsubscribe } from '@proj-airi/stage-render
 import type { MMDProfileBody } from '../profile'
 import type { StoredMMD } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -178,9 +179,7 @@ async function load() {
       error.value = t('model-drivers.mmd.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -192,9 +191,7 @@ function publish() {
     previewProfileBody(props.services, props.modelId, props.profileId, body.value)
   }
   catch (cause) {
-    notice.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    notice.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -213,9 +210,7 @@ async function save() {
     saved.value = true
   }
   catch (cause) {
-    notice.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    notice.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     saving.value = false

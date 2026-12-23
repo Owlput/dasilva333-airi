@@ -2,7 +2,7 @@ import type { SnapshotResult, StorageHandle } from './types'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { StorageHostError, createStorageHost } from './host'
+import { createStorageHost, StorageHostError } from './host'
 import { createMemoryBackend } from './testing/memory-backend'
 
 const encoder = new TextEncoder()

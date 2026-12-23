@@ -2,6 +2,7 @@ import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import type { VoiceInfo } from '../providers'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { refManualReset } from '@vueuse/core'
 import { generateSpeech } from '@xsai/generate-speech'
@@ -140,7 +141,7 @@ export const useSpeechStore = defineStore('speech', () => {
     }
     catch (error) {
       console.error(`Error fetching voices for ${provider}:`, error)
-      speechProviderError.value = error instanceof Error ? error.message : 'Unknown error'
+      speechProviderError.value = errorMessageFrom(error) ?? ('Unknown error')
       return []
     }
     finally {
@@ -216,7 +217,9 @@ export const useSpeechStore = defineStore('speech', () => {
             name: voiceId,
             description: voiceId,
             previewURL: '',
-            languages: [{ code: 'en', title: 'English' }],
+            languages: [
+              { code: 'en', title: 'English' },
+            ],
             provider: activeSpeechProvider.value,
             gender: 'neutral',
           }
@@ -298,11 +301,11 @@ export const useSpeechStore = defineStore('speech', () => {
    * @returns ArrayBuffer containing the audio data
    */
   async function speech(
-    provider: SpeechProviderWithExtraOptions<string, any>,
+    provider: SpeechProviderWithExtraOptions<string, unknown>,
     model: string,
     input: string,
     voice: string,
-    providerConfig: Record<string, any> = {},
+    providerConfig: Record<string, unknown> = {},
   ): Promise<ArrayBuffer> {
     const transformedInput = transformTextForSpeech(input, activeSpeechProvider.value)
 
@@ -328,7 +331,7 @@ export const useSpeechStore = defineStore('speech', () => {
   function generateSSML(
     text: string,
     voice: VoiceInfo,
-    providerConfig?: Record<string, any>,
+    providerConfig?: Record<string, unknown>,
   ): string {
     const pitch = providerConfig?.pitch
     const speed = providerConfig?.speed

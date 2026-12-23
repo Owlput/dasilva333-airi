@@ -102,7 +102,9 @@ describe('in-process host', () => {
     expect(mountId).toBeDefined()
 
     const receipt = unwrap(await window.adapter.cues.send({
-      cues: [{ kind: CueKind.LOAD, modelId: STUB_DEMO_MODEL.modelId, profileId: STUB_DEMO_MODEL.profileId }],
+      cues: [
+        { kind: CueKind.LOAD, modelId: STUB_DEMO_MODEL.modelId, profileId: STUB_DEMO_MODEL.profileId },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -111,7 +113,10 @@ describe('in-process host', () => {
     const ack = unwrap(await receipt.settled)
     expect(ack.handled).toBe(true)
     expect(ack.nonce).toBe(receipt.nonce)
-    expect(ack.results[0]).toMatchObject({ status: 'resolved', value: { kind: CueKind.LOAD } })
+    expect(ack.results[0]).toMatchObject({
+      status: 'resolved',
+      value: { kind: CueKind.LOAD },
+    })
 
     expect(window.session()?.mounts[0]?.received).toHaveLength(1)
     expect(window.session()?.mounts[0]?.modelIds).toEqual([STUB_DEMO_MODEL.modelId])
@@ -125,7 +130,9 @@ describe('in-process host', () => {
     await mountActing(window)
 
     const receipt = unwrap(await window.adapter.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -148,7 +155,9 @@ describe('in-process host', () => {
     const { mount } = await mountActing(window)
 
     const receipt = unwrap(await window.adapter.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: RendererMountSurfaceKind.STAGE, purpose: RendererMountPurpose.STAGE },
@@ -178,7 +187,9 @@ describe('in-process host', () => {
 
     // Both windows hold a matching mount; the host delivers the transaction to exactly one.
     const receipt = unwrap(await first.adapter.cues.send({
-      cues: [{ kind: CueKind.ACT, actToken: 'happy' }],
+      cues: [
+        { kind: CueKind.ACT, actToken: 'happy' },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -206,7 +217,9 @@ describe('in-process host', () => {
 
     // Not ready, so this queues in the broker rather than reaching a mount.
     const receipt = unwrap(await window.adapter.cues.send({
-      cues: [{ kind: CueKind.LOAD, modelId: STUB_DEMO_MODEL.modelId, profileId: STUB_DEMO_MODEL.profileId }],
+      cues: [
+        { kind: CueKind.LOAD, modelId: STUB_DEMO_MODEL.modelId, profileId: STUB_DEMO_MODEL.profileId },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -276,7 +289,9 @@ describe('in-process host', () => {
     })
 
     const receipt = unwrap(await window.adapter.cues.send({
-      cues: [{ kind: CueKind.ACT, actToken: 'happy' }],
+      cues: [
+        { kind: CueKind.ACT, actToken: 'happy' },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -287,7 +302,12 @@ describe('in-process host', () => {
     // The settlement is addressed at a window that is gone; the sending side still succeeded.
     expect(host.service.broker.pendingCount()).toBe(0)
     expect(host.pushes()).toContainEqual(
-      expect.objectContaining({ windowId: 'w1', kind: 'cue-settled', nonce: receipt.nonce, delivered: false }),
+      expect.objectContaining({
+        windowId: 'w1',
+        kind: 'cue-settled',
+        nonce: receipt.nonce,
+        delivered: false,
+      }),
     )
     expect(await host.service.mounts.list()).toHaveLength(0)
 

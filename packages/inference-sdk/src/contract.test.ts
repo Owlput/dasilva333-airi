@@ -30,12 +30,23 @@ function streamOf<T>(items: T[]): ReadableStream<T> {
 describe('consumeLoadStream', () => {
   it('should forward progress items in order and resolve with the ready info', async () => {
     const progressed: ProgressPayload[] = []
-    const ready: ModelReadyInfo = { device: 'webgpu', metadata: { voices: ['af_heart'] } }
+    const ready: ModelReadyInfo = {
+      device: 'webgpu',
+      metadata: {
+        voices: ['af_heart'],
+      },
+    }
 
     const info = await consumeLoadStream(
       streamOf<LoadStreamItem>([
-        { kind: 'progress', payload: { phase: 'download', percent: 10 } },
-        { kind: 'progress', payload: { phase: 'compile', percent: 80 } },
+        {
+          kind: 'progress',
+          payload: { phase: 'download', percent: 10 },
+        },
+        {
+          kind: 'progress',
+          payload: { phase: 'compile', percent: 80 },
+        },
         { kind: 'ready', info: ready },
       ]),
       p => progressed.push(p),
@@ -54,7 +65,12 @@ describe('consumeLoadStream', () => {
     const onProgress = vi.fn()
 
     const info = await consumeLoadStream(
-      streamOf<LoadStreamItem>([{ kind: 'ready', info: { device: 'wasm' } }]),
+      streamOf<LoadStreamItem>([
+        {
+          kind: 'ready',
+          info: { device: 'wasm' },
+        },
+      ]),
       onProgress,
     )
 
@@ -66,8 +82,14 @@ describe('consumeLoadStream', () => {
   it('should tolerate a missing onProgress callback', async () => {
     const info = await consumeLoadStream(
       streamOf<LoadStreamItem>([
-        { kind: 'progress', payload: { phase: 'warmup', percent: -1 } },
-        { kind: 'ready', info: { device: 'cpu' } },
+        {
+          kind: 'progress',
+          payload: { phase: 'warmup', percent: -1 },
+        },
+        {
+          kind: 'ready',
+          info: { device: 'cpu' },
+        },
       ]),
     )
 
@@ -77,7 +99,10 @@ describe('consumeLoadStream', () => {
   it('should throw when the stream ends without a ready item', async () => {
     await expect(consumeLoadStream(
       streamOf<LoadStreamItem>([
-        { kind: 'progress', payload: { phase: 'download', percent: 50 } },
+        {
+          kind: 'progress',
+          payload: { phase: 'download', percent: 50 },
+        },
       ]),
     )).rejects.toThrow('model load stream ended without a ready signal')
   })
@@ -221,10 +246,16 @@ describe('kokoro event contract', () => {
     const ctx = createContext()
 
     defineStreamInvokeHandler(ctx, kokoroLoadEvent, async function* (request) {
-      yield { kind: 'progress', payload: { phase: 'download', percent: 50 } } satisfies LoadStreamItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'download', percent: 50 },
+      } satisfies LoadStreamItem
       yield {
         kind: 'ready',
-        info: { device: request.device, metadata: { dtype: request.dtype } },
+        info: {
+          device: request.device,
+          metadata: { dtype: request.dtype },
+        },
       } satisfies LoadStreamItem
     })
 
@@ -248,8 +279,14 @@ describe('kokoro event contract', () => {
     defineStreamInvokeHandler(ctx, kokoroGenerateEvent, async function* (request) {
       expect(request.text).toBe('hello')
       expect(request.voice).toBe('af_heart')
-      yield { samples: new Float32Array([0.1, 0.2]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
-      yield { samples: new Float32Array([0.3]), samplingRate: 24_000 } satisfies KokoroGenerateChunk
+      yield {
+        samples: new Float32Array([0.1, 0.2]),
+        samplingRate: 24_000,
+      } satisfies KokoroGenerateChunk
+      yield {
+        samples: new Float32Array([0.3]),
+        samplingRate: 24_000,
+      } satisfies KokoroGenerateChunk
     })
 
     const generate = defineStreamInvoke(ctx, kokoroGenerateEvent)
@@ -291,8 +328,14 @@ describe('whisper event contract', () => {
     const ctx = createContext()
 
     defineStreamInvokeHandler(ctx, whisperLoadEvent, async function* (request) {
-      yield { kind: 'progress', payload: { phase: 'download', percent: 0, message: 'Loading model...' } } satisfies LoadStreamItem
-      yield { kind: 'ready', info: { device: request.device } } satisfies LoadStreamItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'download', percent: 0, message: 'Loading model...' },
+      } satisfies LoadStreamItem
+      yield {
+        kind: 'ready',
+        info: { device: request.device },
+      } satisfies LoadStreamItem
     })
 
     const invokeLoad = defineStreamInvoke(ctx, whisperLoadEvent)
@@ -314,16 +357,33 @@ describe('whisper event contract', () => {
 
     defineStreamInvokeHandler(ctx, whisperTranscribeEvent, async function* (request) {
       expect(request.language).toBe('en')
-      yield { kind: 'progress', payload: { phase: 'inference', percent: -1, numTokens: 1 } } satisfies WhisperTranscribeItem
-      yield { kind: 'progress', payload: { phase: 'inference', percent: -1, numTokens: 2, tps: 12.5 } } satisfies WhisperTranscribeItem
-      yield { kind: 'result', text: ['hello world'] } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'inference', percent: -1, numTokens: 1 },
+      } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'progress',
+        payload: {
+          phase: 'inference',
+          percent: -1,
+          numTokens: 2,
+          tps: 12.5,
+        },
+      } satisfies WhisperTranscribeItem
+      yield {
+        kind: 'result',
+        text: ['hello world'],
+      } satisfies WhisperTranscribeItem
     })
 
     const transcribe = defineStreamInvoke(ctx, whisperTranscribeEvent)
 
     const progressed: Array<ProgressPayload & Record<string, unknown>> = []
     let text: string[] = []
-    for await (const item of transcribe({ audioFloat32: new Float32Array([0, 0.5, -0.5]), language: 'en' })) {
+    for await (const item of transcribe({
+      audioFloat32: new Float32Array([0, 0.5, -0.5]),
+      language: 'en',
+    })) {
       if (item.kind === 'progress')
         progressed.push(item.payload)
       else
@@ -344,8 +404,14 @@ describe('background removal event contract', () => {
     const ctx = createContext()
 
     defineStreamInvokeHandler(ctx, backgroundRemovalLoadEvent, async function* (request) {
-      yield { kind: 'progress', payload: { phase: 'download', percent: 25 } } satisfies LoadStreamItem
-      yield { kind: 'ready', info: { device: request.device } } satisfies LoadStreamItem
+      yield {
+        kind: 'progress',
+        payload: { phase: 'download', percent: 25 },
+      } satisfies LoadStreamItem
+      yield {
+        kind: 'ready',
+        info: { device: request.device },
+      } satisfies LoadStreamItem
     })
 
     const invokeLoad = defineStreamInvoke(ctx, backgroundRemovalLoadEvent)
@@ -366,7 +432,11 @@ describe('background removal event contract', () => {
       expect(height).toBe(1)
       // Two RGBA pixels in, one alpha-mask byte per pixel out.
       expect(Array.from(imageData)).toEqual([10, 20, 30, 255, 40, 50, 60, 255])
-      return { maskData: new Uint8Array([0, 255]), width, height } satisfies BackgroundRemovalResult
+      return {
+        maskData: new Uint8Array([0, 255]),
+        width,
+        height,
+      } satisfies BackgroundRemovalResult
     })
 
     const process = defineInvoke(ctx, backgroundRemovalProcessEvent)

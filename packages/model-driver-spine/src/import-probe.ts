@@ -21,6 +21,7 @@ import type { StoredSpine } from './storage'
  */
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
 import { basename, detectSpineVariants, dirname, extensionOf, isAudioPath, isMacOSJunk } from './spine/layout'
@@ -29,7 +30,12 @@ import { DEFAULT_SPINE_VERSION, detectSpineVersionFromBinary, detectSpineVersion
 import { writeModelBytes, writeModelRecord, writeProfile } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 export interface SpineArchiveInspection {
   /** Primary variant's skeleton basename without extension, else the archive name. */
@@ -117,8 +123,12 @@ export function inspectSpineListing(
 /** Version of one skeleton's bytes, with the legacy default when nothing parses. */
 export function spineVersionOfSkeleton(data: Uint8Array | string, format: 'binary' | 'json'): string {
   const detected = format === 'binary'
-    ? data instanceof Uint8Array ? detectSpineVersionFromBinary(data) : undefined
-    : detectSpineVersionFromJson(typeof data === 'string' ? data : '')
+    ? data instanceof Uint8Array
+      ? detectSpineVersionFromBinary(data)
+      : undefined
+    : detectSpineVersionFromJson(typeof data === 'string'
+        ? data
+        : '')
   return detected ?? DEFAULT_SPINE_VERSION
 }
 
@@ -136,7 +146,9 @@ async function readArchiveExtras(zip: JSZip, variants: SpineVariantLayout[], fil
   }
   const spineVersion = spineVersionOfSkeleton(skeletonData, primary.skeletonFormat)
   const model0Path = Object.keys(files).find(path => basename(path) === 'model0.json')
-  const model0 = model0Path ? parseModel0(await zip.files[model0Path].async('string')) : undefined
+  const model0 = model0Path
+    ? parseModel0(await zip.files[model0Path].async('string'))
+    : undefined
   return { spineVersion, model0 }
 }
 
@@ -155,7 +167,7 @@ export async function loadSpineArchive(bytes: Uint8Array): Promise<ContractResul
     }))
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Failed to read ZIP: ${error instanceof Error ? error.message : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Failed to read ZIP: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 }
 
@@ -177,7 +189,7 @@ export async function inspectSpineArchiveBytes(bytes: Uint8Array, archiveName: s
   // an entry is inflated, so the read is cast, defaulted, and never depended on (a missing size is 0, and the
   // storage gate re-measures after commit anyway).
   const sizes = new Map(paths.map((path) => {
-    const raw = zip.files[path] as unknown as { _data?: { uncompressedSize?: number, compressedSize?: number } }
+    const raw = zip.files[path] as { _data?: { uncompressedSize?: number, compressedSize?: number } }
     return [path, raw._data?.uncompressedSize ?? raw._data?.compressedSize ?? 0]
   }))
   const atlasTexts: Record<string, string> = {}
@@ -189,7 +201,10 @@ export async function inspectSpineArchiveBytes(bytes: Uint8Array, archiveName: s
   if (!listing.ok)
     return listing
   const extras = await readArchiveExtras(zip, listing.value.variants, Object.fromEntries(paths.map(path => [path, path])))
-  return ok({ ...listing.value, ...extras })
+  return ok({
+    ...listing.value,
+    ...extras,
+  })
 }
 
 /**
@@ -203,7 +218,7 @@ export async function inspectSpineFile(file: File): Promise<ContractResult<Spine
     bytes = new Uint8Array(await file.arrayBuffer())
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Could not read the file: ${error instanceof Error ? error.message : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Could not read the file: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
   if (isZipBytes(bytes) || /\.zip$/i.test(file.name))
@@ -213,10 +228,19 @@ export async function inspectSpineFile(file: File): Promise<ContractResult<Spine
   const ext = extensionOf(file.name)
   if (ext !== '.skel' && ext !== '.json')
     return fail(ContractFailureCode.UNSUPPORTED_INPUT, 'Spine import expects a `.zip` archive or skeleton (`.skel`/`.json`) with its `.atlas`')
-  const data = ext === '.skel' ? bytes : new TextDecoder().decode(bytes)
+  const data = ext === '.skel'
+    ? bytes
+    : new TextDecoder().decode(bytes)
   const layout: SpineVariantLayout = {
     name: basename(file.name).replace(/\.(skel|json)$/i, ''),
-    layout: { skeletonPath: file.name, skeletonFormat: ext === '.skel' ? 'binary' : 'json', atlasPath: `${dirname(file.name)}${basename(file.name).replace(/\.(skel|json)$/i, '')}.atlas`, texturePaths: [] },
+    layout: {
+      skeletonPath: file.name,
+      skeletonFormat: ext === '.skel'
+        ? 'binary'
+        : 'json',
+      atlasPath: `${dirname(file.name)}${basename(file.name).replace(/\.(skel|json)$/i, '')}.atlas`,
+      texturePaths: [],
+    },
     premultipliedAlpha: false,
   }
   return ok({
@@ -268,7 +292,9 @@ export async function normalizeSpineImportFiles(files: File[]): Promise<Contract
       atlasTexts[name] = new TextDecoder().decode(content)
   }
 
-  const paths = [...sizes.keys()]
+  const paths = [
+    ...sizes.keys(),
+  ]
   const listing = inspectSpineListing(paths, atlasTexts, sizes, first.name)
   if (!listing.ok)
     return listing
@@ -277,15 +303,28 @@ export async function normalizeSpineImportFiles(files: File[]): Promise<Contract
   const skeleton = contents.get(primary.skeletonPath)
   const skeletonData = primary.skeletonFormat === 'binary'
     ? skeleton
-    : skeleton === undefined ? undefined : new TextDecoder().decode(skeleton)
+    : skeleton === undefined
+      ? undefined
+      : new TextDecoder().decode(skeleton)
   const spineVersion = skeletonData === undefined
     ? single.value.spineVersion
     : spineVersionOfSkeleton(skeletonData, primary.skeletonFormat)
   const model0Raw = contents.get('model0.json')
-  const model0 = model0Raw ? parseModel0(new TextDecoder().decode(model0Raw)) : undefined
+  const model0 = model0Raw
+    ? parseModel0(new TextDecoder().decode(model0Raw))
+    : undefined
 
-  const inspection: SpineArchiveInspection = { ...listing.value, spineVersion, ...(model0 ? { model0 } : {}) }
-  return ok({ bytes: new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })), inspection })
+  const inspection: SpineArchiveInspection = {
+    ...listing.value,
+    spineVersion,
+    ...(model0
+      ? { model0 }
+      : {}),
+  }
+  return ok({
+    bytes: new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })),
+    inspection,
+  })
 }
 
 export interface SpineProbeOptions {
@@ -337,21 +376,27 @@ export async function probeSpineFile(options: SpineProbeOptions): Promise<Contra
   return ok({
     confidence: 1,
     name: inspection.name,
-    parts: [{
-      partIndex: 0,
-      name: inspection.name,
-      meta: {
+    parts: [
+      {
+        partIndex: 0,
+        name: inspection.name,
+        meta: {
         // Display-only format hint (contract): the probed file's own extension, defaulted to the archive.
-        format: extensionOf(first.name).slice(1) || 'zip',
-        // The footprint that matters to the storage gate: what the archive expands to (plan §6.2).
-        sizeBytes: inspection.estimatedSizeBytes,
-        spineVersion: inspection.spineVersion,
-        variantCount: inspection.variants.length,
-        textureCount: inspection.textureCount,
-        ...(inspection.audioCount > 0 ? { audioCount: inspection.audioCount } : {}),
-        ...(inspection.warnings.length > 0 ? { warnings: inspection.warnings } : {}),
+          format: extensionOf(first.name).slice(1) || 'zip',
+          // The footprint that matters to the storage gate: what the archive expands to (plan §6.2).
+          sizeBytes: inspection.estimatedSizeBytes,
+          spineVersion: inspection.spineVersion,
+          variantCount: inspection.variants.length,
+          textureCount: inspection.textureCount,
+          ...(inspection.audioCount > 0
+            ? { audioCount: inspection.audioCount }
+            : {}),
+          ...(inspection.warnings.length > 0
+            ? { warnings: inspection.warnings }
+            : {}),
+        },
       },
-    }],
+    ],
     confirmImport: commit,
   })
 }
@@ -393,8 +438,12 @@ async function commitSpineImport(options: CommitOptions): Promise<ContractResult
         byteSize: normalized.value.bytes.byteLength,
         spineVersion: inspection.spineVersion,
         variants: inspection.variants,
-        ...(inspection.model0 ? { model0: inspection.model0 } : {}),
-        profiles: [{ profileId: selection.profileId, name: 'Default' }],
+        ...(inspection.model0
+          ? { model0: inspection.model0 }
+          : {}),
+        profiles: [
+          { profileId: selection.profileId, name: 'Default' },
+        ],
         // Runtime discovery: the catalogue is empty until a mount loads and writes it back.
         animations: [],
         skins: [],
@@ -425,7 +474,7 @@ async function commitSpineImport(options: CommitOptions): Promise<ContractResult
     catch (error) {
       entries.push({
         selection,
-        result: fail(ContractFailureCode.INTERNAL, `Could not store the Spine model: ${error instanceof Error ? error.message : String(error)}`),
+        result: fail(ContractFailureCode.INTERNAL, `Could not store the Spine model: ${errorMessageFrom(error) ?? (String(error))}`),
       })
     }
   }
@@ -461,7 +510,14 @@ export async function importSpineFile(options: {
     inspection: inspected.value,
     storage: options.storage,
     driverId: options.driverId,
-    selections: [{ partIndex: 0, modelId: options.modelId, profileId: options.profileId, name: inspected.value.name }],
+    selections: [
+      {
+        partIndex: 0,
+        modelId: options.modelId,
+        profileId: options.profileId,
+        name: inspected.value.name,
+      },
+    ],
     notify: options.notify,
   })
   if (!commit.ok)

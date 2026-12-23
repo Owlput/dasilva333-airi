@@ -58,11 +58,18 @@ function detectPlatform(updateInfo: UpdateInfo): Platform {
 }
 
 function mergeFiles(arm64: UpdateInfo, x64: UpdateInfo): UpdateInfo {
-  const arm64Files = Array.isArray(arm64.files) ? arm64.files : []
-  const x64Files = Array.isArray(x64.files) ? x64.files : []
+  const arm64Files = Array.isArray(arm64.files)
+    ? arm64.files
+    : []
+  const x64Files = Array.isArray(x64.files)
+    ? x64.files
+    : []
 
   const byUrl = new Map<string, UpdateInfoFile>()
-  for (const file of [...arm64Files, ...x64Files]) {
+  for (const file of [
+    ...arm64Files,
+    ...x64Files,
+  ]) {
     if (file?.url) {
       byUrl.set(file.url, file)
     }
@@ -70,7 +77,9 @@ function mergeFiles(arm64: UpdateInfo, x64: UpdateInfo): UpdateInfo {
 
   return {
     ...arm64,
-    files: [...byUrl.values()],
+    files: [
+      ...byUrl.values(),
+    ],
   }
 }
 
@@ -121,7 +130,10 @@ function collectLatestMacFiles(rootDir: string): string[] {
 
 async function main() {
   const cli = cac('merge-latest-mac')
-    .option('--input <path>', 'Input latest-mac yml file', { default: [], type: [String] })
+    .option('--input <path>', 'Input latest-mac yml file', {
+      default: [],
+      type: [String],
+    })
     .option('--dir <path>', 'Scan directory for latest-mac*.yml files', { default: '' })
     .option('--output <path>', 'Output file path', { default: '' })
 
@@ -135,7 +147,9 @@ async function main() {
     for (const input of inputs) {
       const resolved = resolve(input)
       const fallback = resolve(workspaceRoot, input)
-      const target = existsSync(resolved) ? resolved : fallback
+      const target = existsSync(resolved)
+        ? resolved
+        : fallback
       if (!existsSync(target)) {
         continue
       }
@@ -149,7 +163,9 @@ async function main() {
   }
   else {
     const scanDir = dir
-      ? (existsSync(resolve(dir)) ? resolve(dir) : resolve(workspaceRoot, dir))
+      ? (existsSync(resolve(dir))
+          ? resolve(dir)
+          : resolve(workspaceRoot, dir))
       : resolve('bundle')
     files = collectLatestMacFiles(scanDir)
   }

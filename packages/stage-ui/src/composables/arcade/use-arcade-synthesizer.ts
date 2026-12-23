@@ -131,10 +131,20 @@ export function useArcadeSynthesizer() {
     }
 
     let code = ''
-    let keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+    let keys = [
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+    ]
 
     if (title.includes('2048')) {
-      keys = ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp']
+      keys = [
+        'ArrowLeft',
+        'ArrowDown',
+        'ArrowRight',
+        'ArrowUp',
+      ]
       code = `/**
  * AIRI Dynamic Game State Extractor: 2048 Retro Canvas
  * Strategy: Spatial Tile & Cluster Extraction
@@ -235,8 +245,13 @@ function evaluateGameState(prevFrame, currFrame, telemetry, diffUtils) {
         // Simulate a moving pixel cluster in 80x40 coordinates
         const mockDiff = {
           t: i * 16,
-          added: [[(10 + i) % 80, 20], [(11 + i) % 80, 20]] as Array<[number, number]>,
-          removed: [[(9 + i) % 80, 20]] as Array<[number, number]>,
+          added: [
+            [(10 + i) % 80, 20],
+            [(11 + i) % 80, 20],
+          ] as Array<[number, number]>,
+          removed: [
+            [(9 + i) % 80, 20],
+          ] as Array<[number, number]>,
         }
 
         const state = runner(null, null, mockDiff, diffUtils)
@@ -270,15 +285,15 @@ function evaluateGameState(prevFrame, currFrame, telemetry, diffUtils) {
         avgLatencyMs,
       }
 
-      console.group('%c[Arcade Studio] 🧪 Sandbox Test Execution (60 Ticks)...', 'color: #06b6d4; font-weight: bold;')
+      console.info('%c[Arcade Studio] 🧪 Sandbox Test Execution (60 Ticks)...', 'color: #06b6d4; font-weight: bold;')
       console.info('Sandbox Test Input Code:\n', code)
       console.info('Sandbox Test Result:', result)
-      console.groupEnd()
+      console.info()
 
       lastTestResult.value = result
       return result
     }
-    catch (err: any) {
+    catch (err: unknown) {
       const result: SandboxTestResult = {
         status: 'error',
         ticksExecuted: actionsEmitted.length,
@@ -317,15 +332,17 @@ function evaluateGameState(prevFrame, currFrame, telemetry, diffUtils) {
       system1Engine: config.system1Engine,
       system2Model: config.system2Model,
       strategySummary: strategy.summary,
-      rulesAddendum: strategy.tactics.join('\n') + (strategy.hazardRules.length > 0 ? `\n\nHazard Avoidance:\n${strategy.hazardRules.join('\n')}` : ''),
+      rulesAddendum: strategy.tactics.join('\n') + (strategy.hazardRules.length > 0
+        ? `\n\nHazard Avoidance:\n${strategy.hazardRules.join('\n')}`
+        : ''),
       miniProgram: miniProgram || undefined,
       calibrationTrace: trace,
       playCount: 1,
     }
 
     // Verbose Developer & User Console Logging for Game Knowledge Synthesis
-    console.group('%c[Arcade Studio] 🧠 Synthesizing Game Intelligence...', 'color: #38bdf8; font-weight: bold; font-size: 13px;')
-    console.group('%c📥 INPUT SPEC & TELEMETRY', 'color: #a855f7; font-weight: bold;')
+    console.info('%c[Arcade Studio] 🧠 Synthesizing Game Intelligence...', 'color: #38bdf8; font-weight: bold; font-size: 13px;')
+    console.info('%c📥 INPUT SPEC & TELEMETRY', 'color: #a855f7; font-weight: bold;')
     console.info('Catalog Game:', {
       identifier: game.identifier,
       title: game.title,
@@ -344,11 +361,16 @@ function evaluateGameState(prevFrame, currFrame, telemetry, diffUtils) {
       durationMs: trace.durationMs,
       totalKeyEvents: trace.keyEvents.length,
       keyEventsSample: trace.keyEvents.slice(0, 15),
-      demonstrationFrames: trace.frames ? { total: trace.frames.length, sample: trace.frames.slice(0, 8) } : 'none',
+      demonstrationFrames: trace.frames
+        ? {
+            total: trace.frames.length,
+            sample: trace.frames.slice(0, 8),
+          }
+        : 'none',
     })
-    console.groupEnd()
+    console.info()
 
-    console.group('%c📤 OUTPUT STRATEGY & REFLEX PROGRAM', 'color: #10b981; font-weight: bold;')
+    console.info('%c📤 OUTPUT STRATEGY & REFLEX PROGRAM', 'color: #10b981; font-weight: bold;')
     console.info('Strategy Specification:', {
       summary: strategy.summary,
       pacing: strategy.pacing,
@@ -367,12 +389,12 @@ function evaluateGameState(prevFrame, currFrame, telemetry, diffUtils) {
     else {
       console.info('Reflex Mini-Program: None (Continuous VLM Architecture)')
     }
-    console.groupEnd()
+    console.info()
 
-    console.group('%c💾 FINAL ACQUIRED KNOWLEDGE PAYLOAD (IndexedDB)', 'color: #f59e0b; font-weight: bold;')
+    console.info('%c💾 FINAL ACQUIRED KNOWLEDGE PAYLOAD (IndexedDB)', 'color: #f59e0b; font-weight: bold;')
     console.info('AcquiredGameKnowledge:', knowledge)
-    console.groupEnd()
-    console.groupEnd()
+    console.info()
+    console.info()
 
     return knowledge
   }

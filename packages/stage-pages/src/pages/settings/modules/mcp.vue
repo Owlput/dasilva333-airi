@@ -5,7 +5,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div bg="neutral-50 dark:[rgba(0,0,0,0.3)]" flex="~ col items-center justify-center gap-4" min-h-60 rounded-xl p-8 text-center>
+  <div bg="neutral-50 dark:[rgba(0,0,0,0.3)]" flex="~ col gap-4 justify-center items-center" min-h-60 rounded-xl p-8 text-center>
     <div text="6xl neutral-300 dark:neutral-700" i-solar:settings-minimalistic-bold-duotone animate-pulse />
     <div flex="~ col gap-2">
       <h2 class="text-2xl text-neutral-600 font-bold dark:text-neutral-400">

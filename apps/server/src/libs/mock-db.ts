@@ -9,7 +9,7 @@ import { vi } from 'vitest'
  *
  * @see https://github.com/drizzle-team/drizzle-orm/issues/4205#issuecomment-2747745901
  */
-export async function mockDB(schema: Record<string, any>): Promise<Database<typeof schema>> {
+export async function mockDB(schema: Record<string, unknown>): Promise<Database> {
   // Hack: dynamic require to bypass ESM/CJS issues with drizzle-kit in Vitest
   const { createRequire } = await vi.importActual<typeof import('node:module')>('node:module')
   const require = createRequire(import.meta.url)
@@ -18,10 +18,10 @@ export async function mockDB(schema: Record<string, any>): Promise<Database<type
   const client = new PGlite()
 
   // Create Drizzle instance without running full migrations
-  const db = drizzle(client, { schema }) as unknown as Database<typeof schema>
+  const db = drizzle(client, { schema }) as Database
 
   // Sync the in-memory DB with the provided schema definition
-  const { apply } = await pushSchema(schema, db as any)
+  const { apply } = await pushSchema(schema, db as Parameters<typeof pushSchema>[1])
   await apply()
 
   return db

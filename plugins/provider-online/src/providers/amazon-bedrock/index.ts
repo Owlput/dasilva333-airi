@@ -14,42 +14,109 @@ export interface AmazonBedrockConfig {
   region?: string
 }
 
+interface BedrockMessage {
+  role: string
+  content: unknown
+}
+
+interface BedrockOpenAIBody {
+  messages?: BedrockMessage[]
+  model?: string
+  max_tokens?: number
+  temperature?: number
+}
+
+interface BedrockConverseContentBlock {
+  type?: string
+  text?: string
+}
+
+interface BedrockConverseResponse {
+  output?: { message?: { content?: BedrockConverseContentBlock[] } }
+  stopReason?: string
+}
+
+interface BedrockModelSummary {
+  modelId: string
+  modelName: string
+  providerName: string
+}
+
+interface BedrockInferenceProfileSummary {
+  inferenceProfileId: string
+  inferenceProfileName?: string
+}
+
 // Helper: merge consecutive messages with the same role (Converse API requires alternating)
-function mergeConsecutiveRoles(messages: Array<{ role: string, content: any[] }>) {
-  const merged: Array<{ role: string, content: any[] }> = []
+function mergeConsecutiveRoles(messages: Array<{ role: string, content: unknown[] }>) {
+  const merged: Array<{ role: string, content: unknown[] }> = []
   for (const msg of messages) {
     const last = merged[merged.length - 1]
     if (last && last.role === msg.role) {
       last.content.push(...msg.content)
     }
     else {
-      merged.push({ role: msg.role, content: [...msg.content] })
+      merged.push({
+        role: msg.role,
+        content: [...msg.content],
+      })
     }
   }
   return merged
 }
 
 // Helper: convert OpenAI message content to Converse content blocks
-function toConverseContent(content: any): Array<{ text: string }> {
+function toConverseContent(content: unknown): Array<{ text: string }> {
   if (typeof content === 'string') {
-    return [{ text: content }]
+    return [
+      { text: content },
+    ]
   }
   if (Array.isArray(content)) {
-    return content
-      .filter((c: any) => c.type === 'text' && c.text)
-      .map((c: any) => ({ text: c.text }))
+    return (content as BedrockConverseContentBlock[])
+      .filter(c => c.type === 'text' && c.text)
+      .map(c => ({ text: c.text ?? '' }))
   }
-  return [{ text: String(content) }]
+  return [
+    {
+      text: String(content),
+    },
+  ]
 }
 
 // Fallback static model list when API is unavailable
 function fallbackModels(): ModelInfo[] {
   return [
-    { id: 'us.amazon.nova-pro-v1:0', name: 'Amazon Nova Pro', provider: 'amazon-bedrock', description: 'Amazon Nova highly capable multimodal model' },
-    { id: 'us.amazon.nova-lite-v1:0', name: 'Amazon Nova Lite', provider: 'amazon-bedrock', description: 'Amazon Nova very low cost multimodal model' },
-    { id: 'us.amazon.nova-micro-v1:0', name: 'Amazon Nova Micro', provider: 'amazon-bedrock', description: 'Amazon Nova text only model, lowest cost' },
-    { id: 'us.anthropic.claude-3-5-sonnet-20241022-v2:0', name: 'Claude Sonnet 3.5 v2', provider: 'amazon-bedrock', description: 'Intelligent, fast Claude 3.5 model on Amazon Bedrock' },
-    { id: 'us.anthropic.claude-3-7-sonnet-20250219-v1:0', name: 'Claude Sonnet 3.7', provider: 'amazon-bedrock', description: 'Hybrid reasoning model on Amazon Bedrock' },
+    {
+      id: 'us.amazon.nova-pro-v1:0',
+      name: 'Amazon Nova Pro',
+      provider: 'amazon-bedrock',
+      description: 'Amazon Nova highly capable multimodal model',
+    },
+    {
+      id: 'us.amazon.nova-lite-v1:0',
+      name: 'Amazon Nova Lite',
+      provider: 'amazon-bedrock',
+      description: 'Amazon Nova very low cost multimodal model',
+    },
+    {
+      id: 'us.amazon.nova-micro-v1:0',
+      name: 'Amazon Nova Micro',
+      provider: 'amazon-bedrock',
+      description: 'Amazon Nova text only model, lowest cost',
+    },
+    {
+      id: 'us.anthropic.claude-3-5-sonnet-20241022-v2:0',
+      name: 'Claude Sonnet 3.5 v2',
+      provider: 'amazon-bedrock',
+      description: 'Intelligent, fast Claude 3.5 model on Amazon Bedrock',
+    },
+    {
+      id: 'us.anthropic.claude-3-7-sonnet-20250219-v1:0',
+      name: 'Claude Sonnet 3.7',
+      provider: 'amazon-bedrock',
+      description: 'Hybrid reasoning model on Amazon Bedrock',
+    },
   ]
 }
 
@@ -87,8 +154,8 @@ function createBedrockConverseProvider(config: {
       model,
       fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
         // Parse incoming OpenAI format request
-        const body = JSON.parse((init?.body as string) || '{}') as any
-        const messages: any[] = body.messages || []
+        const body = JSON.parse((init?.body as string) || '{}') as BedrockOpenAIBody
+        const messages = body.messages || []
         const modelId: string = body.model || model
 
         // Separate system messages
@@ -108,12 +175,18 @@ function createBedrockConverseProvider(config: {
           ? systemMessages.map(m => ({
               text: typeof m.content === 'string'
                 ? m.content
-                : (Array.isArray(m.content) ? m.content.map((c: any) => c.text || '').join('') : String(m.content)),
+                : (Array.isArray(m.content)
+                    ? (m.content as BedrockConverseContentBlock[]).map(c => c.text || '').join('')
+                    : String(m.content)),
             }))
           : undefined
 
         // Build Converse request body
-        const converseBody: any = {
+        const converseBody: {
+          messages: ReturnType<typeof mergeConsecutiveRoles>
+          inferenceConfig: { maxTokens: number, temperature?: number }
+          system?: Array<{ text: string }>
+        } = {
           messages: converseMessages,
           inferenceConfig: {
             maxTokens: body.max_tokens || 4096,
@@ -139,12 +212,12 @@ function createBedrockConverseProvider(config: {
           return response
         }
 
-        const data = await response.json() as any
+        const data = await response.json() as BedrockConverseResponse
         // Filter to text-only blocks (Claude 3.7+ may include thinking/reasoning blocks)
-        const contentBlocks: any[] = data?.output?.message?.content || []
+        const contentBlocks: BedrockConverseContentBlock[] = data?.output?.message?.content || []
         const text = contentBlocks
-          .filter((c: any) => c.type === 'text' || (!c.type && c.text))
-          .map((c: any) => c.text || '')
+          .filter(c => c.type === 'text' || (!c.type && c.text))
+          .map(c => c.text || '')
           .join('')
         const stopReason = data?.stopReason || 'end_turn'
 
@@ -156,7 +229,13 @@ function createBedrockConverseProvider(config: {
             const roleChunk = {
               id: `chatcmpl-bedrock-${Date.now()}`,
               object: 'chat.completion.chunk',
-              choices: [{ delta: { role: 'assistant' }, index: 0, finish_reason: null }],
+              choices: [
+                {
+                  delta: { role: 'assistant' },
+                  index: 0,
+                  finish_reason: null,
+                },
+              ],
             }
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(roleChunk)}\n\n`))
 
@@ -165,7 +244,13 @@ function createBedrockConverseProvider(config: {
               const contentChunk = {
                 id: `chatcmpl-bedrock-${Date.now()}`,
                 object: 'chat.completion.chunk',
-                choices: [{ delta: { content: text }, index: 0, finish_reason: null }],
+                choices: [
+                  {
+                    delta: { content: text },
+                    index: 0,
+                    finish_reason: null,
+                  },
+                ],
               }
               controller.enqueue(encoder.encode(`data: ${JSON.stringify(contentChunk)}\n\n`))
             }
@@ -174,7 +259,15 @@ function createBedrockConverseProvider(config: {
             const stopChunk = {
               id: `chatcmpl-bedrock-${Date.now()}`,
               object: 'chat.completion.chunk',
-              choices: [{ delta: {}, index: 0, finish_reason: stopReason === 'end_turn' ? 'stop' : stopReason }],
+              choices: [
+                {
+                  delta: {},
+                  index: 0,
+                  finish_reason: stopReason === 'end_turn'
+                    ? 'stop'
+                    : stopReason,
+                },
+              ],
             }
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(stopChunk)}\n\n`))
             controller.enqueue(encoder.encode('data: [DONE]\n\n'))
@@ -271,14 +364,20 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
 
       try {
         // 1. Fetch foundation models for each target provider in parallel
-        const targetProviders = ['Amazon', 'Anthropic', 'Moonshot', 'Minimax', 'DeepSeek']
+        const targetProviders = [
+          'Amazon',
+          'Anthropic',
+          'Moonshot',
+          'Minimax',
+          'DeepSeek',
+        ]
         const foundationResults = await Promise.all(
-          targetProviders.map(async (provider) => {
+          targetProviders.map(async (provider): Promise<{ modelSummaries: BedrockModelSummary[] }> => {
             const url = `${base}/foundation-models?byInferenceType=ON_DEMAND&byOutputModality=TEXT&byProvider=${encodeURIComponent(provider)}`
             const res = await fetch(await aws.sign(url, { method: 'GET' }))
             if (!res.ok)
-              return { modelSummaries: [] as any[] }
-            return res.json() as Promise<{ modelSummaries: any[] }>
+              return { modelSummaries: [] }
+            return res.json() as Promise<{ modelSummaries: BedrockModelSummary[] }>
           }),
         )
         const allFoundationModels = foundationResults.flatMap(r => r.modelSummaries || [])
@@ -287,8 +386,8 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
         const profilesRes = await fetch(
           await aws.sign(`${base}/inference-profiles?type=SYSTEM_DEFINED&maxResults=1000`, { method: 'GET' }),
         )
-        const profilesData = profilesRes.ok
-          ? await profilesRes.json() as { inferenceProfileSummaries: any[] }
+        const profilesData: { inferenceProfileSummaries: BedrockInferenceProfileSummary[] } = profilesRes.ok
+          ? await profilesRes.json() as { inferenceProfileSummaries: BedrockInferenceProfileSummary[] }
           : { inferenceProfileSummaries: [] }
 
         // 3. Build lookup map: baseModelId → { global?: profileId, us?: profileId }
@@ -329,7 +428,13 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
 
         // 5. Also include inference profiles for models NOT in the foundation list
         //    (e.g., newer models like Claude Sonnet 4.6, Nova 2 Lite only in profiles)
-        const targetPrefixes = ['amazon.', 'anthropic.', 'moonshot.', 'minimax.', 'deepseek.']
+        const targetPrefixes = [
+          'amazon.',
+          'anthropic.',
+          'moonshot.',
+          'minimax.',
+          'deepseek.',
+        ]
         const seenBaseIds = new Set(foundationModelIds)
 
         for (const p of profilesData.inferenceProfileSummaries || []) {
@@ -368,7 +473,9 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
           } satisfies ModelInfo)
         }
 
-        return results.length > 0 ? results : fallbackModels()
+        return results.length > 0
+          ? results
+          : fallbackModels()
       }
       catch {
         return fallbackModels()
@@ -385,7 +492,7 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
       ({ t }) => ({
         id: 'amazon-bedrock:check-config',
         name: t('settings.pages.providers.provider.amazon-bedrock.validators.check-config', 'Configuration Requirements'),
-        validator: async (config: Record<string, any>) => {
+        validator: async (config: AmazonBedrockConfig) => {
           if (!config.accessKeyId?.trim()) {
             return {
               valid: false,
@@ -415,11 +522,11 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
       ({ t }) => ({
         id: 'amazon-bedrock:check-credentials',
         name: t('settings.pages.providers.provider.amazon-bedrock.validators.check-credentials'),
-        validator: async (config: Record<string, any>) => {
+        validator: async (config: AmazonBedrockConfig) => {
           const region = config.region || 'us-east-1'
           const aws = new AwsClient({
-            accessKeyId: config.accessKeyId,
-            secretAccessKey: config.secretAccessKey,
+            accessKeyId: config.accessKeyId ?? '',
+            secretAccessKey: config.secretAccessKey ?? '',
             sessionToken: config.sessionToken,
             region,
             service: 'bedrock',
@@ -436,7 +543,11 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
                 valid: false,
                 reason: 'Invalid AWS credentials or insufficient permissions for Amazon Bedrock.',
                 reasonKey: 'settings.pages.providers.provider.amazon-bedrock.validators.check-credentials.invalid-credentials',
-                errors: [{ error: new Error('Forbidden') }],
+                errors: [
+                  {
+                    error: new Error('Forbidden'),
+                  },
+                ],
               }
             }
             return {
@@ -451,7 +562,9 @@ export const providerAmazonBedrock = defineProvider<AmazonBedrockConfig>({
               valid: false,
               reason: 'Failed to connect to Amazon Bedrock. Check your region and network.',
               reasonKey: 'settings.pages.providers.provider.amazon-bedrock.validators.check-credentials.network-error',
-              errors: [{ error }],
+              errors: [
+                { error },
+              ],
             }
           }
         },

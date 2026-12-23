@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import { createStopScanner } from './stop'
 
-const STOPS = ['\n\nUser:', '\nUser:', '\n\nAssistant:', '\nAssistant:', '\n\nSystem:', '\nSystem:']
+const STOPS = [
+  '\n\nUser:',
+  '\nUser:',
+  '\n\nAssistant:',
+  '\nAssistant:',
+  '\n\nSystem:',
+  '\nSystem:',
+]
 
 describe('createStopScanner', () => {
   it('passes through text with no stop sequence', () => {
@@ -15,14 +22,10 @@ describe('createStopScanner', () => {
 
   // ROOT CAUSE:
   //
-  // The web-rwkv generate loop only stopped on the end-of-text token (token 0),
-  // which RWKV "World"/G1 chat models rarely emit mid-conversation. With no stop
-  // sequence the model continued past its reply and hallucinated a "\n\nUser:"
-  // turn followed by its own "\n\nAssistant:" turn until maxTokens — and that
-  // garbage was stored and fed back, so turn 2 onward degraded.
-  //
-  // We fixed this by scanning the decoded stream for the role markers the model
-  // is actually trained to stop at, halting and trimming at the first match.
+  // The generate loop only stopped on end-of-text (token 0), rarely emitted by
+  // RWKV "World"/G1. Without stops the model ran past its reply and hallucinated
+  // a "\n\nUser:" turn followed by "\n\nAssistant:" until maxTokens; the garbage
+  // was stored and fed back. Role markers are matched and trimmed at first hit.
   it('halts at a role marker and trims it from the output (Issue: RWKV second-turn degradation)', () => {
     const s = createStopScanner(STOPS)
     expect(s.push('The answer is 42.')).toBe('The answer is 42.')
@@ -32,14 +35,10 @@ describe('createStopScanner', () => {
 
   // ROOT CAUSE:
   //
-  // The stop list only held the blank-line forms ('\n\nUser:' etc.), but the tiny
-  // 0.1B RWKV-7 G1 model emits the next role marker after a *single* newline (and
-  // after some preamble), e.g. "Programming Language: Python\nUser: Hi! …". None of
-  // the '\n\n…' stops matched, so generation never halted and the whole
-  // hallucinated User/Assistant dialogue was emitted until maxTokens.
-  //
-  // We fixed this by also listing the single-newline forms ('\nUser:' etc.) so the
-  // scanner halts at the model's actual single-newline turn boundary too.
+  // Stops only held blank-line forms ('\n\nUser:' etc.), but the tiny 0.1B RWKV-7 G1
+  // emits the next role marker after one newline, e.g. "Programming Language:
+  // Python\nUser: Hi!". No stop matched, so generation ran hallucinated dialogue to
+  // maxTokens. Single-newline forms ('\nUser:') now halt the scanner at the boundary.
   it('halts at a single-newline role marker the small model hallucinates', () => {
     const s = createStopScanner(STOPS)
     expect(s.push('Programming Language: Python')).toBe('Programming Language: Python')

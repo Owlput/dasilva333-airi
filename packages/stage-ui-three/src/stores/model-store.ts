@@ -1,10 +1,15 @@
+import type { VRM } from '@pixiv/three-vrm'
 import type { Vector3 } from 'three'
+import type { GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
+import { Mesh } from 'three'
 import { ref, watch } from 'vue'
 
 import defaultSkyBoxSrc from '../components/Environment/assets/sky_linekotsi_23_HDRI.hdr?url'
+
+import { getGltfNodes } from '../composables/vrm/core'
 
 // TODO: this is for future type injection features
 // TODO: make a separate type.ts
@@ -51,7 +56,7 @@ export interface FieldKindMap {
   number: { def: NumberField, value: number }
   vec3: { def: Vec3Field, value: Vector3 }
   color: { def: ColorField, value: HexColor }
-  select: { def: SelectField<any>, value: string }
+  select: { def: SelectField<string>, value: string }
 }
 // type of Field
 export type FieldDef = FieldKindMap[keyof FieldKindMap]['def']
@@ -97,8 +102,8 @@ interface BroadcastChannelEventSetMeshVisibility {
 }
 
 export const useModelStore = defineStore('modelStore', () => {
-  const activeVrm = ref<any>(null)
-  const activeVrmParser = ref<any>(null)
+  const activeVrm = ref<VRM | null>(null)
+  const activeVrmParser = ref<GLTFParser | null>(null)
   const activeVrmIdentity = ref<string>('')
   const { post, data } = useBroadcastChannel<BroadcastChannelEvents, BroadcastChannelEvents>({ name: 'airi-stores-live2d' })
   const shouldUpdateViewHooks = ref(new Set<(reason?: string) => void>())
@@ -164,32 +169,35 @@ export const useModelStore = defineStore('modelStore', () => {
       hiddenMeshes.value.push(meshName)
     }
 
-    if (!activeVrm.value?.scene)
+    const vrm = activeVrm.value
+    if (!vrm)
       return
 
-    const gltfNodes = activeVrmParser.value?.json?.nodes
+    const parser = activeVrmParser.value
+    const gltfNodes = getGltfNodes(parser)
 
     // Check if targeting a specific primitive submesh, e.g. 'body_top_1'
     const primMatch = meshName.match(/^(.+)_(\d+)$/)
     const targetBaseName = primMatch ? primMatch[1] : meshName
-    const targetPrimIndex = primMatch ? Number.parseInt(primMatch[2], 10) : -1
+    const targetPrimIndex = primMatch
+      ? Number.parseInt(primMatch[2], 10)
+      : -1
 
     let targetNodeIndex = -1
     let targetMeshIndex = -1
 
-    if (Array.isArray(gltfNodes)) {
-      targetNodeIndex = gltfNodes.findIndex((n: any) => n.name === targetBaseName)
-      if (targetNodeIndex !== -1 && gltfNodes[targetNodeIndex]?.mesh !== undefined) {
-        targetMeshIndex = gltfNodes[targetNodeIndex].mesh
-      }
+    targetNodeIndex = gltfNodes.findIndex(node => node.name === targetBaseName)
+    const targetNode = gltfNodes[targetNodeIndex]
+    if (targetNode?.mesh !== undefined) {
+      targetMeshIndex = targetNode.mesh
     }
 
     const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
     const normTarget = normalize(meshName)
     const normTargetBase = normalize(targetBaseName)
 
-    activeVrm.value.scene.traverse((node: any) => {
-      if (node.isMesh || node.isSkinnedMesh) {
+    vrm.scene.traverse((node) => {
+      if (node instanceof Mesh) {
         let isMatch = false
 
         // 1. Direct cleanName match (tagged during buildMeshHierarchy)
@@ -198,8 +206,8 @@ export const useModelStore = defineStore('modelStore', () => {
         }
 
         // 2. Match by glTF parser association
-        if (!isMatch && activeVrmParser.value?.associations) {
-          const assoc = activeVrmParser.value.associations.get(node)
+        if (!isMatch && parser) {
+          const assoc = parser.associations.get(node)
           if (assoc) {
             if (targetPrimIndex !== -1) {
               // Targeted a specific primitive submesh
@@ -235,8 +243,8 @@ export const useModelStore = defineStore('modelStore', () => {
               isMatch = true
             }
             else {
-              let curr: any = node.parent
-              while (curr && curr !== activeVrm.value?.scene) {
+              let curr = node.parent
+              while (curr && curr !== vrm.scene) {
                 if (curr.name && normalize(curr.name) === normTarget) {
                   isMatch = true
                   break
@@ -266,9 +274,10 @@ export const useModelStore = defineStore('modelStore', () => {
   }
 
   function resetMeshVisibility() {
-    if (activeVrm.value?.scene) {
-      activeVrm.value.scene.traverse((node: any) => {
-        if (node.isMesh || node.isSkinnedMesh) {
+    const vrm = activeVrm.value
+    if (vrm) {
+      vrm.scene.traverse((node) => {
+        if (node instanceof Mesh) {
           node.visible = true
         }
       })
@@ -326,6 +335,13 @@ export const useModelStore = defineStore('modelStore', () => {
   const vrmIdleAnimation = useLocalStorage<string>('settings/stage-ui-three/vrmIdleAnimation', 'idleLoop')
   const vrmIdleCycleEnabled = useLocalStorage<boolean>('settings/stage-ui-three/vrmIdleCycleEnabled', false)
 
+  // === Tactile Interaction State ===
+  const detectedWardrobe = ref<{
+    active: { display: string, raw: string } | null
+    siblings: { display: string, raw: string }[]
+    texIndex: number | null
+  }>({ active: null, siblings: [], texIndex: null })
+
   function resetModelStore() {
     modelSize.value = { x: 0, y: 0, z: 0 }
     modelOrigin.value = { x: 0, y: 0, z: 0 }
@@ -356,29 +372,15 @@ export const useModelStore = defineStore('modelStore', () => {
     detectedWardrobe.value = { active: null, siblings: [], texIndex: null }
   }
 
-  // === Tactile Interaction State ===
-  const detectedWardrobe = ref<{
-    active: { display: string, raw: string } | null
-    siblings: { display: string, raw: string }[]
-    texIndex: number | null
-  }>({ active: null, siblings: [], texIndex: null })
-
   // === Lighting ===
   const directionalLightPosition = useLocalStorage('settings/stage-ui-three/scenes/scene/directional-light/position', { x: 0, y: 1, z: 3 })
   const directionalLightTarget = useLocalStorage('settings/stage-ui-three/scenes/scene/directional-light/target', { x: 0, y: 1, z: 0 })
   const directionalLightRotation = useLocalStorage('settings/stage-ui-three/scenes/scene/directional-light/rotation', { x: -34, y: 0, z: 0 })
-  // TODO: Manual directional light intensity will not work for other
-  //       scenes with different lighting setups. But since the model
-  //       is possible to have MeshToonMaterial, and MeshBasicMaterial
-  //       without envMap to be able to inherit lighting from HDRI map,
-  //       we will have to figure out a way to make this work to apply
-  //       different directional light and other lighting setups
-  //       for different environments.
-  // WORKAROUND: To achieve the rendering style of Warudo for anime style
-  //             Genshin Impact, or so called Cartoon style rendering with
-  //             harsh shadows and bright highlights.
-  // REVIEW: This is a temporary solution, and will be replaced with
-  //         a more flexible lighting system in the future.
+  // TODO: Manual directional light intensity does not cover scenes with
+  // different lighting setups. MeshToonMaterial and envMap-less MeshBasicMaterial
+  // also need to inherit HDRI lighting.
+  // WORKAROUND: This Warudo/Genshin-style cartoon look with harsh shadows and
+  // bright highlights is temporary; a more flexible lighting system will replace it.
   const directionalLightIntensity = useLocalStorage('settings/stage-ui-three/scenes/scene/directional-light/intensity', 9.06)
   // TODO: color are the same
   const directionalLightColor = useLocalStorage('settings/stage-ui-three/scenes/scene/directional-light/color', '#4a3413')

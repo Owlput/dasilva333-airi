@@ -4,7 +4,10 @@ import { createOutputFilter, defaultOutputFilterOptions } from './filter'
 import { neutralPose } from './pose'
 
 function pose(overrides: Partial<typeof neutralPose> = {}) {
-  return { ...neutralPose, ...overrides }
+  return {
+    ...neutralPose,
+    ...overrides,
+  }
 }
 
 describe('output filter', () => {

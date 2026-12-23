@@ -21,7 +21,10 @@ describe('provider stream', () => {
 
   it('adapts a text generator into deltas plus one done item carrying the answer', async () => {
     const generate = async function* (): AsyncIterable<GenerateEvent<string>> {
-      yield { type: 'progress', progress: { phase: 'inference', percent: 10 } }
+      yield {
+        type: 'progress',
+        progress: { phase: 'inference', percent: 10 },
+      }
       yield { type: 'delta', text: 'hel' }
       yield { type: 'delta', text: 'lo' }
       yield { type: 'result', value: 'hello' }
@@ -29,7 +32,10 @@ describe('provider stream', () => {
 
     const seen: Array<Progress<'text'>> = []
     const reported: number[] = []
-    for await (const item of fromText(generate)('ask', { ...callOptions, onProgress: p => reported.push(p.percent) }))
+    for await (const item of fromText(generate)('ask', {
+      ...callOptions,
+      onProgress: p => reported.push(p.percent),
+    }))
       seen.push(item)
 
     // Progress carries no text, so it is not an item: it reaches the invoke's
@@ -48,7 +54,10 @@ describe('provider stream', () => {
   it('rejects with the failure a generator reports inside its own stream', async () => {
     const generate = async function* (): AsyncIterable<GenerateEvent<string>> {
       yield { type: 'delta', text: 'partial' }
-      yield { type: 'error', error: { behavior: 'retry', code: 'TIMEOUT', message: 'worker wedged' } }
+      yield {
+        type: 'error',
+        error: { behavior: 'retry', code: 'TIMEOUT', message: 'worker wedged' },
+      }
     }
     const failure = await settle(fromText(generate)('ask', callOptions)).catch(error => error)
 
@@ -58,9 +67,21 @@ describe('provider stream', () => {
 
   it('drops generation progress from the items and reports it on the invoke instead', async () => {
     const generate = async function* (): AsyncIterable<GenerateEvent<MotionClip>> {
-      yield { type: 'progress', progress: { phase: 'inference', percent: 50 } }
-      yield { type: 'progress', progress: { phase: 'inference', percent: 100 } }
-      yield { type: 'result', value: { features: new Float32Array([1, 2]), seqLen: 2 } }
+      yield {
+        type: 'progress',
+        progress: { phase: 'inference', percent: 50 },
+      }
+      yield {
+        type: 'progress',
+        progress: { phase: 'inference', percent: 100 },
+      }
+      yield {
+        type: 'result',
+        value: {
+          features: new Float32Array([1, 2]),
+          seqLen: 2,
+        },
+      }
     }
 
     const reported: number[] = []
@@ -70,14 +91,20 @@ describe('provider stream', () => {
     }))
 
     expect(reported).toEqual([50, 100])
-    expect(artifact).toEqual({ features: new Float32Array([1, 2]), seqLen: 2 })
+    expect(artifact).toEqual({
+      features: new Float32Array([1, 2]),
+      seqLen: 2,
+    })
   })
 
   it('maps the artifact it was handed to the modality value a generator promises', async () => {
     // Kokoro's shape: the worker answers samples, the contract answers a clip. The
     // adapter is where those two names meet, so it is the thing under test.
     const generate = async function* (): AsyncIterable<GenerateEvent<Float32Array>> {
-      yield { type: 'result', value: new Float32Array([0.5]) }
+      yield {
+        type: 'result',
+        value: new Float32Array([0.5]),
+      }
     }
 
     const clip = await settle(fromGenerate<'audio', string, Float32Array, AudioClip>(
@@ -85,7 +112,11 @@ describe('provider stream', () => {
       samples => ({ samples, sampleRate: 24_000, channels: 1 }),
     )('speak', callOptions))
 
-    expect(clip).toEqual({ samples: new Float32Array([0.5]), sampleRate: 24_000, channels: 1 })
+    expect(clip).toEqual({
+      samples: new Float32Array([0.5]),
+      sampleRate: 24_000,
+      channels: 1,
+    })
   })
 
   it('maps each modality to one value type', () => {

@@ -21,7 +21,7 @@ function init() {
 
 watch(() => page.value.relativePath, () => {
   if (isInitialized) {
-    ;(window as any)._carbonads?.refresh()
+    ;(window as unknown)._carbonads?.refresh()
   }
 })
 

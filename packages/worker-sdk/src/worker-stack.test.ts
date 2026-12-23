@@ -66,7 +66,11 @@ function createRuntime() {
     },
   }
 
-  return { runtime, device: () => device, prime }
+  return {
+    runtime,
+    device: () => device,
+    prime,
+  }
 }
 
 function createStack() {
@@ -97,13 +101,17 @@ describe('worker stack', () => {
     await stack.client.ready()
 
     expect(stack.current().device()).toBe('webgpu')
-    expect(stack.current().prime).toHaveBeenCalledWith({ config: { device: 'webgpu' } })
+    expect(stack.current().prime).toHaveBeenCalledWith({
+      config: { device: 'webgpu' },
+    })
   })
 
   it('indexes, searches and reports its size through one client', async () => {
     const stack = createStack()
 
-    await expect(stack.client.add({ documents: ['alpha', 'beta', 'alphabet'] })).resolves.toBe(3)
+    await expect(stack.client.add({
+      documents: ['alpha', 'beta', 'alphabet'],
+    })).resolves.toBe(3)
     await expect(stack.client.search({ text: 'alpha', limit: 10 })).resolves.toEqual(['alpha', 'alphabet'])
     await expect(stack.client.search({ text: 'alpha', limit: 1 })).resolves.toEqual(['alpha'])
     // No request at all: a `void`-request operation is callable with no arguments.
@@ -114,7 +122,9 @@ describe('worker stack', () => {
     const stack = createStack()
 
     const seen: number[] = []
-    for await (const progress of stack.client.reindex({ documents: ['a', 'b', 'c', 'd', 'e'] })) {
+    for await (const progress of stack.client.reindex({
+      documents: ['a', 'b', 'c', 'd', 'e'],
+    })) {
       seen.push(progress.indexed)
       if (seen.length === 2)
         break
@@ -126,7 +136,9 @@ describe('worker stack', () => {
     // prove the next stream is unaffected.
     await new Promise(resolve => setTimeout(resolve, 20))
     const after: number[] = []
-    for await (const progress of stack.client.reindex({ documents: ['x', 'y'] }))
+    for await (const progress of stack.client.reindex({
+      documents: ['x', 'y'],
+    }))
       after.push(progress.indexed)
     expect(after).toEqual([1, 2])
   })
@@ -134,7 +146,9 @@ describe('worker stack', () => {
   it('brings a replaced worker up empty, and says so rather than pretending', async () => {
     const stack = createStack()
 
-    await stack.client.add({ documents: ['remembered'] })
+    await stack.client.add({
+      documents: ['remembered'],
+    })
     await expect(stack.client.size()).resolves.toBe(1)
 
     stack.replaceRuntime()

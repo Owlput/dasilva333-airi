@@ -85,14 +85,19 @@ export function toWorkerFault(error: unknown): WorkerFault {
     // Reading the value threw; fall through to the generic description.
   }
 
-  return { name: 'Error', message: describe(error) }
+  return {
+    name: 'Error',
+    message: describe(error),
+  }
 }
 
 /** `String(value)`, minus the values whose `toString` also throws. */
 function describe(value: unknown): string {
   try {
     const text = String(value)
-    return text.length > 0 ? text : UNKNOWN_FAULT.message
+    return text.length > 0
+      ? text
+      : UNKNOWN_FAULT.message
   }
   catch {
     return UNKNOWN_FAULT.message
@@ -124,7 +129,9 @@ export class WorkerFaultError extends Error {
  * - A rejection reaches the client and needs to leave as something throwable.
  */
 export function toWorkerFaultError(value: unknown): WorkerFaultError {
-  return value instanceof WorkerFaultError ? value : new WorkerFaultError(toWorkerFault(value))
+  return value instanceof WorkerFaultError
+    ? value
+    : new WorkerFaultError(toWorkerFault(value))
 }
 
 /** Whether a value is an abort, which callers must handle as cancellation. */

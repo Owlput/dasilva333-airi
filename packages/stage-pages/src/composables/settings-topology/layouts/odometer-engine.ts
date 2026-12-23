@@ -83,7 +83,9 @@ export function resolveOdometerPose(
 
     // If terminal / unused below active depth, lock to previous layer's orientation or neutral
     const displayAngle = isTerminal
-      ? (d > 0 ? angles[d - 1] : origin)
+      ? (d > 0
+          ? angles[d - 1]
+          : origin)
       : targetAngle
 
     angles[d] = displayAngle

@@ -37,7 +37,10 @@ const { isDark, lang } = useData()
 const category = ref('all')
 const categories = computed(() => {
   const allCategories = props.data.map(post => post.frontmatter?.category).filter(Boolean).map(post => post?.toLowerCase())
-  return ['all', ...new Set(allCategories as string[])]
+  return [
+    'all',
+    ...new Set(allCategories as string[]),
+  ]
 })
 
 const posts = computed(() => {
@@ -118,8 +121,18 @@ async function createTileGenerator(title: string) {
       const strokeWidth = prng.next(4, 10)
 
       const stroke = options?.dark
-        ? prng.choice([palette.shadeBy(700), palette.shadeBy(500), complementary.shadeBy(700), complementary.shadeBy(500)])
-        : prng.choice([palette.shadeBy(200), palette.shadeBy(500), complementary.shadeBy(200), complementary.shadeBy(500)])
+        ? prng.choice([
+            palette.shadeBy(700),
+            palette.shadeBy(500),
+            complementary.shadeBy(700),
+            complementary.shadeBy(500),
+          ])
+        : prng.choice([
+            palette.shadeBy(200),
+            palette.shadeBy(500),
+            complementary.shadeBy(200),
+            complementary.shadeBy(500),
+          ])
 
       let pathData = `M -10 ${yOffset}`
       for (let x = -10; x <= 110; x += 5) {
@@ -139,7 +152,9 @@ async function createTileGenerator(title: string) {
   function generate(options?: { dark?: boolean }) {
     const patternGenerator = prng.choice(generators)
     const patternElements = patternGenerator(options)
-    const backgroundColor = options?.dark ? palette.shadeBy(900).toHex() : palette.shadeBy(100).toHex()
+    const backgroundColor = options?.dark
+      ? palette.shadeBy(900).toHex()
+      : palette.shadeBy(100).toHex()
 
     return `
 <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" style="object-fit: cover; width: 100%; height: 100%;">

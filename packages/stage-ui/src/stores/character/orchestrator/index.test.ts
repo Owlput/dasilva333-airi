@@ -61,7 +61,10 @@ function getObjectSchema(schema?: Record<string, any>) {
   if (schema.type === 'object')
     return schema
 
-  const candidates = [...(schema.anyOf ?? []), ...(schema.oneOf ?? [])]
+  const candidates = [
+    ...(schema.anyOf ?? []),
+    ...(schema.oneOf ?? []),
+  ]
   return candidates.find((candidate: Record<string, any>) => candidate?.type === 'object')
 }
 
@@ -72,7 +75,10 @@ function getArraySchema(schema?: Record<string, any>) {
   if (schema.type === 'array')
     return schema
 
-  const candidates = [...(schema.anyOf ?? []), ...(schema.oneOf ?? [])]
+  const candidates = [
+    ...(schema.anyOf ?? []),
+    ...(schema.oneOf ?? []),
+  ]
   return candidates.find((candidate: Record<string, any>) => candidate?.type === 'array')
 }
 
@@ -109,7 +115,9 @@ describe('store character-orchestrator', () => {
 
     const mockGetProviderInstance = vi.fn()
     mockedStore(useProvidersStore).getProviderInstance = mockGetProviderInstance
-    mockedStore(useProvidersStore).getProviderInstance.mockResolvedValue({ chat: (_model: string) => ({} as any) })
+    mockedStore(useProvidersStore).getProviderInstance.mockResolvedValue({
+      chat: (_model: string) => ({} as any),
+    })
 
     const consciousnessStore = useConsciousnessStore(pinia)
     consciousnessStore.activeProvider = 'mock-provider'
@@ -146,14 +154,18 @@ describe('store character-orchestrator', () => {
     mockedStore(useLLM).stream = mockStream
     mockedStore(useLLM).stream.mockImplementation(async (_model: string, _provider: unknown, _messages: unknown, options: any) => {
       if (options?.tools?.length) {
-        await options.tools[1].execute({ commands: [{
-          destinations: ['game-agent'],
-          intent: 'action',
-          priority: 'critical',
-          interrupt: 'false',
-          ack: 'ok',
-          guidance: null,
-        }] } satisfies z.infer<typeof sparkCommandSchema>)
+        await options.tools[1].execute({
+          commands: [
+            {
+              destinations: ['game-agent'],
+              intent: 'action',
+              priority: 'critical',
+              interrupt: 'false',
+              ack: 'ok',
+              guidance: null,
+            },
+          ],
+        } satisfies z.infer<typeof sparkCommandSchema>)
       }
 
       await options?.onStreamEvent?.({ type: 'text-delta', text: 'Ahhh, got hit by zombie!' } satisfies StreamEvent)
@@ -199,17 +211,19 @@ describe('store character-orchestrator', () => {
   })
 })
 
-// The inlet/runtime split: `registerSparkIngress` is the only thing a window boots,
-// `ensureInitialized` is what a spark wakes. These assertions pin the properties that
-// make the split safe — no store before the first spark, one runtime however many
-// times it is woken, and no runtime at all in a presenter window.
+// The inlet/runtime split: `registerSparkIngress` is the only thing a window boots;
+// `ensureInitialized` is what a spark wakes. These assertions pin the split: no store
+// before the first spark, one runtime per wake, and none in a presenter window.
 describe('character-orchestrator ingress', () => {
   const ORCHESTRATOR_STORE_ID = 'character-orchestrator'
 
   function createFakeChannel() {
     const listeners = new Map<string, Array<(event: unknown) => unknown>>()
     const onEvent = vi.fn((type: string, callback: (event: unknown) => unknown) => {
-      listeners.set(type, [...(listeners.get(type) ?? []), callback])
+      listeners.set(type, [
+        ...(listeners.get(type) ?? []),
+        callback,
+      ])
       return () => {
         listeners.set(type, (listeners.get(type) ?? []).filter(entry => entry !== callback))
       }
@@ -218,11 +232,13 @@ describe('character-orchestrator ingress', () => {
     return {
       // The channel store is the transport boundary; this fake only has to satisfy
       // the two members the inlet uses.
-      channel: { onEvent } as unknown as Parameters<typeof registerSparkIngress>[0],
+      channel: { onEvent } as Parameters<typeof registerSparkIngress>[0],
       onEvent,
       listenerCount: (type: string) => listeners.get(type)?.length ?? 0,
       async emit(type: string, event: unknown) {
-        for (const listener of [...(listeners.get(type) ?? [])])
+        for (const listener of [
+          ...(listeners.get(type) ?? []),
+        ])
           await listener(event)
       },
     }

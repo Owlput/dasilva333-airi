@@ -20,7 +20,7 @@ const settings = useSettings()
     <TooltipProvider v-for="{ hex, name } in colors" :key="hex || 'default'">
       <TooltipRoot>
         <TooltipTrigger
-          transition="all ease-in-out duration-250"
+          transition="all duration-250 ease-in-out"
           size-8 cursor-pointer rounded-full bg-primary-500
           :style="hex ? { background: hex } : { '--chromatic-hue': DEFAULT_THEME_COLORS_HUE }"
           :class="settings.isColorSelectedForPrimary(hex) ? 'scale-125 mx-1 ring-3 ring-primary-500 ring-offset-2 ring-offset-neutral-100 dark:ring-offset-neutral-800 shadow-md opacity-100' : 'hover:scale-110 opacity-90 hover:opacity-100'"

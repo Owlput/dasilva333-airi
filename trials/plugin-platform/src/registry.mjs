@@ -34,6 +34,21 @@ export const FaultKinds = {
   Terminal: 'terminal', // §7.2 source disappeared
 }
 
+export const noopLogger = {
+  debug(value) {
+    return value
+  },
+  info(value) {
+    return value
+  },
+  warn(value) {
+    return value
+  },
+  error(value) {
+    return value
+  },
+}
+
 export function createRegistry({ log = noopLogger } = {}) {
   const byRecord = new Map()
   const history = []
@@ -56,7 +71,9 @@ export function createRegistry({ log = noopLogger } = {}) {
   }
 
   function recordsFor(name) {
-    return [...byRecord.values()].filter(entry => entry.name === name)
+    return [
+      ...byRecord.values(),
+    ].filter(entry => entry.name === name)
   }
 
   function get(recordId) {
@@ -82,7 +99,9 @@ export function createRegistry({ log = noopLogger } = {}) {
       return entry
     }
     entry.state = state
-    entry.faultKind = state === RegistryStates.Faulted ? (reason?.faultKind ?? FaultKinds.Runtime) : null
+    entry.faultKind = state === RegistryStates.Faulted
+      ? (reason?.faultKind ?? FaultKinds.Runtime)
+      : null
     entry.updatedAt = Date.now()
 
     const event = {
@@ -92,7 +111,9 @@ export function createRegistry({ log = noopLogger } = {}) {
       category: entry.category,
       from,
       to: state,
-      reason: typeof reason === 'string' ? reason : reason?.detail,
+      reason: typeof reason === 'string'
+        ? reason
+        : reason?.detail,
       faultKind: entry.faultKind,
       at: entry.updatedAt,
     }
@@ -104,7 +125,9 @@ export function createRegistry({ log = noopLogger } = {}) {
         listener(event)
       }
       catch (error) {
-        log.error('registry listener failed', { error: String(error) })
+        log.error('registry listener failed', {
+          error: String(error),
+        })
       }
     }
     return entry
@@ -115,9 +138,21 @@ export function createRegistry({ log = noopLogger } = {}) {
     if (!entry) {
       return
     }
-    entry.sdkStatuses[sdkKey] = { status, detail, updatedAt: Date.now() }
+    entry.sdkStatuses[sdkKey] = {
+      status,
+      detail,
+      updatedAt: Date.now(),
+    }
     entry.updatedAt = Date.now()
-    publish({ type: 'sdk-status', name: entry.name, recordId, category: entry.category, sdkKey, status, detail })
+    publish({
+      type: 'sdk-status',
+      name: entry.name,
+      recordId,
+      category: entry.category,
+      sdkKey,
+      status,
+      detail,
+    })
   }
 
   function publish(event) {
@@ -126,7 +161,9 @@ export function createRegistry({ log = noopLogger } = {}) {
         listener(event)
       }
       catch (error) {
-        log.error('registry listener failed', { error: String(error) })
+        log.error('registry listener failed', {
+          error: String(error),
+        })
       }
     }
   }
@@ -156,14 +193,26 @@ export function createRegistry({ log = noopLogger } = {}) {
   }
 
   function view() {
-    return [...byRecord.values()].map(entry => ({ ...entry, sdkStatuses: { ...entry.sdkStatuses } }))
+    return [
+      ...byRecord.values(),
+    ].map(entry => ({
+      ...entry,
+      sdkStatuses: { ...entry.sdkStatuses },
+    }))
   }
 
-  return { add, get, remove, recordsFor, setState, setSdkStatus, subscribe, publish, markConflict, clearConflict, view, history }
+  return {
+    add,
+    get,
+    remove,
+    recordsFor,
+    setState,
+    setSdkStatus,
+    subscribe,
+    publish,
+    markConflict,
+    clearConflict,
+    view,
+    history,
+  }
 }
-
-function noop(value) {
-  return value
-}
-
-export const noopLogger = { debug: noop, info: noop, warn: noop, error: noop }

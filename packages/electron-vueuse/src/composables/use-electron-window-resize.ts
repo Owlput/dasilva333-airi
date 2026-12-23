@@ -55,7 +55,7 @@ export function useElectronWindowResize() {
         }
       }
 
-      const handleMouseUp = () => {
+      function handleMouseUp() {
         isResizing = false
         emitResizeState(false)
         document.removeEventListener('mousemove', handleMouseMove)

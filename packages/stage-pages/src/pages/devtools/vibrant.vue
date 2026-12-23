@@ -34,7 +34,7 @@ watch(files, (files) => {
   <div flex flex-col gap-4>
     <div
 
-      border="2 solid neutral-200 dark:neutral-800"
+      border="2 neutral-200 solid dark:neutral-800"
       bg="neutral-50 dark:neutral-900"
       w-full flex gap-2 rounded-lg p-4
     >
@@ -42,7 +42,7 @@ watch(files, (files) => {
     </div>
     <div
 
-      border="2 solid neutral-200 dark:neutral-800"
+      border="2 neutral-200 solid dark:neutral-800"
       bg="neutral-50 dark:neutral-900"
       w-full flex gap-2 rounded-lg p-4
     >
@@ -53,7 +53,7 @@ watch(files, (files) => {
     </div>
     <div
       h-60
-      border="2 solid neutral-200 dark:neutral-800"
+      border="2 neutral-200 solid dark:neutral-800"
       bg="neutral-50 dark:neutral-900"
       rounded-lg
     >

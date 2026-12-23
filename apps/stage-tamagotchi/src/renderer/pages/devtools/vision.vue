@@ -76,7 +76,7 @@ const startStopLabel = computed(() => (isRunning.value ? 'Stop Ticker' : 'Start 
 async function refetchSources() {
   isRefetching.value = true
   try {
-    sources.value = (await getSources()) as unknown as ScreenCaptureSource[]
+    sources.value = await getSources()
     hasFetchedOnce.value = true
     if (!selectedSourceId.value && sources.value.length > 0)
       selectedSourceId.value = sources.value[0].id

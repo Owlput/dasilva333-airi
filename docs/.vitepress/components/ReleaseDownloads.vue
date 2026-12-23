@@ -16,12 +16,16 @@ interface ReleaseCardConfig {
 
 // Get latest stable release
 const latestStable = computed(() => {
-  return releases.stable.length > 0 ? releases.stable[0] : null
+  return releases.stable.length > 0
+    ? releases.stable[0]
+    : null
 })
 
 // Get latest prerelease
 const latestPrerelease = computed(() => {
-  return releases.prerelease.length > 0 ? releases.prerelease[0] : null
+  return releases.prerelease.length > 0
+    ? releases.prerelease[0]
+    : null
 })
 
 // Card configurations

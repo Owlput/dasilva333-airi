@@ -55,7 +55,13 @@ function intention(overrides: Partial<Nan0PendingIntention> = {}): Nan0PendingIn
     turnId: 'turn-source',
     continuityThreadIds: [],
     relationshipIds: [],
-    trigger: { schemaVersion: 1, triggerId: 'trigger-1', type: 'at-time', at: 5_000, metadata: {} },
+    trigger: {
+      schemaVersion: 1,
+      triggerId: 'trigger-1',
+      type: 'at-time',
+      at: 5_000,
+      metadata: {},
+    },
     earliestAt: 1_000,
     dueAt: 5_000,
     expiresAt: null,
@@ -80,11 +86,15 @@ function state(...intentions: Nan0PendingIntention[]): Nan0PendingIntentionState
 function ownership(actorId: 'kyo' | 'nan0' = 'nan0'): Nan0ActorOwnership {
   return {
     actorId,
-    displayName: actorId === 'kyo' ? 'Kyo' : 'Nan0',
+    displayName: actorId === 'kyo'
+      ? 'Kyo'
+      : 'Nan0',
     kind: actorId,
     source: 'chat',
     actorRole: actorId,
-    nan0Role: actorId === 'nan0' ? 'self' : 'creator',
+    nan0Role: actorId === 'nan0'
+      ? 'self'
+      : 'creator',
     ownershipRule: 'test',
   }
 }
@@ -187,7 +197,16 @@ describe('pending Intention formation and eligibility', () => {
     const result = formPendingIntentions({
       thought: thought({
         actorId: 'kyo',
-        goalSignal: { kind: 'request', stance: 'accept', title: 'Return later', description: '', motivation: 'Kyo asked.', confidence: 0.9, completionCriteria: [], deferredUntil: 20_000 },
+        goalSignal: {
+          kind: 'request',
+          stance: 'accept',
+          title: 'Return later',
+          description: '',
+          motivation: 'Kyo asked.',
+          confidence: 0.9,
+          completionCriteria: [],
+          deferredUntil: 20_000,
+        },
       }),
       decision: decision(),
       ownership: ownership('kyo'),
@@ -200,13 +219,37 @@ describe('pending Intention formation and eligibility', () => {
   })
 
   it('allows an active self-generated goal to form a goal-derived intention', () => {
-    const result = formPendingIntentions({ thought: thought(), decision: decision(), ownership: ownership(), goal: goal(), existing: createEmptyPendingIntentionState(), now: 1_000, createId: () => 'goal' })
+    const result = formPendingIntentions({
+      thought: thought(),
+      decision: decision(),
+      ownership: ownership(),
+      goal: goal(),
+      existing: createEmptyPendingIntentionState(),
+      now: 1_000,
+      createId: () => 'goal',
+    })
     expect(result.intentions[0]).toMatchObject({ origin: 'goal-derived', goalId: 'goal-1' })
   })
 
   it('does not form an intention from a weak thought', () => {
     const result = formPendingIntentions({
-      thought: thought({ intentionSignal: { kind: 'reconsider', title: 'Maybe', description: '', motivation: 'A weak feeling.', confidence: 0.4, priority: 0.4, trigger: { schemaVersion: 1, triggerId: 'weak', type: 'at-time', at: 20_000, metadata: {} } } }),
+      thought: thought({
+        intentionSignal: {
+          kind: 'reconsider',
+          title: 'Maybe',
+          description: '',
+          motivation: 'A weak feeling.',
+          confidence: 0.4,
+          priority: 0.4,
+          trigger: {
+            schemaVersion: 1,
+            triggerId: 'weak',
+            type: 'at-time',
+            at: 20_000,
+            metadata: {},
+          },
+        },
+      }),
       decision: decision(),
       ownership: ownership(),
       existing: createEmptyPendingIntentionState(),
@@ -217,11 +260,23 @@ describe('pending Intention formation and eligibility', () => {
   })
 
   it('selects a due intention', () => {
-    expect(eligiblePendingIntentions({ state: state(intention()), temporal: temporal(), now: 10_000, bootCount: 1, reason: 'interval' }).eligible).toHaveLength(1)
+    expect(eligiblePendingIntentions({
+      state: state(intention()),
+      temporal: temporal(),
+      now: 10_000,
+      bootCount: 1,
+      reason: 'interval',
+    }).eligible).toHaveLength(1)
   })
 
   it('does not select a not-yet-due intention', () => {
-    expect(eligiblePendingIntentions({ state: state(intention()), temporal: temporal(), now: 4_000, bootCount: 1, reason: 'interval' }).eligible).toEqual([])
+    expect(eligiblePendingIntentions({
+      state: state(intention()),
+      temporal: temporal(),
+      now: 4_000,
+      bootCount: 1,
+      reason: 'interval',
+    }).eligible).toEqual([])
   })
 
   it('bounds and prioritizes overdue intentions deterministically', () => {
@@ -237,22 +292,54 @@ describe('pending Intention formation and eligibility', () => {
   })
 
   it('enforces cooldown before another wake', () => {
-    const result = eligiblePendingIntentions({ state: state(intention({ status: 'deferred', cooldownUntil: 11_000 })), temporal: temporal(), now: 10_000, bootCount: 1, reason: 'interval' })
+    const result = eligiblePendingIntentions({
+      state: state(intention({ status: 'deferred', cooldownUntil: 11_000 })),
+      temporal: temporal(),
+      now: 10_000,
+      bootCount: 1,
+      reason: 'interval',
+    })
     expect(result.eligible).toEqual([])
   })
 
   it('makes duplicate begin-evaluation calls idempotent', () => {
-    const once = beginIntentionEvaluation({ state: state(intention()), intentionId: 'intention-1', evaluationId: 'eval-1', observationId: 'obs-1', evidenceKey: 'at:5000', at: 10_000 })
-    const twice = beginIntentionEvaluation({ state: once, intentionId: 'intention-1', evaluationId: 'eval-2', observationId: 'obs-2', evidenceKey: 'at:5000', at: 10_001 })
+    const once = beginIntentionEvaluation({
+      state: state(intention()),
+      intentionId: 'intention-1',
+      evaluationId: 'eval-1',
+      observationId: 'obs-1',
+      evidenceKey: 'at:5000',
+      at: 10_000,
+    })
+    const twice = beginIntentionEvaluation({
+      state: once,
+      intentionId: 'intention-1',
+      evaluationId: 'eval-2',
+      observationId: 'obs-2',
+      evidenceKey: 'at:5000',
+      at: 10_001,
+    })
     expect(twice.intentions[0]).toMatchObject({ evaluationCount: 1, attemptCount: 1, lastEvaluationId: 'eval-1' })
   })
 
   it('never wakes a completed intention', () => {
-    expect(eligiblePendingIntentions({ state: state(intention({ status: 'completed' })), temporal: temporal(), now: 10_000, bootCount: 1, reason: 'interval' }).eligible).toEqual([])
+    expect(eligiblePendingIntentions({
+      state: state(intention({ status: 'completed' })),
+      temporal: temporal(),
+      now: 10_000,
+      bootCount: 1,
+      reason: 'interval',
+    }).eligible).toEqual([])
   })
 
   it('never wakes a cancelled intention', () => {
-    expect(eligiblePendingIntentions({ state: state(intention({ status: 'cancelled' })), temporal: temporal(), now: 10_000, bootCount: 1, reason: 'interval' }).eligible).toEqual([])
+    expect(eligiblePendingIntentions({
+      state: state(intention({ status: 'cancelled' })),
+      temporal: temporal(),
+      now: 10_000,
+      bootCount: 1,
+      reason: 'interval',
+    }).eligible).toEqual([])
   })
 
   it('prevents stale persistence from reopening a terminal intention', () => {
@@ -266,17 +353,73 @@ describe('pending Intention formation and eligibility', () => {
   })
 
   it('uses persisted Kyo subjective time for after-silence eligibility', () => {
-    const subject = intention({ trigger: { schemaVersion: 1, triggerId: 'silence', type: 'after-silence', anchor: 'kyo-interaction', durationMs: 5_000, metadata: {} }, dueAt: null })
-    expect(eligiblePendingIntentions({ state: state(subject), temporal: temporal(), now: 6_999, bootCount: 1, reason: 'interval' }).eligible).toEqual([])
-    expect(eligiblePendingIntentions({ state: state(subject), temporal: temporal(), now: 7_000, bootCount: 1, reason: 'interval' }).eligible).toHaveLength(1)
+    const subject = intention({
+      trigger: {
+        schemaVersion: 1,
+        triggerId: 'silence',
+        type: 'after-silence',
+        anchor: 'kyo-interaction',
+        durationMs: 5_000,
+        metadata: {},
+      },
+      dueAt: null,
+    })
+    expect(eligiblePendingIntentions({
+      state: state(subject),
+      temporal: temporal(),
+      now: 6_999,
+      bootCount: 1,
+      reason: 'interval',
+    }).eligible).toEqual([])
+    expect(eligiblePendingIntentions({
+      state: state(subject),
+      temporal: temporal(),
+      now: 7_000,
+      bootCount: 1,
+      reason: 'interval',
+    }).eligible).toHaveLength(1)
   })
 
   it('fires a session-resume trigger once for one boot', () => {
-    const subject = intention({ trigger: { schemaVersion: 1, triggerId: 'resume', type: 'on-session-resume', afterBootCount: 1, metadata: {} }, dueAt: null })
-    const eligible = eligiblePendingIntentions({ state: state(subject), temporal: temporal(), now: 10_000, bootCount: 2, reason: 'session-resume' }).eligible[0]
-    const begun = beginIntentionEvaluation({ state: state(subject), intentionId: subject.intentionId, evaluationId: 'eval', observationId: 'obs', evidenceKey: eligible.evidenceKey, at: 10_000 })
-    const deferred = settleIntentionEvaluation({ state: begun, intentionId: subject.intentionId, at: 10_000, outcome: 'WAIT', waitUntil: 20_000 })
-    expect(eligiblePendingIntentions({ state: deferred, temporal: temporal(), now: 20_000, bootCount: 2, reason: 'session-resume' }).eligible).toEqual([])
+    const subject = intention({
+      trigger: {
+        schemaVersion: 1,
+        triggerId: 'resume',
+        type: 'on-session-resume',
+        afterBootCount: 1,
+        metadata: {},
+      },
+      dueAt: null,
+    })
+    const eligible = eligiblePendingIntentions({
+      state: state(subject),
+      temporal: temporal(),
+      now: 10_000,
+      bootCount: 2,
+      reason: 'session-resume',
+    }).eligible[0]
+    const begun = beginIntentionEvaluation({
+      state: state(subject),
+      intentionId: subject.intentionId,
+      evaluationId: 'eval',
+      observationId: 'obs',
+      evidenceKey: eligible.evidenceKey,
+      at: 10_000,
+    })
+    const deferred = settleIntentionEvaluation({
+      state: begun,
+      intentionId: subject.intentionId,
+      at: 10_000,
+      outcome: 'WAIT',
+      waitUntil: 20_000,
+    })
+    expect(eligiblePendingIntentions({
+      state: deferred,
+      temporal: temporal(),
+      now: 20_000,
+      bootCount: 2,
+      reason: 'session-resume',
+    }).eligible).toEqual([])
   })
 
   it('keeps maximum attempt count and latest cooldown during merge', () => {
@@ -285,19 +428,51 @@ describe('pending Intention formation and eligibility', () => {
   })
 
   it('keeps unsupported condition triggers dormant in this phase', () => {
-    const subject = intention({ trigger: { schemaVersion: 1, triggerId: 'relationship', type: 'on-relationship-condition', referenceId: 'rel-1', condition: 'trust changed', metadata: {} }, dueAt: null })
-    expect(eligiblePendingIntentions({ state: state(subject), temporal: temporal(), now: 10_000, bootCount: 1, reason: 'state-change' }).eligible).toEqual([])
+    const subject = intention({
+      trigger: {
+        schemaVersion: 1,
+        triggerId: 'relationship',
+        type: 'on-relationship-condition',
+        referenceId: 'rel-1',
+        condition: 'trust changed',
+        metadata: {},
+      },
+      dueAt: null,
+    })
+    expect(eligiblePendingIntentions({
+      state: state(subject),
+      temporal: temporal(),
+      now: 10_000,
+      bootCount: 1,
+      reason: 'state-change',
+    }).eligible).toEqual([])
   })
 
   it('expires an overdue intention without waking it', () => {
-    const result = eligiblePendingIntentions({ state: state(intention({ expiresAt: 9_000 })), temporal: temporal(), now: 10_000, bootCount: 1, reason: 'interval' })
+    const result = eligiblePendingIntentions({
+      state: state(intention({ expiresAt: 9_000 })),
+      temporal: temporal(),
+      now: 10_000,
+      bootCount: 1,
+      reason: 'interval',
+    })
     expect(result.eligible).toEqual([])
     expect(result.state.intentions[0].status).toBe('expired')
   })
 
   it('deduplicates repeated deterministic formation', () => {
-    const source = { thought: thought(), decision: decision(), ownership: ownership(), goal: goal(), now: 1_000, createId: () => 'same' }
-    const once = formPendingIntentions({ ...source, existing: createEmptyPendingIntentionState() })
+    const source = {
+      thought: thought(),
+      decision: decision(),
+      ownership: ownership(),
+      goal: goal(),
+      now: 1_000,
+      createId: () => 'same',
+    }
+    const once = formPendingIntentions({
+      ...source,
+      existing: createEmptyPendingIntentionState(),
+    })
     const twice = formPendingIntentions({ ...source, existing: once })
     expect(twice.intentions).toHaveLength(1)
   })

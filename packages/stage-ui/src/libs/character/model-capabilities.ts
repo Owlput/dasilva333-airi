@@ -78,7 +78,9 @@ export function resolveDefaultExpressionLabel(key: string, isVrm = false): strin
  * Automatically runs the noise gate to assign usable: true for emotes and usable: false for noise/physics.
  */
 export function buildExpressionCapabilities(rawKeys: string[], isVrm = false): ModelCapabilityItem[] {
-  const unique = [...new Set(rawKeys)].sort((a, b) => a.localeCompare(b))
+  const unique = [
+    ...new Set(rawKeys),
+  ].sort((a, b) => a.localeCompare(b))
   const gateResult = filterCandidateExpressions(unique)
 
   return unique.map((rawKey) => {
@@ -96,7 +98,9 @@ export function buildExpressionCapabilities(rawKeys: string[], isVrm = false): M
  * Motions default to usable: true.
  */
 export function buildMotionCapabilities(rawKeys: string[]): ModelCapabilityItem[] {
-  const unique = [...new Set(rawKeys)].sort((a, b) => a.localeCompare(b))
+  const unique = [
+    ...new Set(rawKeys),
+  ].sort((a, b) => a.localeCompare(b))
 
   return unique.map((rawKey) => {
     return {

@@ -10,8 +10,14 @@ const PROVIDER = '@proj-airi/stage-renderer-sdk/host#someProvider'
 
 describe('provider-only loader table', () => {
   it('resolves the providers it was given and nothing else', () => {
-    const loader = async () => ({ startProviderEntry: () => ({ onMessage: () => {} }) })
-    const table = providerOnlyLoaderTable(specifier => (specifier === PROVIDER ? loader : undefined), [PROVIDER])
+    const loader = async () => ({
+      startProviderEntry: () => ({
+        onMessage: () => {},
+      }),
+    })
+    const table = providerOnlyLoaderTable(specifier => (specifier === PROVIDER
+      ? loader
+      : undefined), [PROVIDER])
 
     expect(table.resolve(ModelDriverEntryKind.PROVIDER, PROVIDER)).toBe(loader)
     expect(table.resolve(ModelDriverEntryKind.PROVIDER, '@proj-airi/stage-renderer-sdk/host#missing')).toBeUndefined()

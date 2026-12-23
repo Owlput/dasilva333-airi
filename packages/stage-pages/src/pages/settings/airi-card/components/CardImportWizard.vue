@@ -26,7 +26,7 @@ import { toast } from 'vue-sonner'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
-  cardData: any // Raw normalized imported card
+  cardData: unknown // Raw normalized imported card
   draftOnly?: boolean
 }>(), {
   draftOnly: false,
@@ -35,7 +35,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
   (e: 'imported', cardId: string): void
-  (e: 'submitDraft', cardData: any): void
+  (e: 'submitDraft', cardData: unknown): void
 }>()
 
 const cardStore = useAiriCardStore()
@@ -207,7 +207,9 @@ const extractedCardMeta = computed(() => {
     greetingsSample: greetings.slice(0, 2),
     personalityLength: personality.length,
     personalitySnippet: personality.slice(0, 120),
-    dataKeys: card.data ? Object.keys(card.data) : null,
+    dataKeys: card.data
+      ? Object.keys(card.data)
+      : null,
     topLevelKeys: Object.keys(card),
   })
 
@@ -222,7 +224,9 @@ watch(() => [props.modelValue, props.cardData], () => {
       draftOnly: props.draftOnly,
       rawCardData: props.cardData,
       topLevelKeys: Object.keys(props.cardData),
-      dataKeys: props.cardData?.data ? Object.keys(props.cardData.data) : null,
+      dataKeys: props.cardData?.data
+        ? Object.keys(props.cardData.data)
+        : null,
     })
 
     currentStep.value = 1
@@ -274,7 +278,7 @@ async function generateVisualDescription() {
 
   generatingDescription.value = true
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as any
+    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }
@@ -320,7 +324,7 @@ async function generateVisualDescription() {
       throw new Error('Empty response received from LLM.')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[ImportWizard] Description generation failed:', err)
     toast.error(err.message || 'Failed to generate visual description.')
   }
@@ -340,7 +344,7 @@ async function generateImagePrompt() {
 
   generatingPrefix.value = true
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as any
+    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }
@@ -366,7 +370,7 @@ async function generateImagePrompt() {
               providersStore.providerRuntimeState[providerIdBlip].isConfigured = true
             }
 
-            const providerInstance = await providersStore.getProviderInstance<any>(providerIdBlip)
+            const providerInstance = await providersStore.getProviderInstance<unknown>(providerIdBlip)
             if (providerInstance) {
               await providerInstance.loadModel()
               const tags = await providerInstance.captionImage(model.previewImage)
@@ -422,7 +426,7 @@ Critical Filtering Instructions:
       throw new Error('Empty response received from LLM.')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[ImportWizard] Prefix generation failed:', err)
     toast.error(err.message || 'Failed to generate image prompt prefix.')
   }
@@ -470,7 +474,7 @@ async function finalizeImport() {
     const formattedGreetings = (props.cardData.greetings || []).map((g: string) => replacePatterns(g))
 
     // Replace message examples
-    const formattedMessageExample = (props.cardData.messageExample || []).map((example: any) => {
+    const formattedMessageExample = (props.cardData.messageExample || []).map((example: unknown) => {
       if (Array.isArray(example)) {
         return example.map((line: string) => replacePatterns(line))
       }
@@ -527,9 +531,9 @@ async function finalizeImport() {
     if (Array.isArray(embeddedProfiles)) {
       for (const profile of embeddedProfiles) {
         if (profile && profile.id) {
-          const exists = speechStore.savedVoiceProfiles.some((p: any) => p.id === profile.id)
+          const exists = speechStore.savedVoiceProfiles.some((p: unknown) => p.id === profile.id)
           if (!exists) {
-            console.log(`[ImportWizard] Importing virtual voice profile: ${profile.name} (${profile.id})`)
+            console.info(`[ImportWizard] Importing virtual voice profile: ${profile.name} (${profile.id})`)
             speechStore.saveVoiceProfile(profile)
           }
           else {

@@ -14,20 +14,80 @@ interface BonePair {
 }
 
 const VRM_LIMB_PAIRS: BonePair[] = [
-  { parentName: 'hips', childName: 'spine', radiusFraction: 0.09, weight: 2 },
-  { parentName: 'spine', childName: 'chest', radiusFraction: 0.09, weight: 2 },
-  { parentName: 'chest', childName: 'neck', radiusFraction: 0.08, weight: 2 },
-  { parentName: 'neck', childName: 'head', radiusFraction: 0.06, weight: 1 },
+  {
+    parentName: 'hips',
+    childName: 'spine',
+    radiusFraction: 0.09,
+    weight: 2,
+  },
+  {
+    parentName: 'spine',
+    childName: 'chest',
+    radiusFraction: 0.09,
+    weight: 2,
+  },
+  {
+    parentName: 'chest',
+    childName: 'neck',
+    radiusFraction: 0.08,
+    weight: 2,
+  },
+  {
+    parentName: 'neck',
+    childName: 'head',
+    radiusFraction: 0.06,
+    weight: 1,
+  },
 
-  { parentName: 'leftUpperArm', childName: 'leftLowerArm', radiusFraction: 0.045, weight: 2 },
-  { parentName: 'leftLowerArm', childName: 'leftHand', radiusFraction: 0.038, weight: 2 },
-  { parentName: 'rightUpperArm', childName: 'rightLowerArm', radiusFraction: 0.045, weight: 2 },
-  { parentName: 'rightLowerArm', childName: 'rightHand', radiusFraction: 0.038, weight: 2 },
+  {
+    parentName: 'leftUpperArm',
+    childName: 'leftLowerArm',
+    radiusFraction: 0.045,
+    weight: 2,
+  },
+  {
+    parentName: 'leftLowerArm',
+    childName: 'leftHand',
+    radiusFraction: 0.038,
+    weight: 2,
+  },
+  {
+    parentName: 'rightUpperArm',
+    childName: 'rightLowerArm',
+    radiusFraction: 0.045,
+    weight: 2,
+  },
+  {
+    parentName: 'rightLowerArm',
+    childName: 'rightHand',
+    radiusFraction: 0.038,
+    weight: 2,
+  },
 
-  { parentName: 'leftUpperLeg', childName: 'leftLowerLeg', radiusFraction: 0.06, weight: 2 },
-  { parentName: 'leftLowerLeg', childName: 'leftFoot', radiusFraction: 0.048, weight: 2 },
-  { parentName: 'rightUpperLeg', childName: 'rightLowerLeg', radiusFraction: 0.06, weight: 2 },
-  { parentName: 'rightLowerLeg', childName: 'rightFoot', radiusFraction: 0.048, weight: 2 },
+  {
+    parentName: 'leftUpperLeg',
+    childName: 'leftLowerLeg',
+    radiusFraction: 0.06,
+    weight: 2,
+  },
+  {
+    parentName: 'leftLowerLeg',
+    childName: 'leftFoot',
+    radiusFraction: 0.048,
+    weight: 2,
+  },
+  {
+    parentName: 'rightUpperLeg',
+    childName: 'rightLowerLeg',
+    radiusFraction: 0.06,
+    weight: 2,
+  },
+  {
+    parentName: 'rightLowerLeg',
+    childName: 'rightFoot',
+    radiusFraction: 0.048,
+    weight: 2,
+  },
 ]
 
 const _scratchPos = new Vector3()
@@ -54,7 +114,9 @@ export class VrmSocketResolver implements AvatarSocketResolver {
   private _measureHeight() {
     _scratchBox.setFromObject(this.vrm.scene)
     const size = _scratchBox.getSize(_scratchPos)
-    this.height = size.y > 0.2 ? size.y : 1.65
+    this.height = size.y > 0.2
+      ? size.y
+      : 1.65
   }
 
   private _buildSegments() {

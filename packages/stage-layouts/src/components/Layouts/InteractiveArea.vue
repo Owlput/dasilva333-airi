@@ -13,7 +13,7 @@ import ChatArea from '../Widgets/ChatArea.vue'
 import ChatContainer from '../Widgets/ChatContainer.vue'
 
 const props = defineProps<{
-  tools?: any[]
+  tools?: unknown[]
 }>()
 const { isReady } = useDeferredMount()
 const { sending } = storeToRefs(useChatOrchestratorStore())

@@ -1,6 +1,15 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 
+export interface HackSceneNode {
+  visible: boolean
+}
+
+export interface HackNodeItem {
+  uuid: string
+  node: HackSceneNode
+}
+
 export const useVHackStore = defineStore('vhack', () => {
   const isHackerModeActive = ref(false)
   const selectedNodeName = ref<string | null>(null)
@@ -25,7 +34,7 @@ export const useVHackStore = defineStore('vhack', () => {
   const selectedTextureIndex = ref<number | null>(null)
 
   // Snapshots
-  const snapshotMap = ref<Map<string, any>>(new Map())
+  const snapshotMap = ref<Map<string, unknown>>(new Map())
 
   // Persist AI Settings
   watch(geminiApiKey, v => localStorage.setItem('vhack_gemini_api_key', v))
@@ -40,7 +49,7 @@ export const useVHackStore = defineStore('vhack', () => {
     isHackerModeActive.value = false
   }
 
-  function toggleNodeVisibility(uuid: string, node: any) {
+  function toggleNodeVisibility(uuid: string, node: HackSceneNode) {
     if (hiddenNodeUuids.value.has(uuid)) {
       hiddenNodeUuids.value.delete(uuid)
       node.visible = true
@@ -52,7 +61,7 @@ export const useVHackStore = defineStore('vhack', () => {
     hiddenNodeUuids.value = new Set(hiddenNodeUuids.value)
   }
 
-  function showAll(nodes: any[]) {
+  function showAll(nodes: HackNodeItem[]) {
     nodes.forEach((item) => {
       item.node.visible = true
       hiddenNodeUuids.value.delete(item.uuid)
@@ -60,7 +69,7 @@ export const useVHackStore = defineStore('vhack', () => {
     hiddenNodeUuids.value = new Set(hiddenNodeUuids.value)
   }
 
-  function hideAll(nodes: any[]) {
+  function hideAll(nodes: HackNodeItem[]) {
     nodes.forEach((item) => {
       item.node.visible = false
       hiddenNodeUuids.value.add(item.uuid)
@@ -68,7 +77,7 @@ export const useVHackStore = defineStore('vhack', () => {
     hiddenNodeUuids.value = new Set(hiddenNodeUuids.value)
   }
 
-  function focusNode(targetUuid: string, nodes: any[]) {
+  function focusNode(targetUuid: string, nodes: HackNodeItem[]) {
     nodes.forEach((item) => {
       if (item.uuid === targetUuid) {
         item.node.visible = true

@@ -11,6 +11,7 @@ import type { StoredLive2DExpression, StoredLive2DModel, StoredLive2DMotion } fr
 
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
 import { readModelBytes, writeModelBytes, writeModelRecord, writeProfile } from './storage'
@@ -29,6 +30,29 @@ export interface Live2DArchiveInspection {
   expressions: StoredLive2DExpression[]
   motions: StoredLive2DMotion[]
   hitAreas: string[]
+}
+
+interface Live2DSettingsFile {
+  FileReferences?: unknown
+  fileReferences?: unknown
+  HitAreas?: unknown
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function readSettingsFile(text: string): Live2DSettingsFile | undefined {
+  const parsed: unknown = JSON.parse(text)
+  return isRecord(parsed) ? parsed : undefined
+}
+
+function getFileReferences(settings: Live2DSettingsFile): Record<string, unknown> {
+  if (isRecord(settings.FileReferences))
+    return settings.FileReferences
+  if (isRecord(settings.fileReferences))
+    return settings.fileReferences
+  return {}
 }
 
 function isMacOSJunk(path: string): boolean {
@@ -113,51 +137,60 @@ function parseExpressionParameters(body: unknown): Array<{ id: string, value: nu
 async function collectArchiveFacts(
   reader: JSZip,
   settingsFile: string,
-  settings: Record<string, any>,
+  settings: Live2DSettingsFile,
 ): Promise<{ expressions: StoredLive2DExpression[], motions: StoredLive2DMotion[] }> {
-  const references = settings.FileReferences ?? settings.fileReferences ?? {}
+  const references = getFileReferences(settings)
   const settingsDir = dirnameOf(settingsFile)
 
   const expressions: StoredLive2DExpression[] = []
-  for (const raw of references.Expressions ?? references.expressions ?? []) {
-    const rawName = typeof raw?.Name === 'string'
-      ? raw.Name
-      : undefined
-    const rawFile = typeof raw?.File === 'string'
-      ? raw.File
-      : undefined
-    const key = rawName ?? (rawFile
-      ? basename(rawFile).replace(/\.exp3?\.json$/i, '')
-      : undefined)
-    if (!key || expressions.some(expression => expression.key === key))
-      continue
-    const expression: StoredLive2DExpression = { key, label: rawName ?? key }
-    if (rawFile) {
-      expression.file = rawFile
-      const entry = resolveArchiveEntry(reader, settingsDir, rawFile)
-      if (entry) {
-        try {
-          const params = parseExpressionParameters(JSON.parse(await entry.async('text')))
-          if (params.length > 0)
-            expression.params = params
-        }
-        catch {
-          // A damaged expression file is a missing fact, not a failed import.
+  const rawExpressions = references.Expressions ?? references.expressions
+  if (Array.isArray(rawExpressions)) {
+    for (const raw of rawExpressions) {
+      if (!isRecord(raw))
+        continue
+      const rawName = typeof raw.Name === 'string'
+        ? raw.Name
+        : undefined
+      const rawFile = typeof raw.File === 'string'
+        ? raw.File
+        : undefined
+      const key = rawName ?? (rawFile
+        ? basename(rawFile).replace(/\.exp3?\.json$/i, '')
+        : undefined)
+      if (!key || expressions.some(expression => expression.key === key))
+        continue
+      const expression: StoredLive2DExpression = { key, label: rawName ?? key }
+      if (rawFile) {
+        expression.file = rawFile
+        const entry = resolveArchiveEntry(reader, settingsDir, rawFile)
+        if (entry) {
+          try {
+            const params = parseExpressionParameters(JSON.parse(await entry.async('text')))
+            if (params.length > 0)
+              expression.params = params
+          }
+          catch {
+            // A damaged expression file is a missing fact, not a failed import.
+          }
         }
       }
+      expressions.push(expression)
     }
-    expressions.push(expression)
   }
 
   const motions: StoredLive2DMotion[] = []
-  const groups = references.Motions ?? references.motions ?? {}
+  const groups = isRecord(references.Motions)
+    ? references.Motions
+    : isRecord(references.motions)
+      ? references.motions
+      : {}
   for (const [group, definitions] of Object.entries(groups)) {
     if (!Array.isArray(definitions))
       continue
-    definitions.forEach((definition: unknown, index: number) => {
+    definitions.forEach((definition, index) => {
       const motion: StoredLive2DMotion = { key: `${group}#${index}`, group, index }
-      const raw = definition as Record<string, unknown> | undefined
-      if (raw && typeof raw === 'object') {
+      const raw = isRecord(definition) ? definition : undefined
+      if (raw) {
         if (typeof raw.File === 'string')
           motion.file = raw.File
         if (typeof raw.Loop === 'boolean')
@@ -203,9 +236,7 @@ export async function inspectLive2DArchive(file: File): Promise<ContractResult<L
     reader = await JSZip.loadAsync(await file.arrayBuffer())
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Not a readable zip archive: ${error instanceof Error
-      ? error.message
-      : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `Not a readable zip archive: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
   const paths = Object.keys(reader.files).filter(path => !isMacOSJunk(path) && !reader.files[path].dir)
@@ -217,26 +248,29 @@ export async function inspectLive2DArchive(file: File): Promise<ContractResult<L
   if (!entry)
     return fail(ContractFailureCode.ASSET_MISSING, `The settings file \`${settingsFile}\` disappeared from the archive`)
 
-  let settings: Record<string, any>
+  let settings: Live2DSettingsFile
   try {
-    settings = JSON.parse(await entry.async('text'))
+    const parsed = readSettingsFile(await entry.async('text'))
+    if (!parsed)
+      return fail(ContractFailureCode.UNSUPPORTED_INPUT, 'The settings file is not valid JSON: expected an object')
+    settings = parsed
   }
   catch (error) {
-    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `The settings file is not valid JSON: ${error instanceof Error
-      ? error.message
-      : String(error)}`)
+    return fail(ContractFailureCode.UNSUPPORTED_INPUT, `The settings file is not valid JSON: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
-  const references = settings.FileReferences ?? settings.fileReferences ?? {}
+  const references = getFileReferences(settings)
   if (!references.Moc && !references.moc)
     return fail(ContractFailureCode.UNSUPPORTED_INPUT, 'The settings file declares no `.moc3` file; this archive is not a Cubism 4 model')
 
   const { expressions, motions } = await collectArchiveFacts(reader, settingsFile, settings)
 
   const hitAreas: string[] = []
-  for (const area of settings.HitAreas ?? []) {
-    if (typeof area?.Name === 'string' && !hitAreas.includes(area.Name))
-      hitAreas.push(area.Name)
+  if (Array.isArray(settings.HitAreas)) {
+    for (const area of settings.HitAreas) {
+      if (isRecord(area) && typeof area.Name === 'string' && !hitAreas.includes(area.Name))
+        hitAreas.push(area.Name)
+    }
   }
 
   return ok({
@@ -359,9 +393,7 @@ async function commitLive2DImport(options: CommitOptions): Promise<ContractResul
     catch (error) {
       entries.push({
         selection,
-        result: fail(ContractFailureCode.INTERNAL, `Could not store the Live2D model: ${error instanceof Error
-          ? error.message
-          : String(error)}`),
+        result: fail(ContractFailureCode.INTERNAL, `Could not store the Live2D model: ${errorMessageFrom(error) ?? (String(error))}`),
       })
     }
   }
@@ -444,9 +476,12 @@ export async function enrichLive2DRecordFacts(
   if (!entry)
     return undefined
 
-  let settings: Record<string, any>
+  let settings: Live2DSettingsFile
   try {
-    settings = JSON.parse(await entry.async('text'))
+    const parsed = readSettingsFile(await entry.async('text'))
+    if (!parsed)
+      return undefined
+    settings = parsed
   }
   catch {
     return undefined

@@ -89,7 +89,7 @@ async function handleReclassify() {
       reclassifyError.value = 'Classification returned no decision or failed.'
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     reclassifyError.value = err?.message || String(err)
   }
   finally {
@@ -100,6 +100,7 @@ async function handleReclassify() {
 async function handleDelete() {
   if (!entity.value)
     return
+  // eslint-disable-next-line no-alert -- Migrating destructive confirmations to AlertDialog is out of scope.
   if (confirm(`Remove entity "${entity.value.label}" and its indexed references from the Knowledge Graph?`)) {
     const id = entity.value.entityId
     await entityLedgerStore.deleteEntity(id)

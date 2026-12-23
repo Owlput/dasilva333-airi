@@ -47,7 +47,9 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => {
   return path.map((id, index) => {
     const node = top.nodesById[id]
     const isLast = index === path.length - 1
-    const rawLabel = node?.titleKey ? t(node.titleKey, node.label) : (node?.label || id)
+    const rawLabel = node?.titleKey
+      ? t(node.titleKey, node.label)
+      : (node?.label || id)
     const shortLabel = node?.shortLabel || rawLabel.slice(0, 10)
 
     return {

@@ -15,11 +15,19 @@ function createPeer(options: {
   labels?: Record<string, string>
 }): AuthenticatedPeer {
   return {
-    peer: { id: options.id, send: () => 0 },
+    peer: {
+      id: options.id,
+      send: () => 0,
+    },
     authenticated: true,
     name: options.name,
     identity: options.plugin && options.instanceId
-      ? { kind: 'plugin', plugin: { id: options.plugin }, id: options.instanceId, labels: options.labels }
+      ? {
+          kind: 'plugin',
+          plugin: { id: options.plugin },
+          id: options.instanceId,
+          labels: options.labels,
+        }
       : undefined,
   }
 }
@@ -39,7 +47,11 @@ function createSparkNotifyEvent(overrides: Partial<WebSocketEventOf<'spark:notif
     type: 'spark:notify',
     data,
     metadata: overrides.metadata ?? {
-      source: { kind: 'plugin', plugin: { id: 'server-runtime' }, id: 'test' },
+      source: {
+        kind: 'plugin',
+        plugin: { id: 'server-runtime' },
+        id: 'test',
+      },
       event: { id: data.id },
     },
     route: overrides.route,
@@ -68,7 +80,10 @@ describe('match-expression', () => {
       labels: { env: 'prod' },
     })
 
-    const expression: RouteTargetExpression = { type: 'label', selectors: ['env=prod'] }
+    const expression: RouteTargetExpression = {
+      type: 'label',
+      selectors: ['env=prod'],
+    }
     expect(matchesRouteExpression(expression, peer)).toBe(true)
 
     const globExpression: RouteTargetExpression = { type: 'glob', glob: 'stage-*' }
@@ -87,7 +102,9 @@ describe('route middleware', () => {
         headline: 'hello',
         destinations: ['module:character'],
       },
-      route: { destinations: ['label:env=prod'] },
+      route: {
+        destinations: ['label:env=prod'],
+      },
     })
 
     expect(collectDestinations(event)).toEqual(['label:env=prod'])
@@ -139,11 +156,31 @@ describe('route middleware', () => {
 
   it('policy middleware filters targets', () => {
     const peers = new Map<string, AuthenticatedPeer>([
-      ['peer-1', createPeer({ id: 'peer-1', name: 'telegram', plugin: 'telegram-bot', instanceId: 'telegram-1', labels: { env: 'prod' } })],
-      ['peer-2', createPeer({ id: 'peer-2', name: 'stage-ui', plugin: 'stage-ui', instanceId: 'stage-ui-1', labels: { env: 'dev' } })],
+      [
+        'peer-1',
+        createPeer({
+          id: 'peer-1',
+          name: 'telegram',
+          plugin: 'telegram-bot',
+          instanceId: 'telegram-1',
+          labels: { env: 'prod' },
+        }),
+      ],
+      [
+        'peer-2',
+        createPeer({
+          id: 'peer-2',
+          name: 'stage-ui',
+          plugin: 'stage-ui',
+          instanceId: 'stage-ui-1',
+          labels: { env: 'dev' },
+        }),
+      ],
     ])
 
-    const policy = createPolicyMiddleware({ allowLabels: ['env=prod'] })
+    const policy = createPolicyMiddleware({
+      allowLabels: ['env=prod'],
+    })
     const decision = policy({
       event: createSparkNotifyEvent(),
       fromPeer: peers.get('peer-1')!,

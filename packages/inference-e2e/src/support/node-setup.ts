@@ -61,7 +61,9 @@ async function fetchModelFromCache(url: string): Promise<Uint8Array> {
 
 configureOrt({
   fetchModel: fetchModelFromCache,
-  ...(NODE_ACCELERATED_PROVIDER ? { accelerated: NODE_ACCELERATED_PROVIDER } : {}),
+  ...(NODE_ACCELERATED_PROVIDER
+    ? { accelerated: NODE_ACCELERATED_PROVIDER }
+    : {}),
 })
 
 console.info(`[inference-e2e] node model cache installed: weights are read from model-cache/, not the network (device: ${describeNodeDevice()})`)

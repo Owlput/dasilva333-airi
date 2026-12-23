@@ -10,7 +10,7 @@ const props = defineProps<{
   toolName: string
   args: string
   state?: 'executing' | 'done' | 'error'
-  result?: any
+  result?: unknown
 }>()
 
 const journalPreviewStore = useJournalPreviewStore()
@@ -30,7 +30,7 @@ interface ImageJournalArgs {
   mode?: 'inline' | 'widget' | 'bg'
 }
 
-const parsedArgs = computed<TextJournalArgs | any | null>(() => {
+const parsedArgs = computed<TextJournalArgs | unknown | null>(() => {
   try {
     return JSON.parse(props.args)
   }
@@ -89,14 +89,16 @@ const imageJournalResult = computed(() => {
   if (props.toolName !== 'image_journal' || !props.result)
     return null
   try {
-    return typeof props.result === 'string' ? JSON.parse(props.result) : props.result
+    return typeof props.result === 'string'
+      ? JSON.parse(props.result)
+      : props.result
   }
   catch {
     return null
   }
 })
 
-const textJournalSearchResult = computed<any[] | null>(() => {
+const textJournalSearchResult = computed<unknown[] | null>(() => {
   if (props.toolName !== 'text_journal' || !props.result)
     return null
   if (Array.isArray(props.result))

@@ -34,10 +34,26 @@ const CARD_BYTES = 2048 * MB
  * factory below is hoisted above the imports, and these holders have to exist
  * before it — the factory itself only closes over them, reading them per call.
  */
-const resources = vi.hoisted(() => ({
-  ledger: null as unknown as ReturnType<typeof createGPUResourceCoordinator>,
-  gate: null as unknown as ReturnType<typeof createGpuExecutor>,
-}))
+const resources = vi.hoisted(() => {
+  const holders: {
+    ledger?: ReturnType<typeof createGPUResourceCoordinator>
+    gate?: ReturnType<typeof createGpuExecutor>
+  } = {}
+  return {
+    get ledger() {
+      return holders.ledger!
+    },
+    set ledger(value) {
+      holders.ledger = value
+    },
+    get gate() {
+      return holders.gate!
+    },
+    set gate(value) {
+      holders.gate = value
+    },
+  }
+})
 
 vi.mock('./coordinator', () => ({
   getGPUCoordinator: () => resources.ledger,
@@ -50,6 +66,11 @@ class FakeWorker {
   static instances: FakeWorker[] = []
 
   listeners = new Map<string, Set<(event: unknown) => void>>()
+  onerror = null
+  onmessage = null
+  onmessageerror = null
+  postMessage = vi.fn()
+  dispatchEvent = vi.fn(() => true)
   terminate = vi.fn()
 
   constructor() {
@@ -113,7 +134,7 @@ function makeHost(
 ) {
   const host = createGpuWorkerHost<ScriptedProvider>({
     modelId,
-    createWorker: () => new FakeWorker() as unknown as Worker,
+    createWorker: () => new FakeWorker(),
     createRpc: () => provider,
     inactivityTtlMs: options.inactivityTtlMs ?? null,
   })
@@ -144,7 +165,10 @@ describe('inference stack', () => {
       host.setPhase('loading')
       host.allocate('kokoro-82m', 330 * MB)
 
-      expect(resources.ledger.getUsage()).toMatchObject({ allocated: 330 * MB, models: ['kokoro-82m'] })
+      expect(resources.ledger.getUsage()).toMatchObject({
+        allocated: 330 * MB,
+        models: ['kokoro-82m'],
+      })
 
       host.setPhase('ready')
       const spoken = await host.runOnGpu(
@@ -238,7 +262,9 @@ describe('inference stack', () => {
   describe('failure containment', () => {
     it('trips the OOM breaker, stops restarting, and leaves the gate available to another model', async () => {
       vi.useFakeTimers()
-      const provider = createProvider('web-llm', { failGenerateWith: Object.assign(new Error('GPUOutOfMemoryError'), { name: 'GPUOutOfMemoryError' }) })
+      const provider = createProvider('web-llm', {
+        failGenerateWith: Object.assign(new Error('GPUOutOfMemoryError'), { name: 'GPUOutOfMemoryError' }),
+      })
       const host = makeHost('web-llm', provider)
 
       host.ensure()

@@ -174,7 +174,7 @@ describe('enablement, hand-off and reload over the served bytes', () => {
     // plugin's streaming consumer, chunk for chunk.
     interface PluginClient { generate: (prompt: string, options?: { stream?: boolean }) => Promise<Record<string, unknown>> }
     interface PluginDefinition { createProvider?: (config: Record<string, unknown>) => PluginClient }
-    const definition = registry.providers().find(definition => definition.id === FIXTURE_EXTENDED_PROVIDER_ID) as unknown as PluginDefinition
+    const definition = registry.providers().find(definition => definition.id === FIXTURE_EXTENDED_PROVIDER_ID) as PluginDefinition
     expect(typeof definition.createProvider).toBe('function')
     const client = definition.createProvider!({ apiKey: 'e2e-key', baseUrl: `${baseUrl}/v1/` })
     const completion = await client.generate('hello owl') as { choices: Array<{ message: { content: string } }>, e2e_auth?: string }

@@ -11,7 +11,7 @@ import type {
   VideoInfo,
 } from './types'
 
-import { GraphNodeRegistry, createGraphRun, defineNode } from './graph'
+import { createGraphRun, defineNode, GraphNodeRegistry } from './graph'
 import { availableSourceOf, filterAvailableSources, sourceDeclarationOf, sourceSatisfies } from './source'
 import { MultimodalError } from './types'
 

@@ -41,12 +41,21 @@ export function findArchiveEntry(reader: JSZip, path: string): ArchiveHit | null
   const lower = path.toLowerCase()
   const files = Object.keys(reader.files).filter(key => !reader.files[key].dir && !isArchiveJunk(key))
   const caseMatch = files.find(key => key.toLowerCase() === lower)
-  if (caseMatch)
-    return { path: caseMatch, entry: reader.file(caseMatch)! }
+  if (caseMatch) {
+    return {
+      path: caseMatch,
+      entry: reader.file(caseMatch)!,
+    }
+  }
 
   const base = archiveBasename(path).toLowerCase()
   const baseMatch = files.find(key => key.toLowerCase() === base || key.toLowerCase().endsWith(`/${base}`))
-  return baseMatch ? { path: baseMatch, entry: reader.file(baseMatch)! } : null
+  return baseMatch
+    ? {
+        path: baseMatch,
+        entry: reader.file(baseMatch)!,
+      }
+    : null
 }
 
 /** The archive's own files, in archive order, without the macOS noise. */

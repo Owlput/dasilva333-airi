@@ -45,7 +45,9 @@ function createMemoryWindowStorage() {
     },
     async getBytes(key) {
       const value = map.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key, bytes) {
       map.set(key, bytes)
@@ -54,7 +56,9 @@ function createMemoryWindowStorage() {
       map.delete(key)
     },
     async keys(prefix = '') {
-      return [...map.keys()].filter(key => key.startsWith(prefix)).sort()
+      return [
+        ...map.keys(),
+      ].filter(key => key.startsWith(prefix)).sort()
     },
   }
 
@@ -90,7 +94,14 @@ function createProviderModule() {
             type: 'result',
             id: call.id,
             value: call.method === 'list-models'
-              ? [{ modelDriverId: DRIVER_ID, modelId: 'model_fixture', profileId: 'profile_fixture', name: 'Fixture model' }]
+              ? [
+                  {
+                    modelDriverId: DRIVER_ID,
+                    modelId: 'model_fixture',
+                    profileId: 'profile_fixture',
+                    name: 'Fixture model',
+                  },
+                ]
               : null,
           })
         },
@@ -98,17 +109,24 @@ function createProviderModule() {
     },
   }
 
-  return { module, started, resolutions, conflicts }
+  return {
+    module,
+    started,
+    resolutions,
+    conflicts,
+  }
 }
 
 const HOST_STATE: ModelDriverHostState = {
-  drivers: [{
-    driverId: DRIVER_ID,
-    name: 'Test Driver',
-    version: '0.1.0',
-    status: DriverStatus.ENABLED,
-    hasManager: true,
-  } satisfies DriverInfo],
+  drivers: [
+{
+  driverId: DRIVER_ID,
+  name: 'Test Driver',
+  version: '0.1.0',
+  status: DriverStatus.ENABLED,
+  hasManager: true,
+} satisfies DriverInfo,
+  ],
   rows: {},
   rowsUpdatedAt: {},
   rejections: [],
@@ -119,7 +137,12 @@ const HOST_STATE: ModelDriverHostState = {
 function ack(handled: boolean, nonce = 1): ContractResult<CueAck> {
   return {
     ok: true,
-    value: { nonce, modelDriverId: DRIVER_ID, handled, results: [] },
+    value: {
+      nonce,
+      modelDriverId: DRIVER_ID,
+      handled,
+      results: [],
+    },
   }
 }
 
@@ -188,27 +211,49 @@ function createFakeHost(options: {
     },
 
     async withdrawCues() {
-      return { ok: true, value: { kind: 'abort', count: 0, results: [] } as unknown as CueWithdrawalReport }
+      return {
+        ok: true,
+        value: { kind: 'abort', count: 0, results: [] } as unknown as CueWithdrawalReport,
+      }
     },
 
     async resolveEntrypoint(request) {
       const declared = options.entrypoints?.[request.kind]
       if (declared === null)
         return { ok: true, value: null }
-      if (declared !== undefined)
-        return { ok: true, value: { specifier: declared } }
+      if (declared !== undefined) {
+        return {
+          ok: true,
+          value: { specifier: declared },
+        }
+      }
 
       switch (request.kind) {
         case ModelDriverEntryKind.MOUNT:
-          return { ok: true, value: { specifier: MOUNT_SPECIFIER } }
+          return {
+            ok: true,
+            value: { specifier: MOUNT_SPECIFIER },
+          }
         case ModelDriverEntryKind.PANELS:
-          return { ok: true, value: { specifier: PANELS_SPECIFIER } }
+          return {
+            ok: true,
+            value: { specifier: PANELS_SPECIFIER },
+          }
         case ModelDriverEntryKind.PICKER:
-          return { ok: true, value: { specifier: PICKER_SPECIFIER } }
+          return {
+            ok: true,
+            value: { specifier: PICKER_SPECIFIER },
+          }
         case ModelDriverEntryKind.IMPORT:
-          return { ok: true, value: { specifier: IMPORT_SPECIFIER } }
+          return {
+            ok: true,
+            value: { specifier: IMPORT_SPECIFIER },
+          }
         default:
-          return { ok: true, value: { specifier: PROVIDER_SPECIFIER } }
+          return {
+            ok: true,
+            value: { specifier: PROVIDER_SPECIFIER },
+          }
       }
     },
 
@@ -233,13 +278,24 @@ function createFakeHost(options: {
     async submitCue(request) {
       calls.submitCue.push(request.envelope)
       nonces += 1
-      const settledImmediately = options.settleAtAccept ? ack(false, nonces) : undefined
-      const submitted: ModelDriverSubmitAck = { nonce: nonces, ...(settledImmediately ? { settledImmediately } : {}) }
+      const settledImmediately = options.settleAtAccept
+        ? ack(false, nonces)
+        : undefined
+      const submitted: ModelDriverSubmitAck = {
+        nonce: nonces,
+        ...(settledImmediately
+          ? { settledImmediately }
+          : {}),
+      }
 
       // A settlement that arrives while `submitCue` is still returning must be kept.
       if (options.settleOnPush) {
-        for (const handler of [...settledHandlers])
-          handler({ nonce: nonces, result: ack(true, nonces) })
+        for (const handler of [...settledHandlers]) {
+          handler({
+            nonce: nonces,
+            result: ack(true, nonces),
+          })
+        }
       }
 
       return { ok: true, value: submitted }
@@ -260,7 +316,10 @@ function createFakeHost(options: {
       const handlers = [...promptResolutionHandlers]
       for (const handler of handlers)
         handler(payload)
-      return { ok: true, value: { delivered: handlers.length } }
+      return {
+        ok: true,
+        value: { delivered: handlers.length },
+      }
     },
 
     onCueSettled(handler) {
@@ -288,8 +347,12 @@ function createFakeHost(options: {
     client,
     calls,
     settle(nonce: number, handled = true) {
-      for (const handler of [...settledHandlers])
-        handler({ nonce, result: ack(handled) })
+      for (const handler of [...settledHandlers]) {
+        handler({
+          nonce,
+          result: ack(handled),
+        })
+      }
     },
     openEntry(requestId: string) {
       for (const handler of [...openEntryHandlers])
@@ -313,15 +376,35 @@ async function createAdapter(options: Parameters<typeof createFakeHost>[0] = {},
   // The renderer entries a driver ships; the components are opaque because only the module matters.
   const mountComponent = { name: 'TestMount' }
   const pickerComponent = { name: 'TestPicker' }
-  const panels = [{ id: 'test-panel', label: 'Test panel', component: async () => ({ default: { name: 'TestPanel' } }) }]
+  const panels = [
+    {
+      id: 'test-panel',
+      label: 'Test panel',
+      component: async () => ({
+        default: { name: 'TestPanel' },
+      }),
+    },
+  ]
   const importEntry = {
-    probe: async () => ({ ok: true as const, value: { confidence: 1, parts: [], confirmImport: async () => ({ ok: true as const, value: { entries: [] } }) } }),
+    probe: async () => ({
+      ok: true as const,
+      value: {
+        confidence: 1,
+        parts: [],
+        confirmImport: async () => ({
+          ok: true as const,
+          value: { entries: [] },
+        }),
+      },
+    }),
   }
 
   const adapter = await createModelDriverAdapter({
     client: host.client,
     storage: memory.store,
-    ...(logger ? { logger } : {}),
+    ...(logger
+      ? { logger }
+      : {}),
     prompts: {
       async publish(publication) {
         memory.published.push(publication)
@@ -334,12 +417,18 @@ async function createAdapter(options: Parameters<typeof createFakeHost>[0] = {},
           return async () => driver.module
         if (kind === ModelDriverEntryKind.MOUNT && specifier === MOUNT_SPECIFIER)
           return async () => ({ default: mountComponent as never })
-        if (kind === ModelDriverEntryKind.PANELS && specifier === PANELS_SPECIFIER)
-          return async () => ({ declarations: () => panels as never })
+        if (kind === ModelDriverEntryKind.PANELS && specifier === PANELS_SPECIFIER) {
+          return async () => ({
+            declarations: () => panels as never,
+          })
+        }
         if (kind === ModelDriverEntryKind.PICKER && specifier === PICKER_SPECIFIER)
           return async () => ({ default: pickerComponent as never })
-        if (kind === ModelDriverEntryKind.IMPORT && specifier === IMPORT_SPECIFIER)
-          return async () => ({ createImportEntry: () => importEntry })
+        if (kind === ModelDriverEntryKind.IMPORT && specifier === IMPORT_SPECIFIER) {
+          return async () => ({
+            createImportEntry: () => importEntry,
+          })
+        }
         return undefined
       },
       specifiers: (kind) => {
@@ -353,12 +442,23 @@ async function createAdapter(options: Parameters<typeof createFakeHost>[0] = {},
       },
     },
   })
-  return { memory, host, adapter, driver, mountComponent, pickerComponent, panels, importEntry }
+  return {
+    memory,
+    host,
+    adapter,
+    driver,
+    mountComponent,
+    pickerComponent,
+    panels,
+    importEntry,
+  }
 }
 
 function envelope(): CueEnvelopeInput {
   return {
-    cues: [{ kind: CueKind.LOAD, modelId: 'model_fixture', profileId: 'profile_fixture' }],
+    cues: [
+      { kind: CueKind.LOAD, modelId: 'model_fixture', profileId: 'profile_fixture' },
+    ],
     source: CueSource.USER,
     override: true,
     target: { modelDriverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -383,8 +483,15 @@ describe('model driver adapter', () => {
     expect(firstProfile).toMatch(/^profile_/)
 
     // Synchronous, like the contract's authority: a commit is built in one step, never awaited for an id.
-    const modelIds = new Set([firstModel, adapter.mintModelId(), adapter.mintModelId()])
-    const profileIds = new Set([firstProfile, adapter.mintProfileId()])
+    const modelIds = new Set([
+      firstModel,
+      adapter.mintModelId(),
+      adapter.mintModelId(),
+    ])
+    const profileIds = new Set([
+      firstProfile,
+      adapter.mintProfileId(),
+    ])
     expect(modelIds.size).toBe(3)
     expect(profileIds.size).toBe(2)
     expect(firstModel === firstProfile).toBe(false)
@@ -396,7 +503,9 @@ describe('model driver adapter', () => {
     const registered = await adapter.registerMount({ driverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE })
 
     expect(registered).toEqual({ ok: true, mountId: 'mount_1' })
-    expect(host.calls.registerMount).toEqual([{ driverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE }])
+    expect(host.calls.registerMount).toEqual([
+      { driverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
+    ])
   })
 
   it('walks readiness and reports a refused step instead of claiming success', async () => {
@@ -420,7 +529,9 @@ describe('model driver adapter', () => {
 
     // The correlation value is the host's: the renderer never mints one.
     expect(receipt.value.nonce).toBe(1)
-    expect(host.calls.submitCue).toEqual([envelope()])
+    expect(host.calls.submitCue).toEqual([
+      envelope(),
+    ])
 
     host.settle(1)
     expect(await receipt.value.settled).toEqual(ack(true))
@@ -459,7 +570,9 @@ describe('model driver adapter', () => {
     host.openEntry('entry_1')
     await new Promise(resolve => setTimeout(resolve, 0))
 
-    expect(host.calls.entryResults).toEqual([{ requestId: 'entry_1' }])
+    expect(host.calls.entryResults).toEqual([
+      { requestId: 'entry_1' },
+    ])
     expect(adapter.entries().size).toBe(1)
     expect(driver.started).toHaveLength(1)
   })
@@ -475,7 +588,9 @@ describe('model driver adapter', () => {
       {
         type: 'result',
         id: 1,
-        value: [expect.objectContaining({ modelId: 'model_fixture', profileId: 'profile_fixture' })],
+        value: [
+          expect.objectContaining({ modelId: 'model_fixture', profileId: 'profile_fixture' }),
+        ],
       },
     ])
   })
@@ -502,7 +617,9 @@ describe('model driver adapter', () => {
     expect(await adapter.storageFor(DRIVER_ID).get('settings')).toEqual({ volume: 0.5 })
 
     // What the embedder gave the adapter is primitives: the composed path is the adapter's doing.
-    expect([...memory.map.keys()]).toEqual([`airi-driver.${DRIVER_ID}.settings`])
+    expect([
+      ...memory.map.keys(),
+    ]).toEqual([`airi-driver.${DRIVER_ID}.settings`])
   })
 
   it('hands a resolved publication back to the driver that owns it', async () => {
@@ -522,7 +639,9 @@ describe('model driver adapter', () => {
     host.promptResolution(DRIVER_ID, publication)
     await new Promise(resolve => setTimeout(resolve, 0))
 
-    expect(driver.resolutions).toEqual([{ driverId: DRIVER_ID, publication }])
+    expect(driver.resolutions).toEqual([
+      { driverId: DRIVER_ID, publication },
+    ])
 
     // A resolution for a driver this window does not run is dropped, not an error.
     host.promptResolution('ai.moeru.airi.test.adapter.absent', publication)
@@ -587,7 +706,9 @@ describe('model driver adapter', () => {
   })
 
   it('refuses an entry specifier this build cannot resolve as invalid-entrypoint', async () => {
-    const { adapter } = await createAdapter({ entrypoints: { [ModelDriverEntryKind.MOUNT]: UNKNOWN_SPECIFIER } })
+    const { adapter } = await createAdapter({
+      entrypoints: { [ModelDriverEntryKind.MOUNT]: UNKNOWN_SPECIFIER },
+    })
 
     const mount = await adapter.mountComponent({ driverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE })
     expect(mount.ok).toBe(false)
@@ -637,7 +758,12 @@ describe('model driver adapter', () => {
     expect(second).toHaveLength(0)
 
     await adapter.unregisterMount('mount_a')
-    adapter.pointer.dispatch('mount_a', { phase: RendererPointerPhase.MOVE, pointerId: 7, clientX: 130, clientY: 80 })
+    adapter.pointer.dispatch('mount_a', {
+      phase: RendererPointerPhase.MOVE,
+      pointerId: 7,
+      clientX: 130,
+      clientY: 80,
+    })
     expect(first).toHaveLength(1)
   })
 
@@ -738,10 +864,18 @@ describe('model driver adapter', () => {
   it('resolves an entrypoint through the host and does not decide for it', async () => {
     const { adapter } = await createAdapter()
 
-    const resolved = await adapter.resolveEntrypoint({ driverId: DRIVER_ID, kind: ModelDriverEntryKind.MOUNT, surface: SURFACE, purpose: PURPOSE })
+    const resolved = await adapter.resolveEntrypoint({
+      driverId: DRIVER_ID,
+      kind: ModelDriverEntryKind.MOUNT,
+      surface: SURFACE,
+      purpose: PURPOSE,
+    })
 
     // The manager chooses; this only carries the answer.
-    expect(resolved).toEqual({ ok: true, value: { specifier: MOUNT_SPECIFIER } })
+    expect(resolved).toEqual({
+      ok: true,
+      value: { specifier: MOUNT_SPECIFIER },
+    })
   })
 
   it('narrows a successful enable and passes a refusal through untouched', async () => {

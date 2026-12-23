@@ -93,13 +93,17 @@ watch(open, async (isOpen) => {
 
   try {
     const state = await props.adapter.hostState()
-    const allowed = props.driverIds ? new Set<string>(props.driverIds) : undefined
+    const allowed = props.driverIds
+      ? new Set<string>(props.driverIds)
+      : undefined
     drivers.value = state.drivers
       .filter(driver => driver.status === DriverStatus.ENABLED && (!allowed || allowed.has(driver.driverId)))
       .map(driver => ({ driverId: driver.driverId, name: driver.name }))
 
     const target = characterId.value
-    const bound = target ? readCardBinding(cardStore.getCard(target) ?? {}).binding?.driverId : undefined
+    const bound = target
+      ? readCardBinding(cardStore.getCard(target) ?? {}).binding?.driverId
+      : undefined
     driverId.value = drivers.value.find(driver => driver.driverId === bound)?.driverId ?? drivers.value[0]?.driverId
     if (!driverId.value)
       error.value = t('settings.pages.models.model-drivers.dialog.error.no-drivers')
@@ -121,7 +125,9 @@ function onNoPicker() {
 
 async function onSelect(selection: ModelSelection) {
   const target = characterId.value
-  const card = target ? cardStore.getCard(target) : undefined
+  const card = target
+    ? cardStore.getCard(target)
+    : undefined
   if (!target || !card || !driverId.value) {
     error.value = t('settings.pages.models.model-drivers.dialog.error.no-character')
     return
@@ -136,7 +142,9 @@ async function onSelect(selection: ModelSelection) {
       modelId: selection.modelId,
       profileId: selection.profileId,
     },
-    ...(promptService.value ? { service: promptService.value } : {}),
+    ...(promptService.value
+      ? { service: promptService.value }
+      : {}),
   })
   const written = await updateCard(target, { extensions: next.extensions })
   if (!written) {

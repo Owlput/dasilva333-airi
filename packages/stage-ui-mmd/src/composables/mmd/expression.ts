@@ -11,7 +11,9 @@ function lerp(start: number, end: number, t: number): number {
 }
 
 function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+  return t < 0.5
+    ? 4 * t * t * t
+    : 1 - (-2 * t + 2) ** 3 / 2
 }
 
 function clampIntensity(value: number): number {
@@ -19,7 +21,14 @@ function clampIntensity(value: number): number {
 }
 
 /** All emotion-related morph slots, so transitions can zero the untargeted ones. */
-const EXPRESSION_SLOTS: MorphSlot[] = ['smile', 'anger', 'sad', 'surprise', 'troubled', 'serious']
+const EXPRESSION_SLOTS: MorphSlot[] = [
+  'smile',
+  'anger',
+  'sad',
+  'surprise',
+  'troubled',
+  'serious',
+]
 
 /**
  * Emotion-driven facial morphs for MMD models.

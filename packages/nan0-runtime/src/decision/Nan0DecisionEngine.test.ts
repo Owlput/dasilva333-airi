@@ -50,7 +50,16 @@ function relationship(overrides: Partial<Nan0RelationshipContext['dimensions']> 
     actorId: 'kyo',
     status: 'bonded',
     interactionCount: 4,
-    dimensions: { familiarity: 0.5, trust: 0.5, attachment: 0.5, irritation: 0, suspicion: 0, respect: 0.5, importance: 0.5, ...overrides },
+    dimensions: {
+      familiarity: 0.5,
+      trust: 0.5,
+      attachment: 0.5,
+      irritation: 0,
+      suspicion: 0,
+      respect: 0.5,
+      importance: 0.5,
+      ...overrides,
+    },
     emotionalBalance: 0,
     activeGrievances: [],
     recentMoments: [],
@@ -119,11 +128,17 @@ describe('nan0DecisionEngine', () => {
   it('persists an allowed ACT intent without executing it', () => {
     const result = decide(thought({
       decision: 'ACT',
-      actionIntent: { type: 'test.noop', parameters: { safe: true } },
+      actionIntent: {
+        type: 'test.noop',
+        parameters: { safe: true },
+      },
     }), ['test.noop'])
     expect(result.finalDecision).toBe('ACT')
     expect(result.allowed).toBe(true)
-    expect(result.actionIntent).toEqual({ type: 'test.noop', parameters: { safe: true } })
+    expect(result.actionIntent).toEqual({
+      type: 'test.noop',
+      parameters: { safe: true },
+    })
   })
 
   it('turns an unavailable ACT into WAIT', () => {
@@ -178,7 +193,11 @@ describe('nan0DecisionEngine', () => {
   it('preserves a body expression as unsupported when no stage capability exists', () => {
     const result = decide(thought({
       decision: 'BODY_EXPRESSION',
-      bodyExpression: { kind: 'ears-tilt', parameters: { direction: 'left' }, provisional: false },
+      bodyExpression: {
+        kind: 'ears-tilt',
+        parameters: { direction: 'left' },
+        provisional: false,
+      },
     }))
     expect(result).toMatchObject({
       interpretationStatus: 'known',
@@ -191,13 +210,21 @@ describe('nan0DecisionEngine', () => {
   it('allows a final body expression without speech when the existing stage capability is present', () => {
     const result = decide(thought({
       decision: 'BODY_EXPRESSION',
-      bodyExpression: { kind: 'eyes-narrow', parameters: { intensity: 0.7 }, provisional: false },
+      bodyExpression: {
+        kind: 'eyes-narrow',
+        parameters: { intensity: 0.7 },
+        provisional: false,
+      },
     }), [], { canBodyExpress: true })
     expect(result).toMatchObject({
       interpretationStatus: 'known',
       finalDecision: 'BODY_EXPRESSION',
       allowed: true,
-      bodyExpression: { kind: 'eyes-narrow', parameters: { intensity: 0.7 }, provisional: false },
+      bodyExpression: {
+        kind: 'eyes-narrow',
+        parameters: { intensity: 0.7 },
+        provisional: false,
+      },
     })
     expect(outwardDirectiveForDecision(result)).toBe('')
   })
@@ -213,7 +240,10 @@ describe('nan0DecisionEngine', () => {
   it('never authorizes an unfamiliar executable proposal', () => {
     const result = decide(thought({
       decision: 'DEPLOY_UNKNOWN_TOOL',
-      actionIntent: { type: 'test.noop', parameters: { requested: true } },
+      actionIntent: {
+        type: 'test.noop',
+        parameters: { requested: true },
+      },
     }), ['test.noop'])
     expect(result).toMatchObject({
       originalProposal: 'DEPLOY_UNKNOWN_TOOL',
@@ -231,7 +261,9 @@ describe('nan0DecisionEngine', () => {
     const engaged = decide(thought({
       actorId: 'external:visitor',
       emotionalSnapshot: { offense: 0.8, irritation: 0.7, curiosity: 0.9 },
-    }), [], { relationship: relationship({ familiarity: 0.9, trust: 0.8 }) })
+    }), [], {
+      relationship: relationship({ familiarity: 0.9, trust: 0.8 }),
+    })
     expect(engaged.dynamicThreshold).toBeLessThan(neutral.dynamicThreshold!)
     expect(engaged.thresholdInputs).toMatchObject({
       'baseline': 0.35,
@@ -271,7 +303,9 @@ describe('nan0DecisionEngine', () => {
     expect(result).toMatchObject({
       finalDecision: 'SILENCE',
       override: { type: 'emotion.suspicious-refusal' },
-      metadata: { moodMismatch: { claimedMood: 'calm' } },
+      metadata: {
+        moodMismatch: { claimedMood: 'calm' },
+      },
     })
     expect(result.suppressionReason).toBeNull()
   })

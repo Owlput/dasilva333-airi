@@ -1,16 +1,46 @@
 <script setup lang="ts">
+import type {
+  AiriCardLike,
+  AiriCardStore,
+  BackgroundStore,
+  CloudflareStore,
+  DisplayModelsStore,
+  RemoteSyncFile,
+  SyncEngineStore,
+} from './host-types'
+
+import { errorMessageFrom } from '@moeru/std'
 import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
+
+interface RemoteModelLike {
+  id: string
+  name?: string
+  format: string
+  sizeBytes?: number
+}
+
+interface RemoteBackgroundLike {
+  id: string
+  characterId?: string | null
+  title?: string
+  sizeBytes?: number
+}
+
+interface RemoteAnimationLike {
+  id: string
+  name?: string
+}
 
 interface Props {
   showActions?: boolean
   actionLabel?: string
   /** Host-owned stores injected by the app's Pinia layer. */
-  syncStore: any
-  cloudflareStore: any
-  cardStore: any
-  backgroundStore: any
-  displayModelsStore: any
+  syncStore: SyncEngineStore
+  cloudflareStore: CloudflareStore
+  cardStore: AiriCardStore
+  backgroundStore: BackgroundStore
+  displayModelsStore: DisplayModelsStore
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -50,8 +80,8 @@ async function handleRestoreVaultAndRetry() {
       toast.error(res.error || 'No S3 credentials found in Cloudflare Edge Vault')
     }
   }
-  catch (e: any) {
-    toast.error(e?.message || 'Failed to restore credentials from Edge Vault')
+  catch (e: unknown) {
+    toast.error(errorMessageFrom(e) ?? 'Failed to restore credentials from Edge Vault')
   }
   finally {
     isRestoringVault.value = false
@@ -62,12 +92,12 @@ const selectiveSyncEnabled = computed<boolean>(() => syncStore.selectiveSyncEnab
 const selectiveCheckedIds = computed<string[]>(() => syncStore.selectiveCheckedIds)
 
 const searchCharQuery = ref('')
-const remoteCards = ref<Map<string, any>>(new Map())
-const remoteModels = ref<any[]>([])
-const remoteBgs = ref<any[]>([])
-const remoteVmds = ref<any[]>([])
-const remoteVrmas = ref<any[]>([])
-const remoteFilesList = ref<any[]>([])
+const remoteCards = ref<Map<string, AiriCardLike>>(new Map())
+const remoteModels = ref<RemoteModelLike[]>([])
+const remoteBgs = ref<RemoteBackgroundLike[]>([])
+const remoteVmds = ref<RemoteAnimationLike[]>([])
+const remoteVrmas = ref<RemoteAnimationLike[]>([])
+const remoteFilesList = ref<RemoteSyncFile[]>([])
 const isLoadingRemote = ref(false)
 const remoteLoadError = ref('')
 
@@ -78,6 +108,34 @@ interface TreeNode {
   checked: boolean
   required?: boolean
   children?: TreeNode[]
+}
+
+interface BackgroundTreeNode extends TreeNode {
+  totalSize: number
+}
+
+interface MergedBackground {
+  id: string
+  characterId?: string | null
+  title?: string
+  size: number
+  isRemote?: boolean
+  isLocal?: boolean
+}
+
+interface MergedModel {
+  id: string
+  name?: string
+  format: string
+  sizeBytes: number
+  isRemote?: boolean
+  isLocal?: boolean
+}
+
+interface MergedAnimation {
+  id: string
+  name?: string
+  sizeBytes: number
 }
 
 const syncTree = ref<TreeNode[]>([
@@ -142,26 +200,26 @@ async function fetchRemoteCatalogData() {
     }
     const res = await syncStore.fetchRemoteSyncManifestCatalog()
     if (res && res.success) {
-      const cardsMap = new Map()
+      const cardsMap = new Map<string, AiriCardLike>()
       if (Array.isArray(res.cards)) {
         for (const [id, card] of res.cards) {
-          cardsMap.set(id, card)
+          cardsMap.set(id, card as AiriCardLike)
         }
       }
       remoteCards.value = cardsMap
-      remoteModels.value = res.models || []
-      remoteBgs.value = res.backgrounds || []
-      remoteFilesList.value = res.remoteFiles || []
-      remoteVmds.value = (res as any).vmds || []
-      remoteVrmas.value = (res as any).vrmas || []
+      remoteModels.value = (res.models ?? []) as RemoteModelLike[]
+      remoteBgs.value = (res.backgrounds ?? []) as RemoteBackgroundLike[]
+      remoteFilesList.value = res.remoteFiles ?? []
+      remoteVmds.value = (res.vmds ?? []) as RemoteAnimationLike[]
+      remoteVrmas.value = (res.vrmas ?? []) as RemoteAnimationLike[]
     }
     else {
       remoteLoadError.value = res?.error || 'Failed to retrieve remote catalog.'
     }
   }
-  catch (e: any) {
+  catch (e: unknown) {
     console.error('Failed to fetch remote catalog:', e)
-    remoteLoadError.value = e.message || 'Network or connection error occurred.'
+    remoteLoadError.value = errorMessageFrom(e) ?? 'Network or connection error occurred.'
   }
   finally {
     isLoadingRemote.value = false
@@ -193,7 +251,7 @@ function updateSyncTree() {
     saveCheckedState(syncTree.value)
   }
 
-  const allCards = new Map<string, any>()
+  const allCards = new Map<string, AiriCardLike>()
   for (const [id, card] of remoteCards.value.entries()) {
     allCards.set(id, card)
   }
@@ -281,9 +339,9 @@ function updateSyncTree() {
   chatsNode.checked = chatChildren.some(c => c.checked)
 
   // 3. Backgrounds
-  const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
-  const allBgsMap = new Map<string, any>()
-  for (const bg of remoteBgs.value as any[]) {
+  const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
+  const allBgsMap = new Map<string, MergedBackground>()
+  for (const bg of remoteBgs.value) {
     allBgsMap.set(bg.id, {
       id: bg.id,
       characterId: bg.characterId,
@@ -292,7 +350,7 @@ function updateSyncTree() {
       isRemote: true,
     })
   }
-  for (const bg of localBgs as any[]) {
+  for (const bg of localBgs) {
     allBgsMap.set(bg.id, {
       id: bg.id,
       characterId: bg.characterId,
@@ -303,7 +361,7 @@ function updateSyncTree() {
   }
 
   const bgEntries = Array.from(allBgsMap.values())
-  const bgGroups: Record<string, { entries: any[], totalSize: number }> = {}
+  const bgGroups: Record<string, { entries: MergedBackground[], totalSize: number }> = {}
   for (const entry of bgEntries) {
     const charId = entry.characterId || 'shared'
     if (!bgGroups[charId]) {
@@ -313,7 +371,7 @@ function updateSyncTree() {
     bgGroups[charId].totalSize += entry.size
   }
 
-  const backgroundChildren: TreeNode[] = []
+  const backgroundChildren: BackgroundTreeNode[] = []
   for (const [charId, group] of Object.entries(bgGroups)) {
     let id = ''
     let label = ''
@@ -343,9 +401,9 @@ function updateSyncTree() {
       size: sizeStr,
       checked: checkedMap[id] || false,
       totalSize: group.totalSize,
-    } as any)
+    })
   }
-  backgroundChildren.sort((a: any, b: any) => b.totalSize - a.totalSize)
+  backgroundChildren.sort((a, b) => b.totalSize - a.totalSize)
 
   const backgroundsNode: TreeNode = {
     id: 'backgrounds',
@@ -358,9 +416,9 @@ function updateSyncTree() {
   }
 
   // 4. Display Models
-  const localModels = displayModelsStore.displayModels.filter((m: any) => m.type === 'file')
-  const allModelsMap = new Map<string, any>()
-  for (const m of remoteModels.value as any[]) {
+  const localModels = displayModelsStore.displayModels.filter(m => m.type === 'file')
+  const allModelsMap = new Map<string, MergedModel>()
+  for (const m of remoteModels.value) {
     allModelsMap.set(m.id, {
       id: m.id,
       name: m.name,
@@ -369,8 +427,8 @@ function updateSyncTree() {
       isRemote: true,
     })
   }
-  for (const m of localModels as any[]) {
-    const sizeBytes = (m as any).file?.size || 0
+  for (const m of localModels) {
+    const sizeBytes = m.file?.size || 0
     allModelsMap.set(m.id, {
       id: m.id,
       name: m.name,
@@ -410,7 +468,7 @@ function updateSyncTree() {
   }
 
   // Merge VMDs
-  const allVmdsMap = new Map<string, any>()
+  const allVmdsMap = new Map<string, MergedAnimation>()
   for (const m of remoteVmds.value) {
     const binPath = `assets/mmd/animations/${m.id}.bin`
     const remoteFile = remoteFilesList.value.find(rf => rf.relPath === binPath)
@@ -423,7 +481,7 @@ function updateSyncTree() {
   // NOTICE (redesign v24): local custom-MMD-motion merge removed with the detached store; remote manifests above stand.
 
   // Merge VRMAs
-  const allVrmasMap = new Map<string, any>()
+  const allVrmasMap = new Map<string, MergedAnimation>()
   for (const a of remoteVrmas.value) {
     const binPath = `assets/vrma/animations/${a.id}.bin`
     const remoteFile = remoteFilesList.value.find(rf => rf.relPath === binPath)
@@ -477,7 +535,7 @@ function updateSyncTree() {
 }
 
 const allCardsMap = computed(() => {
-  const cardsMap = new Map<string, any>()
+  const cardsMap = new Map<string, AiriCardLike>()
   for (const [id, card] of remoteCards.value.entries()) {
     cardsMap.set(id, card)
   }
@@ -500,12 +558,12 @@ watch(
 )
 
 const allModelsList = computed(() => {
-  const localModels = displayModelsStore.displayModels.filter((m: any) => m.type === 'file')
-  const allModelsMap = new Map<string, any>()
-  for (const m of remoteModels.value as any[]) {
+  const localModels = displayModelsStore.displayModels.filter(m => m.type === 'file')
+  const allModelsMap = new Map<string, { id: string, name?: string }>()
+  for (const m of remoteModels.value) {
     allModelsMap.set(m.id, m)
   }
-  for (const m of localModels as any[]) {
+  for (const m of localModels) {
     allModelsMap.set(m.id, m)
   }
   return Array.from(allModelsMap.values())
@@ -522,12 +580,12 @@ const searchMatchesMessage = computed(() => {
   if (foundEntry) {
     const [cardId, matchedCard] = foundEntry
 
-    const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
+    const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
     const allBgs = [
       ...remoteBgs.value,
       ...localBgs,
     ]
-    const charBgs = allBgs.filter((e: any) => e.characterId === cardId)
+    const charBgs = allBgs.filter(e => e.characterId === cardId)
 
     const referencedModelIds = new Set<string>()
     const defaultModelId = matchedCard.extensions?.airi?.modules?.displayModelId
@@ -535,18 +593,18 @@ const searchMatchesMessage = computed(() => {
       referencedModelIds.add(defaultModelId)
 
     const visualAssets = matchedCard.extensions?.airi?.visual_assets || {}
-    for (const asset of Object.values(visualAssets) as any[]) {
+    for (const asset of Object.values(visualAssets)) {
       if (asset.manifestation?.modelId) {
         referencedModelIds.add(asset.manifestation.modelId)
       }
     }
 
-    const localModels = displayModelsStore.displayModels.filter((m: any) => m.type === 'file')
+    const localModels = displayModelsStore.displayModels.filter(m => m.type === 'file')
     const allModels = [
       ...remoteModels.value,
       ...localModels,
     ]
-    const matchedModels = allModels.filter((m: any) => referencedModelIds.has(m.id))
+    const matchedModels = allModels.filter(m => referencedModelIds.has(m.id))
 
     return `Found: ${matchedCard.name} (${charBgs.length} Backgrounds, ${matchedModels.length} Models)`
   }
@@ -584,12 +642,12 @@ function handleSelectRelated() {
       targetIds.add(`model-${defaultModelId}`)
     const defaultBgId = matchedCard.extensions?.airi?.modules?.activeBackgroundId
     if (defaultBgId) {
-      const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
+      const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
       const allBgs = [
         ...remoteBgs.value,
         ...localBgs,
       ]
-      const bgEntry = allBgs.find((e: any) => e.id === defaultBgId)
+      const bgEntry = allBgs.find(e => e.id === defaultBgId)
       if (bgEntry) {
         const charId = bgEntry.characterId || 'shared'
         targetIds.add(charId === 'shared'
@@ -599,17 +657,17 @@ function handleSelectRelated() {
     }
 
     const visualAssets = matchedCard.extensions?.airi?.visual_assets || {}
-    for (const asset of Object.values(visualAssets) as any[]) {
+    for (const asset of Object.values(visualAssets)) {
       if (asset.manifestation?.modelId) {
         targetIds.add(`model-${asset.manifestation.modelId}`)
       }
       if (asset.manifestation?.backgroundId) {
-        const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
+        const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
         const allBgs = [
           ...remoteBgs.value,
           ...localBgs,
         ]
-        const bgEntry = allBgs.find((e: any) => e.id === asset.manifestation.backgroundId)
+        const bgEntry = allBgs.find(e => e.id === asset.manifestation?.backgroundId)
         if (bgEntry) {
           const charId = bgEntry.characterId || 'shared'
           targetIds.add(charId === 'shared'
@@ -676,12 +734,12 @@ function selectRelatedAssetsForCard(cardId: string) {
 
   const defaultBgId = card.extensions?.airi?.modules?.activeBackgroundId
   if (defaultBgId) {
-    const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
+    const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
     const allBgs = [
       ...remoteBgs.value,
       ...localBgs,
     ]
-    const bgEntry = allBgs.find((e: any) => e.id === defaultBgId)
+    const bgEntry = allBgs.find(e => e.id === defaultBgId)
     if (bgEntry) {
       const charId = bgEntry.characterId || 'shared'
       targetIds.add(charId === 'shared'
@@ -691,17 +749,17 @@ function selectRelatedAssetsForCard(cardId: string) {
   }
 
   const visualAssets = card.extensions?.airi?.visual_assets || {}
-  for (const asset of Object.values(visualAssets) as any[]) {
+  for (const asset of Object.values(visualAssets)) {
     if (asset.manifestation?.modelId) {
       targetIds.add(`model-${asset.manifestation.modelId}`)
     }
     if (asset.manifestation?.backgroundId) {
-      const localBgs = Array.from(backgroundStore.entries.values()).filter((e: any) => e.type !== 'builtin')
+      const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
       const allBgs = [
         ...remoteBgs.value,
         ...localBgs,
       ]
-      const bgEntry = allBgs.find((e: any) => e.id === asset.manifestation.backgroundId)
+      const bgEntry = allBgs.find(e => e.id === asset.manifestation?.backgroundId)
       if (bgEntry) {
         const charId = bgEntry.characterId || 'shared'
         targetIds.add(charId === 'shared'

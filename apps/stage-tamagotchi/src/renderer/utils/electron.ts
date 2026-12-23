@@ -1,10 +1,8 @@
-import type { IpcRenderer } from 'electron'
-
 /**
  * Safely retrieves the Electron IPC renderer if available.
  * Returns a no-op mock in browser-only environments to prevent crashes.
  */
-export function getIpcRenderer(): any {
+export function getIpcRenderer(): unknown {
   if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
     return window.electron.ipcRenderer
   }
@@ -36,7 +34,7 @@ export function getIpcRenderer(): any {
     prependListener: noopListeners,
     prependOnceListener: noopListeners,
     rawListeners: () => [],
-  } as unknown as IpcRenderer
+  }
 }
 
 /**

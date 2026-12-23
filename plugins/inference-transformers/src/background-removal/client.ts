@@ -96,7 +96,7 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
       const device = await host.runExclusive(async () => {
         throwIfAborted(options?.signal)
         host.setPhase('loading')
-        updateInferenceStatus(MODEL_NAMES.BG_REMOVAL, { state: 'downloading', device: requestedDevice as any })
+        updateInferenceStatus(MODEL_NAMES.BG_REMOVAL, { state: 'downloading', device: requestedDevice })
 
         return host.runOnGpu(MODEL_NAMES.BG_REMOVAL, GPU_PRIORITY.BG_REMOVAL_LOAD, options?.signal, async ({ crashSignal }) => {
           throwIfAborted(options?.signal)
@@ -104,7 +104,12 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
 
           const stream = rpc.load(
             { device: requestedDevice },
-            { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_TIMEOUT), crashSignal]) },
+            {
+              signal: AbortSignal.any([
+                signalWithTimeout(options?.signal, LOAD_TIMEOUT),
+                crashSignal,
+              ]),
+            },
           )
 
           let info
@@ -114,8 +119,11 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
               options?.onProgress?.(progress)
             }).catch((error) => {
               // Normalize caller-driven aborts so the outer catch reports CANCELLED.
-              if (options?.signal?.aborted)
-                throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+              if (options?.signal?.aborted) {
+                throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                  ? options.signal.reason
+                  : undefined)
+              }
               throw error
             })
           }
@@ -128,20 +136,32 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
           host.allocate(MODEL_NAMES.BG_REMOVAL, MODEL_VRAM_ESTIMATES[MODEL_NAMES.BG_REMOVAL] ?? 25 * 1024 * 1024)
 
           host.setPhase('ready')
-          updateInferenceStatus(MODEL_NAMES.BG_REMOVAL, { state: 'ready', device: info.device as any })
+          updateInferenceStatus(MODEL_NAMES.BG_REMOVAL, { state: 'ready', device: info.device })
           host.recordSuccess()
           return info.device
         })
       })
 
-      return { ok: true, value: { model: BACKGROUND_REMOVAL_MODEL_ID, details: { device } } }
+      return {
+        ok: true,
+        value: {
+          model: BACKGROUND_REMOVAL_MODEL_ID,
+          details: { device },
+        },
+      }
     }
     catch (error) {
       // Don't route cancellation through handleWorkerError — it is not a worker
       // failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -171,7 +191,13 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
           // slot frees immediately; see {@link GpuWorkerHost.runOnGpu}.
           result = await host.runOnGpu(MODEL_NAMES.BG_REMOVAL, GPU_PRIORITY.BG_REMOVAL_PROCESS, options?.signal, ({ crashSignal }) => host.rpc!.process(
             { imageData: pixelsCopy, width: imageData.width, height: imageData.height },
-            { signal: AbortSignal.any([signalWithTimeout(options?.signal, PROCESS_TIMEOUT), crashSignal]), transfer: [pixelsCopy.buffer] },
+            {
+              signal: AbortSignal.any([
+                signalWithTimeout(options?.signal, PROCESS_TIMEOUT),
+                crashSignal,
+              ]),
+              transfer: [pixelsCopy.buffer],
+            },
           ))
         }
         catch (error) {
@@ -181,7 +207,9 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
           // the catch below -> host.handleWorkerError.
           if (options?.signal?.aborted) {
             host.setPhase('ready')
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
           }
           throw error
         }
@@ -207,9 +235,15 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
       // notReadyError and caller cancellation are request-level and must not tear
       // the worker down or trigger restart logic — mirrors activate's guard above.
       const requestLevel = error === notReadyError || (error as Error)?.name === 'AbortError'
-      if (!requestLevel)
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'inference') }
+      if (!requestLevel) {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'inference'),
+      }
     }
   }
 
@@ -218,7 +252,11 @@ export function createBackgroundRemovalProvider(): BackgroundRemovalProvider {
     activate,
     invoke: unary<'image', ImageData, ImageData>(removeBackground),
     terminate: host.terminate,
-    get state() { return host.phase === 'busy' ? 'processing' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'processing'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

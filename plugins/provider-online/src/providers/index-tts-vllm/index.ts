@@ -20,11 +20,15 @@ const indexTtsFields = {
 } satisfies ProviderFormFields<IndexTtsConfig>
 
 function resolveBaseUrl(config: IndexTtsConfig): string {
-  return typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
+  return typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
 }
 
 function resolveModel(config: IndexTtsConfig): string {
-  return typeof config.model === 'string' && config.model.trim() ? config.model.trim() : defaultModel
+  return typeof config.model === 'string' && config.model.trim()
+    ? config.model.trim()
+    : defaultModel
 }
 
 export const providerIndexTtsVllm = defineProvider<IndexTtsConfig>({
@@ -72,7 +76,10 @@ export const providerIndexTtsVllm = defineProvider<IndexTtsConfig>({
         id: voice,
         name: voice,
         provider: 'index-tts-vllm',
-        languages: [{ code: 'cn', title: 'Chinese' }, { code: 'en', title: 'English' }],
+        languages: [
+          { code: 'cn', title: 'Chinese' },
+          { code: 'en', title: 'English' },
+        ],
       }))
     },
   },
@@ -81,55 +88,87 @@ export const providerIndexTtsVllm = defineProvider<IndexTtsConfig>({
   // the probe is the only thing that can tell the user the server is not running.
   validationRequiredWhen: () => true,
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'index-tts-vllm:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: (config) => {
-        const baseUrl = resolveBaseUrl(config as IndexTtsConfig)
-        const errors: Array<{ error: unknown }> = []
+    validateConfig: [
+      ({ t }) => ({
+        id: 'index-tts-vllm:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: (config) => {
+          const baseUrl = resolveBaseUrl(config as IndexTtsConfig)
+          const errors: Array<{ error: unknown }> = []
 
-        try {
-          const parsed = new URL(baseUrl)
-          if (!parsed.host)
-            errors.push({ error: new Error('Base URL is not absolute. Check your input.') })
-        }
-        catch {
-          errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
-        }
-
-        return {
-          errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
-          reasonKey: '',
-          valid: errors.length === 0,
-        }
-      },
-    })],
-    validateProvider: [({ t }) => ({
-      id: 'index-tts-vllm:check-connectivity',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-connectivity.title'),
-      validator: async (config) => {
-        const baseUrl = resolveBaseUrl(config as IndexTtsConfig)
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 5000)
-
-        try {
-          const response = await fetch(`${baseUrl}audio/voices`, { signal: controller.signal })
-          if (!response.ok) {
-            const reason = `IndexTTS unreachable: HTTP ${response.status} ${response.statusText}`
-            return { errors: [{ error: new Error(reason) }], reason, reasonKey: '', valid: false }
+          try {
+            const parsed = new URL(baseUrl)
+            if (!parsed.host) {
+              errors.push({
+                error: new Error('Base URL is not absolute. Check your input.'),
+              })
+            }
           }
-        }
-        catch (error) {
-          const reason = `IndexTTS connection failed: ${String(error)}`
-          return { errors: [{ error }], reason, reasonKey: '', valid: false }
-        }
-        finally {
-          clearTimeout(timeout)
-        }
+          catch {
+            errors.push({
+              error: new Error('Base URL is invalid. It must be an absolute URL.'),
+            })
+          }
 
-        return { errors: [], reason: '', reasonKey: '', valid: true }
-      },
-    })],
+          return {
+            errors,
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
+            reasonKey: '',
+            valid: errors.length === 0,
+          }
+        },
+      }),
+    ],
+    validateProvider: [
+      ({ t }) => ({
+        id: 'index-tts-vllm:check-connectivity',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-connectivity.title'),
+        validator: async (config) => {
+          const baseUrl = resolveBaseUrl(config as IndexTtsConfig)
+          const controller = new AbortController()
+          const timeout = setTimeout(() => controller.abort(), 5000)
+
+          try {
+            const response = await fetch(`${baseUrl}audio/voices`, { signal: controller.signal })
+            if (!response.ok) {
+              const reason = `IndexTTS unreachable: HTTP ${response.status} ${response.statusText}`
+              return {
+                errors: [
+                  {
+                    error: new Error(reason),
+                  },
+                ],
+                reason,
+                reasonKey: '',
+                valid: false,
+              }
+            }
+          }
+          catch (error) {
+            const reason = `IndexTTS connection failed: ${String(error)}`
+            return {
+              errors: [
+                { error },
+              ],
+              reason,
+              reasonKey: '',
+              valid: false,
+            }
+          }
+          finally {
+            clearTimeout(timeout)
+          }
+
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
+        },
+      }),
+    ],
   },
 })

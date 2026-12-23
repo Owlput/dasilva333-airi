@@ -66,20 +66,34 @@ export const useChatStreamStore = defineStore('chat-stream', () => {
         existsById,
         existsByContent,
         willPush: !exists,
-        contentPreview: typeof streamingMessage.value.content === 'string' ? streamingMessage.value.content.slice(0, 60) : '',
+        contentPreview: typeof streamingMessage.value.content === 'string'
+          ? streamingMessage.value.content.slice(0, 60)
+          : '',
       })
 
       if (!exists) {
         sessionMessagesForSend.push(streamingMessage.value)
       }
     }
-    streamingMessage.value = { role: 'assistant', content: '', slices: [], tool_results: [], categorization: { speech: '', reasoning: '' } }
+    streamingMessage.value = {
+      role: 'assistant',
+      content: '',
+      slices: [],
+      tool_results: [],
+      categorization: { speech: '', reasoning: '' },
+    }
     if (fullText)
       streamingMessage.value.content = fullText
   }
 
   function resetStream() {
-    streamingMessage.value = { role: 'assistant', content: '', slices: [], tool_results: [], categorization: { speech: '', reasoning: '' } }
+    streamingMessage.value = {
+      role: 'assistant',
+      content: '',
+      slices: [],
+      tool_results: [],
+      categorization: { speech: '', reasoning: '' },
+    }
   }
 
   // Single teardown ledger (Strategy E — exactly ONE dispose per module):

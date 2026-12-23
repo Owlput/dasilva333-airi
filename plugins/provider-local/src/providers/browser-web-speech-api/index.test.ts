@@ -93,7 +93,13 @@ describe('providerBrowserWebSpeechAPI', () => {
 
   it('keeps the catalogue metadata the app derives the transcription category from', () => {
     expect(providerBrowserWebSpeechAPI.id).toBe('browser-web-speech-api')
-    expect(providerBrowserWebSpeechAPI.tasks).toEqual(['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt', 'streaming-transcription'])
+    expect(providerBrowserWebSpeechAPI.tasks).toEqual([
+      'speech-to-text',
+      'automatic-speech-recognition',
+      'asr',
+      'stt',
+      'streaming-transcription',
+    ])
     expect(providerBrowserWebSpeechAPI.requiresCredentials).toBe(false)
     expect(providerBrowserWebSpeechAPI.nameLocalize({ t: mockT })).toBe('settings.pages.providers.provider.browser-web-speech-api.title')
     expect(providerBrowserWebSpeechAPI.descriptionLocalize({ t: mockT })).toBe('settings.pages.providers.provider.browser-web-speech-api.description')

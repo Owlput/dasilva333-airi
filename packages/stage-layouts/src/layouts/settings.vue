@@ -46,7 +46,9 @@ const isWidescreen = useMediaQuery('(min-width: 1024px)')
  */
 const sidebar = computed(() => resolveSettingsSidebar(route.meta.sidebar))
 const hasSidebar = computed(() => sidebar.value.kind !== 'none')
-const sidebarComponent = computed(() => sidebar.value.kind === 'component' ? sidebar.value.component : undefined)
+const sidebarComponent = computed(() => sidebar.value.kind === 'component'
+  ? sidebar.value.component
+  : undefined)
 
 const topology = computed(() => {
   return buildSettingsCatalogTopology(providersStore.allProvidersMetadata)

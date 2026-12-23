@@ -50,7 +50,7 @@ export type Nan0JevSystemOneAnswers = Nan0SystemOneResponse['answers']
 
 export type Nan0SystemOneProvider = (
   state: string | object,
-  questions: Record<string, any>,
+  questions: Record<string, unknown>,
   model?: string,
 ) => Promise<Nan0SystemOneResponse>
 

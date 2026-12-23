@@ -116,25 +116,25 @@ export function analyzeCaptionSentence(text: string): AnalyzedSentenceEffects {
   // 2. Keyword / Phrase Matches (Evaluated with respect to Tier 1 bracket token precedence)
   const lower = cleanText.toLowerCase()
 
-  if (/\b(love|cute|darling|sweetheart|like you)\b/i.test(lower)) {
+  if (/\b(?:love|cute|darling|sweetheart|like you)\b/i.test(lower)) {
     if (!res.ambient)
       res.ambient = 'hearts'
     if (res.tailStyle === 'pointer')
       res.tailStyle = 'heart-curl'
   }
-  else if (/\b(thanks|thank you|pretty|beautiful|amazing|star|sparkle)\b/i.test(lower)) {
+  else if (/\b(?:thanks|thank you|pretty|beautiful|amazing|star|sparkle)\b/i.test(lower)) {
     if (!res.rim)
       res.rim = 'flower-bloom'
     if (!res.ambient)
       res.ambient = 'stars'
   }
-  else if (/\b(sorry|miss you|cry|lonely|sniff|alone)\b/i.test(lower)) {
+  else if (/\b(?:sorry|miss you|cry|lonely|sniff|alone)\b/i.test(lower)) {
     if (!res.ambient)
       res.ambient = 'rain'
     if (res.tailStyle === 'pointer')
       res.tailStyle = 'droop'
   }
-  else if (/\b(angry|hmph|grr|annoyed|shut up)\b/i.test(lower)) {
+  else if (/\b(?:angry|hmph|grr|annoyed|shut up)\b/i.test(lower)) {
     if (res.bodyStyle === 'standard-rounded')
       res.bodyStyle = 'jagged-starburst'
     if (res.tailStyle === 'pointer')
@@ -144,13 +144,13 @@ export function analyzeCaptionSentence(text: string): AnalyzedSentenceEffects {
     if (!res.motion)
       res.motion = 'shake'
   }
-  else if (/\b(mine|jealous|belong to me|forever)\b/i.test(lower)) {
+  else if (/\b(?:mine|jealous|belong to me|forever)\b/i.test(lower)) {
     if (!res.ambient)
       res.ambient = 'vignette'
     if (!res.rim)
       res.rim = 'heartbeat-pulse'
   }
-  else if (/\b(scared|eek|creepy|cold)\b/i.test(lower)) {
+  else if (/\b(?:scared|eek|creepy|cold)\b/i.test(lower)) {
     if (!res.ambient)
       res.ambient = 'fireflies'
     if (!res.motion)
@@ -158,15 +158,15 @@ export function analyzeCaptionSentence(text: string): AnalyzedSentenceEffects {
     if (!res.rim)
       res.rim = 'frost-rim'
   }
-  else if (/\b(meow|nya|purr)\b/i.test(lower)) {
+  else if (/\b(?:meow|nya|purr)\b/i.test(lower)) {
     if (res.tailStyle === 'pointer')
       res.tailStyle = 'wagging'
   }
-  else if (/\b(code|system|analyze|data|diagnostic)\b/i.test(lower)) {
+  else if (/\b(?:code|system|analyze|data|diagnostic)\b/i.test(lower)) {
     if (!res.ambient)
       res.ambient = 'scanline'
   }
-  else if (/\b(cozy|warm|relax|goodnight|sleepy|yawn)\b/i.test(lower)) {
+  else if (/\b(?:cozy|warm|relax|goodnight|sleepy|yawn)\b/i.test(lower)) {
     if (!res.ambient)
       res.ambient = 'sunbeam'
     if (!res.motion)
@@ -241,7 +241,9 @@ export function subChunkText(fullText: string, maxChars = 80): string[] {
 
   for (const clause of rawClauses) {
     if ((currentChunk + (currentChunk ? ' ' : '') + clause).length <= maxChars) {
-      currentChunk = currentChunk ? `${currentChunk} ${clause}` : clause
+      currentChunk = currentChunk
+        ? `${currentChunk} ${clause}`
+        : clause
     }
     else {
       if (currentChunk) {
@@ -254,7 +256,9 @@ export function subChunkText(fullText: string, maxChars = 80): string[] {
         const words = clause.split(/\s+/)
         for (const word of words) {
           if ((currentChunk + (currentChunk ? ' ' : '') + word).length <= maxChars) {
-            currentChunk = currentChunk ? `${currentChunk} ${word}` : word
+            currentChunk = currentChunk
+              ? `${currentChunk} ${word}`
+              : word
           }
           else {
             if (currentChunk)
@@ -273,5 +277,7 @@ export function subChunkText(fullText: string, maxChars = 80): string[] {
     subChunks.push(currentChunk)
   }
 
-  return subChunks.length > 0 ? subChunks : [trimmed]
+  return subChunks.length > 0
+    ? subChunks
+    : [trimmed]
 }

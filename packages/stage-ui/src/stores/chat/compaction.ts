@@ -1,3 +1,7 @@
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
+import type { ChatHistoryItem } from '../../types/chat'
+
 import { debug, estimateTokens } from '@proj-airi/stage-shared'
 import { defineStore, storeToRefs } from 'pinia'
 import { toast } from 'vue-sonner'
@@ -8,12 +12,10 @@ import { useConsciousnessStore } from '../modules/consciousness'
 import { useProvidersStore } from '../providers'
 import { useChatSessionStore } from './session-store'
 
-// Strategy C (HMR Async Epoch Guard): module-scope epoch bumped by the single
-// dispose ledger at the bottom of this module. executeCompaction performs
-// archive-session creation, per-bucket LLM distillations, STMM persists, and a
-// session-timeline rewrite across many awaits — a superseded generation must
-// abort before any of those writes land on live state. See
-// docs/project-hmr-resilience-architecture.md Strategies C & E.
+// Strategy C (HMR Async Epoch Guard): this epoch is bumped by the dispose ledger at the
+// bottom of the module. Compaction spans archive creation, LLM distillations, STMM
+// persists, and timeline writes; a superseded generation must abort before any write
+// reaches live state. See docs/project-hmr-resilience-architecture.md.
 let compactionEpoch = 0
 
 export const useCompactionStore = defineStore('chat-compaction', () => {
@@ -28,7 +30,7 @@ export const useCompactionStore = defineStore('chat-compaction', () => {
   /**
    * Estimates total token count for a list of messages.
    */
-  function estimateMessageListTokens(messages: any[]): number {
+  function estimateMessageListTokens(messages: ChatHistoryItem[]): number {
     return messages.reduce((sum, msg) => {
       let text = ''
       if (typeof msg.content === 'string') {
@@ -36,8 +38,9 @@ export const useCompactionStore = defineStore('chat-compaction', () => {
       }
       else if (Array.isArray(msg.content)) {
         text = msg.content
-          .filter((part: any) => part && typeof part === 'object' && part.type === 'text')
-          .map((part: any) => part.text)
+          .filter((part): part is { type: 'text', text: string } =>
+            part && typeof part === 'object' && 'type' in part && part.type === 'text' && 'text' in part && typeof part.text === 'string')
+          .map(part => part.text)
           .join('\n')
       }
       return sum + estimateTokens(text || '')
@@ -132,7 +135,10 @@ export const useCompactionStore = defineStore('chat-compaction', () => {
       const toPreserve = chatMessagesOnly.slice(-keepTurns)
       const toCompact = chatMessagesOnly.slice(0, chatMessagesOnly.length - keepTurns)
 
-      const finalMessages = [...systemMessages, ...toPreserve]
+      const finalMessages = [
+        ...systemMessages,
+        ...toPreserve,
+      ]
 
       // 3. Apply distillation if requested
       if (strategy === 'distill') {
@@ -141,7 +147,7 @@ export const useCompactionStore = defineStore('chat-compaction', () => {
 
         const providerId = card.extensions?.airi?.modules?.consciousness?.provider || consciousnessStore.activeProvider
         const modelId = card.extensions?.airi?.modules?.consciousness?.model || consciousnessStore.activeModel
-        const provider = await providersStore.getProviderInstance<any>(providerId!)
+        const provider = await providersStore.getProviderInstance<ChatProvider>(providerId!)
 
         if (isStale()) {
           debug('[Compaction] Aborting orphaned compaction after HMR reload (post-provider).')
@@ -159,11 +165,15 @@ export const useCompactionStore = defineStore('chat-compaction', () => {
             if (!msg.createdAt || (msg.role !== 'user' && msg.role !== 'assistant'))
               continue
 
-            const text = typeof msg.content === 'string' ? msg.content : ''
+            const text = typeof msg.content === 'string'
+              ? msg.content
+              : ''
             if (!text.trim())
               continue
 
-            const roleLabel = msg.role === 'user' ? 'User' : card.name
+            const roleLabel = msg.role === 'user'
+              ? 'User'
+              : card.name
             const dateKey = new Date(msg.createdAt).toISOString().split('T')[0]
 
             const bucket = buckets.get(dateKey) ?? {
@@ -179,7 +189,9 @@ export const useCompactionStore = defineStore('chat-compaction', () => {
           }
 
           // Distill each bucket as an STMM block inside our configured windowSize
-          const sortedDates = [...buckets.keys()].sort().slice(-windowSize)
+          const sortedDates = [
+            ...buckets.keys(),
+          ].sort().slice(-windowSize)
           const newBlocks = []
 
           for (const dateKey of sortedDates) {

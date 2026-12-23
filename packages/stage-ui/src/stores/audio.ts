@@ -73,9 +73,9 @@ export const useAudioContext = defineStore('audio-context', () => {
   async function setSinkId(sinkId: string) {
     if (!audioContext.value)
       return
-    if ('setSinkId' in audioContext.value && typeof (audioContext.value as any).setSinkId === 'function') {
+    if ('setSinkId' in audioContext.value && typeof (audioContext.value as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> }).setSinkId === 'function') {
       try {
-        await (audioContext.value as any).setSinkId(sinkId || '')
+        await (audioContext.value as AudioContext & { setSinkId: (sinkId: string) => Promise<void> }).setSinkId(sinkId || '')
       }
       catch (error) {
         console.warn('[AudioContext] Failed to set sinkId:', error)

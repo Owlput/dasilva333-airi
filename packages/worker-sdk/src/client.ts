@@ -221,7 +221,9 @@ export function createWorkerClient<C extends WorkerContract>(
 
   /** The current report, only when the worker is actually primed. */
   function primedReport(): PrimeResult | null {
-    return state === 'ready' ? capabilities : null
+    return state === 'ready'
+      ? capabilities
+      : null
   }
 
   async function ready(): Promise<PrimeResult> {
@@ -331,7 +333,7 @@ export function createWorkerClient<C extends WorkerContract>(
     },
   }
 
-  return client as unknown as WorkerClient<C>
+  return client as WorkerClient<C>
 }
 
 /** Validate the handshake answer, converting a malformed one into a fault. */

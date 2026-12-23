@@ -1,6 +1,9 @@
 import type { RehypeShikiOptions } from '@shikijs/rehype'
+import type { Root as HastRoot } from 'hast'
+import type { Root as MdastRoot } from 'mdast'
 import type { BundledLanguage } from 'shiki'
 import type { Processor } from 'unified'
+import type { VFile } from 'vfile'
 
 import rehypeShiki from '@shikijs/rehype'
 import rehypeKatex from 'rehype-katex'
@@ -14,7 +17,7 @@ import { defaultPerfTracer } from '@proj-airi/stage-shared'
 import { unified } from 'unified'
 
 // Define a specific, compatible type for our processor to ensure type safety.
-type MarkdownProcessor = Processor<any, any, any, any, string>
+type MarkdownProcessor = Processor<MdastRoot, MdastRoot, HastRoot, HastRoot, string>
 
 const processorCache = new Map<string, Promise<MarkdownProcessor>>()
 const langRegex = /```(.{2,})\s/g
@@ -32,9 +35,11 @@ function extractLangs(markdown: string): BundledLanguage[] {
 
 function measuredKatex(options?: Parameters<typeof rehypeKatex>[0]) {
   const transform = rehypeKatex(options)
-  return (tree: any, file: any) => {
+  return (tree: HastRoot, file: VFile) => {
     const start = performance.now()
-    const length = typeof file?.value === 'string' ? file.value.length : undefined
+    const length = typeof file?.value === 'string'
+      ? file.value.length
+      : undefined
     try {
       return transform(tree, file)
     }

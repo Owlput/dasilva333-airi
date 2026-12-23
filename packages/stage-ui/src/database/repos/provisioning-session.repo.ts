@@ -3,10 +3,10 @@ import { storage } from '../storage'
 export interface ProvisioningSession {
   characterId: string
   phase: 'idle' | 'aggregating' | 'chunking' | 'synthesizing' | 'distill_pass_1' | 'distill_pass_2' | 'success'
-  chunkSummaries: any[]
-  baseArchive?: Record<string, any>
+  chunkSummaries: unknown[]
+  baseArchive?: Record<string, unknown>
   baseContent?: string
-  distillPass1Pack?: Record<string, any>
+  distillPass1Pack?: Record<string, unknown>
   sourceDocCount: number
   totalChunks: number
   completedChunks: number

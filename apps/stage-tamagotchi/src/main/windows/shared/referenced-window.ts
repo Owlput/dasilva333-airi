@@ -56,7 +56,12 @@ export function createReferencedWindowManager<Payload extends RequestWindowPaylo
       windows.delete(id)
     })
 
-    await setupBaseWindowElectronInvokes({ context, window: win, i18n: params.i18n, serverChannel: params.serverChannel })
+    await setupBaseWindowElectronInvokes({
+      context,
+      window: win,
+      i18n: params.i18n,
+      serverChannel: params.serverChannel,
+    })
 
     win.on('closed', () => windows.delete(id))
 
@@ -84,7 +89,12 @@ export function createReferencedWindowManager<Payload extends RequestWindowPaylo
       throw wrapped
     }
 
-    return { id, window: ctx.window, context: ctx.context, eventa: params.eventa }
+    return {
+      id,
+      window: ctx.window,
+      context: ctx.context,
+      eventa: params.eventa,
+    }
   }
 
   function close(id: string) {

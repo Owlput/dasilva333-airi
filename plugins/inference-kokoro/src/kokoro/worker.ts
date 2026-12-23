@@ -57,7 +57,7 @@ defineStreamInvokeHandler(context, kokoroLoadEvent, toStreamHandler<LoadModelReq
   const quantization = dtype ?? 'fp32'
 
   if (hfToken) {
-    (env as any).fetch = (url: RequestInfo | URL, fetchOptions?: RequestInit) => {
+    env.fetch = (url: string | URL, fetchOptions?: RequestInit) => {
       return fetch(url, {
         ...fetchOptions,
         headers: {
@@ -69,7 +69,13 @@ defineStreamInvokeHandler(context, kokoroLoadEvent, toStreamHandler<LoadModelReq
   }
 
   if (ttsModel && currentQuantization === quantization && currentDevice === device) {
-    emit({ kind: 'ready', info: { device: device as InferenceDevice, metadata: { voices: ttsModel.voices } } })
+    emit({
+      kind: 'ready',
+      info: {
+        device: device as InferenceDevice,
+        metadata: { voices: ttsModel.voices },
+      },
+    })
     return
   }
 
@@ -96,17 +102,24 @@ defineStreamInvokeHandler(context, kokoroLoadEvent, toStreamHandler<LoadModelReq
         {
           dtype: attempt.dtype as 'fp32' | 'fp16' | 'q8' | 'q4' | 'q4f16',
           device: attempt.device as 'wasm' | 'webgpu' | 'cpu',
-          progress_callback: (progress: any) => {
+          progress_callback: (progress: unknown) => {
+            const p = progress as {
+              progress?: number
+              status?: string
+              file?: string
+              loaded?: number
+              total?: number
+            }
             emit({
               kind: 'progress',
               payload: {
                 phase: 'download',
                 // NOTICE: raw.progress from kokoro-js/@huggingface/transformers is already 0-100
-                percent: progress?.progress ?? -1,
-                message: progress?.status,
-                file: progress?.file,
-                loaded: progress?.loaded,
-                total: progress?.total,
+                percent: p?.progress ?? -1,
+                message: p?.status,
+                file: p?.file,
+                loaded: p?.loaded,
+                total: p?.total,
               },
             })
           },
@@ -148,22 +161,10 @@ defineStreamInvokeHandler(context, kokoroGenerateEvent, toStreamHandler<KokoroGe
 
   const signal = options?.abortController?.signal
 
-  // NOTICE:
-  // Why: passing a plain string to `ttsModel.stream(text)` makes the generator
-  // hang after the final sentence instead of completing, which trips the
-  // adapter's inter-chunk inactivity timeout (no chunk ever follows the last).
-  // Root cause: in kokoro-js@1.2.1 the string branch of `stream()` builds an
-  // internal TextSplitterStream and `push(...segments)`es the text but never
-  // `close()`s it. The splitter's `_process()` holds the final sentence back
-  // (waiting on possible trailing context to disambiguate abbreviations), so the
-  // `for await` awaits indefinitely after the last yielded sentence.
-  // Source: kokoro-js@1.2.1 dist/kokoro.web.js `stream()` (string branch: builds
-  // a splitter, pushes, no close). Confirmed by upstream fix hexgrad/kokoro#327
-  // (https://github.com/hexgrad/kokoro/pull/327), which adds `splitter.close()`
-  // for string input for exactly this reason.
-  // Fix: drive an explicit splitter and close() it ourselves (matches #327 and
-  // the kokoro-js README streaming example) so the stream terminates.
-  // Removal condition: kokoro-js ships #327 (string-input `stream()` self-closes).
+  // NOTICE: `ttsModel.stream(string)` hangs after the last sentence in
+  // kokoro-js@1.2.1: its internal splitter is pushed but never closed, so the
+  // final sentence waits forever. Drive an explicit splitter and close it
+  // ourselves (upstream hexgrad/kokoro#327). Remove once kokoro-js ships that fix.
   const splitter = new TextSplitterStream()
   const stream = ttsModel.stream(splitter, { voice: payload.voice })
   splitter.push(payload.text)

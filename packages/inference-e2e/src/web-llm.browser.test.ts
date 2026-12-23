@@ -33,14 +33,18 @@ const MODEL_ID = gpu.shaderF16
   ? 'Qwen3.5-0.8B-q4f16_1-MLC'
   : 'Llama-3.2-1B-Instruct-q4f32_1-MLC'
 
-describe.skipIf(!gpu.available)(`web-llm${skip ? ` (skipped: ${skip})` : ''}`, () => {
+describe.skipIf(!gpu.available)(`web-llm${skip
+  ? ` (skipped: ${skip})`
+  : ''}`, () => {
   const provider = createWebLlmProvider()
   let run: Awaited<ReturnType<typeof collect>>
 
   async function collect() {
     return collectStream(onProgress => provider.invoke({
       modelId: MODEL_ID,
-      messages: [{ role: 'user', content: 'Reply with exactly one word: ready' }],
+      messages: [
+        { role: 'user', content: 'Reply with exactly one word: ready' },
+      ],
       maxTokens: 16,
       temperature: 0,
       topP: 1,

@@ -149,7 +149,9 @@ export function translateExecutionProviders(
   requested: readonly NodeExecutionProvider[] | undefined,
   target: { accelerated: NodeExecutionProvider, portable: NodeExecutionProvider } = { accelerated: 'cpu', portable: 'cpu' },
 ): NodeExecutionProvider[] {
-  const translated = (requested?.length ? requested : ['cpu']).map((provider) => {
+  const translated = (requested?.length
+    ? requested
+    : ['cpu']).map((provider) => {
     switch (providerKey(provider)) {
       case 'webgpu':
       case 'webnn':
@@ -179,7 +181,9 @@ function requestsAcceleration(requested: readonly NodeExecutionProvider[] | unde
 
 /** One provider's name, which is also its identity for de-duplication. */
 export function providerKey(provider: NodeExecutionProvider): string {
-  return typeof provider === 'string' ? provider : provider.name
+  return typeof provider === 'string'
+    ? provider
+    : provider.name
 }
 
 /** A provider as a log line, e.g. `cpu` or `dml:1`. */
@@ -187,7 +191,9 @@ export function describeProvider(provider: NodeExecutionProvider): string {
   if (typeof provider === 'string')
     return provider
   const deviceId = provider.deviceId
-  return typeof deviceId === 'number' ? `${provider.name}:${deviceId}` : provider.name
+  return typeof deviceId === 'number'
+    ? `${provider.name}:${deviceId}`
+    : provider.name
 }
 
 /** What this host will run on, for a run log. */
@@ -208,8 +214,11 @@ export async function resolveModelSource(
   source: ModelSource,
   fetchModel: ModelFetcher = defaultFetchModel,
 ): Promise<string | Uint8Array> {
-  if (typeof source !== 'string')
-    return source instanceof Uint8Array ? source : new Uint8Array(source)
+  if (typeof source !== 'string') {
+    return source instanceof Uint8Array
+      ? source
+      : new Uint8Array(source)
+  }
 
   if (!/^https?:\/\//i.test(source))
     return source
@@ -273,7 +282,7 @@ export async function fetchModel(url: string): Promise<Uint8Array> {
 /** The default fetcher: one request, bytes back, a named error when it fails. */
 async function defaultFetchModel(url: string): Promise<Uint8Array> {
   if (typeof fetch !== 'function')
-    throw new Error(`[onnx-runner-node] no global fetch to download ${url}: pass fetchModel to configureOrt()`)
+    throw new TypeError(`[onnx-runner-node] no global fetch to download ${url}: pass fetchModel to configureOrt()`)
 
   const response = await fetch(url)
   if (!response.ok)

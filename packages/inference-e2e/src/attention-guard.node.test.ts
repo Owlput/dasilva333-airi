@@ -43,7 +43,9 @@ function frame(kind: 'subject' | 'shifted' | 'other'): RawImage {
   const data = new Uint8Array(SIZE * SIZE * 4)
   const centre = SIZE / 2
   const radius = SIZE / 3
-  const discX = kind === 'shifted' ? centre + 12 : centre
+  const discX = kind === 'shifted'
+    ? centre + 12
+    : centre
 
   for (let y = 0; y < SIZE; y++) {
     for (let x = 0; x < SIZE; x++) {
@@ -76,9 +78,9 @@ function frame(kind: 'subject' | 'shifted' | 'other'): RawImage {
 beforeAll(async () => {
   const startedAt = Date.now()
   // `'cpu'` even under `AIRI_E2E_GPU=1`: the provider module takes a device but no
-  // `session_options`, so it cannot pin the dedicated DirectML adapter, and the
-  // default DML adapter on a hybrid machine is the integrated one. CLIP is 155 MB
-  // and this suite is under 5 s; the browser suite is where the GPU path runs.
+  // `session_options`, so it cannot pin the dedicated DirectML adapter; the default
+  // is the integrated one on a hybrid machine. CLIP is 155 MB and the suite runs
+  // under 5 s; the browser suite covers the GPU path.
   subject = await getVisionEmbedding(frame('subject'), 'cpu')
   shifted = await getVisionEmbedding(frame('shifted'), 'cpu')
   other = await getVisionEmbedding(frame('other'), 'cpu')

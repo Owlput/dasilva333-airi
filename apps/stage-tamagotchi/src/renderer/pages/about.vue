@@ -49,9 +49,13 @@ function confirmDownload() {
 const releaseNotesContent = computed(() => {
   const notes = updateState.value.info?.releaseNotes
   if (Array.isArray(notes)) {
-    return notes.map(n => typeof n === 'string' ? n : n?.note ?? '').join('\n\n')
+    return notes.map(n => typeof n === 'string'
+      ? n
+      : n?.note ?? '').join('\n\n')
   }
-  return typeof notes === 'string' ? notes : ''
+  return typeof notes === 'string'
+    ? notes
+    : ''
 })
 </script>
 

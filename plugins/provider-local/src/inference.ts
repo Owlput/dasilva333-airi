@@ -47,26 +47,68 @@ function getBackgroundRemovalProvider(): ReturnType<typeof createBackgroundRemov
 /** Every local provider, ordered by kind: convert, generate, decide, measure. */
 export const LOCAL_ENGINE_REGISTRATIONS: ReadonlyArray<ProviderRegistration> = [
   // convert — the same information in another representation
-  { manifest: KOKORO_PROVIDER_MANIFEST, load: () => getKokoroProvider() },
-  { manifest: WHISPER_PROVIDER_MANIFEST, load: () => getWhisperProvider() },
-  { manifest: LOCAL_VISION_PROVIDER_MANIFEST, load: () => getVisionProvider() },
-  { manifest: BACKGROUND_REMOVAL_PROVIDER_MANIFEST, load: () => getBackgroundRemovalProvider() },
-  { manifest: MOSS_PROVIDER_MANIFEST, load: () => getMossProvider() },
-  { manifest: POCKET_TTS_PROVIDER_MANIFEST, load: () => getPocketTtsProvider() },
+  {
+    manifest: KOKORO_PROVIDER_MANIFEST,
+    load: () => getKokoroProvider(),
+  },
+  {
+    manifest: WHISPER_PROVIDER_MANIFEST,
+    load: () => getWhisperProvider(),
+  },
+  {
+    manifest: LOCAL_VISION_PROVIDER_MANIFEST,
+    load: () => getVisionProvider(),
+  },
+  {
+    manifest: BACKGROUND_REMOVAL_PROVIDER_MANIFEST,
+    load: () => getBackgroundRemovalProvider(),
+  },
+  {
+    manifest: MOSS_PROVIDER_MANIFEST,
+    load: () => getMossProvider(),
+  },
+  {
+    manifest: POCKET_TTS_PROVIDER_MANIFEST,
+    load: () => getPocketTtsProvider(),
+  },
 
   // generate — content that was not in the input
-  { manifest: WEB_LLM_PROVIDER_MANIFEST, load: () => getWebLlmProvider() },
-  { manifest: WEB_RWKV_PROVIDER_MANIFEST, load: () => getWebRwkvProvider() },
-  { manifest: MOONDREAM_PROVIDER_MANIFEST, load: () => getMoondreamProvider() },
-  { manifest: NEEDLE_PROVIDER_MANIFEST, load: () => getNeedleProvider() },
-  { manifest: FLOWMDM_PROVIDER_MANIFEST, load: () => getFlowMdmProvider() },
+  {
+    manifest: WEB_LLM_PROVIDER_MANIFEST,
+    load: () => getWebLlmProvider(),
+  },
+  {
+    manifest: WEB_RWKV_PROVIDER_MANIFEST,
+    load: () => getWebRwkvProvider(),
+  },
+  {
+    manifest: MOONDREAM_PROVIDER_MANIFEST,
+    load: () => getMoondreamProvider(),
+  },
+  {
+    manifest: NEEDLE_PROVIDER_MANIFEST,
+    load: () => getNeedleProvider(),
+  },
+  {
+    manifest: FLOWMDM_PROVIDER_MANIFEST,
+    load: () => getFlowMdmProvider(),
+  },
 
   // decide — one outcome from a bounded set
-  { manifest: LAYA_PROVIDER_MANIFEST, load: () => getLayaProvider() },
-  { manifest: ATTENTION_GUARD_PROVIDER_MANIFEST, load: () => getAttentionGuardProvider() },
+  {
+    manifest: LAYA_PROVIDER_MANIFEST,
+    load: () => getLayaProvider(),
+  },
+  {
+    manifest: ATTENTION_GUARD_PROVIDER_MANIFEST,
+    load: () => getAttentionGuardProvider(),
+  },
 
   // measure — a reading over time, with no terminal answer
-  { manifest: VAD_PROVIDER_MANIFEST, load: () => getVADProvider() },
+  {
+    manifest: VAD_PROVIDER_MANIFEST,
+    load: () => getVADProvider(),
+  },
 ]
 
 /** Register every local engine with the SDK directory, and the cache scope each one owns. Idempotent. */

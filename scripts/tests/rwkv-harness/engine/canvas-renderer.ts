@@ -1,3 +1,4 @@
+import type { Page } from 'puppeteer-core'
 /**
  * Phase 7 canvas renderer driver (Node side).
  *
@@ -6,9 +7,9 @@
  * in the page; only the base64 PNG + scalar stats cross the bridge.
  */
 
-import type { Page } from 'puppeteer-core'
-
 import fs from 'node:fs'
+
+import { Buffer } from 'node:buffer'
 
 export interface RenderSpec {
   code: string
@@ -44,7 +45,7 @@ export class CanvasRenderer {
     await this.page.goto(`${baseUrl}/render.html`, { waitUntil: 'load' })
     const deadline = Date.now() + 30_000
     while (Date.now() < deadline) {
-      const ready = await this.page.evaluate(() => (window as any).__renderReady === true).catch(() => false)
+      const ready = await this.page.evaluate(() => (window as unknown).__renderReady === true).catch(() => false)
       if (ready) {
         // Warm the execution context so a brand-new tab's session-restore
         // teardown can't race the first real evaluate (observed 2026-08-24).
@@ -57,14 +58,16 @@ export class CanvasRenderer {
   }
 
   async render(spec: RenderSpec): Promise<RenderOutcome> {
-    await this.page.evaluate((s) => { (window as any).__RWkvNextRender = s }, spec)
+    await this.page.evaluate((s) => {
+      (window as unknown).__RWkvNextRender = s
+    }, spec)
     const timeoutMs = (spec.timeoutMs ?? 30_000) + 10_000
     const result = await Promise.race([
       this.page.evaluate(async () => {
-        const g = (window as any).__renderSketch
+        const g = (window as unknown).__renderSketch
         if (!g)
           throw new Error('render page not ready: __renderSketch missing')
-        return await g((window as any).__RWkvNextRender)
+        return await g((window as unknown).__RWkvNextRender)
       }),
       new Promise<never>((_, reject) => {
         setTimeout(() => reject(new Error(`render driver timed out after ${timeoutMs}ms`)), timeoutMs)

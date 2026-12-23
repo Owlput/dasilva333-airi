@@ -81,7 +81,9 @@ describe('providerAivisSpeech', () => {
       {
         name: 'AivisSpeech まお',
         speaker_uuid: 'uuid-1',
-        styles: [{ id: 888753760, name: 'ノーマル' }],
+        styles: [
+          { id: 888753760, name: 'ノーマル' },
+        ],
       },
     ]), { status: 200 })))
 
@@ -92,7 +94,9 @@ describe('providerAivisSpeech', () => {
         id: '888753760',
         name: 'AivisSpeech まお / ノーマル',
         provider: 'aivis-speech',
-        languages: [{ code: 'ja', title: 'Japanese' }],
+        languages: [
+          { code: 'ja', title: 'Japanese' },
+        ],
       },
     ])
   })

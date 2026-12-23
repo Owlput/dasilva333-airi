@@ -41,7 +41,9 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       include: ['src/**/*.test.ts'],
-      setupFiles: [resolve(import.meta.dirname, 'vitest.setup.ts')],
+      setupFiles: [
+        resolve(import.meta.dirname, 'vitest.setup.ts'),
+      ],
       env: loadEnv(mode, join(cwd(), 'packages', 'stage-ui'), ''),
     },
   })

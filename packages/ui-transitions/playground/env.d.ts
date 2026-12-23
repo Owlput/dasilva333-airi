@@ -5,6 +5,6 @@ declare module '*.vue' {
   import type { DefineComponent } from 'vue'
 
   // eslint-disable-next-line ts/no-empty-object-type -- shim follows the repo-wide SFC declare-module shape (packages/stage-ui/env.d.ts)
-  const component: DefineComponent<{}, {}, any>
+  const component: DefineComponent<{}, {}, unknown>
   export default component
 }

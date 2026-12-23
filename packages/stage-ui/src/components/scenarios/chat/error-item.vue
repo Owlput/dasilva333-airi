@@ -19,7 +19,9 @@ const props = withDefaults(defineProps<{
 const chatSession = useChatSessionStore()
 
 const boxClasses = computed(() => [
-  props.variant === 'mobile' ? 'px-2 py-2 text-sm' : 'px-3 py-3',
+  props.variant === 'mobile'
+    ? 'px-2 py-2 text-sm'
+    : 'px-3 py-3',
 ])
 
 function deleteSelf() {

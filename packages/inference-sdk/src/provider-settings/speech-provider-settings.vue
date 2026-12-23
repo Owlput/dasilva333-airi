@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiriCardStore, ConsciousnessStore, ProviderSettingsStore, SpeechStore } from './host-types'
+
 import { useDebounceFn } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -17,28 +19,28 @@ const props = defineProps<{
   // Default model to use if not specified in provider settings
   defaultModel?: string
   // Additional provider-specific settings
-  additionalSettings?: Record<string, any>
+  additionalSettings?: Record<string, unknown>
   placeholder?: string
   /** Host-owned stores injected by the app's Pinia layer. */
-  providersStore: any
-  speechStore: any
-  consciousnessStore: any
-  airiCardStore: any
+  providersStore: ProviderSettingsStore
+  speechStore: SpeechStore
+  consciousnessStore: ConsciousnessStore
+  airiCardStore: AiriCardStore
 }>()
 
 // Expose slots and emit events to allow customization
 defineSlots<{
-  'basic-settings': (props: any) => any
-  'voice-settings': (props: any) => any
-  'advanced-settings': (props: any) => any
-  'playground': (props: any) => any
+  'basic-settings': (props: unknown) => unknown
+  'voice-settings': (props: unknown) => unknown
+  'advanced-settings': (props: unknown) => unknown
+  'playground': (props: unknown) => unknown
 }>()
 const { t } = useI18n()
 const providersStore = props.providersStore
 const speechStore = props.speechStore
 const consciousnessStore = props.consciousnessStore
 const airiCardStore = props.airiCardStore
-const providers = computed<Record<string, any>>(() => providersStore.providers)
+const providers = computed<Record<string, Record<string, unknown>>>(() => providersStore.providers)
 
 const activeInstanceId = ref('*')
 
@@ -71,12 +73,12 @@ const activeInstanceLabel = computed(() => {
 })
 
 // Voice settings as reactive objects to allow for different provider settings
-const voiceSettings = ref<Record<string, any>>({})
+const voiceSettings = ref<Record<string, unknown>>({})
 
 // Initialize voice settings with defaults or from provider
 function initializeVoiceSettings() {
   if (providers.value[props.providerId]?.voiceSettings) {
-    voiceSettings.value = { ...(providers.value[props.providerId].voiceSettings as Record<string, any> | undefined) }
+    voiceSettings.value = { ...(providers.value[props.providerId].voiceSettings as Record<string, unknown> | undefined) }
   }
   else {
     // Default values that most providers use

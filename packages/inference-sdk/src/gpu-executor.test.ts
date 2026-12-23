@@ -255,10 +255,9 @@ describe('gpuExecutor', () => {
 
       await Promise.all([tts, stt])
 
-      // STT (base 80) preempts TTS (base 100) once aging closes the gap of 20.
-      // The first yield is a no-op (STT not yet queued); STT then ages on each
-      // subsequent yield and reaches effective 110 > 100 at the yield after
-      // tts4, landing right after it — well before TTS exhausts its six chunks.
+      // STT (base 80) preempts TTS (base 100) once aging closes the 20-point gap.
+      // The first yield is a no-op; STT then ages on each yield and reaches
+      // effective 110 > 100 after tts4, landing right after it, before TTS exhausts six chunks.
       expect(order.indexOf('stt')).toBeLessThan(order.indexOf('tts6'))
       expect(order.indexOf('stt')).toBe(order.indexOf('tts4') + 1)
     })

@@ -6,6 +6,7 @@
  */
 
 import type { AllocationToken } from '@proj-airi/inference-sdk/gpu-resource-coordinator'
+import type { InferenceResultResponse, ModelReadyResponse, WorkerOutboundMessage } from '@proj-airi/inference-sdk/protocol'
 import type {
   ContractResult,
   InferenceProvider,
@@ -108,12 +109,12 @@ export function createVADProvider(): VadProvider {
   }
 
   /** Wait for a message of `targetType` for this request, or reject on timeout/abort. */
-  function waitForMessage<T = any>(
+  function waitForMessage<T = unknown>(
     w: Worker,
     requestId: string,
     targetType: string,
     timeout: number,
-    onOther?: (data: any) => void,
+    onOther?: (data: WorkerOutboundMessage) => void,
     signal?: AbortSignal,
   ): Promise<T> {
     return new Promise((resolve, reject) => {
@@ -159,15 +160,29 @@ export function createVADProvider(): VadProvider {
       if (signal) {
         if (signal.aborted) {
           cleanup()
-          w.postMessage({ type: 'cancel', requestId: createRequestId(), targetRequestId: requestId })
-          reject(new InferenceAbortError(typeof signal.reason === 'string' ? signal.reason : undefined))
+          w.postMessage({
+            type: 'cancel',
+            requestId: createRequestId(),
+            targetRequestId: requestId,
+          })
+          reject(new InferenceAbortError(typeof signal.reason === 'string'
+            ? signal.reason
+            : undefined))
           return
         }
         abortListener = () => {
           cleanup()
-          w.postMessage({ type: 'cancel', requestId: createRequestId(), targetRequestId: requestId })
+          w.postMessage({
+            type: 'cancel',
+            requestId: createRequestId(),
+            targetRequestId: requestId,
+          })
           const reason = signal.reason
-          reject(reason instanceof Error ? reason : new InferenceAbortError(typeof reason === 'string' ? reason : undefined))
+          reject(reason instanceof Error
+            ? reason
+            : new InferenceAbortError(typeof reason === 'string'
+                ? reason
+                : undefined))
         }
         signal.addEventListener('abort', abortListener)
       }
@@ -193,7 +208,7 @@ export function createVADProvider(): VadProvider {
         const w = ensureWorker()
         const requestId = createRequestId()
 
-        const loadedPromise = waitForMessage(w, requestId, 'model-ready', LOAD_TIMEOUT, (data) => {
+        const loadedPromise = waitForMessage<ModelReadyResponse>(w, requestId, 'model-ready', LOAD_TIMEOUT, (data) => {
           if (data.type === 'progress' && options?.onProgress) {
             const payload = data.payload
             options.onProgress({
@@ -207,9 +222,14 @@ export function createVADProvider(): VadProvider {
           }
         }, options?.signal)
 
-        w.postMessage({ type: 'load-model', requestId, modelId: VAD_MODEL_ID, device: 'wasm' })
+        w.postMessage({
+          type: 'load-model',
+          requestId,
+          modelId: VAD_MODEL_ID,
+          device: 'wasm',
+        })
 
-        let loadedResponse: any
+        let loadedResponse: ModelReadyResponse
         try {
           loadedResponse = await loadedPromise
         }
@@ -231,7 +251,10 @@ export function createVADProvider(): VadProvider {
         phase = 'ready'
         updateInferenceStatus(VAD_MODEL_ID, { state: 'ready', device: actualDevice })
 
-        return { model: VAD_MODEL_ID, details: { device: actualDevice } }
+        return {
+          model: VAD_MODEL_ID,
+          details: { device: actualDevice },
+        }
       }, { signal: options?.signal })
     })
   }
@@ -241,7 +264,10 @@ export function createVADProvider(): VadProvider {
       return { ok: true, value: await activateOrThrow(options) }
     }
     catch (error) {
-      return { ok: false, error: toContractFailure(error, 'load') }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -259,7 +285,7 @@ export function createVADProvider(): VadProvider {
       phase = 'running'
       const requestId = createRequestId()
 
-      const resultPromise = waitForMessage<any>(
+      const resultPromise = waitForMessage<InferenceResultResponse<VADOutput>>(
         worker,
         requestId,
         'inference-result',
@@ -282,7 +308,7 @@ export function createVADProvider(): VadProvider {
         [bufferCopy.buffer],
       )
 
-      let result: any
+      let result: InferenceResultResponse<VADOutput>
       try {
         result = await resultPromise
       }
@@ -292,7 +318,7 @@ export function createVADProvider(): VadProvider {
       }
 
       phase = 'ready'
-      const output = result.output as VADOutput
+      const output = result.output
       return output.speechProb
     })
   }
@@ -316,7 +342,10 @@ export function createVADProvider(): VadProvider {
     async* invoke(input: VadMeasureInput, options?: ProviderInvokeOptions) {
       // One frame, one reading: the caller's cadence is the audio callback's, not
       // this stream's.
-      yield { value: { at: -1 as const, value: await detect(input, options?.signal) }, done: false }
+      yield {
+        value: { at: -1 as const, value: await detect(input, options?.signal) },
+        done: false,
+      }
     },
     terminate,
     get loaded() { return loaded },

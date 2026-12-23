@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import type { StorylinePreset } from '../../constants/dating-sim/storylines'
+import type { Choice } from '../../stores/dating-sim'
+import type { ChatStreamEvent } from '../../types/chat'
+
 import { useBroadcastChannel } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 
@@ -15,9 +19,20 @@ const cardStore = useAiriCardStore()
 const chatSessionStore = useChatSessionStore()
 const { post: postChatInput } = useBroadcastChannel({ name: 'airi-chat-input-bridge' })
 
+interface CaptionSegment {
+  text: string
+  color?: string
+  actorId?: string
+  isActive?: boolean
+}
+
+type CaptionChannelEvent
+  = | { type: 'caption-speaker', text: string }
+    | { type: 'caption-assistant', segments: CaptionSegment[] }
+
 // Broadcast channels to track active caption streaming
-const { data: captionData } = useBroadcastChannel<any, any>({ name: 'airi-caption-overlay' })
-const { data: sessionUpdate } = useBroadcastChannel<any, any>({ name: 'airi-chat-stream' })
+const { data: captionData } = useBroadcastChannel<CaptionChannelEvent, CaptionChannelEvent>({ name: 'airi-caption-overlay' })
+const { data: sessionUpdate } = useBroadcastChannel<ChatStreamEvent, ChatStreamEvent>({ name: 'airi-chat-stream' })
 const hasActiveCaption = ref(false)
 
 watch(sessionUpdate, (event) => {
@@ -35,13 +50,13 @@ watch(captionData, (event) => {
     }
     else {
       // Since CaptionPanel filters to active segments only, check if there is any active segment
-      hasActiveCaption.value = event.segments.some((s: any) => s.isActive)
+      hasActiveCaption.value = event.segments.some(s => s.isActive)
     }
   }
 }, { immediate: true })
 
 const visibleChoices = computed(() => {
-  return datingSimStore.choices.filter((c: any) => datingSimStore.evaluateCondition(c.condition))
+  return datingSimStore.choices.filter(c => datingSimStore.evaluateCondition(c.condition))
 })
 
 const autonomousEnabled = computed(() => {
@@ -54,12 +69,12 @@ const timerPercentage = computed(() => {
 
 const turnsElapsed = computed(() => {
   const msgs = chatSessionStore.messages || []
-  return msgs.filter((m: any) => m.role === 'assistant').length
+  return msgs.filter(m => m.role === 'assistant').length
 })
 
 const lastAssistantMessage = computed(() => {
   const msgs = chatSessionStore.messages || []
-  const assistantMsgs = msgs.filter((m: any) => m.role === 'assistant')
+  const assistantMsgs = msgs.filter(m => m.role === 'assistant')
   const content = assistantMsgs[assistantMsgs.length - 1]?.content
   if (!content)
     return ''
@@ -69,7 +84,9 @@ const lastAssistantMessage = computed(() => {
   }
   else if (Array.isArray(content)) {
     rawText = content
-      .map((part: any) => (typeof part === 'string' ? part : (part.text || '')))
+      .map(part => (typeof part === 'string'
+        ? part
+        : (part.text || '')))
       .join('')
   }
   return rawText.replace(/<\|.*?\|>/g, '').trim()
@@ -118,7 +135,7 @@ watch(() => subtitleText.value, () => {
   isExpanded.value = false
 })
 
-function handleChoiceClick(choice: any) {
+function handleChoiceClick(choice: Choice) {
   // Live2D DSL menus are rendered here but resolved by the VM. Route the click back via
   // the store bridge and skip all dating-sim scoring/LLM side-effects for these choices.
   if (typeof choice.id === 'string' && choice.id.startsWith('dsl:')) {
@@ -145,7 +162,13 @@ function handleChoiceClick(choice: any) {
   }
   datingSimStore.setVariable('Intimacy', Math.min(100, datingSimStore.getVariable('Intimacy') + intimacyDelta))
 
-  postChatInput({ sendingMessage: choice.text, options: { skipAssistant: false, metadata: { source: 'dating-sim' } } })
+  postChatInput({
+    sendingMessage: choice.text,
+    options: {
+      skipAssistant: false,
+      metadata: { source: 'dating-sim' },
+    },
+  })
 
   if (!autonomousEnabled.value) {
     datingSimStore.evaluateParameters(choice.text)
@@ -155,6 +178,8 @@ function handleChoiceClick(choice: any) {
   datingSimStore.choices = []
   datingSimStore.currentSubtitle = ''
 }
+
+const showSelector = ref(false)
 
 async function handleRestart() {
   datingSimStore.activeStoryline = null
@@ -190,7 +215,6 @@ function submitCustomPrompt() {
   })
 }
 
-const showSelector = ref(false)
 const showModeSelector = ref(false)
 
 watch(() => datingSimStore.enabled, (enabled) => {
@@ -215,7 +239,12 @@ function handleModeClose() {
   datingSimStore.disable()
 }
 
-watch(() => [datingSimStore.enabled, datingSimStore.settings.gameMode, datingSimStore.activeStoryline, showModeSelector.value], ([enabled, mode, storyline, modeSelectorOpen]) => {
+watch(() => [
+  datingSimStore.enabled,
+  datingSimStore.settings.gameMode,
+  datingSimStore.activeStoryline,
+  showModeSelector.value,
+], ([enabled, mode, storyline, modeSelectorOpen]) => {
   if (enabled && mode === 'goal_driven' && !storyline && !modeSelectorOpen) {
     showSelector.value = true
   }
@@ -224,7 +253,7 @@ watch(() => [datingSimStore.enabled, datingSimStore.settings.gameMode, datingSim
   }
 }, { immediate: true })
 
-function handleStorySelect(story: any, customPromptVal: string) {
+function handleStorySelect(story: StorylinePreset | null, customPromptVal: string) {
   showSelector.value = false
   datingSimStore.activeStoryline = story
   datingSimStore.generateInitialGoalDrivenChoices(customPromptVal)

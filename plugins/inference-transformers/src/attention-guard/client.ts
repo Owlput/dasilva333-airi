@@ -128,17 +128,24 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
     return host.runExclusive(async () => {
       throwIfAborted(options?.signal)
       host.setPhase('loading')
-      updateInferenceStatus(MODEL_NAMES.ATTENTION_GUARD, { state: 'downloading', device: requestedDevice as any })
+      updateInferenceStatus(MODEL_NAMES.ATTENTION_GUARD, { state: 'downloading', device: requestedDevice })
 
       return host.runOnGpu(MODEL_NAMES.ATTENTION_GUARD, GPU_PRIORITY.ATTENTION_GUARD_LOAD, options?.signal, async ({ crashSignal }) => {
         throwIfAborted(options?.signal)
         const rpc = host.ensure()
 
-        const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+        const hfToken = typeof localStorage !== 'undefined'
+          ? localStorage.getItem('settings/connection/hf-token') || undefined
+          : undefined
 
         const stream = rpc.load(
           { device: requestedDevice, hfToken, enableVlm },
-          { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_TIMEOUT), crashSignal]) },
+          {
+            signal: AbortSignal.any([
+              signalWithTimeout(options?.signal, LOAD_TIMEOUT),
+              crashSignal,
+            ]),
+          },
         )
 
         let info
@@ -147,8 +154,11 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
             updateInferenceStatus(MODEL_NAMES.ATTENTION_GUARD, { progress })
             options?.onProgress?.(progress)
           }).catch((error) => {
-            if (options?.signal?.aborted)
-              throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            if (options?.signal?.aborted) {
+              throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                ? options.signal.reason
+                : undefined)
+            }
             throw error
           })
         }
@@ -167,10 +177,12 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
         lastActivation = { profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, enableVlm }
 
         host.setPhase('ready')
-        updateInferenceStatus(MODEL_NAMES.ATTENTION_GUARD, { state: 'ready', device: info.device as any })
+        updateInferenceStatus(MODEL_NAMES.ATTENTION_GUARD, { state: 'ready', device: info.device })
         host.recordSuccess()
 
-        return { details: { enableVlm, device: info.device } }
+        return {
+          details: { enableVlm, device: info.device },
+        }
       })
     })
   }
@@ -181,9 +193,15 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
     }
     catch (error) {
       // Cancellation is not a worker failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -203,7 +221,9 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
       }
 
       const notReadyError = new Error('Attention Ecology Guard not loaded. Call activate() first.')
-      const cleanInterestTags = Array.isArray(input.interestTags) ? Array.from(input.interestTags).map(t => String(t)) : []
+      const cleanInterestTags = Array.isArray(input.interestTags)
+        ? Array.from(input.interestTags).map(t => String(t))
+        : []
 
       const value = await defaultPerfTracer.withMeasure('inference', 'attention-guard-process', () => host.runExclusive(async () => {
         throwIfAborted(options?.signal)
@@ -237,16 +257,25 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
                 degraded: input.degraded,
               },
               {
-                signal: AbortSignal.any([signalWithTimeout(options?.signal, PROCESS_TIMEOUT), crashSignal]),
-                ...(pngBytes ? { transfer: [pngBytes] } : {}),
-              } as any,
+                signal: AbortSignal.any([
+                  signalWithTimeout(options?.signal, PROCESS_TIMEOUT),
+                  crashSignal,
+                ]),
+                ...(pngBytes
+                  ? {
+                      transfer: [pngBytes],
+                    }
+                  : {}),
+              },
             ),
           )
         }
         catch (error) {
           if (options?.signal?.aborted) {
             host.setPhase('ready')
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
           }
           throw error
         }
@@ -261,9 +290,15 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
     catch (error) {
       // notReadyError and caller cancellation are request-level — don't tear the
       // worker down or trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error) }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error),
+      }
     }
   }
 
@@ -287,7 +322,11 @@ export function createAttentionGuardProvider(): AttentionGuardProvider {
     unload,
     terminate: () => host.terminate(),
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'running' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'running'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

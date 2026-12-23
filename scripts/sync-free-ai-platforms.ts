@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-
+import fs from 'node:fs'
 /**
  * Sync Free AI Platforms Registry
  *
@@ -14,9 +14,8 @@
  *   tsx scripts/sync-free-ai-platforms.ts
  *   tsx scripts/sync-free-ai-platforms.ts --source ../freellmapi
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import vm from 'node:vm'
 
 import { fileURLToPath } from 'node:url'
@@ -74,7 +73,9 @@ async function fetchOrReadFile(relPath: string, localSourceDir?: string): Promis
   }
 
   const url = `${GITHUB_RAW_BASE}/${relPath}`
-  const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 AIRI-Sync/1.0' } })
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 AIRI-Sync/1.0' },
+  })
   if (!res.ok) {
     throw new Error(`Failed to fetch ${url}: HTTP ${res.status}`)
   }
@@ -84,11 +85,11 @@ async function fetchOrReadFile(relPath: string, localSourceDir?: string): Promis
 /**
  * Execute server/src/providers/index.ts in a mock harness
  */
-function extractProvidersFromIndex(indexTsContent: string): Map<string, any> {
-  const extracted = new Map<string, any>()
+function extractProvidersFromIndex(indexTsContent: string): Map<string, unknown> {
+  const extracted = new Map<string, unknown>()
 
   class MockOpenAICompatProvider {
-    constructor(opts: any) {
+    constructor(opts: unknown) {
       if (opts?.platform) {
         extracted.set(opts.platform, { ...opts })
       }
@@ -96,7 +97,7 @@ function extractProvidersFromIndex(indexTsContent: string): Map<string, any> {
   }
 
   class MockSubProvider {
-    constructor(platform: string, defaultMeta: Partial<FreeAIPlatformMeta>, opts: any = {}) {
+    constructor(platform: string, defaultMeta: Partial<FreeAIPlatformMeta>, opts: unknown = {}) {
       extracted.set(platform, {
         platform,
         name: defaultMeta.name || platform,
@@ -127,7 +128,7 @@ function extractProvidersFromIndex(indexTsContent: string): Map<string, any> {
     },
   }).outputText
 
-  const exportsObj: Record<string, any> = {}
+  const exportsObj: Record<string, unknown> = {}
   const sandbox = {
     exports: exportsObj,
     module: { exports: exportsObj },
@@ -139,7 +140,7 @@ function extractProvidersFromIndex(indexTsContent: string): Map<string, any> {
       const slug = mod.replace(/^\.\//, '').replace(/\.js$/, '').toLowerCase()
       const meta = DEDICATED_SUBPROVIDERS[slug] || {}
       const MockClass = class {
-        constructor(opts: any) {
+        constructor(opts: unknown) {
           return new MockSubProvider(slug, meta, opts)
         }
       }
@@ -167,12 +168,14 @@ function extractPlatformsFromShared(sharedTsxContent: string): Array<{ value: st
     },
   }).outputText
 
-  const exportsObj: Record<string, any> = {}
+  const exportsObj: Record<string, unknown> = {}
   const sandbox = {
     exports: exportsObj,
     module: { exports: exportsObj },
     require: () => ({
-      useI18n: () => ({ t: (s: string) => s }),
+      useI18n: () => ({
+        t: (s: string) => s,
+      }),
       ExternalLink: () => null,
     }),
   }
@@ -189,27 +192,27 @@ async function main() {
   const srcIndex = args.indexOf('--source')
   if (srcIndex !== -1 && args[srcIndex + 1]) {
     localSourceDir = path.resolve(args[srcIndex + 1])
-    console.log(`📂 Using local FreeLLMAPI source directory: ${localSourceDir}`)
+    console.info(`📂 Using local FreeLLMAPI source directory: ${localSourceDir}`)
   }
   else {
-    console.log(`🌐 Fetching latest FreeLLMAPI source from GitHub (${GITHUB_RAW_BASE})...`)
+    console.info(`🌐 Fetching latest FreeLLMAPI source from GitHub (${GITHUB_RAW_BASE})...`)
   }
 
-  console.log('⏳ Reading server/src/providers/index.ts...')
+  console.info('⏳ Reading server/src/providers/index.ts...')
   const indexContent = await fetchOrReadFile('server/src/providers/index.ts', localSourceDir)
 
-  console.log('⏳ Reading client/src/components/keys/shared.tsx...')
+  console.info('⏳ Reading client/src/components/keys/shared.tsx...')
   const sharedContent = await fetchOrReadFile('client/src/components/keys/shared.tsx', localSourceDir)
 
-  console.log('⚙️  Mounting mock execution harness for provider registrations...')
+  console.info('⚙️  Mounting mock execution harness for provider registrations...')
   const providersMap = extractProvidersFromIndex(indexContent)
-  console.log(`   Found ${providersMap.size} provider configurations in server registry.`)
+  console.info(`   Found ${providersMap.size} provider configurations in server registry.`)
 
-  console.log('⚙️  Mounting mock execution harness for client PLATFORMS table...')
+  console.info('⚙️  Mounting mock execution harness for client PLATFORMS table...')
   const platformsList = extractPlatformsFromShared(sharedContent)
-  console.log(`   Found ${platformsList.length} platform definitions in client shared UI catalog.`)
+  console.info(`   Found ${platformsList.length} platform definitions in client shared UI catalog.`)
 
-  console.log('🧩 Merging and synthesizing platform metadata...')
+  console.info('🧩 Merging and synthesizing platform metadata...')
   const result: Record<string, FreeAIPlatformMeta> = {}
 
   // Merge client platforms first
@@ -273,10 +276,10 @@ async function main() {
   fs.mkdirSync(path.dirname(OUTPUT_FILE), { recursive: true })
   fs.writeFileSync(OUTPUT_FILE, `${JSON.stringify(sortedResult, null, 2)}\n`, 'utf8')
 
-  console.log(`\n✅ Successfully generated ${OUTPUT_FILE}`)
-  console.log(`📊 Total platforms cataloged: ${sortedKeys.length}`)
-  console.log(`🔑 Keyless platforms: ${sortedKeys.filter(k => sortedResult[k].keyless).join(', ')}`)
-  console.log(`🚀 Ready for import in stage-ui free-ai-catalog store.`)
+  console.info(`\n✅ Successfully generated ${OUTPUT_FILE}`)
+  console.info(`📊 Total platforms cataloged: ${sortedKeys.length}`)
+  console.info(`🔑 Keyless platforms: ${sortedKeys.filter(k => sortedResult[k].keyless).join(', ')}`)
+  console.info(`🚀 Ready for import in stage-ui free-ai-catalog store.`)
 }
 
 main().catch((err) => {

@@ -30,7 +30,10 @@ vi.mock('electron', () => ({
   ipcMain: {},
   // The relay transport attaches its airi-plugin:// handler inside setupPluginHost;
   // the suites assert on the platform, the resolver has its own real-fs suite.
-  protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
+  protocol: {
+    handle: vi.fn(),
+    registerSchemesAsPrivileged: vi.fn(),
+  },
 }))
 
 vi.mock('@moeru/eventa/adapters/electron/main', async () => {
@@ -39,7 +42,10 @@ vi.mock('@moeru/eventa/adapters/electron/main', async () => {
     createContext: () => {
       const context = eventa.createContext()
       contextState.lastContext = context
-      return { context, dispose: () => {} }
+      return {
+        context,
+        dispose: () => {},
+      }
     },
   }
 })
@@ -100,7 +106,12 @@ describe('setupPluginHost', () => {
     // Registry state lives in the service; dropping it is the teardown.
     service = undefined
     // Windows: freshly imported files can hold a delete lock for a moment.
-    await rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 120 })
+    await rm(userDataDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 120,
+    })
     contextState.lastContext = undefined
     vi.clearAllMocks()
   })
@@ -113,7 +124,9 @@ describe('setupPluginHost', () => {
     await mkdir(join(pluginsDir, 'legacy'), { recursive: true })
     await writeFile(join(pluginsDir, 'legacy', 'legacy.json'), JSON.stringify(manifestFor('legacy')))
 
-    service = await setupPluginHost({ serverChannel: fakeChannel() })
+    service = await setupPluginHost({
+      serverChannel: fakeChannel(),
+    })
     const invokeList = defineInvoke(contextState.lastContext!, electronPluginList)
     const snapshot = await invokeList()
 
@@ -129,7 +142,9 @@ describe('setupPluginHost', () => {
 
   it('enablement persists keyed by address; policy gates the bytes (§7.1, §5.2)', async () => {
     await writePlugin('greeter', manifestFor('greeter', { id: 'ai.moeru.greeter' }), 'export const loaded = true\n')
-    service = await setupPluginHost({ serverChannel: fakeChannel() })
+    service = await setupPluginHost({
+      serverChannel: fakeChannel(),
+    })
     const ctx = contextState.lastContext!
     const invokeSetEnabled = defineInvoke(ctx, electronPluginSetEnabled)
     const invokeLoad = defineInvoke(ctx, electronPluginLoad)
@@ -152,7 +167,9 @@ describe('setupPluginHost', () => {
   it('a crashing entry faults its record only; the bulk load continues (§7.5)', async () => {
     await writePlugin('boomer', manifestFor('boomer', { id: 'ai.moeru.boomer' }), 'throw new Error(\'entry exploded\')\n')
     await writePlugin('survivor', manifestFor('survivor', { id: 'ai.moeru.survivor' }), 'export const fine = 1\n')
-    service = await setupPluginHost({ serverChannel: fakeChannel() })
+    service = await setupPluginHost({
+      serverChannel: fakeChannel(),
+    })
     const ctx = contextState.lastContext!
     const invokeSetEnabled = defineInvoke(ctx, electronPluginSetEnabled)
     const invokeLoadEnabled = defineInvoke(ctx, electronPluginLoadEnabled)
@@ -179,7 +196,9 @@ describe('setupPluginHost', () => {
         `export const ok = true`,
       ].join('\n'),
     )
-    service = await setupPluginHost({ serverChannel: fakeChannel() })
+    service = await setupPluginHost({
+      serverChannel: fakeChannel(),
+    })
     const ctx = contextState.lastContext!
     const invokeSetEnabled = defineInvoke(ctx, electronPluginSetEnabled)
     const invokeLoad = defineInvoke(ctx, electronPluginLoad)
@@ -205,10 +224,14 @@ describe('setupPluginHost', () => {
     await writePlugin('old-school', manifestFor('old-school'), 'export const ok = 1\n') // no id: path is the address
     await writeFile(configPath(), JSON.stringify({
       enabled: ['old-school'],
-      known: { 'old-school': { path: manifestPath } },
+      known: {
+        'old-school': { path: manifestPath },
+      },
     }))
 
-    service = await setupPluginHost({ serverChannel: fakeChannel() })
+    service = await setupPluginHost({
+      serverChannel: fakeChannel(),
+    })
     const record = service.platform.view().find(entry => entry.address === manifestPath)
     expect(record?.state).toBe('enabled') // migrated enablement applied at discovery
 

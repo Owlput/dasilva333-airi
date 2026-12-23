@@ -10,7 +10,9 @@ import { exec } from 'tinyexec'
 
 import { packageJSONForVSCode } from './shared'
 
-const dir = typeof __dirname === 'string' ? __dirname : dirname(fileURLToPath(import.meta.url))
+const dir = typeof __dirname === 'string'
+  ? __dirname
+  : dirname(fileURLToPath(import.meta.url))
 const root = dirname(dir)
 
 async function publish() {
@@ -34,11 +36,19 @@ async function publish() {
     {
       // eslint-disable-next-line no-console
       console.log('\nPublish to VSCE...\n')
-      const vsceArgs = ['@vscode/vsce', 'publish', '--no-dependencies', '-p', process.env.VSCE_TOKEN!]
+      const vsceArgs = [
+        '@vscode/vsce',
+        'publish',
+        '--no-dependencies',
+        '-p',
+        process.env.VSCE_TOKEN!,
+      ]
       if (isPreview)
         vsceArgs.push('--pre-release')
 
-      const execPublish = exec('pnpx', vsceArgs, { nodeOptions: { cwd: root } })
+      const execPublish = exec('pnpx', vsceArgs, {
+        nodeOptions: { cwd: root },
+      })
       for await (const line of execPublish) {
       // eslint-disable-next-line no-console
         console.log(line)
@@ -47,11 +57,19 @@ async function publish() {
     {
       // eslint-disable-next-line no-console
       console.log('\nPublish to OVSE...\n')
-      const ovseArgs = ['ovsx', 'publish', '--no-dependencies', '-p', process.env.OVSX_TOKEN!]
+      const ovseArgs = [
+        'ovsx',
+        'publish',
+        '--no-dependencies',
+        '-p',
+        process.env.OVSX_TOKEN!,
+      ]
       if (isPreview)
         ovseArgs.push('--pre-release')
 
-      const execPublish = exec('pnpx', ovseArgs, { nodeOptions: { cwd: root } })
+      const execPublish = exec('pnpx', ovseArgs, {
+        nodeOptions: { cwd: root },
+      })
       for await (const line of execPublish) {
       // eslint-disable-next-line no-console
         console.log(line)

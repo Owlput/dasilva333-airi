@@ -129,7 +129,9 @@ export function registerProviders(registrationsToAdd: ReadonlyArray<ProviderRegi
 
 /** Every registered provider, in registration order. */
 export function listProviderManifests(): InferenceProviderManifest[] {
-  return [...registrations.values()].map(registration => registration.manifest)
+  return [
+    ...registrations.values(),
+  ].map(registration => registration.manifest)
 }
 
 /**
@@ -179,7 +181,7 @@ export async function findProviders<W extends Modality>(
   // The query matched every provider on `writes`, so each of these answers that
   // modality. The registry stores providers erased; this cast is the one place the
   // matched guarantee is re-attached to the type.
-  return resolved as unknown as InferenceProvider<W>[]
+  return resolved as InferenceProvider<W>[]
 }
 
 /** Whether an id is registered, without loading it. */

@@ -27,6 +27,7 @@ import type { StubMount } from '@proj-airi/stage-renderer-sdk/testing'
 
 import type { ModelDriverAdapter } from '../../libs/model-drivers'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   CueKind,
   CueRejection,
@@ -86,7 +87,7 @@ async function run<T>(label: string, action: () => Promise<T>, describe: (value:
     say(`${label}: ${describe(await action())}`)
   }
   catch (error) {
-    say(`${label} threw: ${error instanceof Error ? error.message : String(error)}`)
+    say(`${label} threw: ${errorMessageFrom(error) ?? (String(error))}`)
   }
   finally {
     loading.value = undefined
@@ -109,7 +110,9 @@ function readWindowModels() {
     return
   }
 
-  const models = [...session.state.models.values()]
+  const models = [
+    ...session.state.models.values(),
+  ]
   windowModels.value = models.length
     ? models.map(model => `${model.modelId} (${model.profileId ?? 'no profile'}) ${model.name}`).join('\n')
     : '(none)'
@@ -135,13 +138,9 @@ async function register() {
     return
   }
 
-  // Register the mount, then start the driver's entry *here* rather than waiting to be asked.
-  //
-  // The host steers its channel by address, and a row pull is an unaddressed request that any live window can
-  // serve — in a real session that is the stage window, which holds no mount. So a pull can bind the manager's
-  // pipe to a window that registered nothing, and a mount created here would never receive. `ensureEntry` makes
-  // this window host the entry itself; the next addressed request (`{ surface, purpose }`) ranks the window
-  // holding the mount first and finds the entry already running.
+  // Register the mount, then start the driver entry here rather than waiting to
+  // be asked. A row pull is unaddressed and could bind the manager to a window
+  // with no mount, so `ensureEntry` makes this window host the entry itself.
   await run('register mount', async () => {
     const result = await adapter!.registerMount({ driverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE })
     if (!result.ok)
@@ -186,7 +185,9 @@ async function register() {
 async function loadModel() {
   await run('load cue', async () => {
     const receipt = await adapter!.cues.send({
-      cues: [{ kind: CueKind.LOAD, modelId: DEMO_MODEL_ID, profileId: DEMO_PROFILE_ID }],
+      cues: [
+        { kind: CueKind.LOAD, modelId: DEMO_MODEL_ID, profileId: DEMO_PROFILE_ID },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -201,7 +202,9 @@ async function loadModel() {
 async function capture() {
   await run('capture cue', async () => {
     const receipt = await adapter!.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.USER,
       override: true,
       target: { modelDriverId: STUB_DRIVER_ID, surface: SURFACE, purpose: PURPOSE },
@@ -224,7 +227,9 @@ async function capture() {
 async function noTarget() {
   await run('no-target cue', async () => {
     const receipt = await adapter!.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.USER,
       override: true,
       target: {

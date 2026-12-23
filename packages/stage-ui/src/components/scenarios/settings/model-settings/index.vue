@@ -47,7 +47,9 @@ const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 const driverHost = useModelDriverHost()
 const driverAdapter = computed(() => driverHost?.adapter.value)
 const driverPickerOpen = ref(false)
-const currentBinding = computed(() => activeCard.value ? readCardBinding(activeCard.value).binding : undefined)
+const currentBinding = computed(() => activeCard.value
+  ? readCardBinding(activeCard.value).binding
+  : undefined)
 const promptService = computed(() => driverHost?.prompts.value)
 
 /**
@@ -70,7 +72,12 @@ async function reconcileActivePrompt(): Promise<void> {
     return
   }
 
-  const identity = [cardId, binding.driverId, binding.modelId, binding.profileId].join('\u0000')
+  const identity = [
+    cardId,
+    binding.driverId,
+    binding.modelId,
+    binding.profileId,
+  ].join('\u0000')
   if (reconciledPromptFor === identity)
     return
   reconciledPromptFor = identity
@@ -90,7 +97,11 @@ async function reconcileActivePrompt(): Promise<void> {
         return
     }
     const conflict = result.conflict
-      ? { modelDriverId: binding.driverId, ...result.conflict.card, tokens: [...result.conflict.card.tokens] }
+      ? {
+          modelDriverId: binding.driverId,
+          ...result.conflict.card,
+          tokens: [...result.conflict.card.tokens],
+        }
       : undefined
     promptConflict.value = conflict
     driverAdapter.value?.deliverPromptConflict(binding.driverId, conflict ?? null)
@@ -194,7 +205,12 @@ function publishPanelSidebar() {
   })
 }
 
-watch([panelItems, activePanelId, isWidescreen, previewMount], publishPanelSidebar, { immediate: true })
+watch([
+  panelItems,
+  activePanelId,
+  isWidescreen,
+  previewMount,
+], publishPanelSidebar, { immediate: true })
 // A page that leaves with its context still published leaves the next settings page without its hub nav.
 onBeforeUnmount(() => clearSettingsSidebarContext())
 
@@ -246,7 +262,9 @@ defineExpose({
       return null
 
     const sent = await mount.adapter.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.USER,
       override: true,
       // Addressed to this window's preview mount: another window's stage must not be the one that answers.
@@ -358,65 +376,65 @@ defineExpose({
     >
       <!-- The legacy controls column is detached (v24): the slot's driver content below is the whole column. -->
       <div v-if="driverAdapter" :class="['flex w-full gap-2']">
-          <Button variant="secondary" class="flex-1" @click="driverPickerOpen = true">
-            {{ previewMount ? t('settings.pages.models.model-drivers.action.change-model') : t('settings.pages.models.model-drivers.action.choose-model') }}
-          </Button>
-          <!--
+        <Button variant="secondary" class="flex-1" @click="driverPickerOpen = true">
+          {{ previewMount ? t('settings.pages.models.model-drivers.action.change-model') : t('settings.pages.models.model-drivers.action.choose-model') }}
+        </Button>
+        <!--
             Theme extraction is AIRI's, not the driver's: the palette tints this app's accent, and the driver has no
             notion of a theme. So it sits in the host chrome beside the slot, and captures through `CAPTURE`.
           -->
-          <Button v-if="previewMount" variant="secondary" class="flex-1" @click="$emit('extractColorsFromModel')">
-            {{ t('settings.pages.models.model-drivers.action.extract-colors') }}
-          </Button>
-        </div>
+        <Button v-if="previewMount" variant="secondary" class="flex-1" @click="$emit('extractColorsFromModel')">
+          {{ t('settings.pages.models.model-drivers.action.extract-colors') }}
+        </Button>
+      </div>
 
-        <DriverModelDialog
-          v-if="driverAdapter"
-          v-model:open="driverPickerOpen"
-          :adapter="driverAdapter"
-          :character-id="activeCardId"
-          :current-model-id="currentBinding?.modelId"
-          :current-profile-id="currentBinding?.profileId"
-          @bound="avatar.refresh()"
-        />
+      <DriverModelDialog
+        v-if="driverAdapter"
+        v-model:open="driverPickerOpen"
+        :adapter="driverAdapter"
+        :character-id="activeCardId"
+        :current-model-id="currentBinding?.modelId"
+        :current-profile-id="currentBinding?.profileId"
+        @bound="avatar.refresh()"
+      />
 
-        <!--
+      <!--
           The slot. A card bound to a driver model gets the driver's own panels and nothing else: the model's settings
           are the driver's to define, the same way its mount is the driver's to draw (P2-D18, P3-D15).
         -->
-        <div v-if="previewMount" class="flex flex-col gap-2">
-          <div class="flex flex-col gap-0.5 px-1">
-            <span class="text-[10px] text-neutral-400 font-bold tracking-widest uppercase">
-              {{ t('settings.pages.models.model-drivers.slot.title') }}
-            </span>
-            <span class="text-xs text-neutral-500 font-mono">
-              {{ t('settings.pages.models.model-drivers.slot.summary', {
-                driver: previewMount.driverId,
-                model: previewMount.model.modelId,
-                profile: previewMount.model.profileId,
-              }) }}
-            </span>
-          </div>
-
-          <Callout
-            v-if="promptConflict"
-            theme="orange"
-            :label="t('settings.pages.models.model-drivers.panel.prompt-conflict')"
-          />
-
-          <DriverPanelHost
-            v-model:panel-id="activePanelId"
-            :adapter="previewMount.adapter"
-            :driver-id="previewMount.driverId"
-            :model-id="previewMount.model.modelId"
-            :profile-id="previewMount.model.profileId"
-            :surface="RendererMountSurfaceKind.PREVIEW"
-            :host-surface="ModelDriverPanelHostSurface.SETTINGS"
-            :readiness="RendererMountReadinessState.UNMOUNTED"
-            :show-selector="!isWidescreen"
-            @panels="onPanels"
-          />
+      <div v-if="previewMount" class="flex flex-col gap-2">
+        <div class="flex flex-col gap-0.5 px-1">
+          <span class="text-[10px] text-neutral-400 font-bold tracking-widest uppercase">
+            {{ t('settings.pages.models.model-drivers.slot.title') }}
+          </span>
+          <span class="text-xs text-neutral-500 font-mono">
+            {{ t('settings.pages.models.model-drivers.slot.summary', {
+              driver: previewMount.driverId,
+              model: previewMount.model.modelId,
+              profile: previewMount.model.profileId,
+            }) }}
+          </span>
         </div>
+
+        <Callout
+          v-if="promptConflict"
+          theme="orange"
+          :label="t('settings.pages.models.model-drivers.panel.prompt-conflict')"
+        />
+
+        <DriverPanelHost
+          v-model:panel-id="activePanelId"
+          :adapter="previewMount.adapter"
+          :driver-id="previewMount.driverId"
+          :model-id="previewMount.model.modelId"
+          :profile-id="previewMount.model.profileId"
+          :surface="RendererMountSurfaceKind.PREVIEW"
+          :host-surface="ModelDriverPanelHostSurface.SETTINGS"
+          :readiness="RendererMountReadinessState.UNMOUNTED"
+          :show-selector="!isWidescreen"
+          @panels="onPanels"
+        />
+      </div>
     </div>
   </div>
 </template>

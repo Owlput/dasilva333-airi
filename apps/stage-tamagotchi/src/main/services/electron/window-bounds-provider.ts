@@ -3,6 +3,7 @@ import type { ExecFileException } from 'node:child_process'
 import type { TargetWindowBounds } from '@proj-airi/electron-eventa'
 
 import { execFile } from 'node:child_process'
+import { createRequire } from 'node:module'
 
 import { isMacOS, isWindows } from 'std-env'
 
@@ -22,9 +23,9 @@ function createWindowsPoller(nativeId: string, callback: BoundsCallback): { stop
   let timer: NodeJS.Timeout | null = null
 
   // Native FFI Hook for Windows User32 via Koffi
-  let win32: any = null
+  let win32: unknown = null
   try {
-    const koffi = require('koffi')
+    const koffi = createRequire(import.meta.url)('koffi')
     const user32 = koffi.load('user32.dll')
 
     koffi.struct('RECT', {
@@ -57,7 +58,7 @@ function createWindowsPoller(nativeId: string, callback: BoundsCallback): { stop
       const hwnd = BigInt(nativeId)
 
       if (win32.IsWindow(hwnd)) {
-        const rect: any = {}
+        const rect: unknown = {}
         if (win32.GetWindowRect(hwnd, rect)) {
           callback({
             x: rect.left,
@@ -141,7 +142,12 @@ if (count > 0) {
 
       const parts = line.split(',').map(Number)
       if (parts.length === 4 && parts.every((n: number) => Number.isFinite(n))) {
-        callback({ x: parts[0], y: parts[1], width: parts[2], height: parts[3] })
+        callback({
+          x: parts[0],
+          y: parts[1],
+          width: parts[2],
+          height: parts[3],
+        })
       }
       else {
         callback(null)

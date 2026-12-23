@@ -2,6 +2,7 @@ import type { Ref } from 'vue'
 
 import type { ProviderMetadata, ProviderRuntimeState } from '../types'
 
+import { errorMessageFrom } from '@moeru/std'
 import { uniqBy } from 'es-toolkit'
 
 export interface ProviderModelsDeps {
@@ -71,7 +72,9 @@ export function createProviderModels(deps: ProviderModelsDeps) {
     runtimeState.modelLoadError = null
 
     try {
-      const models = metadata.capabilities.listModels ? await metadata.capabilities.listModels(config) : []
+      const models = metadata.capabilities.listModels
+        ? await metadata.capabilities.listModels(config)
+        : []
 
       // Transform and store the models
       runtimeState.models = uniqBy(models.filter(model => !!model.id), m => m.id)
@@ -88,7 +91,7 @@ export function createProviderModels(deps: ProviderModelsDeps) {
     }
     catch (error) {
       console.warn(`Error fetching live models for ${providerId}:`, error)
-      runtimeState.modelLoadError = error instanceof Error ? error.message : 'Unknown error'
+      runtimeState.modelLoadError = errorMessageFrom(error) ?? ('Unknown error')
       runtimeState.models = []
       return []
     }

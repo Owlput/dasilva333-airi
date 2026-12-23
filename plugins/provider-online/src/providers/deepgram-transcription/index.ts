@@ -26,7 +26,12 @@ export const providerDeepgramTranscription = defineProvider<DeepgramTranscriptio
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.deepgram-transcription.title'),
   description: '50 Hours Free for New Signups - Ultra-fast, high-accuracy real-time transcription',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.deepgram-transcription.description'),
-  tasks: ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'],
+  tasks: [
+    'speech-to-text',
+    'automatic-speech-recognition',
+    'asr',
+    'stt',
+  ],
   icon: 'i-simple-icons:deepgram',
   business: () => ({
     pricing: 'free',

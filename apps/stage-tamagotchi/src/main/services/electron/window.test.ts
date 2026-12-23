@@ -171,7 +171,11 @@ describe('createWindowService - Lifecycle and powerMonitor', () => {
     const getLifecycle = defineInvoke(context, electronGetWindowLifecycleState)
 
     const state = await getLifecycle(undefined, {
-      raw: { ipcMainEvent: { sender: { id: 42 } } },
+      raw: {
+        ipcMainEvent: {
+          sender: { id: 42 },
+        },
+      },
     } as never)
 
     expect(state).toMatchObject({

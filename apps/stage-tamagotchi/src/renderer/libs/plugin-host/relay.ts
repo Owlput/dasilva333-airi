@@ -121,7 +121,10 @@ async function syncRelayEnablement(platform: PluginPlatform, entries: PluginRela
       }
     }
     catch (error) {
-      log.warn('relay enablement sync failed for one record', { address: entry.address, error: String((error as Error)?.message ?? error) })
+      log.warn('relay enablement sync failed for one record', {
+        address: entry.address,
+        error: String((error as Error)?.message ?? error),
+      })
     }
   }
 }

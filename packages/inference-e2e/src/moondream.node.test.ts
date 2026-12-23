@@ -91,7 +91,9 @@ beforeAll(async () => {
   const decoded = tokenizer.batch_decode(output, { skip_special_tokens: false }) as string[]
   const raw = decoded[0] ?? ''
   const answerIndex = raw.lastIndexOf('Answer:')
-  answer = (answerIndex >= 0 ? raw.slice(answerIndex + 'Answer:'.length) : raw)
+  answer = (answerIndex >= 0
+    ? raw.slice(answerIndex + 'Answer:'.length)
+    : raw)
     .replace(/<\|endoftext\|>/g, '')
     .trim()
   stamp(`answer: "${answer}"`, startedAt)

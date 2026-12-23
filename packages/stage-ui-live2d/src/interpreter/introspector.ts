@@ -73,7 +73,7 @@ const CHANGE_COS_RE = /change_cos\s+([^\s;'")]+)/gi
  */
 export function introspectCapabilities(
   groups: readonly DslMotionGroup[] = [],
-  rawSettings?: Record<string, any>,
+  rawSettings?: unknown,
   currentVarSnapshot: Record<string, number> = {},
   intimacyRaw = 0,
 ): Live2dCapabilities {
@@ -141,7 +141,9 @@ export function introspectCapabilities(
         if (opts.length > 0) {
           choicesList.push({
             parentGroup: groupName,
-            text: entry.Text ? String(entry.Text) : undefined,
+            text: entry.Text
+              ? String(entry.Text)
+              : undefined,
             choices: opts,
           })
         }
@@ -168,23 +170,45 @@ export function introspectCapabilities(
 
   // 2. Scan manifest Controllers / ParamValue if provided
   if (rawSettings) {
-    const controllers = rawSettings.Controllers || rawSettings.controllers
-    const paramValue = controllers?.ParamValue || controllers?.paramValue || rawSettings.ParamValue
-    const items = paramValue?.Items || paramValue?.items
+    const settings = rawSettings as Record<string, unknown>
+    const controllersValue = settings.Controllers ?? settings.controllers
+    const controllers = controllersValue && typeof controllersValue === 'object'
+      ? controllersValue as { ParamValue?: unknown, paramValue?: unknown }
+      : undefined
+    const paramValueValue = controllers?.ParamValue ?? controllers?.paramValue ?? settings.ParamValue
+    const paramValue = paramValueValue && typeof paramValueValue === 'object'
+      ? paramValueValue as { Items?: unknown, items?: unknown }
+      : undefined
+    const items = paramValue?.Items ?? paramValue?.items
     if (Array.isArray(items)) {
-      for (const item of items) {
-        if (item?.Name) {
+      for (const rawItem of items) {
+        if (!rawItem || typeof rawItem !== 'object')
+          continue
+        const item = rawItem as {
+          Name?: unknown
+          Ids?: unknown
+          Value?: unknown
+          KeyValues?: unknown
+          Min?: unknown
+          Max?: unknown
+          Step?: unknown
+        }
+        if (item.Name) {
           const name = String(item.Name)
-          const ids = Array.isArray(item.Ids) ? item.Ids.map(String) : [name]
-          const val = typeof item.Value === 'number' ? item.Value : 0.5
+          const ids = Array.isArray(item.Ids)
+            ? item.Ids.map(String)
+            : [name]
+          const val = typeof item.Value === 'number'
+            ? item.Value
+            : 0.5
           partsMap.set(name, {
             name,
             ids,
             value: val,
-            keyValues: item.KeyValues,
-            min: item.Min ?? 0,
-            max: item.Max ?? 1,
-            step: item.Step ?? 0.01,
+            keyValues: Array.isArray(item.KeyValues) ? item.KeyValues.map(Number) : undefined,
+            min: typeof item.Min === 'number' ? item.Min : 0,
+            max: typeof item.Max === 'number' ? item.Max : 1,
+            step: typeof item.Step === 'number' ? item.Step : 0.01,
           })
         }
       }

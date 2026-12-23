@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PluginRecordSummary } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 
+import { errorMessageFrom } from '@moeru/std'
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 import { Button, Callout, Checkbox, Input, Section } from '@proj-airi/ui'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -30,7 +31,7 @@ const pluginsRoot = computed(() => store.registry?.root ?? '')
 // Desktop reports a disk folder as the registry root; web reports the served
 // listing endpoint (`/api/plugins`). The copy below must not promise a folder
 // where there is none.
-const isServedRoot = computed(() => /^(https?:|airi-plugin:)/.test(pluginsRoot.value))
+const isServedRoot = computed(() => /^(?:https?:|airi-plugin:)/.test(pluginsRoot.value))
 
 // The platform's state and category vocabularies are published (§5.6); these
 // maps are display grouping only — an unmapped value falls back to the raw
@@ -49,9 +50,9 @@ const STATE_LABELS: Record<string, string> = {
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
-  'bundled': 'Bundled',
-  'user': 'Installed',
-  'bridge': 'Companion',
+  bundled: 'Bundled',
+  user: 'Installed',
+  bridge: 'Companion',
 }
 
 function stateLabel(state: string) {
@@ -130,7 +131,7 @@ async function refresh() {
     await store.refreshRegistry()
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : 'Failed to refresh the plugin list.')
+    toast.error(errorMessageFrom(error) ?? ('Failed to refresh the plugin list.'))
   }
 }
 
@@ -139,7 +140,7 @@ async function togglePlugin(plugin: PluginRecordSummary, enabled: boolean) {
     await store.setEnabled({ address: plugin.address, enabled })
   }
   catch (error) {
-    toast.error(error instanceof Error ? error.message : `Failed to update ${plugin.name}.`)
+    toast.error(errorMessageFrom(error) ?? (`Failed to update ${plugin.name}.`))
   }
 }
 

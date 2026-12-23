@@ -92,7 +92,9 @@ export function normalizeCognitionPolicyIdentity(
     return {
       ...fallback,
       revision: Math.max(0, Math.floor(value.revision ?? 0)) + 1,
-      activatedAt: Number.isFinite(value.activatedAt) ? value.activatedAt : fallbackActivatedAt,
+      activatedAt: Number.isFinite(value.activatedAt)
+        ? value.activatedAt
+        : fallbackActivatedAt,
       metadata: {
         ...fallback.metadata,
         migratedFromPolicyVersion: value.policyVersion,
@@ -104,7 +106,9 @@ export function normalizeCognitionPolicyIdentity(
     policyId: value.policyId,
     policyVersion: Math.max(1, Math.floor(value.policyVersion)),
     revision: Math.max(0, Math.floor(value.revision ?? 0)),
-    activatedAt: Number.isFinite(value.activatedAt) ? value.activatedAt : fallbackActivatedAt,
+    activatedAt: Number.isFinite(value.activatedAt)
+      ? value.activatedAt
+      : fallbackActivatedAt,
     authority: 'kernel-default',
     metadata: structuredClone(value.metadata ?? {}),
   }
@@ -121,6 +125,8 @@ export function mergeCognitionPolicyIdentity(
     ? right
     : left.revision > right.revision
       ? left
-      : right.activatedAt > left.activatedAt ? right : left
+      : right.activatedAt > left.activatedAt
+        ? right
+        : left
   return structuredClone(selected)
 }

@@ -1,3 +1,5 @@
+import type { Physics, Skeleton } from '@esotericsoftware/spine-webgl'
+
 import type { SpineVersion } from './spine-version'
 
 /**
@@ -14,13 +16,13 @@ import type { SpineVersion } from './spine-version'
  * - The full spine-webgl module namespace for that version.
  */
 export async function loadSpineRuntime(version: SpineVersion): Promise<typeof import('@esotericsoftware/spine-webgl')> {
-  let runtime: typeof import('@esotericsoftware/spine-webgl')
+  let runtime: unknown
   switch (version) {
     case '4.0':
-      runtime = await import('@esotericsoftware/spine-webgl-4-0') as unknown as typeof import('@esotericsoftware/spine-webgl')
+      runtime = await import('@esotericsoftware/spine-webgl-4-0')
       break
     case '4.1':
-      runtime = await import('@esotericsoftware/spine-webgl-4-1') as unknown as typeof import('@esotericsoftware/spine-webgl')
+      runtime = await import('@esotericsoftware/spine-webgl-4-1')
       break
     case '4.2':
       runtime = await import('@esotericsoftware/spine-webgl')
@@ -29,9 +31,30 @@ export async function loadSpineRuntime(version: SpineVersion): Promise<typeof im
       throw new Error(`Spine version ${version} is not supported yet.`)
   }
 
-  if (runtime.GLTexture) {
-    (runtime.GLTexture as any).DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL = true
+  // All three runtime packages expose the API this loader consumes.
+  const spineRuntime = runtime as typeof import('@esotericsoftware/spine-webgl')
+  spineRuntime.GLTexture.DISABLE_UNPACK_PREMULTIPLIED_ALPHA_WEBGL = true
+
+  return spineRuntime
+}
+
+/**
+ * Apply the physics mode supported by the selected Spine runtime.
+ *
+ * Spine 4.2 introduced the physics argument and 4.0/4.1 still use the no-argument overload.
+ */
+export function updateSkeletonWorldTransform(
+  skeleton: Skeleton,
+  runtime: typeof import('@esotericsoftware/spine-webgl'),
+  mode: 'none' | 'update',
+): void {
+  const physics: Partial<Record<'none' | 'update', Physics>> | undefined = runtime.Physics
+  const physicsMode = physics?.[mode]
+  if (physicsMode !== undefined) {
+    skeleton.updateWorldTransform(physicsMode)
+    return
   }
 
-  return runtime
+  const update = skeleton.updateWorldTransform as (physics?: Physics) => void
+  update()
 }

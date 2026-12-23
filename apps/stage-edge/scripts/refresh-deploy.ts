@@ -1,4 +1,5 @@
 #!/usr/bin/env npx tsx
+import fs from 'node:fs'
 /**
  * Refresh-and-Deploy helper for @proj-airi/stage-edge.
  *
@@ -8,9 +9,8 @@
  * Usage (from monorepo root):
  *   npx tsx apps/stage-edge/scripts/refresh-deploy.ts
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 const CLOUDFLARE_OAUTH_CLIENT_ID = '54d11594-84e4-41aa-b438-e81b8fa78ee7'
 const TOKEN_ENDPOINT = 'https://dash.cloudflare.com/oauth2/token'
@@ -62,7 +62,7 @@ async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: 
     throw new Error(`Token refresh failed -> HTTP ${res.status}: ${errText}`)
   }
 
-  const data: any = await res.json()
+  const data: unknown = await res.json()
   console.info(`✓ New access token acquired (expires in ${data.expires_in}s)`)
 
   return {

@@ -114,15 +114,21 @@ export const LIVE2D_FRAME_CAPS = [0, 24, 30, 60] as const
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 function booleanOrUndefined(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined
+  return typeof value === 'boolean'
+    ? value
+    : undefined
 }
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? value as Record<string, unknown> : {}
+  return value && typeof value === 'object'
+    ? value as Record<string, unknown>
+    : {}
 }
 
 /**
@@ -136,8 +142,12 @@ function normalizeEyeOffset(value: unknown): { x: number, y: number } {
   const x = numberOrUndefined(raw.x)
   const y = numberOrUndefined(raw.y)
   return {
-    x: x === undefined ? 0 : clamp(x, -100, 100),
-    y: y === undefined ? 0 : clamp(y, -100, 100),
+    x: x === undefined
+      ? 0
+      : clamp(x, -100, 100),
+    y: y === undefined
+      ? 0
+      : clamp(y, -100, 100),
   }
 }
 
@@ -147,7 +157,9 @@ export function normalizeViewSettings(value: unknown): Live2DViewSettings {
   const maxFps = numberOrUndefined(raw.maxFps)
   const followSpeed = numberOrUndefined(raw.followSpeed)
   return {
-    maxFps: maxFps === undefined ? DEFAULT_VIEW_SETTINGS.maxFps : Math.round(clamp(maxFps, 0, 240)),
+    maxFps: maxFps === undefined
+      ? DEFAULT_VIEW_SETTINGS.maxFps
+      : Math.round(clamp(maxFps, 0, 240)),
     shadow: booleanOrUndefined(raw.shadow) ?? DEFAULT_VIEW_SETTINGS.shadow,
     autoBlink: booleanOrUndefined(raw.autoBlink) ?? DEFAULT_VIEW_SETTINGS.autoBlink,
     mouseTracking: booleanOrUndefined(raw.mouseTracking) ?? DEFAULT_VIEW_SETTINGS.mouseTracking,
@@ -192,7 +204,9 @@ export const modelParametersKey = (modelId: ModelId) => `${modelSettingsPrefix(m
 /** What every window currently holds for a knob, or `undefined` when no window has published one. */
 function liveViewSettings(store: Live2DStore): Live2DViewSettings | undefined {
   const value = store.sharedValue.get<unknown>(VIEW_SETTINGS_KEY)
-  return value === undefined ? undefined : normalizeViewSettings(value)
+  return value === undefined
+    ? undefined
+    : normalizeViewSettings(value)
 }
 
 /**
@@ -219,7 +233,10 @@ export function previewViewSettings(
   current: Live2DViewSettings,
   patch: Partial<Live2DViewSettings>,
 ): Live2DViewSettings {
-  const next = normalizeViewSettings({ ...current, ...patch })
+  const next = normalizeViewSettings({
+    ...current,
+    ...patch,
+  })
   store.sharedValue.set(VIEW_SETTINGS_KEY, next)
   return next
 }

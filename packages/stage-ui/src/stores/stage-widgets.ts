@@ -28,7 +28,9 @@ export const useStageWidgetsStore = defineStore('stage-widgets', () => {
     const id = params.id || `pip-${nanoid(8)}`
 
     // Default placement on screen: top-right with cascade offset
-    const screenWidth = typeof window !== 'undefined' ? window.innerWidth : 1024
+    const screenWidth = typeof window !== 'undefined'
+      ? window.innerWidth
+      : 1024
     const cascadeOffset = (activeWidgets.value.length % 5) * 24
     const defaultX = Math.max(24, screenWidth - 260 - cascadeOffset)
     const defaultY = 72 + cascadeOffset
@@ -39,8 +41,12 @@ export const useStageWidgetsStore = defineStore('stage-widgets', () => {
       imageUrl: params.imageUrl,
       title: params.title || 'Scene Artwork',
       prompt: params.prompt,
-      x: params.x !== undefined ? params.x : defaultX,
-      y: params.y !== undefined ? params.y : defaultY,
+      x: params.x !== undefined
+        ? params.x
+        : defaultX,
+      y: params.y !== undefined
+        ? params.y
+        : defaultY,
       createdAt: Date.now(),
     }
 

@@ -19,22 +19,66 @@ const MAX_ATTENTION_HISTORY = 128
 const MAX_QUEUE_RECORDS = 192
 
 const STREAM_DEFINITIONS: ReadonlyArray<Omit<Nan0AttentionStream, 'streamId' | 'queuedObservationIds' | 'lastActivityAt'>> = [
-  { streamType: 'user-input', basePriority: 0.65, canInterrupt: true, requiresSustainedFocus: false },
-  { streamType: 'internal:heartbeat', basePriority: 0.3, canInterrupt: false, requiresSustainedFocus: false },
-  { streamType: 'internal:temporal', basePriority: 0.7, canInterrupt: true, requiresSustainedFocus: false },
-  { streamType: 'internal:goal', basePriority: 0.55, canInterrupt: false, requiresSustainedFocus: true },
-  { streamType: 'internal:emotional', basePriority: 0.45, canInterrupt: false, requiresSustainedFocus: false },
-  { streamType: 'internal:prediction', basePriority: 0.6, canInterrupt: true, requiresSustainedFocus: false },
-  { streamType: 'system:event', basePriority: 0.85, canInterrupt: true, requiresSustainedFocus: false },
-  { streamType: 'bridge:action', basePriority: 0.6, canInterrupt: true, requiresSustainedFocus: false },
+  {
+    streamType: 'user-input',
+    basePriority: 0.65,
+    canInterrupt: true,
+    requiresSustainedFocus: false,
+  },
+  {
+    streamType: 'internal:heartbeat',
+    basePriority: 0.3,
+    canInterrupt: false,
+    requiresSustainedFocus: false,
+  },
+  {
+    streamType: 'internal:temporal',
+    basePriority: 0.7,
+    canInterrupt: true,
+    requiresSustainedFocus: false,
+  },
+  {
+    streamType: 'internal:goal',
+    basePriority: 0.55,
+    canInterrupt: false,
+    requiresSustainedFocus: true,
+  },
+  {
+    streamType: 'internal:emotional',
+    basePriority: 0.45,
+    canInterrupt: false,
+    requiresSustainedFocus: false,
+  },
+  {
+    streamType: 'internal:prediction',
+    basePriority: 0.6,
+    canInterrupt: true,
+    requiresSustainedFocus: false,
+  },
+  {
+    streamType: 'system:event',
+    basePriority: 0.85,
+    canInterrupt: true,
+    requiresSustainedFocus: false,
+  },
+  {
+    streamType: 'bridge:action',
+    basePriority: 0.6,
+    canInterrupt: true,
+    requiresSustainedFocus: false,
+  },
 ]
 
 function clamp(value: unknown, fallback = 0): number {
-  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value) ? value : fallback))
+  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback))
 }
 
 function bounded(value: unknown, limit = 180): string {
-  return typeof value === 'string' ? value.trim().slice(0, limit) : ''
+  return typeof value === 'string'
+    ? value.trim().slice(0, limit)
+    : ''
 }
 
 function streamId(type: Nan0AttentionStreamType): string {
@@ -66,7 +110,12 @@ export function createEmptyAttentionState(at = 0): Nan0AttentionState {
   const streams: Record<string, Nan0AttentionStream> = {}
   for (const definition of STREAM_DEFINITIONS) {
     const id = streamId(definition.streamType)
-    streams[id] = { ...definition, streamId: id, queuedObservationIds: [], lastActivityAt: at }
+    streams[id] = {
+      ...definition,
+      streamId: id,
+      queuedObservationIds: [],
+      lastActivityAt: at,
+    }
   }
   return {
     schemaVersion: 1,
@@ -90,7 +139,9 @@ function normalizeFocus(value: Partial<Nan0AttentionFocus> | null | undefined): 
     startedAt: Number(value.startedAt),
     priority: clamp(value.priority, 0.5),
     canBeInterrupted: value.canBeInterrupted !== false,
-    interruptedAt: Number.isFinite(value.interruptedAt) ? Number(value.interruptedAt) : null,
+    interruptedAt: Number.isFinite(value.interruptedAt)
+      ? Number(value.interruptedAt)
+      : null,
   }
 }
 
@@ -109,8 +160,12 @@ export function normalizeAttentionState(
       ...structuredClone(candidate),
       streamId: bounded(candidate.streamId),
       basePriority: clamp(candidate.basePriority, definition.basePriority),
-      queuedObservationIds: [...new Set((candidate.queuedObservationIds ?? []).map(id => bounded(id)).filter(Boolean))].slice(-DEFAULT_QUEUE_CAPACITY),
-      lastActivityAt: Number.isFinite(candidate.lastActivityAt) ? Number(candidate.lastActivityAt) : fallbackAt,
+      queuedObservationIds: [
+        ...new Set((candidate.queuedObservationIds ?? []).map(id => bounded(id)).filter(Boolean)),
+      ].slice(-DEFAULT_QUEUE_CAPACITY),
+      lastActivityAt: Number.isFinite(candidate.lastActivityAt)
+        ? Number(candidate.lastActivityAt)
+        : fallbackAt,
       canInterrupt: candidate.canInterrupt !== false,
       requiresSustainedFocus: candidate.requiresSustainedFocus === true,
     }
@@ -148,10 +203,17 @@ export function mergeAttentionStates(
 ): Nan0AttentionState {
   const left = normalizeAttentionState(persisted, fallbackAt)
   const right = normalizeAttentionState(candidate, fallbackAt)
-  const primary = right.revision >= left.revision ? right : left
-  const secondary = primary === right ? left : right
+  const primary = right.revision >= left.revision
+    ? right
+    : left
+  const secondary = primary === right
+    ? left
+    : right
   const streams: Record<string, Nan0AttentionStream> = {}
-  for (const id of new Set([...Object.keys(secondary.streams), ...Object.keys(primary.streams)])) {
+  for (const id of new Set([
+    ...Object.keys(secondary.streams),
+    ...Object.keys(primary.streams),
+  ])) {
     const older = secondary.streams[id]
     const newer = primary.streams[id]
     if (!newer) {
@@ -161,7 +223,12 @@ export function mergeAttentionStates(
     streams[id] = {
       ...structuredClone(older ?? newer),
       ...structuredClone(newer),
-      queuedObservationIds: [...new Set([...(older?.queuedObservationIds ?? []), ...newer.queuedObservationIds])].slice(-DEFAULT_QUEUE_CAPACITY),
+      queuedObservationIds: [
+        ...new Set([
+          ...(older?.queuedObservationIds ?? []),
+          ...newer.queuedObservationIds,
+        ]),
+      ].slice(-DEFAULT_QUEUE_CAPACITY),
       lastActivityAt: Math.max(older?.lastActivityAt ?? 0, newer.lastActivityAt),
     }
   }
@@ -176,16 +243,27 @@ export function mergeAttentionStates(
     ...primary,
     revision: Math.max(left.revision, right.revision),
     streams,
-    history: [...historyByObservation.values()],
+    history: [
+      ...historyByObservation.values(),
+    ],
   }, fallbackAt)
 }
 
 export function createEmptyInternalObservationQueue(capacity = DEFAULT_QUEUE_CAPACITY): Nan0InternalObservationQueueState {
-  return { schemaVersion: 1, revision: 0, capacity: Math.max(8, Math.min(256, Math.floor(capacity))), records: [] }
+  return {
+    schemaVersion: 1,
+    revision: 0,
+    capacity: Math.max(8, Math.min(256, Math.floor(capacity))),
+    records: [],
+  }
 }
 
 function observationRecordStatusRank(status: Nan0InternalObservationRecord['status']): number {
-  return status === 'handled' || status === 'discarded' ? 3 : status === 'focused' ? 2 : 1
+  return status === 'handled' || status === 'discarded'
+    ? 3
+    : status === 'focused'
+      ? 2
+      : 1
 }
 
 export function normalizeInternalObservationQueue(
@@ -203,7 +281,9 @@ export function normalizeInternalObservationQueue(
         ...structuredClone(observation),
         actorId: 'nan0',
         metadata: structuredClone(observation.metadata ?? {}),
-        timestamp: Number.isFinite(observation.timestamp) ? observation.timestamp : 0,
+        timestamp: Number.isFinite(observation.timestamp)
+          ? observation.timestamp
+          : 0,
         priority: clamp(observation.priority ?? candidate.priority, 0.5),
       },
       priority: clamp(candidate.priority, 0.5),
@@ -211,10 +291,23 @@ export function normalizeInternalObservationQueue(
       streamType: STREAM_DEFINITIONS.some(item => item.streamType === candidate.streamType)
         ? candidate.streamType
         : attentionStreamTypeForObservation(observation),
-      status: ['queued', 'focused', 'handled', 'discarded'].includes(candidate.status) ? candidate.status : 'queued',
-      enqueuedAt: Number.isFinite(candidate.enqueuedAt) ? Number(candidate.enqueuedAt) : observation.timestamp,
-      focusedAt: Number.isFinite(candidate.focusedAt) ? Number(candidate.focusedAt) : null,
-      handledAt: Number.isFinite(candidate.handledAt) ? Number(candidate.handledAt) : null,
+      status: [
+        'queued',
+        'focused',
+        'handled',
+        'discarded',
+      ].includes(candidate.status)
+        ? candidate.status
+        : 'queued',
+      enqueuedAt: Number.isFinite(candidate.enqueuedAt)
+        ? Number(candidate.enqueuedAt)
+        : observation.timestamp,
+      focusedAt: Number.isFinite(candidate.focusedAt)
+        ? Number(candidate.focusedAt)
+        : null,
+      handledAt: Number.isFinite(candidate.handledAt)
+        ? Number(candidate.handledAt)
+        : null,
       thoughtId: bounded(candidate.thoughtId) || null,
       decisionId: bounded(candidate.decisionId) || null,
       outcome: bounded(candidate.outcome, 80) || null,
@@ -224,7 +317,9 @@ export function normalizeInternalObservationQueue(
     if (!existing || observationRecordStatusRank(record.status) >= observationRecordStatusRank(existing.status))
       byId.set(observation.id, record)
   }
-  const records = [...byId.values()]
+  const records = [
+    ...byId.values(),
+  ]
     .sort((left, right) => left.enqueuedAt - right.enqueuedAt || left.observation.id.localeCompare(right.observation.id))
   const terminal = records.filter(record => record.status === 'handled' || record.status === 'discarded').slice(-Math.max(capacity, 64))
   const active = records.filter(record => record.status === 'queued' || record.status === 'focused').slice(-capacity)
@@ -232,7 +327,10 @@ export function normalizeInternalObservationQueue(
     schemaVersion: 1,
     revision: Math.max(0, Math.floor(value?.revision ?? 0)),
     capacity,
-    records: [...terminal, ...active]
+    records: [
+      ...terminal,
+      ...active,
+    ]
       .sort((left, right) => left.enqueuedAt - right.enqueuedAt || left.observation.id.localeCompare(right.observation.id))
       .slice(-MAX_QUEUE_RECORDS),
   }
@@ -248,7 +346,7 @@ export function mergeInternalObservationQueues(
   for (const record of right.records) {
     const existing = byId.get(record.observation.id)
     if (!existing || observationRecordStatusRank(record.status) > observationRecordStatusRank(existing.status)
-      || observationRecordStatusRank(record.status) === observationRecordStatusRank(existing.status) && (record.handledAt ?? record.focusedAt ?? record.enqueuedAt) >= (existing.handledAt ?? existing.focusedAt ?? existing.enqueuedAt)) {
+      || (observationRecordStatusRank(record.status) === observationRecordStatusRank(existing.status) && (record.handledAt ?? record.focusedAt ?? record.enqueuedAt) >= (existing.handledAt ?? existing.focusedAt ?? existing.enqueuedAt))) {
       byId.set(record.observation.id, record)
     }
   }
@@ -256,7 +354,9 @@ export function mergeInternalObservationQueues(
     schemaVersion: 1,
     revision: Math.max(left.revision, right.revision),
     capacity: Math.max(left.capacity, right.capacity),
-    records: [...byId.values()],
+    records: [
+      ...byId.values(),
+    ],
   })
 }
 
@@ -268,7 +368,9 @@ export function scoreObservationPriority(input: {
   currentTopic: string | null
   requestedPriority?: number
 }): number {
-  const text = typeof input.observation.content === 'string' ? input.observation.content : JSON.stringify(input.observation.content)
+  const text = typeof input.observation.content === 'string'
+    ? input.observation.content
+    : JSON.stringify(input.observation.content)
   let score = input.stream.basePriority * 0.55 + clamp(input.requestedPriority, input.stream.basePriority) * 0.45
   score += (emotionalAttentionWeight(input.emotionalState, text, input.observation.actorId) - 0.5) * 0.35
   const lower = text.toLowerCase()
@@ -296,15 +398,26 @@ export function enqueueInternalObservation(input: {
   let queue = normalizeInternalObservationQueue(input.queue)
   let attention = normalizeAttentionState(input.attention, input.at)
   const duplicate = queue.records.find(record => record.dedupeKey === input.dedupeKey && record.status !== 'discarded')
-  if (duplicate)
-    return { queue, attention, enqueued: false, discardedObservationId: null }
+  if (duplicate) {
+    return {
+      queue,
+      attention,
+      enqueued: false,
+      discardedObservationId: null,
+    }
+  }
 
   const streamType = input.streamType ?? attentionStreamTypeForObservation(input.observation)
   const id = streamId(streamType)
   const stream = attention.streams[id]
   const record: Nan0InternalObservationRecord = {
     schemaVersion: 1,
-    observation: { ...structuredClone(input.observation), actorId: 'nan0', priority: clamp(input.priority), metadata: structuredClone(input.observation.metadata ?? {}) },
+    observation: {
+      ...structuredClone(input.observation),
+      actorId: 'nan0',
+      priority: clamp(input.priority),
+      metadata: structuredClone(input.observation.metadata ?? {}),
+    },
     priority: clamp(input.priority),
     dedupeKey: bounded(input.dedupeKey, 240) || input.observation.id,
     streamType,
@@ -325,13 +438,22 @@ export function enqueueInternalObservation(input: {
     queue = {
       ...queue,
       records: queue.records.map(item => item.observation.id === discard.observation.id
-        ? { ...item, status: 'discarded' as const, handledAt: input.at, outcome: 'queue-overflow' }
+        ? {
+            ...item,
+            status: 'discarded' as const,
+            handledAt: input.at,
+            outcome: 'queue-overflow',
+          }
         : item),
     }
     for (const existing of Object.values(attention.streams))
       existing.queuedObservationIds = existing.queuedObservationIds.filter(observationId => observationId !== discard.observation.id)
   }
-  queue = normalizeInternalObservationQueue({ ...queue, revision: queue.revision + 1, records: [...queue.records, record] })
+  queue = normalizeInternalObservationQueue({
+    ...queue,
+    revision: queue.revision + 1,
+    records: [...queue.records, record],
+  })
   attention = normalizeAttentionState({
     ...attention,
     revision: attention.revision + 1,
@@ -344,7 +466,12 @@ export function enqueueInternalObservation(input: {
       },
     },
   }, input.at)
-  return { queue, attention, enqueued: true, discardedObservationId }
+  return {
+    queue,
+    attention,
+    enqueued: true,
+    discardedObservationId,
+  }
 }
 
 export function beginObservationFocus(input: {
@@ -360,7 +487,7 @@ export function beginObservationFocus(input: {
   const current = attention.currentFocus
   const canInterrupt = !current
     || streamType === 'user-input'
-    || current.canBeInterrupted && input.priority >= current.priority + 0.2
+    || (current.canBeInterrupted && input.priority >= current.priority + 0.2)
   if (current && !canInterrupt)
     return { attention, interruptedObservationId: null }
   const nextFocus: Nan0AttentionFocus = {
@@ -376,12 +503,20 @@ export function beginObservationFocus(input: {
       ...attention,
       revision: attention.revision + 1,
       currentFocus: nextFocus,
-      interruptedFocus: current ? { ...current, interruptedAt: input.at } : attention.interruptedFocus,
-      distractionScore: current ? clamp(attention.distractionScore + 0.15) : attention.distractionScore,
+      interruptedFocus: current
+        ? { ...current, interruptedAt: input.at }
+        : attention.interruptedFocus,
+      distractionScore: current
+        ? clamp(attention.distractionScore + 0.15)
+        : attention.distractionScore,
       currentTopic: extractTopic(input.observation),
       streams: {
         ...attention.streams,
-        [id]: { ...stream, lastActivityAt: input.at, queuedObservationIds: stream.queuedObservationIds.filter(item => item !== input.observation.id) },
+        [id]: {
+          ...stream,
+          lastActivityAt: input.at,
+          queuedObservationIds: stream.queuedObservationIds.filter(item => item !== input.observation.id),
+        },
       },
     }, input.at),
     interruptedObservationId: current?.observationId ?? null,
@@ -414,7 +549,12 @@ export function selectNextInternalObservation(input: {
   const winner = candidates[0]
   if (!winner)
     return { queue, attention, selected: null }
-  const focus = beginObservationFocus({ attention, observation: winner.record.observation, priority: winner.score, at: input.at })
+  const focus = beginObservationFocus({
+    attention,
+    observation: winner.record.observation,
+    priority: winner.score,
+    at: input.at,
+  })
   attention = focus.attention
   if (attention.currentFocus?.observationId !== winner.record.observation.id)
     return { queue, attention, selected: null }
@@ -422,7 +562,12 @@ export function selectNextInternalObservation(input: {
     ...queue,
     revision: queue.revision + 1,
     records: queue.records.map(record => record.observation.id === winner.record.observation.id
-      ? { ...record, status: 'focused' as const, focusedAt: input.at, priority: winner.score }
+      ? {
+          ...record,
+          status: 'focused' as const,
+          focusedAt: input.at,
+          priority: winner.score,
+        }
       : record),
   })
   return {
@@ -443,35 +588,53 @@ export function completeObservationFocus(input: {
 }): { queue: Nan0InternalObservationQueueState, attention: Nan0AttentionState } {
   let queue = normalizeInternalObservationQueue(input.queue)
   let attention = normalizeAttentionState(input.attention, input.at)
-  const focus = attention.currentFocus?.observationId === input.observationId ? attention.currentFocus : null
+  const focus = attention.currentFocus?.observationId === input.observationId
+    ? attention.currentFocus
+    : null
   if (!focus && attention.currentFocus)
     return { queue, attention }
   queue = normalizeInternalObservationQueue({
     ...queue,
     revision: queue.revision + 1,
     records: queue.records.map(record => record.observation.id === input.observationId
-      ? { ...record, status: 'handled' as const, handledAt: input.at, outcome: bounded(input.outcome, 80), thoughtId: input.thoughtId ?? null, decisionId: input.decisionId ?? null }
+      ? {
+          ...record,
+          status: 'handled' as const,
+          handledAt: input.at,
+          outcome: bounded(input.outcome, 80),
+          thoughtId: input.thoughtId ?? null,
+          decisionId: input.decisionId ?? null,
+        }
       : record),
   })
   const history = focus
-    ? [...attention.history, {
-        observationId: input.observationId,
-        streamId: focus.streamId,
-        focusedAt: focus.startedAt,
-        completedAt: input.at,
-        durationMs: Math.max(0, input.at - focus.startedAt),
-        priority: focus.priority,
-        outcome: bounded(input.outcome, 80),
-      }]
+    ? [
+        ...attention.history,
+        {
+          observationId: input.observationId,
+          streamId: focus.streamId,
+          focusedAt: focus.startedAt,
+          completedAt: input.at,
+          durationMs: Math.max(0, input.at - focus.startedAt),
+          priority: focus.priority,
+          outcome: bounded(input.outcome, 80),
+        },
+      ]
     : attention.history
   const resume = attention.interruptedFocus
   attention = normalizeAttentionState({
     ...attention,
     revision: attention.revision + 1,
-    currentFocus: resume ? { ...resume, interruptedAt: null, startedAt: input.at } : null,
+    currentFocus: resume
+      ? { ...resume, interruptedAt: null, startedAt: input.at }
+      : null,
     interruptedFocus: null,
     history,
-    focusDepth: focus ? clamp(attention.focusDepth * 0.65 + (input.outcome === 'SPEAK' || input.outcome === 'SILENCE' ? 0.35 : 0.2)) : attention.focusDepth,
+    focusDepth: focus
+      ? clamp(attention.focusDepth * 0.65 + (input.outcome === 'SPEAK' || input.outcome === 'SILENCE'
+          ? 0.35
+          : 0.2))
+      : attention.focusDepth,
     distractionScore: clamp(attention.distractionScore * 0.85),
   }, input.at)
   return { queue, attention }
@@ -483,9 +646,20 @@ export function isObservationFocusAuthoritative(attention: Readonly<Nan0Attentio
 }
 
 function extractTopic(observation: Readonly<Nan0Observation>): string | null {
-  const text = typeof observation.content === 'string' ? observation.content : ''
+  const text = typeof observation.content === 'string'
+    ? observation.content
+    : ''
   const tokens = text.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []
-  return tokens.find(token => !['this', 'that', 'with', 'from', 'have', 'will', 'your', 'about'].includes(token))?.slice(0, 80) ?? null
+  return tokens.find(token => ![
+    'this',
+    'that',
+    'with',
+    'from',
+    'have',
+    'will',
+    'your',
+    'about',
+  ].includes(token))?.slice(0, 80) ?? null
 }
 
 export function computeMemoryAttentionWeights(input: {
@@ -501,7 +675,9 @@ export function computeMemoryAttentionWeights(input: {
   const queryTerms = new Set(input.query.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])
   return input.memories.map((memory) => {
     const content = memory.content.toLowerCase()
-    let score = input.actorId && memory.actorId === input.actorId ? 1.5 : 0
+    let score = input.actorId && memory.actorId === input.actorId
+      ? 1.5
+      : 0
     for (const term of queryTerms) {
       if (content.includes(term))
         score += 1
@@ -530,7 +706,12 @@ export function composeAttentionContext(
   const queued = queue.records.filter(record => record.status === 'queued')
     .sort((left, right) => right.priority - left.priority || left.enqueuedAt - right.enqueuedAt)
     .slice(0, 4)
-    .map(record => ({ observationId: record.observation.id, stream: record.streamType, priority: record.priority, source: record.observation.source }))
+    .map(record => ({
+      observationId: record.observation.id,
+      stream: record.streamType,
+      priority: record.priority,
+      source: record.observation.source,
+    }))
   return JSON.stringify({
     provider: 'nan0_attention',
     factsOnly: true,

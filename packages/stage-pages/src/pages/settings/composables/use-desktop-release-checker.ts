@@ -41,7 +41,9 @@ export function parseVersion(versionStr: string): ParsedVersion | null {
     major: Number.parseInt(match[1], 10),
     minor: Number.parseInt(match[2], 10),
     patch: Number.parseInt(match[3], 10),
-    dateStamp: match[4] ? Number.parseInt(match[4], 10) : 0,
+    dateStamp: match[4]
+      ? Number.parseInt(match[4], 10)
+      : 0,
     raw: versionStr,
   }
 }

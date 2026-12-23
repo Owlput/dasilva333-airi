@@ -15,11 +15,15 @@ export function logWarn(...args: unknown[]) {
 }
 
 export function normalizeProviderBaseUrl(value: unknown): string {
-  const trimmed = typeof value === 'string' ? value.trim() : ''
+  const trimmed = typeof value === 'string'
+    ? value.trim()
+    : ''
   if (!trimmed)
     return ''
 
-  return trimmed.endsWith('/') ? trimmed : `${trimmed}/`
+  return trimmed.endsWith('/')
+    ? trimmed
+    : `${trimmed}/`
 }
 
 export function toV1SpeechBaseUrl(value: unknown): string {
@@ -27,7 +31,9 @@ export function toV1SpeechBaseUrl(value: unknown): string {
   if (!normalized)
     return ''
 
-  return normalized.endsWith('/v1/') ? normalized : `${normalized}v1/`
+  return normalized.endsWith('/v1/')
+    ? normalized
+    : `${normalized}v1/`
 }
 
 export function toProviderRootBaseUrl(value: unknown): string {
@@ -51,7 +57,9 @@ export function validateProviderBaseUrl(baseUrl: unknown): ProviderValidationRes
 
   if (msg) {
     return {
-      errors: [new Error(msg)],
+      errors: [
+        new Error(msg),
+      ],
       reason: msg,
       valid: false,
     }

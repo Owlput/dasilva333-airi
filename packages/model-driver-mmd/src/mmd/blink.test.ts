@@ -42,7 +42,12 @@ describe('the interval source', () => {
 
 describe('advanceBlink', () => {
   it('waits out the interval without blinking', () => {
-    const state = { sinceBlink: 0, nextBlink: 2, active: false, phase: 0 }
+    const state = {
+      sinceBlink: 0,
+      nextBlink: 2,
+      active: false,
+      phase: 0,
+    }
     const step = advanceBlink(state, 0.5, true, mid)
     expect(step.started).toBe(false)
     expect(step.weight).toBe(0)
@@ -50,7 +55,12 @@ describe('advanceBlink', () => {
   })
 
   it('starts a blink when the interval elapses and peaks mid-swing', () => {
-    const state = { sinceBlink: 1.9, nextBlink: 2, active: false, phase: 0 }
+    const state = {
+      sinceBlink: 1.9,
+      nextBlink: 2,
+      active: false,
+      phase: 0,
+    }
     const started = advanceBlink(state, 0.2, true, mid)
     expect(started.started).toBe(true)
     expect(started.state.active).toBe(true)
@@ -66,14 +76,24 @@ describe('advanceBlink', () => {
   })
 
   it('a long frame past the swing closes it without a stuck eye', () => {
-    const state = { sinceBlink: 0, nextBlink: 2, active: true, phase: 0.9 }
+    const state = {
+      sinceBlink: 0,
+      nextBlink: 2,
+      active: true,
+      phase: 0.9,
+    }
     const step = advanceBlink(state, BLINK_DURATION_S, true, mid)
     expect(step.state.active).toBe(false)
     expect(step.weight).toBe(0)
   })
 
   it('disabling relaxes the eyes open and resets the schedule', () => {
-    const midSwing = { sinceBlink: 0, nextBlink: 2, active: true, phase: 0.5 }
+    const midSwing = {
+      sinceBlink: 0,
+      nextBlink: 2,
+      active: true,
+      phase: 0.5,
+    }
     const step = advanceBlink(midSwing, 0.016, false, mid)
     expect(step.weight).toBe(0)
     expect(step.state.active).toBe(false)

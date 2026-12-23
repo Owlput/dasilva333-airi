@@ -35,7 +35,12 @@ export function computeRmsEnvelope(
 ): EnvelopeResult {
   const durationSec = pcm.length / sampleRate
   if (pcm.length === 0 || sampleRate <= 0) {
-    return { envelopeDb: new Float32Array(0), hopMs, peakDb: -100, durationSec: 0 }
+    return {
+      envelopeDb: new Float32Array(0),
+      hopMs,
+      peakDb: -100,
+      durationSec: 0,
+    }
   }
 
   const windowSamples = Math.max(1, Math.round((windowMs / 1000) * sampleRate))
@@ -196,7 +201,13 @@ export function alignSpokenSentences(
 
   const totalDuration = pcm.length / sampleRate
   if (validSentences.length === 1 || totalDuration <= 0) {
-    return [{ text: validSentences[0], startSec: 0, endSec: Math.max(0, totalDuration) }]
+    return [
+      {
+        text: validSentences[0],
+        startSec: 0,
+        endSec: Math.max(0, totalDuration),
+      },
+    ]
   }
 
   const windowMs = options.windowMs ?? 10
@@ -248,8 +259,8 @@ export function alignSpokenSentences(
 
     // dp[k][m] = min cost choosing candidate m for split k
     // parent[k][m] = candidate index chosen for split k - 1
-    const dp: number[][] = Array.from({ length: numSplits }, () => Array.from({ length: M }, () => Infinity))
-    const parent: number[][] = Array.from({ length: numSplits }, () => Array.from({ length: M }, () => -1))
+    const dp: number[][] = Array.from({ length: numSplits }, () => new Array<number>(M).fill(Infinity))
+    const parent: number[][] = Array.from({ length: numSplits }, () => new Array<number>(M).fill(-1))
 
     for (let m = 0; m < M; m++) {
       const diff = Math.abs(candidatePauses[m].centerSec - expectedBoundaries[0])
@@ -340,7 +351,9 @@ export function alignSpokenSentences(
   let prevEndSec = 0
 
   for (let i = 0; i < K; i++) {
-    const splitSec = i < K - 1 ? selectedSplitPoints[i] : totalDuration
+    const splitSec = i < K - 1
+      ? selectedSplitPoints[i]
+      : totalDuration
     // Clamp to valid range
     const clampedEnd = Math.min(totalDuration, Math.max(prevEndSec + 0.05, splitSec))
 

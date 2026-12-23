@@ -11,7 +11,7 @@ export type LagMetric = 'fps' | 'frameDuration' | 'longtask' | 'memory'
 interface Sample {
   ts: number
   value: number
-  meta?: Record<string, any>
+  meta?: Record<string, unknown>
 }
 
 interface RecordingSnapshot {
@@ -61,11 +61,13 @@ function buildHistogram(values: number[], bins = 20): HistogramBin[] {
   const min = Math.min(...values)
   const max = Math.max(...values)
   if (min === max) {
-    return [{
-      start: min,
-      end: max || min + 1,
-      count: values.length,
-    }]
+    return [
+      {
+        start: min,
+        end: max || min + 1,
+        count: values.length,
+      },
+    ]
   }
 
   const width = (max - min) / bins
@@ -112,7 +114,7 @@ export const useDevtoolsLagStore = defineStore('devtoolsLag', () => {
       recordingSamples[metric] = []
   }
 
-  function applySample(metric: LagMetric, value: number, meta?: Record<string, any>) {
+  function applySample(metric: LagMetric, value: number, meta?: Record<string, unknown>) {
     const ts = performance.now()
     const cutoff = ts - windowMs
 
@@ -134,7 +136,7 @@ export const useDevtoolsLagStore = defineStore('devtoolsLag', () => {
     recordingStartedAt.value = performance.now()
     resetRecordingSamples()
 
-    recordingTimeout = setTimeout(() => stopRecording(), 60000)
+    recordingTimeout = setTimeout(stopRecording, 60000)
   }
 
   function stopRecording(): RecordingSnapshot | undefined {
@@ -189,8 +191,14 @@ export const useDevtoolsLagStore = defineStore('devtoolsLag', () => {
           return
 
         const metric = event.name as LagMetric
-        if (!['fps', 'frameDuration', 'longtask', 'memory'].includes(metric))
+        if (![
+          'fps',
+          'frameDuration',
+          'longtask',
+          'memory',
+        ].includes(metric)) {
           return
+        }
 
         // Only accept samples for enabled metrics
         const isMetricEnabled = enabled[metric]
@@ -198,7 +206,9 @@ export const useDevtoolsLagStore = defineStore('devtoolsLag', () => {
         if (!isMetricEnabled)
           return
 
-        const value = typeof event.duration === 'number' ? event.duration : 0
+        const value = typeof event.duration === 'number'
+          ? event.duration
+          : 0
         applySample(metric, value, event.meta)
       })
     }
@@ -226,7 +236,9 @@ export const useDevtoolsLagStore = defineStore('devtoolsLag', () => {
     if (!target)
       return
 
-    const rows: Array<Array<string | number>> = [['metric', 'ts', 'value', 'meta']]
+    const rows: Array<Array<string | number>> = [
+      ['metric', 'ts', 'value', 'meta'],
+    ]
     for (const metric of Object.keys(target.samples) as LagMetric[]) {
       for (const sample of target.samples[metric]) {
         rows.push([

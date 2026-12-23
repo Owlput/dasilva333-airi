@@ -24,7 +24,9 @@ export function formatActorName(id: string): string {
 }
 
 export function postProcessActorColors(html: string, options: ActorColorOptions = {}): string {
-  const structuredActorId = isValidActorId(options.actorId) ? options.actorId : undefined
+  const structuredActorId = isValidActorId(options.actorId)
+    ? options.actorId
+    : undefined
   if (!html.includes('[ACTOR:') && !structuredActorId)
     return html
 

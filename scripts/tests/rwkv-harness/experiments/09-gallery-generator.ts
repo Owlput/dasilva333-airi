@@ -1,18 +1,18 @@
+import fs from 'node:fs'
 /**
  * Phase 9: 10-Scene Artwork Gallery Generator (RWKV-7 1.5B with S0 State Cartridge).
  *
  * Ingests the verified watercolor corpus into the recurrent hidden state (S0),
  * then generates and renders 10 diverse watercolor artworks across all themes.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
-import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { RwkvWebGpuBridge } from '../engine/rwkv-session.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
-import { ensureModelCached, PHASE7_MODEL_URL_1_5B } from '../engine/state-merger.js'
+import { CANVAS_SIZE, P5_BRUSH_API_REFERENCE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { RwkvWebGpuBridge } from '../engine/rwkv-session'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
+import { ensureModelCached, PHASE7_MODEL_URL_1_5B } from '../engine/state-merger'
 
 export const GALLERY_SCENES = [
   { id: '01-golden-sunflower', title: 'Golden Sunflower in Sunlit Meadow', prompt: 'blooming golden sunflower in a sunlit meadow with soft yellow petals and deep brown core' },
@@ -51,7 +51,7 @@ ${SCAFFOLD_HEADER}`
 }
 
 async function main() {
-  console.log('=== RWKV Cleanroom Harness: 10-Scene Gallery Generator (3,000-Step S0 Cartridge) ===\n')
+  console.info('=== RWKV Cleanroom Harness: 10-Scene Gallery Generator (3,000-Step S0 Cartridge) ===\n')
 
   const modelPath = await ensureModelCached(PHASE7_MODEL_URL_1_5B)
   const galleryDir = path.resolve(process.cwd(), 'reports/gallery-3000-steps')
@@ -60,30 +60,30 @@ async function main() {
   const bridge = new RwkvWebGpuBridge({ modelFilePath: modelPath })
 
   try {
-    await bridge.boot(m => console.log(`[engine] ${m}`))
-    console.log(`✓ Engine booted: state_len=${bridge.info.stateLen}\n`)
+    await bridge.boot(m => console.info(`[engine] ${m}`))
+    console.info(`✓ Engine booted: state_len=${bridge.info.stateLen}\n`)
 
     // Load verified dataset and condition S0 cartridge
     const corpusPath = path.resolve(process.cwd(), 'dataset/p5-watercolor-corpus.json')
     const corpusData = JSON.parse(fs.readFileSync(corpusPath, 'utf8'))
-    const conditioningTexts = corpusData.map((d: any) => `Artwork "${d.title}":\n\`\`\`js\n${d.code}\n\`\`\`\n`)
+    const conditioningTexts = corpusData.map((d: unknown) => `Artwork "${d.title}":\n\`\`\`js\n${d.code}\n\`\`\`\n`)
 
     const STATE_NAME = 'p5-watercolor-s0'
     const ts0 = Date.now()
     const stateInfo = await bridge.makeState({ name: STATE_NAME, texts: conditioningTexts })
-    console.log(`✓ Ingested S0 state cartridge "${STATE_NAME}" (${stateInfo.fedTokens} tokens in ${((Date.now() - ts0) / 1000).toFixed(1)}s)\n`)
+    console.info(`✓ Ingested S0 state cartridge "${STATE_NAME}" (${stateInfo.fedTokens} tokens in ${((Date.now() - ts0) / 1000).toFixed(1)}s)\n`)
 
     const renderer = new CanvasRenderer(await bridge.newPage())
     await renderer.open(bridge.baseUrl)
-    console.log('✓ CanvasRenderer tab ready\n')
+    console.info('✓ CanvasRenderer tab ready\n')
 
     const galleryEntries: Array<Record<string, unknown>> = []
 
     for (let i = 0; i < GALLERY_SCENES.length; i++) {
       const sc = GALLERY_SCENES[i]
-      console.log(`\n======================================================`)
-      console.log(`[${i + 1}/${GALLERY_SCENES.length}] Painting: "${sc.title}" (${sc.id})`)
-      console.log(`======================================================`)
+      console.info(`\n======================================================`)
+      console.info(`[${i + 1}/${GALLERY_SCENES.length}] Painting: "${sc.title}" (${sc.id})`)
+      console.info(`======================================================`)
 
       const sceneDir = path.join(galleryDir, sc.id)
       fs.mkdirSync(sceneDir, { recursive: true })
@@ -91,7 +91,7 @@ async function main() {
       const prompt = buildGalleryPrompt(sc.prompt)
       const t0 = Date.now()
 
-      console.log(`  Generating sketch code with S0 state "${STATE_NAME}" (temp=0.75, maxTokens=1200)...`)
+      console.info(`  Generating sketch code with S0 state "${STATE_NAME}" (temp=0.75, maxTokens=1200)...`)
       const genResult = await bridge.generateCode({
         prompt,
         maxTokens: 1200,
@@ -103,7 +103,7 @@ async function main() {
         stopSeqs: ['\n```\n', '```\n', '\n```'],
       })
       const genMs = Date.now() - t0
-      console.log(`  ✓ Generated ${genResult.completionTokens} tok in ${(genMs / 1000).toFixed(1)}s (${(genResult.completionTokens / (genMs / 1000)).toFixed(1)} tok/s)`)
+      console.info(`  ✓ Generated ${genResult.completionTokens} tok in ${(genMs / 1000).toFixed(1)}s (${(genResult.completionTokens / (genMs / 1000)).toFixed(1)} tok/s)`)
       fs.writeFileSync(path.join(sceneDir, 'raw-output.txt'), genResult.raw)
 
       // Assemble full sketch
@@ -123,7 +123,7 @@ async function main() {
       fs.writeFileSync(path.join(sceneDir, 'sketch.js'), repairedSketch)
 
       // Render sketch in canvas harness
-      console.log('  Rendering on WebGL canvas...')
+      console.info('  Rendering on WebGL canvas...')
       let outcome
       try {
         outcome = await renderer.render({
@@ -135,7 +135,13 @@ async function main() {
       }
       catch (err) {
         console.error(`  ✗ Render error: ${String(err).slice(0, 200)}`)
-        outcome = { ok: false, blank: true, error: String(err), inkCoverage: 0, uniqueColors: 0 }
+        outcome = {
+          ok: false,
+          blank: true,
+          error: String(err),
+          inkCoverage: 0,
+          uniqueColors: 0,
+        }
       }
 
       fs.writeFileSync(path.join(sceneDir, 'outcome.json'), JSON.stringify(outcome, null, 2))
@@ -144,11 +150,11 @@ async function main() {
       if (outcome.dataUrl) {
         const pngPath = path.join(sceneDir, 'render.png')
         renderer.savePng(pngPath, outcome.dataUrl)
-        console.log(`  ✓ Rendered: ok=${outcome.ok}, blank=${outcome.blank}, ink=${(outcome.inkCoverage * 100).toFixed(1)}%, colors=${outcome.uniqueColors}, structure=${outcome.structureScore?.toFixed(3) ?? 'N/A'}`)
-        console.log(`  → Saved PNG: ${pngPath}`)
+        console.info(`  ✓ Rendered: ok=${outcome.ok}, blank=${outcome.blank}, ink=${(outcome.inkCoverage * 100).toFixed(1)}%, colors=${outcome.uniqueColors}, structure=${outcome.structureScore?.toFixed(3) ?? 'N/A'}`)
+        console.info(`  → Saved PNG: ${pngPath}`)
       }
       else {
-        console.log(`  ✗ Canvas blank or failed: ${outcome.error || outcome.sketchError}`)
+        console.info(`  ✗ Canvas blank or failed: ${outcome.error || outcome.sketchError}`)
       }
 
       galleryEntries.push({
@@ -173,23 +179,28 @@ async function main() {
     md += `| :--- | :--- | :--- | :--- | :--- | :--- |\n`
 
     for (let i = 0; i < galleryEntries.length; i++) {
-      const e = galleryEntries[i] as any
+      const e = galleryEntries[i] as unknown
       const ink = `${(e.inkCoverage * 100).toFixed(1)}%`
-      const status = e.ok && !e.blank ? '✓ Rendered' : '✗ Blank/Error'
+      const status = e.ok && !e.blank
+        ? '✓ Rendered'
+        : '✗ Blank/Error'
       md += `| **${i + 1}** | **${e.title}**<br>_${e.prompt}_ | ${ink} | ${e.uniqueColors} | ${status} | ![](${e.previewRelPath}) |\n`
     }
 
     const mdPath = path.join(galleryDir, 'GALLERY.md')
     fs.writeFileSync(mdPath, md)
-    console.log(`\n✓ Exported Gallery Markdown: ${mdPath}`)
+    console.info(`\n✓ Exported Gallery Markdown: ${mdPath}`)
 
     const reportPath = path.join(galleryDir, 'gallery-report.json')
-    fs.writeFileSync(reportPath, JSON.stringify({ meta: { galleryDir, total: galleryEntries.length }, gallery: galleryEntries }, null, 2))
-    console.log(`✓ Exported Gallery JSON Report: ${reportPath}`)
+    fs.writeFileSync(reportPath, JSON.stringify({
+      meta: { galleryDir, total: galleryEntries.length },
+      gallery: galleryEntries,
+    }, null, 2))
+    console.info(`✓ Exported Gallery JSON Report: ${reportPath}`)
 
-    console.log('\n======================================================')
-    console.log(`✓ 10-Artwork Gallery Generation Complete!`)
-    console.log('======================================================\n')
+    console.info('\n======================================================')
+    console.info(`✓ 10-Artwork Gallery Generation Complete!`)
+    console.info('======================================================\n')
   }
   finally {
     await bridge.dispose()

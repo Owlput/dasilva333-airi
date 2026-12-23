@@ -17,17 +17,17 @@ const props = defineProps<{
   <div
     flex="~ col"
     bg="neutral-50 dark:neutral-800"
-    border="neutral-100 dark:neutral-800/25 hover:primary-500/30 dark:hover:primary-400/30 solid 2"
-    drop-shadow="none hover:[0px_4px_4px_rgba(220,220,220,0.4)] active:[0px_0px_0px_rgba(220,220,220,0.25)] dark:hover:none"
+    border="2 neutral-100 solid dark:neutral-800/25 hover:primary-500/30 dark:hover:primary-400/30"
+    drop-shadow="none active:[0px_0px_0px_rgba(220,220,220,0.25)] hover:[0px_4px_4px_rgba(220,220,220,0.4)] dark:hover:none"
     class="menu-icon-status-item"
-    transition="all ease-in-out duration-400"
+    transition="all duration-400 ease-in-out"
     w-full cursor-pointer of-hidden rounded-xl
   >
     <RouterLink
       flex="~ row"
       class="menu-icon-status-item-link"
       bg="white dark:neutral-900"
-      transition="all ease-in-out duration-400"
+      transition="all duration-400 ease-in-out"
       relative h-full w-full items-center overflow-hidden rounded-lg p-5 text-left
       :to=" props.to"
     >
@@ -35,14 +35,14 @@ const props = defineProps<{
         <div
           text-lg font-normal
           class="menu-icon-status-item-title"
-          transition="all ease-in-out duration-400"
+          transition="all duration-400 ease-in-out"
         >
           {{ props.title }}
         </div>
         <div
           text="sm neutral-500 dark:neutral-400"
           class="menu-icon-status-item-description"
-          transition="all ease-in-out duration-400"
+          transition="all duration-400 ease-in-out"
         >
           <span>{{ props.description || '' }}</span>
         </div>
@@ -50,7 +50,7 @@ const props = defineProps<{
       <template v-if="props.icon">
         <div
           class="menu-icon-status-item-icon"
-          transition="all ease-in-out duration-400"
+          transition="all duration-400 ease-in-out"
           absolute right-0 size-16 translate-y-2
           text="neutral-400/50 dark:neutral-600/50"
           grayscale-100
@@ -60,7 +60,7 @@ const props = defineProps<{
       <template v-if="props.iconColor">
         <div
           class="menu-icon-status-item-icon-color"
-          transition="all ease-in-out duration-400"
+          transition="all duration-400 ease-in-out"
           absolute right-0 size-16 translate-y-2
           text="neutral-400/50 dark:neutral-600/50"
           grayscale-100
@@ -71,18 +71,18 @@ const props = defineProps<{
         <img
           :src="props.iconImage"
           class="menu-icon-status-item-icon-image"
-          transition="all ease-in-out duration-400"
+          transition="all duration-400 ease-in-out"
           absolute right-0 size-16 translate-y-2
           grayscale-100
         >
       </template>
     </RouterLink>
     <div
-      flex="~ row items-center justify-between"
+      flex="~ row justify-between items-center"
       p-2
     >
       <div
-        flex="~ row items-center gap-1.5"
+        flex="~ row gap-1.5 items-center"
         px-1
       >
         <template v-if="props.pricing === 'free'">

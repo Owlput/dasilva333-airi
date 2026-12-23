@@ -11,7 +11,7 @@
  *
  * @param {number[]} vecA
  * @param {number[]} vecB
- * @returns {number}
+ * @returns {number} Cosine similarity between the two vectors.
  */
 export function cosineSimilarity(vecA, vecB) {
   if (!vecA || !vecB || vecA.length !== vecB.length)
@@ -38,20 +38,22 @@ export function cosineSimilarity(vecA, vecB) {
  * @param {Array<object>} turns - Chronologically sorted raw dialogue turn documents
  * @param {Record<string, number[]>} embeddings - Precomputed BGE embeddings map (turn.id -> vector)
  * @param {number} [threshold=0.55] - Cosine similarity cutoff for episode boundary
- * @returns {Array<{ episodeId: string, turns: Array<object>, startId: string, endId: string, text: string }>}
+ * @returns {Array<{ episodeId: string, turns: Array<object>, startId: string, endId: string, text: string }>} Clustered episode groups built from adjacent dialogue turns.
  */
 export function clusterSessionTurns(turns, embeddings, threshold = 0.55) {
   if (!Array.isArray(turns) || turns.length === 0)
     return []
 
   if (turns.length === 1) {
-    return [{
-      episodeId: `${turns[0].session || 's'}_ep_0`,
-      turns: [turns[0]],
-      startId: turns[0].id,
-      endId: turns[0].id,
-      text: `${turns[0].speaker}: ${turns[0].rawText || turns[0].text}`,
-    }]
+    return [
+      {
+        episodeId: `${turns[0].session || 's'}_ep_0`,
+        turns: [turns[0]],
+        startId: turns[0].id,
+        endId: turns[0].id,
+        text: `${turns[0].speaker}: ${turns[0].rawText || turns[0].text}`,
+      },
+    ]
   }
 
   const episodes = []

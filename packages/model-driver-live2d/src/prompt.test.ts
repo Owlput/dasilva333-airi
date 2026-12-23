@@ -57,7 +57,8 @@ function memoryStorage(): HostStorageInterface {
 
 function fakeServices(storage: HostStorageInterface): { services: HostServices, published: ModelPromptPublication[] } {
   const published: ModelPromptPublication[] = []
-  const services = {
+  // These panel paths use only storage and prompt; the rest of the host is intentionally absent.
+  const services: Partial<HostServices> = {
     modelDriverId: LIVE2D_DRIVER_ID,
     storage,
     prompt: {
@@ -66,8 +67,8 @@ function fakeServices(storage: HostStorageInterface): { services: HostServices, 
       },
       onResolution: () => () => {},
     },
-  } as unknown as HostServices
-  return { services, published }
+  }
+  return { services: services as HostServices, published }
 }
 
 const MODEL: StoredLive2DModel = {
@@ -340,7 +341,11 @@ describe('prompt conflict resolution', () => {
 
     expect(resolved.version).toBe(9)
     expect(resolved.tokens).toEqual(['card token'])
-    expect(published.at(-1)).toMatchObject({ text: 'card copy', tokens: ['card token'], version: 9 })
+    expect(published.at(-1)).toMatchObject({
+      text: 'card copy',
+      tokens: ['card token'],
+      version: 9,
+    })
     expect((await readStoredPrompt(services.storage, 'model_1', 'profile_1'))?.version).toBe(9)
   })
 })

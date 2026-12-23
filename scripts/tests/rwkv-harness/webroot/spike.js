@@ -12,7 +12,10 @@ const MODEL_URL = '/models/model.safetensors'
 const VOCAB_URL = '/rwkv_vocab_v20230424.json'
 
 async function fetchRange(url, start, end) {
-  const res = await fetch(url, { headers: { Range: `bytes=${start}-${end}` }, cache: 'no-store' })
+  const res = await fetch(url, {
+    headers: { Range: `bytes=${start}-${end}` },
+    cache: 'no-store',
+  })
   if (res.status !== 206 && res.status !== 200)
     throw new Error(`range ${start}-${end} -> HTTP ${res.status}`)
   return new Uint8Array(await res.arrayBuffer())
@@ -26,7 +29,10 @@ async function run() {
   const { Session, SessionType, Tensor, TensorReader, Tokenizer, NucleusSampler } = wasm
 
   // --- buildReader (whole-file path via one Range fetch; mirrors worker.ts) ---
-  const probe = await fetch(MODEL_URL, { headers: { Range: 'bytes=0-7' }, cache: 'no-store' })
+  const probe = await fetch(MODEL_URL, {
+    headers: { Range: 'bytes=0-7' },
+    cache: 'no-store',
+  })
   const head8 = new Uint8Array(await probe.arrayBuffer())
   const headerLen = Number(new DataView(head8.buffer, head8.byteOffset, head8.byteLength).getBigUint64(0, true))
   const headBytes = await fetchRange(MODEL_URL, 0, 8 + headerLen - 1)
@@ -59,7 +65,14 @@ async function run() {
   const probs = new Float32Array(info.num_vocab)
   let tokens = tokenizer.encode(new TextEncoder().encode(prompt))
   const decoder = new TextDecoder()
-  const stopScanner = STOP.createStopScanner(['\n\nUser:', '\nUser:', '\n\nSystem:', '\nSystem:', '\n\nAssistant:', '\nAssistant:'])
+  const stopScanner = STOP.createStopScanner([
+    '\n\nUser:',
+    '\nUser:',
+    '\n\nSystem:',
+    '\nSystem:',
+    '\n\nAssistant:',
+    '\nAssistant:',
+  ])
   const t0 = performance.now()
   let text = ''
   for (let i = 0; i < 48; i++) {
@@ -74,15 +87,31 @@ async function run() {
     tokens = Uint32Array.of(token)
     const dec = decoder.decode(tokenizer.decode(tokens), { stream: true })
     if (dec) {
-      const t = stopScanner.push(dec); if (t)
-        text += t; if (stopScanner.stopped)
+      const t = stopScanner.push(dec)
+      if (t)
+        text += t
+      if (stopScanner.stopped)
         break
     }
   }
   const elapsedMs = Math.round(performance.now() - t0)
-  return { ok: true, numTensors: built.length, numEmb, numVocab: info.num_vocab, stateLen: session.state_len(), elapsedMs, promptTokens: 'see-driver', output: `{"pills": [${text}` }
+  return {
+    ok: true,
+    numTensors: built.length,
+    numEmb,
+    numVocab: info.num_vocab,
+    stateLen: session.state_len(),
+    elapsedMs,
+    promptTokens: 'see-driver',
+    output: `{"pills": [${text}`,
+  }
 }
 
 run()
   .then((r) => { window.__SPIKE_RESULT = r })
-  .catch((e) => { window.__SPIKE_RESULT = { ok: false, error: String((e && e.stack) || e).slice(0, 1500) } })
+  .catch((e) => {
+    window.__SPIKE_RESULT = {
+      ok: false,
+      error: String((e && e.stack) || e).slice(0, 1500),
+    }
+  })

@@ -60,9 +60,13 @@ describe('status sinks', () => {
     const updateStatus = vi.fn()
     configureInferenceRuntime({ updateStatus })
 
-    updateInferenceStatus('kokoro-q4', { progress: { phase: 'download', percent: 42 } })
+    updateInferenceStatus('kokoro-q4', {
+      progress: { phase: 'download', percent: 42 },
+    })
 
-    expect(updateStatus).toHaveBeenCalledWith('kokoro-q4', { progress: { phase: 'download', percent: 42 } })
+    expect(updateStatus).toHaveBeenCalledWith('kokoro-q4', {
+      progress: { phase: 'download', percent: 42 },
+    })
   })
 
   it('forwards a single model id when status is dropped', async () => {

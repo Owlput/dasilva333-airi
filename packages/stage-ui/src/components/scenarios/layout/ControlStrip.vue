@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiriCard, AiriExtension } from '../../../stores/modules/airi-card'
+
 import { isStageTamagotchi, normalizeSearchText } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { onClickOutside, useBroadcastChannel, useColorMode, useLocalStorage } from '@vueuse/core'
@@ -32,12 +34,29 @@ const props = withDefaults(defineProps<{
   mode: 'desktop',
 })
 
+interface ControlStripDebugWindow extends Window {
+  __AIRI_DEVTOOLS_MATE_SPEECH__?: (text: string) => Promise<void>
+  testMotion?: (token: string) => void
+  testEmotion?: (emotion: string) => void
+}
+
+function getControlStripWindow(): ControlStripDebugWindow {
+  return window as ControlStripDebugWindow
+}
+
+/** Cards may still carry a v3 `data` envelope while the UI reads the flat card fields. */
+type CardWithDataFallback = AiriCard & { data?: { name?: string, nickname?: string, description?: string } }
+
+type VisualAssetWithManifestSpeech = NonNullable<AiriExtension['visual_assets']>[string] & {
+  manifestation?: { speech?: { provider?: string, model?: string, voice_id?: string } }
+}
+
 const { dispatchAction } = useControlStripAction()
 const settingsStore = useSettings()
 const stageModelSettings = useSettingsStageModel()
 const { gunslingerStance } = storeToRefs(stageModelSettings)
 
-console.log('[ControlStrip.vue] Setup loaded with Selfie feature support')
+console.info('[ControlStrip.vue] Setup loaded with Selfie feature support')
 const colorMode = useColorMode()
 const controlStripStore = useSettingsControlStrip()
 const { orientation, buttons, stageEnabled, stageMateEnabled, chatOpen, captionOpen, backgroundTint, stageMode, collapsed, dockedEdge, selfieIncludeBg } = storeToRefs(controlStripStore)
@@ -112,6 +131,10 @@ watch([avatarSearch, avatarTypeFilter], () => {
 })
 
 const favoritesByCharacter = useLocalStorageManualReset<Record<string, string[]>>('settings/control-strip/avatar-favorites-by-char', {})
+
+const cardStore = useAiriCardStore()
+const { cards, activeCard, activeCardId } = storeToRefs(cardStore)
+const avatarApplyMode = ref<'preview' | 'apply'>('preview')
 
 const characterFavorites = computed(() => {
   const displayModelsStore = useDisplayModelsStore()
@@ -232,9 +255,6 @@ const { powerState } = storeToRefs(liveSessionStore)
 const controlsIslandStore = useSettingsControlsIsland()
 const { fadeOnHoverEnabled, alwaysOnTop } = storeToRefs(controlsIslandStore)
 
-const cardStore = useAiriCardStore()
-const { cards, activeCard, activeCardId } = storeToRefs(cardStore)
-
 const speechStore = useSpeechStore()
 const providersStore = useProvidersStore()
 const { activeSpeechProvider, activeSpeechModel, activeSpeechVoiceId } = storeToRefs(speechStore)
@@ -244,13 +264,18 @@ const { outputMode: ttsOutputMode, voiceName: geminiLiveVoiceName } = storeToRef
 const voiceFavIds = useLocalStorage<string[]>('settings/control-strip/voice-favorites', [])
 
 // Gemini Live Voice Choices (Google standard)
-const GEMINI_LIVE_VOICES = ['Leda', 'Zephyr', 'Achernar', 'Algenib', 'Fenrir']
+const GEMINI_LIVE_VOICES = [
+  'Leda',
+  'Zephyr',
+  'Achernar',
+  'Algenib',
+  'Fenrir',
+]
 
 // Local refs for dropdowns
 const selectedManualProvider = ref('')
 const selectedManualModel = ref('')
 const selectedManualVoiceId = ref('')
-const avatarApplyMode = ref<'preview' | 'apply'>('preview')
 
 // Initialize manual selections when popover becomes active or when stores change
 watch([activeSpeechProvider, activeSpeechModel, activeSpeechVoiceId], () => {
@@ -313,7 +338,7 @@ function selectVoice(provider: string, model: string, voiceId: string) {
           },
         },
       },
-    } as any)
+    })
   }
 }
 
@@ -348,7 +373,7 @@ const scopedCastVoices = computed(() => {
   if (activeChar && activeChar.extensions?.airi?.visual_assets) {
     const assets = activeChar.extensions.airi.visual_assets
     for (const [key, asset] of Object.entries(assets)) {
-      const speechConfig = (asset as any).manifestation?.speech || (asset as any).speech
+      const speechConfig = (asset as VisualAssetWithManifestSpeech).manifestation?.speech || asset.speech
       if (speechConfig && speechConfig.provider && speechConfig.voice_id) {
         result.push({
           provider: speechConfig.provider,
@@ -398,20 +423,25 @@ const charFavIds = useLocalStorage<string[]>(
 
 const charFavEntries = computed(() =>
   charFavIds.value
-    .map(id => [id, cards.value.get(id)] as [string, typeof cards.value extends Map<string, infer V> ? V : never])
+    .map(id => [
+      id,
+      cards.value.get(id),
+    ] as [string, typeof cards.value extends Map<string, infer V> ? V : never])
     .filter(([, card]) => !!card),
 )
 
 const sortedCharacters = computed(() => {
   const query = normalizeSearchText(characterSearch.value)
-  const entries = [...cards.value.entries()].map(([id, card], idx) => ({ id, card, idx }))
+  const entries = [
+    ...cards.value.entries(),
+  ].map(([id, card], idx) => ({ id, card, idx }))
   const filtered = entries.filter(({ id, card }) => {
     if (!query)
       return true
-    const name = normalizeSearchText(card.name || (card as any).data?.name)
-    const nickname = normalizeSearchText(card.nickname || (card as any).data?.nickname)
+    const name = normalizeSearchText(card.name || (card as CardWithDataFallback).data?.name)
+    const nickname = normalizeSearchText(card.nickname || (card as CardWithDataFallback).data?.nickname)
     const idNorm = normalizeSearchText(id)
-    const desc = normalizeSearchText(card.description || (card as any).data?.description)
+    const desc = normalizeSearchText(card.description || (card as CardWithDataFallback).data?.description)
     return name.includes(query)
       || nickname.includes(query)
       || idNorm.includes(query)
@@ -424,10 +454,6 @@ const sortedCharacters = computed(() => {
   })
   return filtered.map(({ id, card }) => [id, card] as [string, typeof card])
 })
-
-function isCharFav(id: string) {
-  return charFavIds.value.includes(id)
-}
 
 function toggleCharFav(id: string) {
   const favs = [...charFavIds.value]
@@ -463,7 +489,7 @@ function cardInitialColor(name: string): string {
 const router = useRouter()
 
 function openSettingsRoute(route: string) {
-  if (typeof window !== 'undefined' && (window as any).electron) {
+  if (typeof window !== 'undefined' && window.electron) {
     window.dispatchEvent(new CustomEvent('control-strip:open-settings', {
       detail: { route },
     }))
@@ -513,7 +539,7 @@ const effectiveThemeBackgroundId = computed(() => {
     : chatboxActiveBackgroundId.value
 })
 
-function handleSetAtmosphere(presetId: any) {
+function handleSetAtmosphere(presetId: unknown) {
   if (themeTarget.value === 'stage') {
     backgroundStore.setActiveAtmosphere(presetId)
   }
@@ -557,7 +583,7 @@ function triggerSelfie() {
   if (selfieCountdown.value !== null)
     return
 
-  console.log('[ControlStrip] Starting selfie countdown for character:', activeCardId.value)
+  console.info('[ControlStrip] Starting selfie countdown for character:', activeCardId.value)
   selfieCountdown.value = 3
   const interval = setInterval(() => {
     if (selfieCountdown.value === null) {
@@ -565,13 +591,13 @@ function triggerSelfie() {
       return
     }
     selfieCountdown.value--
-    console.log('[ControlStrip] Selfie countdown:', selfieCountdown.value)
+    console.info('[ControlStrip] Selfie countdown:', selfieCountdown.value)
     if (selfieCountdown.value === 0) {
       clearInterval(interval)
       selfieCountdown.value = null
       // Wait for the UI/viewfinder overlay to fully hide before triggering capture
       setTimeout(() => {
-        console.log('[ControlStrip] Broadcast stage capture request for character:', activeCardId.value, 'includeBg:', selfieIncludeBg.value)
+        console.info('[ControlStrip] Broadcast stage capture request for character:', activeCardId.value, 'includeBg:', selfieIncludeBg.value)
         postCapture({ characterId: activeCardId.value, includeBg: selfieIncludeBg.value })
       }, 500)
     }
@@ -591,7 +617,7 @@ function selectSelfieBackground(bgId: string) {
           },
         },
       },
-    } as any)
+    })
   }
 }
 
@@ -611,15 +637,78 @@ const customWhip = ref('berry')
 const customHeart = ref('pink')
 
 const FEATURED_MACARONS = [
-  { id: 'strawberry_cream', name: 'Strawberry Cream', emoji: '🍓', shell: 'pink', whip: 'berry', heart: 'pink' },
-  { id: 'matcha_classic', name: 'Matcha Classic', emoji: '🍵', shell: 'green', whip: 'matcha', heart: 'green' },
-  { id: 'blueberry_whip', name: 'Blueberry Whip', emoji: '🫐', shell: 'blue', whip: 'berry', heart: 'purple' },
-  { id: 'mint_choco', name: 'Mint Choco', emoji: '🍫', shell: 'blue', whip: 'chocolate', heart: 'brawn' },
-  { id: 'lemon_custard', name: 'Lemon Custard', emoji: '🍋', shell: 'yellow', whip: 'milk', heart: 'yellow' },
-  { id: 'lavender_berry', name: 'Lavender Berry', emoji: '💜', shell: 'purple', whip: 'berry', heart: 'purple' },
-  { id: 'mocha_caramel', name: 'Mocha Caramel', emoji: '☕', shell: 'brawn', whip: 'chocolate', heart: 'brawn' },
-  { id: 'vanilla_strawberry', name: 'Vanilla Strawberry', emoji: '🍦', shell: 'pink', whip: 'milk', heart: 'blue' },
-  { id: 'chocolate_berry', name: 'Chocolate Berry', emoji: '🍩', shell: 'pink', whip: 'chocolate', heart: 'brawn' },
+  {
+    id: 'strawberry_cream',
+    name: 'Strawberry Cream',
+    emoji: '🍓',
+    shell: 'pink',
+    whip: 'berry',
+    heart: 'pink',
+  },
+  {
+    id: 'matcha_classic',
+    name: 'Matcha Classic',
+    emoji: '🍵',
+    shell: 'green',
+    whip: 'matcha',
+    heart: 'green',
+  },
+  {
+    id: 'blueberry_whip',
+    name: 'Blueberry Whip',
+    emoji: '🫐',
+    shell: 'blue',
+    whip: 'berry',
+    heart: 'purple',
+  },
+  {
+    id: 'mint_choco',
+    name: 'Mint Choco',
+    emoji: '🍫',
+    shell: 'blue',
+    whip: 'chocolate',
+    heart: 'brawn',
+  },
+  {
+    id: 'lemon_custard',
+    name: 'Lemon Custard',
+    emoji: '🍋',
+    shell: 'yellow',
+    whip: 'milk',
+    heart: 'yellow',
+  },
+  {
+    id: 'lavender_berry',
+    name: 'Lavender Berry',
+    emoji: '💜',
+    shell: 'purple',
+    whip: 'berry',
+    heart: 'purple',
+  },
+  {
+    id: 'mocha_caramel',
+    name: 'Mocha Caramel',
+    emoji: '☕',
+    shell: 'brawn',
+    whip: 'chocolate',
+    heart: 'brawn',
+  },
+  {
+    id: 'vanilla_strawberry',
+    name: 'Vanilla Strawberry',
+    emoji: '🍦',
+    shell: 'pink',
+    whip: 'milk',
+    heart: 'blue',
+  },
+  {
+    id: 'chocolate_berry',
+    name: 'Chocolate Berry',
+    emoji: '🍩',
+    shell: 'pink',
+    whip: 'chocolate',
+    heart: 'brawn',
+  },
 ] as const
 
 const SHELL_OPTIONS = [
@@ -650,6 +739,8 @@ const HEART_OPTIONS = [
   { value: 'orange', label: 'Caramel Heart' },
 ]
 
+const isElectron = computed(() => typeof window !== 'undefined' && !!window.electron)
+
 async function applyMacaron(shell: string, whip: string, heart: string, presetId?: string) {
   if (presetId) {
     selectedMacaronPreset.value = presetId
@@ -674,8 +765,6 @@ async function applyMacaron(shell: string, whip: string, heart: string, presetId
 const hoveredButtonId = ref<string | null>(null)
 const popoverRef = ref<HTMLElement | null>(null)
 const wardrobeFilter = ref<'all' | 'base' | 'overlay'>('all')
-
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as any).electron)
 
 let lastDispatchedStance: string | null = null
 watch(gunslingerStance, async (stance) => {
@@ -729,7 +818,7 @@ watch(captionChannelData, async (event) => {
 })
 
 if (typeof window !== 'undefined') {
-  (window as any).__AIRI_DEVTOOLS_MATE_SPEECH__ = async (text: string) => {
+  getControlStripWindow().__AIRI_DEVTOOLS_MATE_SPEECH__ = async (text: string) => {
     const { useElectronEventaInvoke } = await import('@proj-airi/electron-vueuse')
     const { electronStageMateSendCaption } = await import('@proj-airi/stage-shared')
     const sendCaption = useElectronEventaInvoke(electronStageMateSendCaption)
@@ -748,9 +837,9 @@ const presetAlignment = computed(() => alignmentChosen.value ? selectedAlignment
 const monitorCount = ref(1)
 
 onMounted(async () => {
-  if (isElectron.value && (window as any).electron?.ipcRenderer) {
+  if (isElectron.value && window.electron?.ipcRenderer) {
     try {
-      monitorCount.value = await (window as any).electron.ipcRenderer.invoke('eventa:invoke:electron:windows:get-monitor-count')
+      monitorCount.value = await window.electron.ipcRenderer.invoke('eventa:invoke:electron:windows:get-monitor-count')
     }
     catch (err) {
       console.warn('Failed to get monitor count:', err)
@@ -768,7 +857,9 @@ function applySizePreset(
       detail: {
         target,
         preset,
-        monitorIndex: monitorCount.value > 1 ? activeMonitor.value : undefined,
+        monitorIndex: monitorCount.value > 1
+          ? activeMonitor.value
+          : undefined,
         alignment,
       },
     }))
@@ -776,10 +867,6 @@ function applySizePreset(
   if (preset) {
     activePopover.value = null
   }
-}
-
-function toggleDatingSimMode() {
-  datingSimStore.toggleDatingSim()
 }
 
 function selectMonitor(target: 'actor' | 'chat', m: number) {
@@ -818,7 +905,9 @@ function openPresetPopover(btnId: string) {
 
 const popoverPlacement = computed(() => {
   if (props.mode === 'mobile') {
-    return dockedEdge.value === 'left' ? 'right' : 'left'
+    return dockedEdge.value === 'left'
+      ? 'right'
+      : 'left'
   }
   if (typeof window === 'undefined')
     return 'bottom'
@@ -829,10 +918,14 @@ const popoverPlacement = computed(() => {
   const screenHeight = window.screen?.height || window.innerHeight
 
   if (orientation.value === 'vertical') {
-    return screenX < screenWidth / 2 ? 'right' : 'left'
+    return screenX < screenWidth / 2
+      ? 'right'
+      : 'left'
   }
   else {
-    return screenY < screenHeight / 2 ? 'bottom' : 'top'
+    return screenY < screenHeight / 2
+      ? 'bottom'
+      : 'top'
   }
 })
 
@@ -841,7 +934,9 @@ const stripLength = computed(() => {
     return 52
   }
   const N = activeButtons.value.length
-  return N === 0 ? 52 : 52 + 44 * N
+  return N === 0
+    ? 52
+    : 52 + 44 * N
 })
 
 const containerStyle = computed(() => {
@@ -952,13 +1047,12 @@ function isOutfitActive(outfitId: string) {
   return expressions.every(([name, weight]) => Math.abs((record[name] || 0) - weight) < 0.05)
 }
 
-// Rewired (redesign v24): both popovers list the host's OWN capability records — the card names its display
-// model (`modules.displayModelId`) and that catalog row carries `expressionCapabilities` / `motionCapabilities`
-// (remote catalog rows ship them; the Customizer records them). Clicks ride the machinery that already reaches
-// drivers: EXPRESSION through the card record (durable; `toggleCardExpression` dispatches the cues), MOTION
-// through the ACT-marker pipeline (`window.testMotion` → ControlStripHost queue → bound driver).
+// NOTICE (redesign v24): both popovers list the host's capability records: the card's
+// displayModelId row carries expressionCapabilities and motionCapabilities. Expression
+// clicks use the card record's cue dispatch; motion clicks use the ACT-marker pipeline
+// from window.testMotion through ControlStripHost to the bound driver.
 const activeDisplayModel = computed(() => {
-  const displayModelId = (activeCard.value as any)?.extensions?.airi?.modules?.displayModelId
+  const displayModelId = activeCard.value?.extensions?.airi?.modules?.displayModelId
   if (!displayModelId)
     return undefined
   // NOTICE: lazy read, same posture as the avatar picker — opening the popover pays for the catalog, boot does not.
@@ -970,21 +1064,21 @@ const availableMotions = computed(() =>
 )
 
 const availableAllExpressions = computed(() => {
-  const record = (activeCard.value as any)?.extensions?.airi?.active_state?.active_expressions || {}
+  const record = activeCard.value?.extensions?.airi?.active_state?.active_expressions || {}
   return (activeDisplayModel.value?.expressionCapabilities || [])
     .filter(item => item.usable)
     .map(item => ({ ...item, isActive: (record[item.rawKey] || 0) > 0.1 }))
 })
 
 function triggerMotion(rawKey: string) {
-  if (typeof (window as any).testMotion === 'function') {
-    ;(window as any).testMotion(rawKey)
+  if (typeof getControlStripWindow().testMotion === 'function') {
+    ;getControlStripWindow().testMotion(rawKey)
   }
 }
 
 function triggerEmotion(emotion: string) {
-  if (typeof (window as any).testEmotion === 'function') {
-    ;(window as any).testEmotion(emotion)
+  if (typeof getControlStripWindow().testEmotion === 'function') {
+    ;getControlStripWindow().testEmotion(emotion)
   }
 }
 
@@ -997,10 +1091,6 @@ function triggerExpression(name: string) {
   // Rewired (redesign v24): toggles the card's durable record; the store dispatches the resulting map as
   // EXPRESSION cues to the bound driver (the legacy path wrote renderer-store weights directly).
   void cardStore.toggleCardExpression(name)
-}
-
-function triggerWardrobeItem(id: string) {
-  cardStore.applyOutfit(id)
 }
 
 function handleViewGallery() {
@@ -1057,8 +1147,12 @@ async function onDragStart(e: MouseEvent | TouchEvent) {
   dragDistance = 0
   isTouchEventState = 'touches' in e
 
-  const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
-  const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY
+  const clientX = 'touches' in e
+    ? e.touches[0].clientX
+    : e.clientX
+  const clientY = 'touches' in e
+    ? e.touches[0].clientY
+    : e.clientY
 
   startMouseX = clientX
   startMouseY = clientY
@@ -1070,7 +1164,7 @@ async function onDragStart(e: MouseEvent | TouchEvent) {
     startTouchScreenX = touch.screenX
     startTouchScreenY = touch.screenY
     try {
-      startWindowBounds = await (window as any).electron.ipcRenderer.invoke('eventa:invoke:electron:window:get-bounds')
+      startWindowBounds = await window.electron.ipcRenderer.invoke('eventa:invoke:electron:window:get-bounds')
     }
     catch (err) {
       console.error('Failed to get bounds for touch drag:', err)
@@ -1090,8 +1184,12 @@ async function onDragging(e: MouseEvent | TouchEvent) {
   if (!isMouseDown)
     return
 
-  const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
-  const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY
+  const clientX = 'touches' in e
+    ? e.touches[0].clientX
+    : e.clientX
+  const clientY = 'touches' in e
+    ? e.touches[0].clientY
+    : e.clientY
 
   const diffX = clientX - startMouseX
   const diffY = clientY - startMouseY
@@ -1108,12 +1206,14 @@ async function onDragging(e: MouseEvent | TouchEvent) {
         const deltaX = touch.screenX - startTouchScreenX
         const deltaY = touch.screenY - startTouchScreenY
         try {
-          await (window as any).electron.ipcRenderer.invoke('eventa:invoke:electron:window:set-bounds', [{
-            x: Math.round(startWindowBounds.x + deltaX),
-            y: Math.round(startWindowBounds.y + deltaY),
-            width: startWindowBounds.width,
-            height: startWindowBounds.height,
-          }])
+          await window.electron.ipcRenderer.invoke('eventa:invoke:electron:window:set-bounds', [
+            {
+              x: Math.round(startWindowBounds.x + deltaX),
+              y: Math.round(startWindowBounds.y + deltaY),
+              width: startWindowBounds.width,
+              height: startWindowBounds.height,
+            },
+          ])
         }
         catch (err) {
           console.error('Failed to set bounds on touch drag:', err)
@@ -1183,7 +1283,18 @@ function cleanupDragListeners() {
 function handleAction(actionId: string) {
   console.info(`[Control Strip] Button clicked: "${actionId}".`)
 
-  const menuButtons = ['actor-characters', 'actor-avatars', 'actor-wardrobe', 'actor-expressions', 'actor-motions', 'actor-all-emotions', 'actor-selfies', 'actor-macaron', 'gemini-voice', 'stage-atmosphere']
+  const menuButtons = [
+    'actor-characters',
+    'actor-avatars',
+    'actor-wardrobe',
+    'actor-expressions',
+    'actor-motions',
+    'actor-all-emotions',
+    'actor-selfies',
+    'actor-macaron',
+    'gemini-voice',
+    'stage-atmosphere',
+  ]
   if (menuButtons.includes(actionId)) {
     if (activePopover.value === actionId) {
       activePopover.value = null
@@ -1225,13 +1336,19 @@ function getButtonIcon(btnId: string, defaultIcon: string): string {
     return 'i-solar:cursor-bold-duotone'
   }
   if (btnId === 'theme-mode') {
-    return colorMode.value === 'light' ? 'i-solar:moon-linear' : 'i-solar:sun-linear'
+    return colorMode.value === 'light'
+      ? 'i-solar:moon-linear'
+      : 'i-solar:sun-linear'
   }
   if (btnId === 'caption-docking') {
-    return settingsStore.captionDocking === 'top' ? 'i-solar:align-top-line-duotone' : 'i-solar:align-bottom-line-duotone'
+    return settingsStore.captionDocking === 'top'
+      ? 'i-solar:align-top-line-duotone'
+      : 'i-solar:align-bottom-line-duotone'
   }
   if (btnId === 'caption-layout-mode') {
-    return settingsStore.captionLayoutMode === 'multi' ? 'i-solar:layers-linear' : 'i-solar:window-frame-linear'
+    return settingsStore.captionLayoutMode === 'multi'
+      ? 'i-solar:layers-linear'
+      : 'i-solar:window-frame-linear'
   }
   if (btnId === 'stage-atmosphere') {
     return 'i-solar:magic-stick-3-bold-duotone'
@@ -1331,7 +1448,9 @@ function getButtonTitle(btnId: string, defaultLabel: string): string {
     return labels[settingsStore.captionDocking ?? 'none'] ?? 'Caption Docking: NONE'
   }
   if (btnId === 'caption-layout-mode') {
-    return `Caption Layout: ${settingsStore.captionLayoutMode === 'multi' ? 'Multi-line History (Indigo)' : 'Standard Bubble (Teal)'}`
+    return `Caption Layout: ${settingsStore.captionLayoutMode === 'multi'
+      ? 'Multi-line History (Indigo)'
+      : 'Standard Bubble (Teal)'}`
   }
   if (btnId === 'caption-sync-position') {
     return `Caption Sync Position: ${settingsStore.captionFollowStagePosition ? 'ON (Green)' : 'OFF (Red)'}`
@@ -1346,7 +1465,9 @@ function getButtonTitle(btnId: string, defaultLabel: string): string {
     if (isStageTamagotchi()) {
       return `Theme & Atmosphere (Stage: ${activeAtmosphereId.value}, Chat: ${chatboxActiveAtmosphereId.value})`
     }
-    return `Stage Theme & Atmosphere (${activeAtmosphereId.value}, ${activeBackgroundId.value !== 'none' ? 'Wallpaper' : 'No Wallpaper'})`
+    return `Stage Theme & Atmosphere (${activeAtmosphereId.value}, ${activeBackgroundId.value !== 'none'
+      ? 'Wallpaper'
+      : 'No Wallpaper'})`
   }
   return defaultLabel
 }
@@ -1374,7 +1495,9 @@ function getShortLabel(btnId: string): string {
         ? 'Drag'
         : settingsStore.controlStripInteractionMode === 'positioning'
           ? 'Pos'
-          : settingsStore.controlStripInteractionMode === 'orbit' ? 'Orbt' : 'Modes',
+          : settingsStore.controlStripInteractionMode === 'orbit'
+            ? 'Orbt'
+            : 'Modes',
     'viewport-reset-coordinates': 'Reset',
     'actor-idle-animations': 'Anim',
     'actor-characters': 'Char',
@@ -1392,7 +1515,9 @@ function getShortLabel(btnId: string): string {
         ? 'Bot'
         : settingsStore.captionDocking === 'top'
           ? 'Top'
-          : settingsStore.captionDocking === 'head' ? 'Head' : 'Dock',
+          : settingsStore.captionDocking === 'head'
+            ? 'Head'
+            : 'Dock',
     'caption-layout-mode': 'Rows',
     'caption-sync-position': 'Pos↔',
     'caption-sync-visibility': 'Vis↔',
@@ -1766,7 +1891,7 @@ function getShortLabel(btnId: string): string {
                   ? 'bg-gradient-to-r from-rose-500 to-fuchsia-600 border-rose-400 text-white shadow-[0_0_8px_rgba(244,63,94,0.4)]'
                   : 'bg-neutral-50 dark:bg-neutral-800 border-neutral-200/60 dark:border-neutral-750 text-neutral-500 hover:border-rose-400/40 hover:text-rose-400',
               ]"
-              @click="toggleDatingSimMode"
+              @click="datingSimStore.toggleDatingSim()"
             >
               {{ datingSimStore.enabled ? 'On' : 'Off' }}
             </button>
@@ -2367,14 +2492,14 @@ function getShortLabel(btnId: string): string {
                 type="button"
                 class="size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-lg transition-all"
                 :class="[
-                  isCharFav(id)
+                  charFavIds.includes(id)
                     ? 'text-amber-400 hover:bg-amber-400/10'
                     : 'text-neutral-400 opacity-0 group-hover:opacity-100 hover:bg-neutral-100 dark:hover:bg-neutral-700 hover:text-neutral-600 dark:hover:text-neutral-200',
                 ]"
-                :title="isCharFav(id) ? 'Remove favorite' : 'Add favorite'"
+                :title="charFavIds.includes(id) ? 'Remove favorite' : 'Add favorite'"
                 @click.stop="toggleCharFav(id)"
               >
-                <span :class="isCharFav(id) ? 'i-solar:star-bold text-sm' : 'i-solar:star-linear text-sm'" />
+                <span :class="charFavIds.includes(id) ? 'i-solar:star-bold text-sm' : 'i-solar:star-linear text-sm'" />
               </button>
             </div>
             <div v-if="sortedCharacters.length === 0" class="flex flex-col items-center justify-center py-6 text-center text-neutral-400 dark:text-neutral-500">
@@ -2413,11 +2538,11 @@ function getShortLabel(btnId: string): string {
                   type="button"
                   :class="[
                     'absolute top-1 right-1 size-5 flex items-center justify-center rounded-full bg-black/40 hover:bg-black/60 transition-opacity cursor-pointer',
-                    isCharFav(id) ? 'text-amber-400 opacity-100' : 'text-white opacity-0 group-hover:opacity-100',
+                    charFavIds.includes(id) ? 'text-amber-400 opacity-100' : 'text-white opacity-0 group-hover:opacity-100',
                   ]"
                   @click.stop="toggleCharFav(id)"
                 >
-                  <span :class="isCharFav(id) ? 'i-solar:star-bold text-xs' : 'i-solar:star-linear text-xs'" />
+                  <span :class="charFavIds.includes(id) ? 'i-solar:star-bold text-xs' : 'i-solar:star-linear text-xs'" />
                 </button>
               </div>
             </div>
@@ -2485,7 +2610,7 @@ function getShortLabel(btnId: string): string {
                       : 'bg-neutral-50/50 dark:bg-neutral-800/40 border-neutral-200/50 dark:border-neutral-800/20 hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50',
                   ]"
                   :title="item.name"
-                  @click="triggerWardrobeItem(item.id)"
+                  @click="cardStore.applyOutfit(item.id)"
                 >
                   <span
                     :class="[

@@ -51,16 +51,16 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
     return websocketUrl.value || defaultWebSocketUrl
   })
 
-  const activeListeners = new Set<{
-    type: keyof WebSocketEvents
-    callback: (event: any) => void | Promise<void>
-  }>()
+  interface ActiveListener {
+    attach: (target: Client) => () => void
+  }
+  const activeListeners = new Set<ActiveListener>()
 
   function attachRegisteredListeners() {
     if (!client.value)
       return
     for (const listener of activeListeners) {
-      client.value.onEvent(listener.type, listener.callback)
+      listener.attach(client.value)
     }
   }
 
@@ -86,7 +86,13 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
     return true
   })
 
-  const callerId = isStageWeb() ? 'stage-web' : isStageTamagotchi() ? 'stage-tamagotchi' : isStageCapacitor() ? 'stage-pocket' : 'stage-web'
+  const callerId = isStageWeb()
+    ? 'stage-web'
+    : isStageTamagotchi()
+      ? 'stage-tamagotchi'
+      : isStageCapacitor()
+        ? 'stage-pocket'
+        : 'stage-web'
   const purpose = 'Primary application interface for AIRI.'
 
   const basePossibleEvents: Array<keyof WebSocketEvents> = [
@@ -154,7 +160,11 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
       }
 
       client.value = new Client({
-        name: isStageWeb() ? WebSocketEventSource.StageWeb : isStageTamagotchi() ? WebSocketEventSource.StageTamagotchi : WebSocketEventSource.StageWeb,
+        name: isStageWeb()
+          ? WebSocketEventSource.StageWeb
+          : isStageTamagotchi()
+            ? WebSocketEventSource.StageTamagotchi
+            : WebSocketEventSource.StageWeb,
         url: targetUrl,
         token: options?.token ?? authToken.value,
         caller: callerId,
@@ -277,13 +287,18 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
     if (!isSupported.value)
       return () => {}
 
-    const listener = { type: 'context:update' as const, callback: callback as any }
+    const listener: ActiveListener = {
+      attach: (target) => {
+        target.onEvent('context:update', callback)
+        return () => target.offEvent('context:update', callback)
+      },
+    }
     activeListeners.add(listener)
-    client.value?.onEvent('context:update', callback as any)
+    client.value?.onEvent('context:update', callback)
 
     return () => {
       activeListeners.delete(listener)
-      client.value?.offEvent('context:update', callback as any)
+      client.value?.offEvent('context:update', callback)
     }
   }
 
@@ -294,19 +309,27 @@ export const useModsServerChannelStore = defineStore('mods:channels:proj-airi:se
     if (!isSupported.value)
       return () => {}
 
-    const listener = { type, callback: callback as any }
+    const listener: ActiveListener = {
+      attach: (target) => {
+        target.onEvent(type, callback)
+        return () => target.offEvent(type, callback)
+      },
+    }
     activeListeners.add(listener)
-    client.value?.onEvent(type, callback as any)
+    client.value?.onEvent(type, callback)
 
     return () => {
       activeListeners.delete(listener)
-      client.value?.offEvent(type, callback as any)
+      client.value?.offEvent(type, callback)
     }
   }
 
   function sendContextUpdate(message: Omit<ContextUpdate, 'id' | 'contextId'> & Partial<Pick<ContextUpdate, 'id' | 'contextId'>>) {
     const id = nanoid()
-    send({ type: 'context:update', data: { id, contextId: id, ...message } })
+    send({
+      type: 'context:update',
+      data: { id, contextId: id, ...message },
+    })
   }
 
   function dispose() {

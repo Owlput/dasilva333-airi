@@ -42,7 +42,7 @@ export async function setupMainWindowElectronInvokes(params: {
   mcpStdioManager: McpStdioManager
   i18n: I18n
   onboardingWindowManager: OnboardingWindowManager
-  appConfig: any
+  appConfig: unknown
 }) {
   // TODO: once we refactored eventa to support window-namespaced contexts,
   // we can remove the setMaxListeners call below since eventa will be able to dispatch and
@@ -51,7 +51,12 @@ export async function setupMainWindowElectronInvokes(params: {
 
   const { context } = createContext(ipcMain, params.window)
 
-  await setupBaseWindowElectronInvokes({ context, window: params.window, serverChannel: params.serverChannel, i18n: params.i18n })
+  await setupBaseWindowElectronInvokes({
+    context,
+    window: params.window,
+    serverChannel: params.serverChannel,
+    i18n: params.i18n,
+  })
   createWidgetsService({ context, widgetsManager: params.widgetsManager, window: params.window })
   createAutoUpdaterService({ context, window: params.window, service: params.autoUpdater })
   createMcpServersService({ context, manager: params.mcpStdioManager })
@@ -66,26 +71,26 @@ export async function setupMainWindowElectronInvokes(params: {
   defineInvokeHandler(context, noticeWindowEventa.openWindow, payload => params.noticeWindow.open(payload))
 
   defineInvokeHandler(context, electronGetMainWindowConfig, () => {
-    return (params.window as any).__airi_config
+    return (params.window as unknown).__airi_config
   })
 
   defineInvokeHandler(context, electronControlStripSyncState, (payload) => {
     if (payload) {
       // console.log('[Main RPC] electronControlStripSyncState received payload:', JSON.stringify(payload, null, 2))
-      ;(params.window as any).__control_strip_state = payload
+      ;(params.window as unknown).__control_strip_state = payload
 
       const config = params.appConfig.get()
       if (config) {
         if (!config.windows) {
           config.windows = []
         }
-        const existingConfigIndex = config.windows.findIndex((w: any) => w.title === 'AIRI' && w.tag === 'main')
+        const existingConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'main')
         if (existingConfigIndex !== -1) {
           config.windows[existingConfigIndex].orientation = payload.orientation
           config.windows[existingConfigIndex].collapsed = payload.collapsed
           config.windows[existingConfigIndex].backgroundColor = payload.backgroundColor
           params.appConfig.update(config)
-          ;(params.window as any).__airi_config = config.windows[existingConfigIndex]
+          ;(params.window as unknown).__airi_config = config.windows[existingConfigIndex]
         }
         else {
           const newWin = {
@@ -97,7 +102,7 @@ export async function setupMainWindowElectronInvokes(params: {
           }
           config.windows.push(newWin)
           params.appConfig.update(config)
-          ;(params.window as any).__airi_config = newWin
+          ;(params.window as unknown).__airi_config = newWin
         }
         // console.log('[Main RPC] Updated window config after sync:', JSON.stringify((params.window as any).__airi_config, null, 2))
       }
@@ -105,10 +110,12 @@ export async function setupMainWindowElectronInvokes(params: {
   })
 
   if (!isLinux) {
-    defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions: any) => {
+    defineInvokeHandler(context, electronStartDraggingWindow, (_payload, handlerOptions: unknown) => {
       try {
         const sender = handlerOptions?.raw?.ipcMainEvent?.sender
-        const win = sender ? (BrowserWindow.fromWebContents(sender) ?? params.window) : params.window
+        const win = sender
+          ? (BrowserWindow.fromWebContents(sender) ?? params.window)
+          : params.window
         const windowId = win.getNativeWindowHandle()
         clickDragPlugin.startDrag(windowId)
       }

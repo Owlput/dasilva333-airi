@@ -1,5 +1,9 @@
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
+
 import type { CursorState, GameAction, GameAdapter, TurnPlan, TurnState } from '../../types/arcade'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useTimeoutFn } from '@vueuse/core'
 import { ref } from 'vue'
 
@@ -24,43 +28,94 @@ function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
-export function normalizePlanActions(actions: any[]): GameAction[] {
+export function normalizePlanActions(actions: unknown[]): GameAction[] {
   if (!Array.isArray(actions))
     return []
 
-  return actions.map((act) => {
+  const normalized: GameAction[] = []
+  for (const act of actions) {
     if (!act || typeof act !== 'object')
-      return act
+      continue
+    const action = act as Record<string, unknown>
+    const label = typeof action.label === 'string' ? { label: action.label } : {}
 
-    if (act.type === 'click') {
-      const x = Number(act.x ?? act.clientX ?? act.normX ?? 0)
-      const y = Number(act.y ?? act.clientY ?? act.normY ?? 0)
-      return {
-        ...act,
+    if (action.type === 'click') {
+      const x = Number(action.x ?? action.clientX ?? action.normX ?? 0)
+      const y = Number(action.y ?? action.clientY ?? action.normY ?? 0)
+      normalized.push({
+        ...label,
         type: 'click' as const,
-        x: Number.isFinite(x) ? Math.max(0, Math.min(1000, Math.round(x))) : 0,
-        y: Number.isFinite(y) ? Math.max(0, Math.min(1000, Math.round(y))) : 0,
-        button: act.button || 'left',
-      }
+        x: Number.isFinite(x)
+          ? Math.max(0, Math.min(1000, Math.round(x)))
+          : 0,
+        y: Number.isFinite(y)
+          ? Math.max(0, Math.min(1000, Math.round(y)))
+          : 0,
+        button: action.button === 'right' || action.button === 'middle' ? action.button : 'left',
+      })
+      continue
     }
 
-    if (act.type === 'drag') {
-      const fromX = Number(act.fromX ?? act.startX ?? act.from_x ?? act.start_x ?? act.x1 ?? act.from?.x ?? act.x ?? 0)
-      const fromY = Number(act.fromY ?? act.startY ?? act.from_y ?? act.start_y ?? act.y1 ?? act.from?.y ?? act.y ?? 0)
-      const toX = Number(act.toX ?? act.endX ?? act.to_x ?? act.end_x ?? act.x2 ?? act.to?.x ?? 0)
-      const toY = Number(act.toY ?? act.endY ?? act.to_y ?? act.end_y ?? act.y2 ?? act.to?.y ?? 0)
-      return {
-        ...act,
+    if (action.type === 'drag') {
+      const from = isRecord(action.from) ? action.from : undefined
+      const to = isRecord(action.to) ? action.to : undefined
+      const fromX = Number(action.fromX ?? action.startX ?? action.from_x ?? action.start_x ?? action.x1 ?? from?.x ?? action.x ?? 0)
+      const fromY = Number(action.fromY ?? action.startY ?? action.from_y ?? action.start_y ?? action.y1 ?? from?.y ?? action.y ?? 0)
+      const toX = Number(action.toX ?? action.endX ?? action.to_x ?? action.end_x ?? action.x2 ?? to?.x ?? 0)
+      const toY = Number(action.toY ?? action.endY ?? action.to_y ?? action.end_y ?? action.y2 ?? to?.y ?? 0)
+      normalized.push({
+        ...label,
         type: 'drag' as const,
-        fromX: Number.isFinite(fromX) ? Math.max(0, Math.min(1000, Math.round(fromX))) : 0,
-        fromY: Number.isFinite(fromY) ? Math.max(0, Math.min(1000, Math.round(fromY))) : 0,
-        toX: Number.isFinite(toX) ? Math.max(0, Math.min(1000, Math.round(toX))) : 0,
-        toY: Number.isFinite(toY) ? Math.max(0, Math.min(1000, Math.round(toY))) : 0,
-      }
+        fromX: Number.isFinite(fromX)
+          ? Math.max(0, Math.min(1000, Math.round(fromX)))
+          : 0,
+        fromY: Number.isFinite(fromY)
+          ? Math.max(0, Math.min(1000, Math.round(fromY)))
+          : 0,
+        toX: Number.isFinite(toX)
+          ? Math.max(0, Math.min(1000, Math.round(toX)))
+          : 0,
+        toY: Number.isFinite(toY)
+          ? Math.max(0, Math.min(1000, Math.round(toY)))
+          : 0,
+      })
+      continue
     }
 
-    return act
-  })
+    if (action.type === 'key_press' && typeof action.key === 'string') {
+      normalized.push({
+        ...label,
+        type: 'key_press',
+        key: action.key,
+        ...(typeof action.durationMs === 'number' ? { durationMs: action.durationMs } : {}),
+      })
+    }
+    else if (action.type === 'type_text' && typeof action.text === 'string') {
+      normalized.push({
+        ...label,
+        type: 'type_text',
+        text: action.text,
+      })
+    }
+    else if (action.type === 'wait' && typeof action.durationMs === 'number') {
+      normalized.push({
+        ...label,
+        type: 'wait',
+        durationMs: action.durationMs,
+      })
+    }
+  }
+  return normalized
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+type CaptionCapableProvider = ChatProvider & {
+  captionImage?: (image: string, options?: { prompt?: string }) => Promise<string>
+  loadModel?: () => Promise<unknown>
+  isModelLoaded?: { value?: boolean }
 }
 
 export function useArcadeAgent() {
@@ -174,6 +229,7 @@ export function useArcadeAgent() {
       if (!frameDataUrl) {
         throw new Error('Failed to capture active game frame')
       }
+      const frame = frameDataUrl
 
       if (isCancelled)
         return null
@@ -233,10 +289,7 @@ Return ONLY a JSON object with this exact structure:
       const maxHistoryTurns = 5
       const recentHistory = turnHistory.value.slice(-maxHistoryTurns)
 
-      const vlmMessages: Array<{
-        role: 'system' | 'user' | 'assistant'
-        content: string | Array<{ type: 'text', text: string } | { type: 'image_url', image_url: { url: string } }>
-      }> = [
+      const vlmMessages: Message[] = [
         {
           role: 'system',
           content: systemPrompt,
@@ -276,7 +329,10 @@ It's your turn, what do you do?`
         role: 'user',
         content: [
           { type: 'text', text: currentTurnPrompt },
-          { type: 'image_url', image_url: { url: frameDataUrl } },
+          {
+            type: 'image_url',
+            image_url: { url: frame },
+          },
         ],
       })
 
@@ -291,7 +347,7 @@ It's your turn, what do you do?`
       singlePromptFallback += `\n\nHere is our current game screen for '${gameTitle}'. It's your turn, what do you do?`
 
       async function queryVlm(providerId: string, modelId: string): Promise<string> {
-        const provider = await providersStore.getProviderInstance<any>(providerId)
+        const provider = await providersStore.getProviderInstance<CaptionCapableProvider>(providerId)
         if (!provider) {
           throw new Error(`Unable to initialize Vision Provider "${providerId}". Please check Settings > Vision.`)
         }
@@ -300,13 +356,13 @@ It's your turn, what do you do?`
           if (typeof provider.loadModel === 'function' && !provider.isModelLoaded?.value) {
             await provider.loadModel()
           }
-          return await provider.captionImage(frameDataUrl, { prompt: singlePromptFallback })
+          return await provider.captionImage(frame, { prompt: singlePromptFallback })
         }
         else {
           const response = await llmStore.generate(
             modelId,
             provider,
-            vlmMessages as any,
+            vlmMessages,
             { vision: true },
           )
           return response.text || ''
@@ -318,10 +374,11 @@ It's your turn, what do you do?`
       try {
         rawResponseText = await queryVlm(vlmProviderId, vlmModelId)
       }
-      catch (primaryErr: any) {
+      catch (primaryErr: unknown) {
         const visionConf = facultyDefaultsStore.defaults?.vision
         if (visionConf?.autoFailover && visionConf.fallbackProvider && visionConf.fallbackProvider !== vlmProviderId) {
-          console.warn(`[ArcadeAgent] Primary VLM [${vlmProviderId}] failed (${primaryErr.message}). Attempting automated safety fallback to [${visionConf.fallbackProvider}]...`)
+          const message = errorMessageFrom(primaryErr) ?? String(primaryErr)
+          console.warn(`[ArcadeAgent] Primary VLM [${vlmProviderId}] failed (${message}). Attempting automated safety fallback to [${visionConf.fallbackProvider}]...`)
           rawResponseText = await queryVlm(visionConf.fallbackProvider, visionConf.fallbackModel)
         }
         else {
@@ -368,7 +425,9 @@ It's your turn, what do you do?`
       }
 
       if (options?.speakCommentary) {
-        const emotionTag = parsed.emotion ? `<|ACT:emotion="${parsed.emotion}"|> ` : ''
+        const emotionTag = parsed.emotion
+          ? `<|ACT:emotion="${parsed.emotion}"|> `
+          : ''
         options.speakCommentary(`${emotionTag}${parsed.spoken_commentary}`)
       }
 
@@ -391,9 +450,9 @@ It's your turn, what do you do?`
 
       return parsed
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.error('[ArcadeAgent] Turn execution failed:', err)
-      lastError.value = err.message || 'Turn failed'
+      lastError.value = errorMessageFrom(err) ?? 'Turn failed'
       turnState.value = 'idle'
       if (activeAdapter.value?.duckAudio) {
         activeAdapter.value.duckAudio(false)

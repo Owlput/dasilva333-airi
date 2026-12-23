@@ -100,7 +100,9 @@ describe('the disk cache', () => {
 describe('configureTransformersModelCache', () => {
   it('installs the cache and turns off the two load-bearing defaults', () => {
     const environment: Parameters<typeof configureTransformersModelCache>[0] = {
-      backends: { onnx: { logLevel: 'verbose' } },
+      backends: {
+        onnx: { logLevel: 'verbose' },
+      },
     }
     configureTransformersModelCache(environment, cache)
 

@@ -114,7 +114,12 @@ function decodeEntry(value: unknown): SharedValueEntry | undefined {
   if (typeof entry.removed !== 'boolean')
     return undefined
 
-  return { value: entry.value, removed: entry.removed, version: entry.version, writer: entry.writer }
+  return {
+    value: entry.value,
+    removed: entry.removed,
+    version: entry.version,
+    writer: entry.writer,
+  }
 }
 
 /** Decode one wire message, or `undefined` when its revision or shape is not this build's. */
@@ -139,7 +144,9 @@ function decode(data: unknown): SharedValueMessage | undefined {
       kind: message.kind,
       key: message.key,
       // A removal carries no value: whatever a stale build put beside it is dropped here.
-      ...(message.kind === 'set' ? { value: message.value } : {}),
+      ...(message.kind === 'set'
+        ? { value: message.value }
+        : {}),
       version: message.version,
       writer: message.writer,
     }
@@ -147,17 +154,29 @@ function decode(data: unknown): SharedValueMessage | undefined {
 
   if (message.kind === 'sync') {
     // `null` is a requester that holds nothing; a missing entry is not the same thing and is refused.
-    const entry = message.entry === null ? null : decodeEntry(message.entry)
+    const entry = message.entry === null
+      ? null
+      : decodeEntry(message.entry)
     if (entry === undefined)
       return undefined
-    return { v: SHARED_VALUE_WIRE_VERSION, kind: 'sync', key: message.key, entry }
+    return {
+      v: SHARED_VALUE_WIRE_VERSION,
+      kind: 'sync',
+      key: message.key,
+      entry,
+    }
   }
 
   if (message.kind === 'report') {
     const entry = decodeEntry(message.entry)
     if (!entry)
       return undefined
-    return { v: SHARED_VALUE_WIRE_VERSION, kind: 'report', key: message.key, entry }
+    return {
+      v: SHARED_VALUE_WIRE_VERSION,
+      kind: 'report',
+      key: message.key,
+      entry,
+    }
   }
 
   return undefined
@@ -255,8 +274,14 @@ export function createDriverSharedValueHub(options: DriverSharedValueHubOptions 
           apply(driverId, message.key, message.entry)
         // A report retransmits an entry unchanged, so asking can never outrank an edit.
         const current = entries.get(id(driverId, message.key))
-        if (current)
-          post(driverId, { v: SHARED_VALUE_WIRE_VERSION, kind: 'report', key: message.key, entry: { ...current } })
+        if (current) {
+          post(driverId, {
+            v: SHARED_VALUE_WIRE_VERSION,
+            kind: 'report',
+            key: message.key,
+            entry: { ...current },
+          })
+        }
         return
       }
       case 'report':
@@ -267,14 +292,21 @@ export function createDriverSharedValueHub(options: DriverSharedValueHubOptions 
   function write(driverId: string, key: string, value: unknown, removed: boolean): void {
     clock = Math.max(clock, now()) + 1
     const version = clock
-    entries.set(id(driverId, key), { value, removed, version, writer: writerId })
+    entries.set(id(driverId, key), {
+      value,
+      removed,
+      version,
+      writer: writerId,
+    })
     emit(driverId, key, removed ? undefined : value)
 
     post(driverId, {
       v: SHARED_VALUE_WIRE_VERSION,
       kind: removed ? 'remove' : 'set',
       key,
-      ...(removed ? {} : { value }),
+      ...(removed
+        ? {}
+        : { value }),
       version,
       writer: writerId,
     })
@@ -301,7 +333,9 @@ export function createDriverSharedValueHub(options: DriverSharedValueHubOptions 
         v: SHARED_VALUE_WIRE_VERSION,
         kind: 'sync',
         key,
-        entry: current ? { ...current } : null,
+        entry: current
+          ? { ...current }
+          : null,
       })
     },
     subscribe(driverId, key, handler) {

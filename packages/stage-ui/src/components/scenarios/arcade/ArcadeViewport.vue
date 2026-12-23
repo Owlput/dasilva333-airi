@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import ArcadeGhostCursor from './ArcadeGhostCursor.vue'
 import ArcadeGridOverlay from './ArcadeGridOverlay.vue'
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   engine?: 'jsdos' | 'canvas-2048'
   showGridOverlay?: boolean
   cursorState?: CursorState
@@ -45,12 +45,12 @@ const emit = defineEmits<{
 const dosContainerEl = ref<HTMLDivElement | null>(null)
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 
-function setDosContainer(el: any) {
+function setDosContainer(el: unknown) {
   dosContainerEl.value = el
   emit('mountDosContainer', el)
 }
 
-function setCanvas(el: any) {
+function setCanvas(el: unknown) {
   canvasEl.value = el
   emit('mountCanvas', el)
 }

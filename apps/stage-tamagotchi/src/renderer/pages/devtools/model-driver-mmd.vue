@@ -82,7 +82,9 @@ async function refresh() {
   rows.value = pulled.value
   if (!selected.value && pulled.value.length > 0)
     selected.value = pulled.value[0]
-  say(`Manager pull: ${pulled.value.length} row(s)${pulled.value.length ? ` — ${pulled.value.map(row => row.name).join(', ')}` : ''}.`)
+  say(`Manager pull: ${pulled.value.length} row(s)${pulled.value.length
+    ? ` — ${pulled.value.map(row => row.name).join(', ')}`
+    : ''}.`)
 }
 
 function onSelect(selection: { modelId: string, profileId: string }) {
@@ -98,8 +100,12 @@ function onSelect(selection: { modelId: string, profileId: string }) {
  * first model that landed. Rows are pulled, never pushed (§4.3).
  */
 async function onImported(entries: ModelImportCommitEntry[]) {
-  const imported = entries.flatMap(entry => (entry.result.ok ? [entry.result.value] : []))
-  say(`Imported ${imported.length} model(s)${imported.length ? `: ${imported.map(model => model.name).join(', ')}` : '.'}`)
+  const imported = entries.flatMap(entry => (entry.result.ok
+    ? [entry.result.value]
+    : []))
+  say(`Imported ${imported.length} model(s)${imported.length
+    ? `: ${imported.map(model => model.name).join(', ')}`
+    : '.'}`)
   await refresh()
   const first = imported[0]
   if (first) {

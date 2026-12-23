@@ -57,12 +57,28 @@ export class Client {
 
   async replaceContext(context: string): Promise<void> {
     const id = nanoid()
-    this.send({ type: 'context:update', data: { strategy: ContextUpdateStrategy.ReplaceSelf, text: context, id, contextId: id } })
+    this.send({
+      type: 'context:update',
+      data: {
+        strategy: ContextUpdateStrategy.ReplaceSelf,
+        text: context,
+        id,
+        contextId: id,
+      },
+    })
   }
 
   async appendContext(context: string): Promise<void> {
     const id = nanoid()
-    this.send({ type: 'context:update', data: { strategy: ContextUpdateStrategy.AppendSelf, text: context, id, contextId: id } })
+    this.send({
+      type: 'context:update',
+      data: {
+        strategy: ContextUpdateStrategy.AppendSelf,
+        text: context,
+        id,
+        contextId: id,
+      },
+    })
   }
 
   isConnected(): boolean {

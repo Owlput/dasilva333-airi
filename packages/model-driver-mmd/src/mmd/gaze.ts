@@ -39,11 +39,26 @@ export function resolveGazeBones(boneNames: Iterable<string>): GazeBoneNames {
   const left = pick(GAZE_BONE_CANDIDATES.leftEye)
   const right = pick(GAZE_BONE_CANDIDATES.rightEye)
   const eyes = [left, right].filter((name): name is string => name !== undefined)
-  if (eyes.length > 0)
-    return { eyes, ...(pick(GAZE_BONE_CANDIDATES.head) !== undefined ? { head: pick(GAZE_BONE_CANDIDATES.head)! } : {}) }
+  if (eyes.length > 0) {
+    return {
+      eyes,
+      ...(pick(GAZE_BONE_CANDIDATES.head) !== undefined
+        ? {
+            head: pick(GAZE_BONE_CANDIDATES.head)!,
+          }
+        : {}),
+    }
+  }
   const both = pick(GAZE_BONE_CANDIDATES.bothEyes)
   return both !== undefined
-    ? { eyes: [both], ...(pick(GAZE_BONE_CANDIDATES.head) !== undefined ? { head: pick(GAZE_BONE_CANDIDATES.head)! } : {}) }
+    ? {
+        eyes: [both],
+        ...(pick(GAZE_BONE_CANDIDATES.head) !== undefined
+          ? {
+              head: pick(GAZE_BONE_CANDIDATES.head)!,
+            }
+          : {}),
+      }
     : { eyes: [] }
 }
 

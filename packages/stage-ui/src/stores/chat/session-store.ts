@@ -59,14 +59,12 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     })
   }
 
-  // The web app shell no longer instantiates this store, so it publishes its
-  // own handle on the `window.airi` debug bridge instead of being listed there.
-  // The property is a getter so this never calls `defineStore` from inside its
-  // own setup, and the bridge assignments in the app entries merge rather than
-  // replace, so a later shell write cannot drop it. Web-only: the bridge only
-  // exists in the browser build.
+  // The web shell no longer creates this store, so it publishes its own handle on the
+  // `window.airi` debug bridge. The getter avoids calling useChatSessionStore during
+  // setup; app entries merge bridge assignments, so later writes preserve it.
+  // Web-only: the bridge exists only in the browser build.
   if (typeof window !== 'undefined' && isStageWeb()) {
-    const bridge = ((window as any).airi ??= {})
+    const bridge = ((window as unknown).airi ??= {})
     Object.defineProperty(bridge, 'chat', {
       configurable: true,
       enumerable: true,
@@ -200,7 +198,12 @@ export const useChatSessionStore = defineStore('chat-session', () => {
           })
         }
 
-        const normalizedMessages = cachedRecord.messages.map(message => message.id ? message : { ...message, id: nanoid() })
+        const normalizedMessages = cachedRecord.messages.map(message => message.id
+          ? message
+          : {
+              ...message,
+              id: nanoid(),
+            })
         if (normalizedMessages.some((message, index) => cachedRecord?.messages[index]?.id !== message.id)) {
           cachedRecord = {
             ...cachedRecord,
@@ -398,12 +401,20 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     if (indexed?.title && indexed.title !== 'Untitled Timeline')
       return indexed.title
 
-    const sessions = charIndex ? Object.values(charIndex.sessions) : []
+    const sessions = charIndex
+      ? Object.values(charIndex.sessions)
+      : []
     const sorted = [...sessions].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
     const foundIdx = sorted.findIndex(s => s.sessionId === sessionId)
-    const orderNumber = foundIdx >= 0 ? foundIdx + 1 : 1
-    const shortHash = sessionId ? sessionId.slice(0, 5) : ''
-    return shortHash ? `Timeline ${orderNumber} (${shortHash})` : `Timeline ${orderNumber}`
+    const orderNumber = foundIdx >= 0
+      ? foundIdx + 1
+      : 1
+    const shortHash = sessionId
+      ? sessionId.slice(0, 5)
+      : ''
+    return shortHash
+      ? `Timeline ${orderNumber} (${shortHash})`
+      : `Timeline ${orderNumber}`
   }
 
   async function persistIndex() {
@@ -499,9 +510,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       const isNew = !prevMsg
       const isUpdated = prevMsg && (
         prevMsg.content !== msg.content
-        || JSON.stringify((prevMsg as any).slices) !== JSON.stringify((msg as any).slices)
-        || JSON.stringify((prevMsg as any).tool_results) !== JSON.stringify((msg as any).tool_results)
-        || JSON.stringify((prevMsg as any).categorization) !== JSON.stringify((msg as any).categorization)
+        || JSON.stringify((prevMsg as unknown).slices) !== JSON.stringify((msg as unknown).slices)
+        || JSON.stringify((prevMsg as unknown).tool_results) !== JSON.stringify((msg as unknown).tool_results)
+        || JSON.stringify((prevMsg as unknown).categorization) !== JSON.stringify((msg as unknown).categorization)
       )
 
       if (isNew || isUpdated) {
@@ -510,9 +521,15 @@ export const useChatSessionStore = defineStore('chat-session', () => {
           role: msg.role,
           isNew,
           isUpdated,
-          contentPreview: typeof msg.content === 'string' ? msg.content.slice(0, 60) : '[Complex Content]',
+          contentPreview: typeof msg.content === 'string'
+            ? msg.content.slice(0, 60)
+            : '[Complex Content]',
         })
-        broadcastStreamEvent({ type: 'session-updated', sessionId, message: JSON.parse(JSON.stringify(msg)) })
+        broadcastStreamEvent({
+          type: 'session-updated',
+          sessionId,
+          message: JSON.parse(JSON.stringify(msg)),
+        })
       }
     }
 
@@ -522,7 +539,11 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     // 5. Broadcast session-refreshed if any previous messages were removed
     const removedAny = prev.some(m => m.id && !nextWithIds.some(n => n.id === m.id))
     if (removedAny) {
-      broadcastStreamEvent({ type: 'session-refreshed', sessionId, messages: JSON.parse(JSON.stringify(nextWithIds)) })
+      broadcastStreamEvent({
+        type: 'session-refreshed',
+        sessionId,
+        messages: JSON.parse(JSON.stringify(nextWithIds)),
+      })
     }
   }
 
@@ -537,14 +558,20 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       id: message.id,
       role: message.role,
       createdAt: message.createdAt,
-      contentPreview: typeof message.content === 'string' ? message.content.slice(0, 60) : '[Complex Content]',
-      source: (message as any).metadata?.source ?? 'unknown',
-      metadata: (message as any).metadata,
+      contentPreview: typeof message.content === 'string'
+        ? message.content.slice(0, 60)
+        : '[Complex Content]',
+      source: (message as unknown).metadata?.source ?? 'unknown',
+      metadata: (message as unknown).metadata,
     })
 
     // NOTICE: Broadcast the actual message payload so other windows can apply it directly
     // without waiting for the DB write to complete (avoids race condition).
-    broadcastStreamEvent({ type: 'session-updated', sessionId, message: JSON.parse(JSON.stringify(message)) })
+    broadcastStreamEvent({
+      type: 'session-updated',
+      sessionId,
+      message: JSON.parse(JSON.stringify(message)),
+    })
   }
 
   async function loadSession(sessionId: string, force = false) {
@@ -613,7 +640,11 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     const currentUserId = getCurrentUserId()
     const sessionId = nanoid()
     const now = Date.now()
-    const initialMessages = options?.messages?.length ? options.messages : [generateInitialMessage()]
+    const initialMessages = options?.messages?.length
+      ? options.messages
+      : [
+          generateInitialMessage(),
+        ]
     const meta: ChatSessionMeta = {
       sessionId,
       userId: currentUserId,
@@ -769,11 +800,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     if (initializePromise)
       return initializePromise
 
-    // A presenter window renders a host's stage and transcript: it owns no
-    // sessions of its own, so loading the local index would read the wrong
-    // history and create a forked session record. The check lives here rather
-    // than in the app shell because any consumer may be the one that hydrates.
-    // (Only the web build can set `settings/remote-host/enabled`.)
+    // A presenter renders a host's stage and transcript and owns no sessions. Loading
+    // the local index would read the wrong history and fork a session record. The
+    // check lives here because any consumer may hydrate, not only the app shell.
     if (remoteHost.isRemoteClient) {
       if (!initializeSkippedForPresenter) {
         initializeSkippedForPresenter = true
@@ -803,7 +832,10 @@ export const useChatSessionStore = defineStore('chat-session', () => {
             targetSession: activeId,
           })
           const current = sessionMessages.value[activeId] ?? []
-          sessionMessages.value[activeId] = [...current, ...filteredPhantom]
+          sessionMessages.value[activeId] = [
+            ...current,
+            ...filteredPhantom,
+          ]
           sessionMessages.value[''] = [] // Clear the phantom
           await persistSession(activeId)
         }
@@ -847,7 +879,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
         debug(`[ChatSession] ensureSession skipped for ${sessionId}: meta indicates ${meta.messageCount} messages exist but memory is empty.`)
         return
       }
-      sessionMessages.value[sessionId] = [generateInitialMessage()]
+      sessionMessages.value[sessionId] = [
+        generateInitialMessage(),
+      ]
       void persistSession(sessionId)
     }
   }
@@ -893,7 +927,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   function cleanupMessages(sessionId = activeSessionId.value) {
     ensureGeneration(sessionId)
     sessionGenerations.value[sessionId] += 1
-    setSessionMessages(sessionId, [generateInitialMessage()])
+    setSessionMessages(sessionId, [
+      generateInitialMessage(),
+    ])
   }
 
   /**
@@ -954,7 +990,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
 
     // Determine which persona blocks to keep: Index 0 and the Last one.
     const headIndex = personaIndices[0]
-    const tailIndex = personaIndices.length > 1 ? personaIndices[personaIndices.length - 1] : -1
+    const tailIndex = personaIndices.length > 1
+      ? personaIndices[personaIndices.length - 1]
+      : -1
 
     const finalMessages: ChatHistoryItem[] = []
     for (let i = 0; i < nextMessagesBase.length; i++) {
@@ -1008,7 +1046,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       // persistIndex() → index-refreshed → (old) ensureActiveSessionForCharacter loop.
     }
     else {
-      console.debug('[ChatSession] No stale persona messages found to refresh', { sessionId })
+      console.info('[ChatSession] No stale persona messages found to refresh', { sessionId })
     }
   }
 
@@ -1078,7 +1116,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     const forkIndex = options.atIndex ?? parentMessages.length
     const nextMessages = JSON.parse(JSON.stringify(parentMessages.slice(0, forkIndex)))
     const parentMeta = sessionMetas.value[options.fromSessionId]
-    const targetUniverseId = options.universeId !== undefined ? options.universeId : (parentMeta?.universeId || 'global')
+    const targetUniverseId = options.universeId !== undefined
+      ? options.universeId
+      : (parentMeta?.universeId || 'global')
     return await createSession(characterId, { setActive: false, messages: nextMessages, universeId: targetUniverseId })
   }
 
@@ -1136,7 +1176,11 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     if (next.length !== current.length) {
       sessionMessages.value[sessionId] = next
       await persistSession(sessionId)
-      broadcastStreamEvent({ type: 'session-refreshed', sessionId, messages: JSON.parse(JSON.stringify(next)) })
+      broadcastStreamEvent({
+        type: 'session-refreshed',
+        sessionId,
+        messages: JSON.parse(JSON.stringify(next)),
+      })
       void layeredMemory.removeDocument(messageId)
     }
   }
@@ -1151,7 +1195,11 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       const next = current.slice(0, index + 1)
       sessionMessages.value[sessionId] = next
       await persistSession(sessionId)
-      broadcastStreamEvent({ type: 'session-refreshed', sessionId, messages: JSON.parse(JSON.stringify(next)) })
+      broadcastStreamEvent({
+        type: 'session-refreshed',
+        sessionId,
+        messages: JSON.parse(JSON.stringify(next)),
+      })
       for (const msg of deleted) {
         if (msg.id) {
           void layeredMemory.removeDocument(msg.id)
@@ -1166,7 +1214,10 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     if (!index.value) {
       return {
         format: 'chat-sessions-index:v1',
-        index: { userId: getCurrentUserId(), characters: {} },
+        index: {
+          userId: getCurrentUserId(),
+          characters: {},
+        },
         sessions: {},
       }
     }
@@ -1312,12 +1363,10 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       const currentUserId = getCurrentUserId()
       if (event.userId === currentUserId) {
         debug('[ChatSession] Cross-window index-refreshed, reloading index')
-        // NOTICE: Index reloads from cross-window broadcasts are purely for data sync (message
-        // counts, titles, universe metadata). They must NEVER change which timeline a window
-        // currently views — doing so caused the cross-window "message leaks into another
-        // timeline" bug whenever this window reloaded a stale snapshot.
-        // Timeline switching is driven exclusively by explicit user actions and by the
-        // dedicated 'session-activated' broadcast, not by background index persistence.
+        // NOTICE: cross-window index reloads sync metadata only (counts, titles,
+        // universe IDs); they must NEVER change the viewed timeline. Allowing that caused
+        // message leaks between timelines. Only explicit user actions or the
+        // 'session-activated' broadcast switch timelines.
         void loadIndexForUser(currentUserId)
       }
       return
@@ -1361,7 +1410,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
 
     const { sessionId, message } = event
     const current = sessionMessages.value[sessionId] ?? []
-    let existingIndex = message.id ? current.findIndex(m => m.id === message.id) : -1
+    let existingIndex = message.id
+      ? current.findIndex(m => m.id === message.id)
+      : -1
 
     if (existingIndex === -1) {
       const msgContent = extractMessageContent(message)
@@ -1384,7 +1435,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       debug(`[ChatStore] Cross-window session-updated UPDATING existing message:`, {
         id: message.id,
         role: message.role,
-        contentPreview: typeof message.content === 'string' ? message.content.slice(0, 60) : '[Complex Content]',
+        contentPreview: typeof message.content === 'string'
+          ? message.content.slice(0, 60)
+          : '[Complex Content]',
       })
       current[existingIndex] = message
       sessionMessages.value[sessionId] = [...current]
@@ -1395,9 +1448,11 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       id: message.id,
       role: message.role,
       createdAt: message.createdAt,
-      contentPreview: typeof message.content === 'string' ? message.content.slice(0, 60) : '[Complex Content]',
-      source: (message as any).metadata?.source ?? 'unknown',
-      metadata: (message as any).metadata,
+      contentPreview: typeof message.content === 'string'
+        ? message.content.slice(0, 60)
+        : '[Complex Content]',
+      source: (message as unknown).metadata?.source ?? 'unknown',
+      metadata: (message as unknown).metadata,
     })
     debug(`[IngestDebug] Cross-window ADDING message payload stringified:`, JSON.stringify(message))
 
@@ -1489,7 +1544,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     try {
       const lf = (await import('localforage')).default
       const STORAGE_PREFIX = 'bg-'
-      await lf.iterate<any, void>(async (val, key) => {
+      await lf.iterate<unknown, void>(async (val, key) => {
         if (key.startsWith(STORAGE_PREFIX) && val.characterId === characterId && !val.sessionId) {
           const updated = { ...val, sessionId, universeId: val.universeId || 'global' }
           await lf.setItem(key, updated)
@@ -1592,7 +1647,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     try {
       const lf = (await import('localforage')).default
       const STORAGE_PREFIX = 'bg-'
-      await lf.iterate<any, void>(async (val, key) => {
+      await lf.iterate<unknown, void>(async (val, key) => {
         if (key.startsWith(STORAGE_PREFIX) && val.sessionId === sessionId) {
           const updated = { ...val, universeId: newUniverseId }
           await lf.setItem(key, updated)

@@ -23,7 +23,9 @@ import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 export function preloadBoundStage(adapter: ModelDriverAdapter, card: CardAvatarCarrier | undefined): void {
   // The card's binding is read through the one module that parses it, so a partial or legacy `avatar` is the same
   // "nothing to warm" here as it is on the stage (§5.6 rows 1–3).
-  const driverId = card ? readCardBinding(card).binding?.driverId : undefined
+  const driverId = card
+    ? readCardBinding(card).binding?.driverId
+    : undefined
   if (!driverId)
     return
 

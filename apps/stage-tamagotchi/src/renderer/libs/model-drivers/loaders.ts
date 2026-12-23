@@ -115,7 +115,9 @@ export function firstPartyDriverLoaders(options: { includeStub: boolean }): Driv
 
   return {
     resolve: (kind, specifier) => modules.get(kind)?.get(specifier),
-    specifiers: kind => [...(modules.get(kind)?.keys() ?? [])],
+    specifiers: kind => [
+      ...(modules.get(kind)?.keys() ?? []),
+    ],
   }
 }
 

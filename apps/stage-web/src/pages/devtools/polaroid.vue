@@ -87,7 +87,9 @@ async function handleShot() {
   shooting.value = true
   try {
     const sent = await current.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.HOST,
       override: true,
       target: {
@@ -156,7 +158,7 @@ onUnmounted(() => {
       </Screen>
     </div>
 
-    <div border="2px solid black dark:white" flex items-center justify-center rounded-full p-1>
+    <div border="2px black solid dark:white" flex items-center justify-center rounded-full p-1>
       <button
         class="h-15 w-15 md:h-18 md:w-18"
         bg="black active:neutral-950 dark:white dark:active:neutral-50"

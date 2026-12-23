@@ -103,7 +103,9 @@ export class DSLVirtualMachine {
     if (!this.language)
       return variants
     const matches = variants.filter(v => v.Language?.toLowerCase() === this.language!.toLowerCase())
-    return matches.length > 0 ? matches : variants
+    return matches.length > 0
+      ? matches
+      : variants
   }
 
   /**
@@ -176,7 +178,9 @@ export class DSLVirtualMachine {
         // 2. Positional index (group entries are positional for `Next:idx`). Only treat
         //    a fully-numeric item as an index — `parseInt` would otherwise coerce a
         //    voice id like `011501_002_05_02` into the bogus index 11501.
-        const idx = /^\d+$/.test(item) ? Number.parseInt(item, 10) : Number.NaN
+        const idx = /^\d+$/.test(item)
+          ? Number.parseInt(item, 10)
+          : Number.NaN
         if (!Number.isNaN(idx) && group.entries[idx])
           candidates = [group.entries[idx]]
       }
@@ -227,15 +231,28 @@ export class DSLVirtualMachine {
 
     // 5. Choices / Text through the UI bridge (interpolated).
     const text = entry.Text !== undefined
-      ? interpolate(entry.Text, { vars: this.vars, intimacy: this.intimacy, now: this.clock?.now() })
+      ? interpolate(entry.Text, {
+          vars: this.vars,
+          intimacy: this.intimacy,
+          now: this.clock?.now(),
+        })
       : undefined
     if (entry.Choices && entry.Choices.length > 0) {
       const choices: ResolvedChoice[] = entry.Choices.map(c => ({
-        text: interpolate(c.Text, { vars: this.vars, intimacy: this.intimacy, now: this.clock?.now() }),
+        text: interpolate(c.Text, {
+          vars: this.vars,
+          intimacy: this.intimacy,
+          now: this.clock?.now(),
+        }),
         nextMtn: c.NextMtn,
         raw: c,
       }))
-      this.pendingChoices = { text, textDuration: entry.TextDuration, choices, rawEntry: entry }
+      this.pendingChoices = {
+        text,
+        textDuration: entry.TextDuration,
+        choices,
+        rawEntry: entry,
+      }
       this.host.events?.showChoices(this.pendingChoices)
       // A Choices menu suspends the chain until the host calls selectChoice().
       return entry

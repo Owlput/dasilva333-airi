@@ -81,7 +81,9 @@ const WHISPER_N_FRAMES = 3000
  * 80. The warm-up dummy input must match this, or OrtRun rejects the encoder input.
  */
 function whisperMelBins(modelId: string): number {
-  return modelId.includes('large-v3') ? 128 : 80
+  return modelId.includes('large-v3')
+    ? 128
+    : 80
 }
 
 let resolvedDevice: 'webgpu' | 'wasm' | 'cpu' = 'webgpu'
@@ -180,7 +182,7 @@ defineStreamInvokeHandler(context, whisperLoadEvent, toStreamHandler<LoadModelRe
   const { device, hfToken } = payload
 
   if (hfToken) {
-    (env as any).fetch = (url: RequestInfo | URL, fetchOptions?: RequestInit) => {
+    env.fetch = (url: string | URL, fetchOptions?: RequestInit) => {
       return fetch(url, {
         ...fetchOptions,
         headers: {
@@ -192,15 +194,20 @@ defineStreamInvokeHandler(context, whisperLoadEvent, toStreamHandler<LoadModelRe
   }
   const modelId = payload.model ?? MODEL_ID
 
-  emit({ kind: 'progress', payload: { phase: 'download', percent: -1, message: 'Loading model...' } })
+  emit({
+    kind: 'progress',
+    payload: { phase: 'download', percent: -1, message: 'Loading model...' },
+  })
 
-  const [_tokenizer, _processor, model] = await AutomaticSpeechRecognitionPipeline.getInstance((x: any) => {
+  const [_tokenizer, _processor, model] = await AutomaticSpeechRecognitionPipeline.getInstance((x) => {
     if (x.status === 'progress') {
       emit({
         kind: 'progress',
         payload: {
           phase: 'download',
-          percent: x.progress != null ? Math.round(x.progress) : -1,
+          percent: x.progress != null
+            ? Math.round(x.progress)
+            : -1,
           file: x.file,
           loaded: x.loaded,
           total: x.total,
@@ -208,11 +215,22 @@ defineStreamInvokeHandler(context, whisperLoadEvent, toStreamHandler<LoadModelRe
       })
     }
     else if (x.status === 'initiate') {
-      emit({ kind: 'progress', payload: { phase: 'download', percent: 0, message: `Loading ${x.file}`, file: x.file } })
+      emit({
+        kind: 'progress',
+        payload: {
+          phase: 'download',
+          percent: 0,
+          message: `Loading ${x.file}`,
+          file: x.file,
+        },
+      })
     }
-  }, device as 'webgpu' | 'wasm' | 'cpu', modelId)
+  }, device, modelId)
 
-  emit({ kind: 'progress', payload: { phase: 'warmup', percent: -1, message: 'Compiling shaders and warming up model...' } })
+  emit({
+    kind: 'progress',
+    payload: { phase: 'warmup', percent: -1, message: 'Compiling shaders and warming up model...' },
+  })
 
   // Warm up the encoder with a dummy input so WebGPU shaders are compiled before
   // the first real transcription. Best-effort: a warm-up failure must not fail the
@@ -231,7 +249,11 @@ defineStreamInvokeHandler(context, whisperLoadEvent, toStreamHandler<LoadModelRe
   // Removal condition: keep — the encoder geometry is fixed by the model.
   try {
     await model.generate({
-      input_features: full([1, whisperMelBins(modelId), WHISPER_N_FRAMES], 0.0),
+      input_features: full([
+        1,
+        whisperMelBins(modelId),
+        WHISPER_N_FRAMES,
+      ], 0.0),
       max_new_tokens: 1,
     } as Record<string, unknown>)
   }
@@ -242,7 +264,13 @@ defineStreamInvokeHandler(context, whisperLoadEvent, toStreamHandler<LoadModelRe
     )
   }
 
-  emit({ kind: 'ready', info: { device: resolvedDevice as InferenceDevice, metadata: { model: modelId } } })
+  emit({
+    kind: 'ready',
+    info: {
+      device: resolvedDevice as InferenceDevice,
+      metadata: { model: modelId },
+    },
+  })
 }))
 
 let processing = false
@@ -253,7 +281,10 @@ defineStreamInvokeHandler(context, whisperTranscribeEvent, toStreamHandler<Whisp
   processing = true
 
   try {
-    emit({ kind: 'progress', payload: { phase: 'inference', percent: 0, message: 'Starting transcription...' } })
+    emit({
+      kind: 'progress',
+      payload: { phase: 'inference', percent: 0, message: 'Starting transcription...' },
+    })
 
     const audioData = payload.audioFloat32 ?? await base64ToFeatures(payload.audio!)
     const [tokenizer, processor, model] = await AutomaticSpeechRecognitionPipeline.getInstance()
@@ -268,7 +299,16 @@ defineStreamInvokeHandler(context, whisperTranscribeEvent, toStreamHandler<Whisp
         tps = numTokens / (performance.now() - startTime!) * 1000
       }
 
-      emit({ kind: 'progress', payload: { phase: 'inference', percent: -1, output, tps, numTokens } })
+      emit({
+        kind: 'progress',
+        payload: {
+          phase: 'inference',
+          percent: -1,
+          output,
+          tps,
+          numTokens,
+        },
+      })
     }
 
     const streamer = new TextStreamer(tokenizer, {
@@ -280,9 +320,11 @@ defineStreamInvokeHandler(context, whisperTranscribeEvent, toStreamHandler<Whisp
     const inputs = await processor(audioData)
 
     const modelId = AutomaticSpeechRecognitionPipeline.model_id
-    const isEnglishOnly = modelId ? modelId.endsWith('.en') : false
+    const isEnglishOnly = modelId
+      ? modelId.endsWith('.en')
+      : false
 
-    const generateOptions: any = {
+    const generateOptions: Parameters<PreTrainedModel['generate']>[0] = {
       ...inputs,
       max_new_tokens: MAX_NEW_TOKENS,
       return_timestamps: false,

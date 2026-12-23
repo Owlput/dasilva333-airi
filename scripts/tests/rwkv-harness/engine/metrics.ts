@@ -63,7 +63,9 @@ export function pillScore(p: EvalPill | null | undefined): number | undefined {
     return r
   if (typeof r === 'string') {
     const n = Number(r)
-    return Number.isFinite(n) ? n : undefined
+    return Number.isFinite(n)
+      ? n
+      : undefined
   }
   return undefined
 }
@@ -71,7 +73,9 @@ export function pillScore(p: EvalPill | null | undefined): number | undefined {
 /** Coerce a pill's type to a lowercase string for type-agreement comparison. */
 export function pillType(p: EvalPill | null | undefined): string {
   const t = p?.type
-  return typeof t === 'string' ? t.toLowerCase().trim() : ''
+  return typeof t === 'string'
+    ? t.toLowerCase().trim()
+    : ''
 }
 
 const DIM = 256
@@ -142,7 +146,9 @@ export function tokenF1(aText: string, bText: string): number {
   })
   const precision = inter / b.size
   const recall = inter / a.size
-  return (precision + recall) === 0 ? 0 : (2 * precision * recall) / (precision + recall)
+  return (precision + recall) === 0
+    ? 0
+    : (2 * precision * recall) / (precision + recall)
 }
 
 export interface PillMatch {
@@ -238,9 +244,13 @@ export function scoreSession(
         bestIdx = i
       }
     }
-    const pred = bestIdx >= 0 ? predicted[bestIdx] : null
+    const pred = bestIdx >= 0
+      ? predicted[bestIdx]
+      : null
     const predText = pillText(pred)
-    const f1 = pred ? tokenF1(gtText, predText) : 0
+    const f1 = pred
+      ? tokenF1(gtText, predText)
+      : 0
     simSum += Math.max(0, bestSim)
     f1Sum += f1
     const isMatch = bestIdx >= 0 && bestSim >= matchThreshold
@@ -279,10 +289,18 @@ export function scoreSession(
 
   const gtTotal = groundTruth.length
   const predTotal = predicted.length
-  const evidenceSpannedSimilarity = gtTotal ? simSum / gtTotal : 0
-  const meanTokenF1 = gtTotal ? f1Sum / gtTotal : 0
-  const typeAgreement = matchedCount ? typeHits / matchedCount : 0
-  const relevanceCalibration = matchedCount ? relErrSum / matchedCount : 0
+  const evidenceSpannedSimilarity = gtTotal
+    ? simSum / gtTotal
+    : 0
+  const meanTokenF1 = gtTotal
+    ? f1Sum / gtTotal
+    : 0
+  const typeAgreement = matchedCount
+    ? typeHits / matchedCount
+    : 0
+  const relevanceCalibration = matchedCount
+    ? relErrSum / matchedCount
+    : 0
   const divergenceFlag = Math.abs(evidenceSpannedSimilarity - meanTokenF1) > 0.3
 
   // Precision: predicted pills that match any GT pill above precisionThreshold.
@@ -296,7 +314,9 @@ export function scoreSession(
     if (best >= precisionThreshold)
       nonHallucinated++
   }
-  const precision = predTotal ? nonHallucinated / predTotal : 0
+  const precision = predTotal
+    ? nonHallucinated / predTotal
+    : 0
 
   return {
     sessionId,

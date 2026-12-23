@@ -42,7 +42,9 @@ export function createProvidersConfigSelectors(state: ProvidersConfigSelectorsSt
     const defaultOptions = metadata?.defaultOptions?.() || {}
     return {
       ...defaultOptions,
-      ...(Object.prototype.hasOwnProperty.call(defaultOptions, 'baseUrl') ? {} : { baseUrl: '' }),
+      ...(Object.hasOwn(defaultOptions, 'baseUrl')
+        ? {}
+        : { baseUrl: '' }),
     }
   }
 
@@ -96,7 +98,7 @@ export function createProvidersConfigSelectors(state: ProvidersConfigSelectorsSt
     // A provider may run on the key its declared parent holds, when the vendor issues one
     // key for several APIs.
     if (metadata.credentialParent) {
-      const parentConfig = state.providerCredentials.value[metadata.credentialParent] as Record<string, any> | undefined
+      const parentConfig = state.providerCredentials.value[metadata.credentialParent] as Record<string, unknown> | undefined
       const parentHasKey = typeof parentConfig?.apiKey === 'string' && parentConfig.apiKey.trim().length > 0
       if (parentHasKey)
         return true
@@ -105,13 +107,11 @@ export function createProvidersConfigSelectors(state: ProvidersConfigSelectorsSt
     if (!config)
       return false
 
-    // Credential-shape gauntlet (upstream parity): providers that require
-    // credentials must have a non-empty `apiKey` (or AWS keypair / explicit
-    // endpoint credentials) persisted. We do NOT count a mere custom
-    // `baseUrl` nor `addedProviders` as sufficient for credentialed
-    // providers — those were the two regression paths that let
-    // unauthenticated HTTP requests fire upstream (401).
-    const configObj = config as Record<string, any>
+    // Credential check (upstream parity): credentialed providers need a non-empty
+    // `apiKey`, AWS keypair, or explicit endpoint credentials. A custom `baseUrl` or
+    // `addedProviders` alone is insufficient; those shortcuts let unauthenticated
+    // requests fire upstream (401).
+    const configObj = config as Record<string, unknown>
     const hasKey = typeof configObj.apiKey === 'string' && configObj.apiKey.trim().length > 0
     const hasAwsKey = typeof configObj.accessKeyId === 'string' && configObj.accessKeyId.trim().length > 0
       && typeof configObj.secretAccessKey === 'string' && configObj.secretAccessKey.trim().length > 0

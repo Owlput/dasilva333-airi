@@ -7,8 +7,8 @@
 // Platform-agnostic core: no `node:` imports (§5.5). Byte handles come from
 // the sources; import mechanics are the source's decision (§5.1).
 
-import { validateManifest } from './protocol.mjs'
-import { FaultKinds, RegistryStates } from './registry.mjs'
+import { validateManifest } from './protocol'
+import { FaultKinds, noopLogger, RegistryStates } from './registry'
 
 export function createHost({ registry, policy, hooks, log = noopLogger, initTimeoutMs = 500 } = {}) {
   const sources = []
@@ -107,7 +107,9 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
     }
     // §7.1 — the category default (or persisted enablement) decides
     // enabled vs disabled at discovery; loading still waits for policy + ask.
-    registry.setState(entry.recordId, policy.isAllowed(entry.name, entry.category) ? RegistryStates.Enabled : RegistryStates.Disabled, 'policy applied')
+    registry.setState(entry.recordId, policy.isAllowed(entry.name, entry.category)
+      ? RegistryStates.Enabled
+      : RegistryStates.Disabled, 'policy applied')
   }
 
   /** §4.5 — identity: at most one record per name is ever loaded. */
@@ -178,7 +180,11 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
       throw new Error(`Wiring fault: duplicate SDK-hook key for "${name}"; no partial hand-off (§5.2)`)
     }
     if (entry.state === RegistryStates.Loaded && cachedNamespaces.has(entry.recordId)) {
-      return { name, namespace: cachedNamespaces.get(entry.recordId), alreadyLoaded: true }
+      return {
+        name,
+        namespace: cachedNamespaces.get(entry.recordId),
+        alreadyLoaded: true,
+      }
     }
     if (!override && !policy.isAllowed(name, entry.category)) {
       // §5.2 — the policy sits ahead of the bytes. Disabled: never load.
@@ -198,7 +204,13 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
       // §5.2 — hand-off to EVERY registered hook the manifest declares.
       // Order not guaranteed; partial coverage is the plugin's choice.
       for (const key of entry.manifest.sdkKeys) {
-        await hooks.handoff({ key, record: entry, payload: namespace, category: 'in-process', reason })
+        await hooks.handoff({
+          key,
+          record: entry,
+          payload: namespace,
+          category: 'in-process',
+          reason,
+        })
       }
 
       registry.setState(entry.recordId, RegistryStates.Loaded, 'entrypoint handed off')
@@ -207,7 +219,10 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
     catch (error) {
       // §7.5 — crash / init timeout => faulted (runtime). Persisted
       // enablement untouched; no automatic crash-loop retry.
-      registry.setState(entry.recordId, RegistryStates.Faulted, { faultKind: FaultKinds.Runtime, detail: String(error?.message ?? error) })
+      registry.setState(entry.recordId, RegistryStates.Faulted, {
+        faultKind: FaultKinds.Runtime,
+        detail: String(error?.message ?? error),
+      })
       throw error
     }
   }
@@ -251,7 +266,10 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
           loadedAtBoot.push(entry.name)
         }
         catch (error) {
-          log.warn('boot load failed', { name: entry.name, error: String(error?.message ?? error) })
+          log.warn('boot load failed', {
+            name: entry.name,
+            error: String(error?.message ?? error),
+          })
         }
       }
     }
@@ -264,7 +282,9 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
    * to the declared hooks — manifest-name identity across the toggle.
    */
   async function enable(name, { recordId } = {}) {
-    const entry = recordId ? registry.get(recordId) : findLoadableRecord(name)
+    const entry = recordId
+      ? registry.get(recordId)
+      : findLoadableRecord(name)
     if (!entry) {
       // Enablement is a NAME-scoped permission that may be granted before a
       // record exists — e.g. an enabled bridge is handed off at connect (§6).
@@ -291,7 +311,13 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
       // different record under the same name).
       const namespace = cachedNamespaces.get(entry.recordId)
       for (const key of entry.manifest.sdkKeys) {
-        await hooks.handoff({ key, record: registry.get(entry.recordId), payload: namespace, category: 'in-process', reason: 're-enable' })
+        await hooks.handoff({
+          key,
+          record: registry.get(entry.recordId),
+          payload: namespace,
+          category: 'in-process',
+          reason: 're-enable',
+        })
       }
       registry.setState(entry.recordId, RegistryStates.Loaded, 're-handed cached namespace')
     }
@@ -311,7 +337,13 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
     if (entry.state === RegistryStates.Loaded || entry.state === RegistryStates.HandedOff) {
       // §7.2 — the host notifies the declared SDKs; resident code cannot be
       // cut externally and no inertness is promised (namespace stays cached).
-      await hooks.notifyDisable({ record: entry, category: entry.category === 'bridge' ? 'bridge' : 'in-process', reason: 'user-disabled' })
+      await hooks.notifyDisable({
+        record: entry,
+        category: entry.category === 'bridge'
+          ? 'bridge'
+          : 'in-process',
+        reason: 'user-disabled',
+      })
     }
     if (entry.state !== RegistryStates.Conflict && entry.state !== RegistryStates.Incompatible) {
       registry.setState(entry.recordId, RegistryStates.Disabled, 'user disabled')
@@ -347,7 +379,13 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
     if (!reimport && cachedNamespaces.has(entry.recordId)) {
       const namespace = cachedNamespaces.get(entry.recordId)
       for (const key of entry.manifest.sdkKeys) {
-        await hooks.handoff({ key, record: registry.get(entry.recordId), payload: namespace, category: 'in-process', reason: 'reload' })
+        await hooks.handoff({
+          key,
+          record: registry.get(entry.recordId),
+          payload: namespace,
+          category: 'in-process',
+          reason: 'reload',
+        })
       }
       registry.setState(entry.recordId, RegistryStates.Loaded, 'reload: re-handed cached namespace')
       return { name, namespace, mode: 'hot' }
@@ -369,7 +407,13 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
         continue
       }
       if (entry.state === RegistryStates.Loaded || entry.state === RegistryStates.HandedOff) {
-        await hooks.notifyDisable({ record: entry, category: entry.category === 'bridge' ? 'bridge' : 'in-process', reason: 'wiring-fault' })
+        await hooks.notifyDisable({
+          record: entry,
+          category: entry.category === 'bridge'
+            ? 'bridge'
+            : 'in-process',
+          reason: 'wiring-fault',
+        })
       }
       registry.setState(entry.recordId, RegistryStates.Faulted, { faultKind: FaultKinds.Wiring, detail: `duplicate SDK-hook key "${key}"` })
     }
@@ -387,7 +431,9 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
       if (!entry.manifest?.sdkKeys?.includes(key)) {
         continue
       }
-      const state = policy.isAllowed(entry.name, entry.category) ? RegistryStates.Enabled : RegistryStates.Disabled
+      const state = policy.isAllowed(entry.name, entry.category)
+        ? RegistryStates.Enabled
+        : RegistryStates.Disabled
       registry.setState(entry.recordId, state, 'wiring fixed')
     }
   }
@@ -428,10 +474,26 @@ export function createHost({ registry, policy, hooks, log = noopLogger, initTime
 
   function cachedNamespace(name) {
     const entry = findLoadableRecord(name, { prefer: 'live' })
-    return entry ? cachedNamespaces.get(entry.recordId) : undefined
+    return entry
+      ? cachedNamespaces.get(entry.recordId)
+      : undefined
   }
 
-  return { addSource, discover, load, reload, ensureLoaded, boot, enable, disable, applyWiringFault, clearWiringFault, checkSources, cachedNamespace, findLoadableRecord }
+  return {
+    addSource,
+    discover,
+    load,
+    reload,
+    ensureLoaded,
+    boot,
+    enable,
+    disable,
+    applyWiringFault,
+    clearWiringFault,
+    checkSources,
+    cachedNamespace,
+    findLoadableRecord,
+  }
 }
 
 function withTimeout(promise, ms, message) {
@@ -452,9 +514,3 @@ function withTimeout(promise, ms, message) {
     )
   })
 }
-
-function noop(value) {
-  return value
-}
-
-const noopLogger = { debug: noop, info: noop, warn: noop, error: noop }

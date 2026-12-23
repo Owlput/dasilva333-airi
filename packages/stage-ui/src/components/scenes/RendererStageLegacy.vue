@@ -87,7 +87,9 @@ const mmdStore = useMmd()
 const { previewExpression } = storeToRefs(mmdStore)
 
 const { resolveActiveIdleAnimations } = useIdleAnimations()
-const live2dActiveModelId = computed(() => stageModelRenderer.value === 'live2d' ? stageModelSelected.value : undefined)
+const live2dActiveModelId = computed(() => stageModelRenderer.value === 'live2d'
+  ? stageModelSelected.value
+  : undefined)
 useLive2DStageAmbientMotion({ modelId: live2dActiveModelId })
 
 const resolvedIdleAnimations = computed(() => {
@@ -182,11 +184,6 @@ function handleChangeCos(e: Event) {
   settingsStore.stageModelSelectedUrl = detail
 }
 
-// Main-process toggle for the dating sim; the overlay itself is rendered by `RendererStage`.
-function onDatingSimToggle() {
-  useDatingSimStore().toggleDatingSim()
-}
-
 onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('dating-sim:trigger-motion', handleTriggerMotion)
@@ -194,11 +191,11 @@ onMounted(() => {
     window.addEventListener('dating-sim:motions-enable', handleMotionsEnable)
     window.addEventListener('dating-sim:change-cos', handleChangeCos)
 
-    const ipcRenderer = (window as any).electron?.ipcRenderer
+    const ipcRenderer = (window as unknown).electron?.ipcRenderer
     if (ipcRenderer) {
       try {
         ipcRenderer.removeAllListeners?.('dating-sim-toggle')
-        ipcRenderer.on('dating-sim-toggle', onDatingSimToggle)
+        ipcRenderer.on('dating-sim-toggle', () => useDatingSimStore().toggleDatingSim())
       }
       catch (e) {
         debug('[RendererStageLegacy] Failed to register dating-sim-toggle listener', e)
@@ -213,7 +210,7 @@ onUnmounted(() => {
     window.removeEventListener('dating-sim:clear-exp', handleClearExp)
     window.removeEventListener('dating-sim:motions-enable', handleMotionsEnable)
     window.removeEventListener('dating-sim:change-cos', handleChangeCos)
-    ;(window as any).electron?.ipcRenderer?.removeAllListeners?.('dating-sim-toggle')
+    ;(window as unknown).electron?.ipcRenderer?.removeAllListeners?.('dating-sim-toggle')
   }
 })
 
@@ -262,7 +259,6 @@ defineExpose({
   />
   <ThreeScene
     v-if="stageModelRenderer === 'vrm' && stageModelSelectedUrl"
-    v-slot
     ref="vrmViewerRef"
     v-model:state="componentState"
     :mouth-open-size="mouthOpenSize"
@@ -312,7 +308,6 @@ defineExpose({
   />
   <MMDScene
     v-if="stageModelRenderer === 'mmd' && stageModelSelectedUrl"
-    v-slot
     ref="mmdViewerRef"
     v-model:state="componentState"
     :class="['min-w-50% <lg:full', 'h-full w-full flex-1']"

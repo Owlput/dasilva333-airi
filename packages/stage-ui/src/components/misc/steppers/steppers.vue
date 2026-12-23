@@ -21,7 +21,7 @@ const isLastStep = computed(() => value.value === props.steps.length - 1)
 
 function getKey(step: T, index: number): string | number {
   if (typeof step === 'object' && step !== null && props.stepKey in step) {
-    return (step as any)[props.stepKey]
+    return (step as unknown)[props.stepKey]
   }
   return index // Fallback to index
 }
@@ -51,9 +51,9 @@ function goToStep(index: number) {
     <div
       class="flex flex-col gap-1 overflow-hidden rounded-xl px-4 py-3"
       bg="white/70 dark:neutral-900/70"
-      border="neutral-100 dark:neutral-800/25 hover:primary-500/30 dark:hover:primary-400/30 solid 2"
-      drop-shadow="none hover:[0px_4px_4px_rgba(220,220,220,0.4)] active:[0px_0px_0px_rgba(220,220,220,0.25)] dark:hover:none"
-      transition="all ease-in-out duration-400"
+      border="2 neutral-100 solid dark:neutral-800/25 hover:primary-500/30 dark:hover:primary-400/30"
+      drop-shadow="none active:[0px_0px_0px_rgba(220,220,220,0.25)] hover:[0px_4px_4px_rgba(220,220,220,0.4)] dark:hover:none"
+      transition="all duration-400 ease-in-out"
     >
       <!-- Header Slot -->
       <div v-if="slots.header">

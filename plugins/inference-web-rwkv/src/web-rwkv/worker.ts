@@ -204,13 +204,10 @@ async function buildReader(
   cacheWriter?: ModelCacheWriter,
   hfToken?: string,
 ): Promise<BuiltReader> {
-  // Probe with a tiny range: 206 → server supports Range (stream per tensor);
-  // 200 → server ignored Range and sent the whole file (use it directly).
-  // IMPORTANT: `cache: 'no-store'` completely bypasses the browser HTTP cache.
-  // `no-cache` (the previous value) still *uses* cached responses after
-  // revalidation — so a stale HTML error page from a prior rate-limit could be
-  // served even after the user adds a valid HF token. `no-store` forces a fresh
-  // network round-trip every time. Our OPFS cache is the real caching layer.
+  // Probe with a tiny range: 206 means Range is supported (stream per tensor);
+  // 200 means it sent the whole file. NOTICE: `cache: 'no-store'` bypasses
+  // the browser HTTP cache — `no-cache` could still serve a stale HTML error page
+  // after a rate-limit, even with a valid token. OPFS is the cache.
   const headers: Record<string, string> = { Range: 'bytes=0-7' }
   const isHfHubUrl = url.includes('huggingface.co') && !url.includes('cdn.hf.co')
   if (hfToken && isHfHubUrl) {
@@ -231,18 +228,15 @@ async function buildReader(
   }
 
   if (probe.status === 206) {
-    // Resolve the signed CDN URL once. HF `resolve/main` URLs 302 to a freshly
-    // signed cas-bridge URL (valid ~1h; see X-Amz-Expires). Re-fetching the
-    // resolve URL per tensor would issue hundreds of redirect round-trips and
-    // re-hit HF's resolver rate limit (RateLimit-Policy q=3000;w=300), which
-    // under load returns errors lacking CORS headers — surfacing in the browser
-    // as `TypeError: Failed to fetch`. `probe.url` is the final URL after the
-    // redirect, so every range goes straight to the CDN.
-    // NOTICE: Strip pre-signed AWS query parameters (Expires, Signature, Policy, ByteRange)
-    // because individual Range chunk fetches supply their own Range headers and query-based
-    // ByteRange constraints trigger 403 Forbidden on subsequent tensor fetches.
+    // Resolve signed CDN URL once: HF `resolve/main` redirects to a temporary
+    // cas-bridge URL (~1h). Per-tensor re-fetches add hundreds of redirects, hit
+    // HF's rate limit and fail as `TypeError: Failed to fetch`. `probe.url` is final.
+    // NOTICE: strip AWS query params — Range fetches supply their headers, and
+    // ByteRange constraints cause 403s.
     const rawDataUrl = probe.url || url
-    const dataUrl = rawDataUrl.includes('?') ? rawDataUrl.split('?')[0] : rawDataUrl
+    const dataUrl = rawDataUrl.includes('?')
+      ? rawDataUrl.split('?')[0]
+      : rawDataUrl
     console.info(`[web-rwkv:probe] resolved CDN url=${dataUrl.slice(0, 120)}`)
     const head8 = new Uint8Array(await probe.arrayBuffer())
     if (head8.byteLength < 8)
@@ -265,7 +259,12 @@ async function buildReader(
     // Order tensors by data-block offset (header key order isn't guaranteed to
     // match), carrying the original header index so built[] stays in header order.
     const ordered = names
-      .map((name, index) => ({ name, index, start: tensors[name].data_offsets[0], end: tensors[name].data_offsets[1] }))
+      .map((name, index) => ({
+        name,
+        index,
+        start: tensors[name].data_offsets[0],
+        end: tensors[name].data_offsets[1],
+      }))
       .sort((a, b) => a.start - b.start)
 
     // Coalesce strictly-contiguous tensors (safetensors has no gaps) into chunks
@@ -289,11 +288,10 @@ async function buildReader(
     let nextChunk = 0
     let completed = 0
 
-    // Bounded worker pool: each pulls the next chunk index, fetches the whole
-    // chunk in one Range request, then slices each tensor out of it and casts to
-    // f16. `nextChunk++` is atomic between awaits (single-threaded), so no two
-    // workers claim the same chunk. The first fetch to reject aborts the whole
-    // Promise.all.
+    // Bounded worker pool: each worker claims the next chunk index, fetches the
+    // chunk in one Range request, then slices tensors out and casts them to f16.
+    // `nextChunk++` is atomic between awaits, so no two workers claim a chunk. The
+    // first rejection aborts the whole Promise.all.
     async function fetchWorker(): Promise<void> {
       while (nextChunk < chunks.length) {
         const chunk = chunks[nextChunk++]
@@ -323,9 +321,14 @@ async function buildReader(
     }
 
     await Promise.all(
-      Array.from({ length: Math.min(TENSOR_FETCH_CONCURRENCY, chunks.length) }, () => fetchWorker()),
+      Array.from({
+        length: Math.min(TENSOR_FETCH_CONCURRENCY, chunks.length),
+      }, () => fetchWorker()),
     )
-    return { reader: new TensorReader(built), numLayer: countRwkvLayers(tensors) }
+    return {
+      reader: new TensorReader(built),
+      numLayer: countRwkvLayers(tensors),
+    }
   }
 
   // Whole-file path.
@@ -347,27 +350,32 @@ async function buildReader(
     cacheWriter?.add(i, { name: names[i], shape: oriented.shape, data: oriented.data })
     onProgress(i + 1, names.length)
   }
-  return { reader: new TensorReader(built), numLayer: countRwkvLayers(tensors) }
+  return {
+    reader: new TensorReader(built),
+    numLayer: countRwkvLayers(tensors),
+  }
 }
 
 defineStreamInvokeHandler(context, webRwkvLoadEvent, toStreamHandler<WebRwkvLoadRequest, LoadStreamItem>(async ({ payload, emit, options }) => {
   const signal = options?.abortController?.signal
   const modelUrl = payload.model
-  // NOTICE:
-  // Resolve the vocab URL against import.meta.url (not the worker's base URL).
-  // Vite wraps the production module worker in a Blob (`new Worker(URL.createObjectURL(blob), {type:'module'})`),
-  // so the worker's `self.location` — the base for a bare `fetch('/assets/…')` — is a `blob:` URL,
-  // and that bare fetch fails with `TypeError: Failed to fetch` in the build (but works under `pnpm dev`,
-  // where the worker is a real module URL). `import.meta.url` is still the real chunk URL, so resolving
-  // against it reconstructs the right origin — the same pattern wasm-bindgen uses for the wasm asset.
-  // A fully-qualified `payload.vocab` (e.g. a custom HF URL) is returned unchanged by `new URL`.
-  // Removal condition: drop once Vite stops blob-wrapping module workers (or the worker is guaranteed a real URL).
+  // NOTICE: resolve the vocab URL against import.meta.url, not the worker's base.
+  // Vite blob-wraps the production module worker, so `self.location` is a blob: URL
+  // and a bare fetch fails with "Failed to fetch" (dev uses a real URL). A
+  // fully-qualified vocab passes through unchanged. Remove once Vite stops
+  // blob-wrapping module workers.
   const vocabUrl = new URL(payload.vocab || bundledVocabUrl, import.meta.url).href
   const quantMode: 'none' | 'nf4' | 'int8' = payload.quantization ?? 'none'
 
   // Already loaded with the same model + vocab + quantization — nothing to do.
   if (loaded && loaded.modelUrl === modelUrl && loaded.vocabUrl === vocabUrl && loaded.quantization === quantMode) {
-    emit({ kind: 'ready', info: { device: 'webgpu', metadata: { model: modelUrl, quantization: quantMode } } })
+    emit({
+      kind: 'ready',
+      info: {
+        device: 'webgpu',
+        metadata: { model: modelUrl, quantization: quantMode },
+      },
+    })
     return
   }
 
@@ -387,11 +395,17 @@ defineStreamInvokeHandler(context, webRwkvLoadEvent, toStreamHandler<WebRwkvLoad
     let prefabBytes = await readCachedPrefab(cacheKey)
     if (prefabBytes) {
       console.info(`[web-rwkv:worker] loaded prefab from OPFS cache (${prefabBytes.byteLength} bytes)`)
-      emit({ kind: 'progress', payload: { phase: 'download', percent: 100, message: `Loaded prefab from cache (${Math.round(prefabBytes.byteLength / (1024 * 1024))} MB)` } })
+      emit({
+        kind: 'progress',
+        payload: { phase: 'download', percent: 100, message: `Loaded prefab from cache (${Math.round(prefabBytes.byteLength / (1024 * 1024))} MB)` },
+      })
     }
     else {
       console.info('[web-rwkv:worker] downloading prefab', modelUrl)
-      emit({ kind: 'progress', payload: { phase: 'download', percent: -1, message: 'Downloading pre-quantized prefab model…' } })
+      emit({
+        kind: 'progress',
+        payload: { phase: 'download', percent: -1, message: 'Downloading pre-quantized prefab model…' },
+      })
       const downloadStart = performance.now()
       const headers: Record<string, string> = {}
       const isHfHubUrl = modelUrl.includes('huggingface.co') && !modelUrl.includes('cdn.hf.co')
@@ -417,8 +431,12 @@ defineStreamInvokeHandler(context, webRwkvLoadEvent, toStreamHandler<WebRwkvLoad
             chunks.push(value)
             received += value.byteLength
             const pct = Math.round((received / contentLength) * 100)
-            if (pct % 10 === 0)
-              emit({ kind: 'progress', payload: { phase: 'download', percent: pct, message: `Downloading prefab: ${Math.round(received / (1024 * 1024))} / ${Math.round(contentLength / (1024 * 1024))} MB (${pct}%)` } })
+            if (pct % 10 === 0) {
+              emit({
+                kind: 'progress',
+                payload: { phase: 'download', percent: pct, message: `Downloading prefab: ${Math.round(received / (1024 * 1024))} / ${Math.round(contentLength / (1024 * 1024))} MB (${pct}%)` },
+              })
+            }
           }
         }
         prefabBytes = new Uint8Array(received)
@@ -442,7 +460,10 @@ defineStreamInvokeHandler(context, webRwkvLoadEvent, toStreamHandler<WebRwkvLoad
     if (signal?.aborted)
       return
 
-    emit({ kind: 'progress', payload: { phase: 'compile', percent: -1, message: 'Deserializing prefab into WebGPU buffers…' } })
+    emit({
+      kind: 'progress',
+      payload: { phase: 'compile', percent: -1, message: 'Deserializing prefab into WebGPU buffers…' },
+    })
     console.info('[web-rwkv:worker] loading session from prefab…')
     const compileStart = performance.now()
     session = await Session.from_prefab(prefabBytes, SessionType.Chat)
@@ -459,19 +480,32 @@ defineStreamInvokeHandler(context, webRwkvLoadEvent, toStreamHandler<WebRwkvLoad
     })
     if (cached) {
       console.info(`[web-rwkv:worker] loaded ${cached.length} weights from OPFS cache (detected ${numLayer} layers)`)
-      emit({ kind: 'progress', payload: { phase: 'download', percent: 100, message: `Loaded weights from cache (${cached.length} tensors)` } })
+      emit({
+        kind: 'progress',
+        payload: { phase: 'download', percent: 100, message: `Loaded weights from cache (${cached.length} tensors)` },
+      })
       reader = new TensorReader(cached)
     }
     else {
       console.info('[web-rwkv:worker] wasm ready; downloading + converting weights', modelUrl)
-      emit({ kind: 'progress', payload: { phase: 'download', percent: -1, message: 'Downloading + converting model weights…' } })
+      emit({
+        kind: 'progress',
+        payload: { phase: 'download', percent: -1, message: 'Downloading + converting model weights…' },
+      })
       const downloadStart = performance.now()
       const cacheWriter = await createCacheWriter(cacheKey)
       try {
         const built = await buildReader(modelUrl, (done, total) => {
           if (done === 1 || done === total || done % 25 === 0)
             console.info(`[web-rwkv:worker] weights ${done}/${total} (${Math.round((done / total) * 100)}%)`)
-          emit({ kind: 'progress', payload: { phase: 'download', percent: Math.round((done / total) * 100), message: `Preparing weights ${done}/${total}` } })
+          emit({
+            kind: 'progress',
+            payload: {
+              phase: 'download',
+              percent: Math.round((done / total) * 100),
+              message: `Preparing weights ${done}/${total}`,
+            },
+          })
         }, signal, cacheWriter, payload.hfToken)
         if (signal?.aborted) {
           await cacheWriter.abort()
@@ -491,7 +525,10 @@ defineStreamInvokeHandler(context, webRwkvLoadEvent, toStreamHandler<WebRwkvLoad
     if (signal?.aborted)
       return
 
-    emit({ kind: 'progress', payload: { phase: 'compile', percent: -1, message: 'Building session (compiling WebGPU shaders)…' } })
+    emit({
+      kind: 'progress',
+      payload: { phase: 'compile', percent: -1, message: 'Building session (compiling WebGPU shaders)…' },
+    })
     console.info('[web-rwkv:worker] building session (compiling WebGPU shaders)…')
     const compileStart = performance.now()
 
@@ -515,10 +552,23 @@ defineStreamInvokeHandler(context, webRwkvLoadEvent, toStreamHandler<WebRwkvLoad
 
   // Replace any previously loaded model, freeing its GPU resources.
   loaded?.session.free()
-  loaded = { session, tokenizer, info: session.info(), modelUrl, vocabUrl, quantization: quantMode }
+  loaded = {
+    session,
+    tokenizer,
+    info: session.info(),
+    modelUrl,
+    vocabUrl,
+    quantization: quantMode,
+  }
 
   console.info('[web-rwkv:worker] model ready')
-  emit({ kind: 'ready', info: { device: 'webgpu', metadata: { model: modelUrl, quantization: quantMode } } })
+  emit({
+    kind: 'ready',
+    info: {
+      device: 'webgpu',
+      metadata: { model: modelUrl, quantization: quantMode },
+    },
+  })
 }))
 
 /**
@@ -658,7 +708,7 @@ defineInvokeHandler(context, webRwkvStateDeltaEvent, async ({ turnText, reset })
   }
   await session.back(cur)
 
-  const numLayer = (info as any).num_layer ?? 0 // some wasm versions expose num_layer; fallback below
+  const numLayer = (info as ModelInfo & { num_layer?: number }).num_layer ?? 0 // some wasm versions expose num_layer; fallback below
   const okPartition = numLayer > 1 && SL % numLayer === 0
   const layers = okPartition ? numLayer : 1
   const slice = SL / layers
@@ -690,7 +740,11 @@ defineInvokeHandler(context, webRwkvStateDeltaEvent, async ({ turnText, reset })
   }
 
   probePrev = cur.slice()
-  return { perLayerCosine, deltaL2: l2, numLayer: okPartition ? layers : 0 }
+  return {
+    perLayerCosine,
+    deltaL2: l2,
+    numLayer: okPartition ? layers : 0,
+  }
 })
 
 defineInvokeHandler(context, webRwkvUnloadEvent, () => {

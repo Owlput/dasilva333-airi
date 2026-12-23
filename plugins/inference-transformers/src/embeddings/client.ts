@@ -46,7 +46,7 @@ function reportStatus(update: EmbeddingStatusUpdate): void {
 
 let worker: Worker | null = null
 let nextId = 1
-const pending = new Map<number, { resolve: (val: any) => void, reject: (err: any) => void }>()
+const pending = new Map<number, { resolve: (val: unknown) => void, reject: (err: unknown) => void }>()
 let isModelLoaded = false
 let isModelLoading = false
 let modelLoadPromise: Promise<void> | null = null
@@ -111,7 +111,7 @@ export async function getSearchWorker() {
 // NOTICE: abortable worker RPC. ONNX embedding runs cannot be cancelled
 // mid-flight inside the worker, but the caller must stop waiting on timeout/
 // turn-cancel so orphan GPU work cannot pile up behind stale chat turns.
-async function callWorker(type: string, payload?: any, signal?: AbortSignal): Promise<any> {
+async function callWorker(type: string, payload?: unknown, signal?: AbortSignal): Promise<unknown> {
   if (signal?.aborted)
     throw new DOMException('Aborted', 'AbortError')
   const w = await getSearchWorker()
@@ -127,11 +127,11 @@ async function callWorker(type: string, payload?: any, signal?: AbortSignal): Pr
       signal.addEventListener('abort', onAbort, { once: true })
     }
     pending.set(id, {
-      resolve: (val: any) => {
+      resolve: (val: unknown) => {
         signal?.removeEventListener('abort', onAbort)
         resolve(val)
       },
-      reject: (err: any) => {
+      reject: (err: unknown) => {
         signal?.removeEventListener('abort', onAbort)
         reject(err)
       },
@@ -160,7 +160,7 @@ async function loadEmbeddingModel(): Promise<void> {
 
   modelLoadPromise = getGpuExecutor().run(EMBEDDING_MODEL_ID, GPU_PRIORITY.BG_REMOVAL_LOAD + 1, async () => {
     try {
-      const { device } = await callWorker('load-model')
+      const { device } = await callWorker('load-model') as { device: 'webgpu' | 'wasm' | 'cpu' }
 
       // Track VRAM allocation (~100 MB footprint)
       getGPUCoordinator().requestAllocation(EMBEDDING_MODEL_ID, 100 * 1024 * 1024)
@@ -182,14 +182,20 @@ async function loadEmbeddingModel(): Promise<void> {
 }
 
 export const searchWorker = {
-  init: (snapshot?: any) => callWorker('init', { snapshot }),
-  index: async (documents: any[]) => {
+  init: (snapshot?: unknown) => callWorker('init', { snapshot }),
+  index: async (documents: unknown[]) => {
     await loadEmbeddingModel()
     return callWorker('index', { documents })
   },
-  search: async (query: string, limit?: number, characterId?: string, temporalHooks?: any[], signal?: AbortSignal, vector?: number[]) => {
+  search: async (query: string, limit?: number, characterId?: string, temporalHooks?: unknown[], signal?: AbortSignal, vector?: number[]) => {
     await loadEmbeddingModel()
-    return callWorker('search', { query, limit, characterId, temporalHooks, vector }, signal)
+    return callWorker('search', {
+      query,
+      limit,
+      characterId,
+      temporalHooks,
+      vector,
+    }, signal)
   },
   remove: (id: string) => callWorker('remove', { id }),
   persist: () => callWorker('persist'),

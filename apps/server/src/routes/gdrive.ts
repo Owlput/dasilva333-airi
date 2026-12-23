@@ -1,6 +1,7 @@
 import type { GoogleDriveService } from '../services/gdrive'
 import type { HonoEnv } from '../types/hono'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Hono } from 'hono'
 
 import { authGuard } from '../middlewares/auth'
@@ -19,9 +20,9 @@ export function createGoogleDriveRoutes(gdriveService: GoogleDriveService) {
         const manifest = await gdriveService.readManifest(user.id)
         return c.json(manifest)
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.error('[GDrive Route] Failed to read manifest:', err)
-        return c.json({ error: err.message || 'Failed to download manifest' }, 500)
+        return c.json({ error: errorMessageFrom(err) ?? 'Failed to download manifest' }, 500)
       }
     })
 
@@ -39,9 +40,9 @@ export function createGoogleDriveRoutes(gdriveService: GoogleDriveService) {
         await gdriveService.writeManifest(user.id, body)
         return c.json({ success: true })
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.error('[GDrive Route] Failed to save manifest:', err)
-        return c.json({ error: err.message || 'Failed to save manifest' }, 500)
+        return c.json({ error: errorMessageFrom(err) ?? 'Failed to save manifest' }, 500)
       }
     })
 }

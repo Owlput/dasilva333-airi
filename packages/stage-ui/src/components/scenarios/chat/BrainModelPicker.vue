@@ -53,7 +53,9 @@ const { configuredChatProviderOptions } = storeToRefs(providersStore)
 
 // Resolve effective selected provider and model
 const currentProvider = computed({
-  get: () => props.provider !== undefined ? props.provider : activeProvider.value,
+  get: () => props.provider !== undefined
+    ? props.provider
+    : activeProvider.value,
   set: (val: string) => {
     if (props.provider !== undefined) {
       emit('update:provider', val)
@@ -65,7 +67,9 @@ const currentProvider = computed({
 })
 
 const currentModel = computed({
-  get: () => props.model !== undefined ? props.model : activeModel.value,
+  get: () => props.model !== undefined
+    ? props.model
+    : activeModel.value,
   set: (val: string) => {
     if (props.model !== undefined) {
       emit('update:model', val)
@@ -93,7 +97,7 @@ const deletedKeys = useLocalStorage<string[]>('airi:chat-model-deleted-keys', []
 const newName = ref('')
 const newProvider = ref('')
 const newModel = ref('')
-const availableModels = ref<any[]>([])
+const availableModels = ref<unknown[]>([])
 const isLoadingModels = ref(false)
 const isManualModel = ref(false)
 
@@ -240,7 +244,7 @@ function handleSelectFavorite(fav: FavoriteModel) {
             },
           },
         },
-      } as any)
+      } as unknown)
     }
   }
 
@@ -499,8 +503,8 @@ const activeModelDisplay = computed(() => {
                     <option value="" disabled selected>
                       {{ isLoadingModels ? 'Loading...' : 'Select Model' }}
                     </option>
-                    <option v-for="model in availableModels" :key="model.id" :value="model.id">
-                      {{ model.name || model.id.split('/').pop() || model.id }}
+                    <option v-for="availableModel in availableModels" :key="availableModel.id" :value="availableModel.id">
+                      {{ availableModel.name || availableModel.id.split('/').pop() || availableModel.id }}
                     </option>
                   </select>
 

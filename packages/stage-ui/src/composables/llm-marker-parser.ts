@@ -234,7 +234,7 @@ function createLlmMarkerStream(input: ReadableStream<string>, options?: MarkerPa
 
 /**
  * A streaming parser for LLM responses that contain special markers (e.g., for tool calls).
- * This composable is designed to be efficient and robust, using a stream-based parser
+ * This composable is designed to be efficient and tolerant, using a stream-based parser
  * to handle special tags enclosed in `<|...|>`.
  *
  * @example

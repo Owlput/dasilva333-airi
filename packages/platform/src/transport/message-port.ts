@@ -1,5 +1,7 @@
 import type { PlatformTransport, PlatformTransportListener, PlatformWireHandler, PlatformWireReply, PlatformWireRequest } from '../transport'
 
+import { errorMessageFrom } from '@moeru/std'
+
 export interface MessagePortPlatformPeer {
   /**
    * The caller scope this port represents. The host establishes this label when
@@ -52,9 +54,7 @@ function isPortEnvelope(value: unknown): value is PortEnvelope {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : String(error)
+  return errorMessageFrom(error) ?? (String(error))
 }
 
 /**

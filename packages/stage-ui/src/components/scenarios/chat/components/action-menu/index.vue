@@ -55,8 +55,8 @@ const emit = defineEmits<{
   (e: 'fork', universeId: string): void
   (e: 'edit'): void
   (e: 'retry'): void
-  (e: 'fork-switch', universeId: string): void
-  (e: 'delete-following'): void
+  (e: 'forkSwitch', universeId: string): void
+  (e: 'deleteFollowing'): void
   (e: 'journal'): void
 }>()
 defineSlots<{
@@ -74,7 +74,7 @@ function handleUniverseConfirm(universeId: string) {
     emit('fork', universeId)
   }
   else if (pendingAction.value === 'fork-switch') {
-    emit('fork-switch', universeId)
+    emit('forkSwitch', universeId)
   }
   pendingAction.value = null
 }
@@ -189,7 +189,7 @@ async function handleAction(action: ChatActionMenuAction) {
   }
 
   if (action === 'delete-following') {
-    emit('delete-following')
+    emit('deleteFollowing')
     return
   }
 
@@ -198,7 +198,7 @@ async function handleAction(action: ChatActionMenuAction) {
     return
   }
 
-  console.log(`[ChatActionMenu] Unhandled action: ${action}`)
+  console.info(`[ChatActionMenu] Unhandled action: ${action}`)
 }
 
 function handleContextMenuOpenChange(open: boolean) {
@@ -206,7 +206,9 @@ function handleContextMenuOpenChange(open: boolean) {
 }
 
 function setMeasuredElement(element: Element | ComponentPublicInstance | null) {
-  measuredElementRef.value = element instanceof HTMLElement ? element : null
+  measuredElementRef.value = element instanceof HTMLElement
+    ? element
+    : null
 }
 
 function useTouching(element: MaybeComputedElementRef) {
@@ -309,7 +311,9 @@ function useSetTimeoutFn(fn: () => void, options?: { delay?: number, onClear?: (
 const { isTouching } = useTouching(contextMenuContainerElementRef)
 
 const pressedAnimatable = reactive({ scale: 100 })
-const tl = createTimeline({ defaults: { duration: 500, autoplay: false } })
+const tl = createTimeline({
+  defaults: { duration: 500, autoplay: false },
+})
   .add(pressedAnimatable, { scale: 90, ease: 'inOut', autoplay: false })
   .reset()
 

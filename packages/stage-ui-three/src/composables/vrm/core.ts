@@ -1,5 +1,6 @@
 import type { VRM, VRMCore } from '@pixiv/three-vrm'
-import type { Mesh, Object3D, Scene } from 'three'
+import type { Mesh, Object3D, Scene, Texture } from 'three'
+import type { GLTF, GLTFParser } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 import { VRMExpression, VRMExpressionMorphTargetBind } from '@pixiv/three-vrm'
 import { VRMLookAtQuaternionProxy } from '@pixiv/three-vrm-animation'
@@ -7,29 +8,80 @@ import { Box3, Group, Quaternion, Vector3 } from 'three'
 
 import { resetVRMLoader, useVRMLoader } from './loader'
 
-interface GLTFUserdata extends Record<string, any> {
+interface GLTFUserdata extends Record<string, unknown> {
+  vrm?: VRM
   vrmCore?: VRMCore
+}
+
+export interface LoadedVrm {
+  _vrm: VRM
+  _vrmGroup: Group
+  modelCenter: Vector3
+  modelSize: Vector3
+  initialCameraOffset: Vector3
+  parser: GLTFParser
+  unmappedExpressions: string[]
+}
+
+export interface GltfNode {
+  name?: string
+  mesh?: number
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+// GLTFParser.json is intentionally untyped by three.js. Read only the fields
+// this package relies on and narrow them at that boundary.
+export function getGltfNodes(parser: GLTFParser | null | undefined): GltfNode[] {
+  const json: unknown = parser?.json
+  if (!isRecord(json) || !Array.isArray(json.nodes))
+    return []
+
+  return json.nodes.map((node): GltfNode => {
+    if (!isRecord(node))
+      return {}
+    return {
+      name: typeof node.name === 'string' ? node.name : undefined,
+      mesh: typeof node.mesh === 'number' ? node.mesh : undefined,
+    }
+  })
+}
+
+export function getGltfTextureSource(
+  parser: GLTFParser | null | undefined,
+  texture: Texture | null | undefined,
+): number | null {
+  if (!parser || !texture)
+    return null
+
+  const assoc = parser.associations.get(texture)
+  if (!assoc || assoc.textures === undefined)
+    return null
+
+  const json: unknown = parser.json
+  if (!isRecord(json) || !Array.isArray(json.textures))
+    return null
+
+  const gltfTexture = json.textures[assoc.textures]
+  if (!isRecord(gltfTexture) || typeof gltfTexture.source !== 'number')
+    return null
+
+  return gltfTexture.source
 }
 
 export async function loadVrm(model: string, options?: {
   scene?: Scene
   lookAt?: boolean
   onProgress?: (progress: ProgressEvent<EventTarget>) => void | Promise<void>
-}): Promise<{
-  _vrm: VRM
-  _vrmGroup: Group
-  modelCenter: Vector3
-  modelSize: Vector3
-  initialCameraOffset: Vector3
-  parser: any
-  unmappedExpressions: string[]
-} | undefined> {
+}): Promise<LoadedVrm | undefined> {
   const loader = useVRMLoader()
-  let gltf: any
+  let gltf: GLTF
   try {
     gltf = await loader.loadAsync(model, progress => options?.onProgress?.(progress))
   }
-  catch (err: any) {
+  catch (err: unknown) {
     // Reset singleton GLTFLoader on fatal parser / memory errors (e.g. ArrayBuffer allocation failed)
     resetVRMLoader()
     throw err

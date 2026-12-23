@@ -2,6 +2,7 @@
 import type { FreeAICatalogModel } from '@proj-airi/stage-ui/stores/providers/free-ai-catalog'
 
 import { CloudflareConnectDialog } from '@proj-airi/stage-ui/components'
+import { connectedAccountProvider } from '@proj-airi/stage-ui/libs/providers/connected-account'
 import { useFreeAICatalogStore } from '@proj-airi/stage-ui/stores'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useCloudflareStore } from '@proj-airi/stage-ui/stores/modules/cloudflare'
@@ -9,7 +10,6 @@ import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consci
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
-import { connectedAccountProvider } from '@proj-airi/stage-ui/libs/providers/connected-account'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
@@ -187,9 +187,11 @@ function getTargetProviderConfig(pid: string) {
   const baseUrl = resolvePlatformBaseUrl(rawBase).replace(/\/+$/, '')
 
   const fields = Object.keys(getProviderDefinition(pid)?.fields ?? {})
-  const connectedKey = connectedAccountProvider() === pid ? cloudflareStore.activeAccessToken : ''
+  const connectedKey = connectedAccountProvider() === pid
+    ? cloudflareStore.activeAccessToken
+    : ''
 
-  const config: Record<string, any> = {}
+  const config: Record<string, unknown> = {}
   if (fields.includes('apiKey'))
     config.apiKey = key || connectedKey
   if (fields.includes('accountId'))
@@ -206,7 +208,9 @@ function getTargetProviderConfig(pid: string) {
 function openProviderSettings() {
   if (!targetProviderId.value || !selectedModelDetail.value)
     return
-  const category = selectedModelDetail.value.modality === 'transcription' ? 'transcription' : 'chat'
+  const category = selectedModelDetail.value.modality === 'transcription'
+    ? 'transcription'
+    : 'chat'
   void router.push(`/settings/providers/${category}/${targetProviderId.value}`)
 }
 
@@ -234,7 +238,7 @@ async function handleSaveProvider(): Promise<boolean> {
     toast.success(`Saved ${selectedModelDetail.value.platformDisplayName} to AIRI Providers!`)
     return true
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to save provider')
     return false
   }
@@ -291,7 +295,7 @@ async function handleUseAsActiveModel() {
               },
             },
           },
-        } as any)
+        } as unknown)
       }
 
       const charName = activeCard.value?.name || 'Active Character'
@@ -303,7 +307,7 @@ async function handleUseAsActiveModel() {
       })
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to set active model')
   }
   finally {
@@ -313,7 +317,10 @@ async function handleUseAsActiveModel() {
 
 // Sync customBaseUrl whenever selected model or cloudflare account changes
 watch(
-  [() => selectedModelDetail.value?.id, () => cloudflareStore.activeAccountId],
+  [
+    () => selectedModelDetail.value?.id,
+    () => cloudflareStore.activeAccountId,
+  ],
   () => {
     if (selectedModelDetail.value) {
       customBaseUrl.value = resolvePlatformBaseUrl(selectedModelDetail.value.platformBaseUrl || '')
@@ -346,7 +353,7 @@ async function handleCloudflareReauth() {
       }
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to authorize Cloudflare')
   }
   finally {
@@ -446,22 +453,32 @@ async function runTestProbe() {
         success: false,
         status: res.status,
         latencyMs,
-        error: typeof errorMsg === 'string' ? errorMsg : JSON.stringify(errorMsg),
+        error: typeof errorMsg === 'string'
+          ? errorMsg
+          : JSON.stringify(errorMsg),
       }
       return
     }
 
     const choice = data?.choices?.[0]
     const message = choice?.message || {}
-    const rawContent = (typeof message.content === 'string' ? message.content : '').trim()
+    const rawContent = (typeof message.content === 'string'
+      ? message.content
+      : '').trim()
     const rawReasoning = (typeof message.reasoning_content === 'string'
       ? message.reasoning_content
-      : (typeof message.reasoning === 'string' ? message.reasoning : '')).trim()
+      : (typeof message.reasoning === 'string'
+          ? message.reasoning
+          : '')).trim()
 
     // Detect <think>...</think> tags if reasoning was embedded in content
     const thinkMatch = rawContent.match(/<think>([\s\S]*?)<\/think>/i)
-    const extractedReasoning = rawReasoning || (thinkMatch ? thinkMatch[1].trim() : '')
-    const cleanContent = thinkMatch ? rawContent.replace(/<think>[\s\S]*?<\/think>/i, '').trim() : rawContent
+    const extractedReasoning = rawReasoning || (thinkMatch
+      ? thinkMatch[1].trim()
+      : '')
+    const cleanContent = thinkMatch
+      ? rawContent.replace(/<think>[\s\S]*?<\/think>/i, '').trim()
+      : rawContent
 
     testResult.value = {
       success: true,
@@ -474,7 +491,7 @@ async function runTestProbe() {
       tokensUsage: data?.usage,
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     const latencyMs = Math.round(performance.now() - startTime)
     testResult.value = {
       success: false,

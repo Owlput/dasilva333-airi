@@ -15,14 +15,10 @@ vi.mock('../database/repos/text-journal.repo', () => ({
   },
 }))
 
-// NOTICE: Pinia v3's storeToRefs iterates all keys and does `value.effect` before
-// isRef/isReactive — it crashes on null/primitive values. The correct pattern is to
-// return a `reactive()` object wrapping Vue refs so storeToRefs gets a Pinia-like
-// proxy that auto-unwraps refs (reactive() unwraps nested refs on access).
-//
-// The vi.mock factories use async `import('vue')` — Vitest vi.mock factories support
-// async imports. The reactive/ref state holders are created once per module load
-// then mutated between tests through the `h` hoisted handles.
+// NOTICE: Pinia v3's storeToRefs reads `value.effect` on every key before isRef,
+// so null or primitive values crash. Mocks return a reactive() object wrapping refs
+// for auto-unwrapping. Mock factories use async import('vue'); state holders are
+// created once per module and mutated between tests through hoisted handles.
 
 // Shared mutable state holders — initialised to null, filled by the mock factories.
 // vi.hoisted ensures they exist before vi.mock factories run.
@@ -36,7 +32,9 @@ const h = vi.hoisted(() => ({
 vi.mock('./auth', async () => {
   const { reactive, ref } = await import('vue')
   h.userId.r = ref<string | null>(null)
-  return { useAuthStore: () => reactive({ userId: h.userId.r }) }
+  return {
+    useAuthStore: () => reactive({ userId: h.userId.r }),
+  }
 })
 
 vi.mock('./modules/airi-card', async () => {
@@ -49,7 +47,9 @@ vi.mock('./modules/airi-card', async () => {
     activeCardId: h.activeCardId.r,
     cards: h.cards.r,
   })
-  return { useAiriCardStore: () => store }
+  return {
+    useAiriCardStore: () => store,
+  }
 })
 
 vi.mock('./chat/session-store', async () => {
@@ -67,7 +67,7 @@ const { textJournalRepo } = await import('../database/repos/text-journal.repo')
 
 // Minimal card fixture — only the fields memory-text-journal.ts actually reads (name).
 // Cast to avoid constructing the full AiriExtension required by the AiriCard type.
-const mockCard = { name: 'TestChar', version: '1' } as unknown as AiriCard
+const mockCard = { name: 'TestChar', version: '1' } as AiriCard
 
 describe('useTextJournalStore', () => {
   beforeEach(() => {
@@ -77,7 +77,9 @@ describe('useTextJournalStore', () => {
     // Reset reactive mock state before each test
     h.activeCard.r!.value = mockCard
     h.activeCardId.r!.value = 'card-1'
-    h.cards.r!.value = new Map([['card-1', mockCard]])
+    h.cards.r!.value = new Map([
+      ['card-1', mockCard],
+    ])
 
     const pinia = createTestingPinia({ createSpy: vi.fn, stubActions: false })
     setActivePinia(pinia)
@@ -154,7 +156,7 @@ describe('useTextJournalStore', () => {
     })
 
     it('resolves character by explicit characterId when provided', async () => {
-      const altCard = { name: 'AltChar', version: '1' } as unknown as AiriCard
+      const altCard = { name: 'AltChar', version: '1' } as AiriCard
       h.cards.r!.value.set('card-2', altCard)
 
       const store = useTextJournalStore()
@@ -241,10 +243,30 @@ describe('useTextJournalStore', () => {
 
     beforeEach(() => {
       const entries = [
-        makeEntry({ id: 'e1', title: 'apple diary', content: 'nothing special', createdAt: 1000 }),
-        makeEntry({ id: 'e2', title: 'random', content: 'apple in content', createdAt: 2000 }),
-        makeEntry({ id: 'e3', title: 'no match', content: 'completely different', createdAt: 3000 }),
-        makeEntry({ id: 'e4', title: 'apple theme', content: 'apple appears here too', createdAt: 4000 }),
+        makeEntry({
+          id: 'e1',
+          title: 'apple diary',
+          content: 'nothing special',
+          createdAt: 1000,
+        }),
+        makeEntry({
+          id: 'e2',
+          title: 'random',
+          content: 'apple in content',
+          createdAt: 2000,
+        }),
+        makeEntry({
+          id: 'e3',
+          title: 'no match',
+          content: 'completely different',
+          createdAt: 3000,
+        }),
+        makeEntry({
+          id: 'e4',
+          title: 'apple theme',
+          content: 'apple appears here too',
+          createdAt: 4000,
+        }),
       ]
       ;(textJournalRepo.getAll as ReturnType<typeof vi.fn>).mockResolvedValue(entries)
     })

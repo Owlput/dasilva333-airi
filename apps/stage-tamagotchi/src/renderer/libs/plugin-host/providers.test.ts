@@ -30,10 +30,15 @@ function createTestDestination() {
     removeProvidersByOwner: registry.removeByOwner,
     ownerOf: registry.ownerOf,
     collisions: registry.collisions,
-  }) as unknown as InferenceHost
+  }) as InferenceHost
 
   const events: HookEvent[] = []
-  const real = createProvidersSdkHook(host, { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} })
+  const real = createProvidersSdkHook(host, {
+    debug: () => {},
+    info: () => {},
+    warn: () => {},
+    error: () => {},
+  })
   const hook: SdkHook = {
     handoffTimeoutMs: real.handoffTimeoutMs,
     disableTimeoutMs: real.disableTimeoutMs,
@@ -58,13 +63,22 @@ function pluginNamespace(
   const plugin = defineProviderPlugin<{ id: string }>({
     id,
     providers: providerIds.map(pid => ({ id: pid })),
-    install: service ? scoped => scoped.addService(service[0], service[1]) : undefined,
+    install: service
+      ? scoped => scoped.addService(service[0], service[1])
+      : undefined,
   })
   return { default: plugin }
 }
 
 function bundledEntry(id: string, load: () => Promise<unknown>): BundledPluginEntry {
-  return { manifest: bundledManifest({ id: `ai.moeru.${id}`, name: id, sdkKeys: ['providers'] }), load }
+  return {
+    manifest: bundledManifest({
+      id: `ai.moeru.${id}`,
+      name: id,
+      sdkKeys: ['providers'],
+    }),
+    load,
+  }
 }
 
 async function startTestPlatform(entries: BundledPluginEntry[], hook: SdkHook) {
@@ -84,7 +98,10 @@ describe('bundled provider chain end to end (plan E2E-1, §6.2)', () => {
     const platform = await startTestPlatform([
       bundledEntry('alpha', async () => {
         loads++
-        return pluginNamespace('provider-alpha', ['alpha-chat'], ['embeddingSearchWorker', { worker: 'alpha' }])
+        return pluginNamespace('provider-alpha', ['alpha-chat'], [
+          'embeddingSearchWorker',
+          { worker: 'alpha' },
+        ])
       }),
     ], hook)
 
@@ -128,7 +145,10 @@ describe('bundled provider chain end to end (plan E2E-1, §6.2)', () => {
     const platform = await startTestPlatform([
       bundledEntry('alpha', async () => {
         loads++
-        return pluginNamespace('provider-alpha', ['alpha-chat'], ['exportMotionToVRMA', () => new Uint8Array(1)])
+        return pluginNamespace('provider-alpha', ['alpha-chat'], [
+          'exportMotionToVRMA',
+          () => new Uint8Array(1),
+        ])
       }),
       bundledEntry('beta', async () => pluginNamespace('provider-beta', ['beta-chat'])),
     ], hook)
@@ -167,10 +187,19 @@ describe('bundled provider chain end to end (plan E2E-1, §6.2)', () => {
   it('a grammar-invalid manifest is listed invalid and never loads (§4.2)', async () => {
     const { hook } = createTestDestination()
     const platform = createPlatform({ store: null })
-    platform.addSource(createBundledSource('test-bundled', [{
-      manifest: { ...bundledManifest({ id: 'ai.moeru.broken', name: 'broken', sdkKeys: ['providers'] }), version: 'not-semver' },
-      load: async () => pluginNamespace('broken', []),
-    }]))
+    platform.addSource(createBundledSource('test-bundled', [
+      {
+        manifest: {
+          ...bundledManifest({
+            id: 'ai.moeru.broken',
+            name: 'broken',
+            sdkKeys: ['providers'],
+          }),
+          version: 'not-semver',
+        },
+        load: async () => pluginNamespace('broken', []),
+      },
+    ]))
     await platform.registerSdkHook('providers', hook)
     await platform.start()
 
@@ -188,7 +217,10 @@ describe('reload re-runs the platform half (plan E2E-5, §8.3)', () => {
     const platform = await startTestPlatform([
       bundledEntry('alpha', async () => {
         loads++
-        return pluginNamespace('provider-alpha', ['alpha-chat'], ['embeddingSearchWorker', { worker: 'v1' }])
+        return pluginNamespace('provider-alpha', ['alpha-chat'], [
+          'embeddingSearchWorker',
+          { worker: 'v1' },
+        ])
       }),
     ], hook)
 
@@ -214,13 +246,19 @@ describe('reload re-runs the platform half (plan E2E-5, §8.3)', () => {
   it('reimport reload re-acquires and re-hands the fresh namespace', async () => {
     let loads = 0
     const { registry, hook, events } = createTestDestination()
-    const platform = await startTestPlatform([{
-      manifest: bundledManifest({ id: 'ai.moeru.alpha', name: 'alpha', sdkKeys: ['providers'] }),
-      load: async () => {
-        loads++
-        return pluginNamespace('provider-alpha', ['alpha-chat'])
+    const platform = await startTestPlatform([
+      {
+        manifest: bundledManifest({
+          id: 'ai.moeru.alpha',
+          name: 'alpha',
+          sdkKeys: ['providers'],
+        }),
+        load: async () => {
+          loads++
+          return pluginNamespace('provider-alpha', ['alpha-chat'])
+        },
       },
-    }], hook)
+    ], hook)
 
     await platform.ensureLoaded('ai.moeru.alpha')
     events.length = 0
@@ -275,11 +313,19 @@ describe('real first-party provider modules through the chain (plan E2E-1, §9)'
     const { registry, hook } = createTestDestination()
     const platform = await startTestPlatform([
       {
-        manifest: bundledManifest({ id: 'ai.moeru.provider-local', name: 'provider-local', sdkKeys: ['providers'] }),
+        manifest: bundledManifest({
+          id: 'ai.moeru.provider-local',
+          name: 'provider-local',
+          sdkKeys: ['providers'],
+        }),
         load: async () => await import('../../../../../../plugins/provider-local/src/plugin'),
       },
       {
-        manifest: bundledManifest({ id: 'ai.moeru.provider-online', name: 'provider-online', sdkKeys: ['providers'] }),
+        manifest: bundledManifest({
+          id: 'ai.moeru.provider-online',
+          name: 'provider-online',
+          sdkKeys: ['providers'],
+        }),
         load: async () => await import('../../../../../../plugins/provider-online/src/plugin'),
       },
     ], hook)

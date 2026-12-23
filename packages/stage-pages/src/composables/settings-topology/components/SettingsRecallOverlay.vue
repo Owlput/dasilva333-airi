@@ -39,22 +39,94 @@ watch(() => props.open, (isOpen) => {
 
 // Curated shortcuts for empty-query state
 const curatedShortcuts: SearchItem[] = [
-  { id: 'sys-user-profile', title: 'User Profile', category: 'System', to: '/settings/system/user-profile', icon: 'i-solar:user-bold-duotone' },
-  { id: 'page-card', title: 'Character Config', category: 'Character', to: '/settings/airi-card', icon: 'i-solar:pen-bold-duotone' },
-  { id: 'mod-discord', title: 'Discord Bot', category: 'Modules', to: '/settings/modules/messaging-discord', icon: 'i-simple-icons:discord' },
-  { id: 'mod-cloudsync', title: 'Cloud Sync', category: 'Modules', to: '/settings/modules/cloud-sync', icon: 'i-solar:cloud-bold-duotone' },
-  { id: 'prov-kokoro', title: 'Local Voice', category: 'Providers (Speech)', to: '/settings/providers/speech/kokoro-local', icon: 'i-solar:volume-loud-bold-duotone' },
-  { id: 'prov-whisper', title: 'Local Hearing', category: 'Providers (Transcription)', to: '/settings/providers/transcription/whisper-local', icon: 'i-solar:microphone-3-bold-duotone' },
-  { id: 'prov-web-llm', title: 'Local Free AI', category: 'Providers (Chat)', to: '/settings/providers/chat/web-llm', icon: 'i-solar:cpu-bolt-bold-duotone' },
-  { id: 'page-models', title: 'Find Free Bodies', category: 'Models', to: '/settings/models', icon: 'i-solar:people-nearby-bold-duotone' },
+  {
+    id: 'sys-user-profile',
+    title: 'User Profile',
+    category: 'System',
+    to: '/settings/system/user-profile',
+    icon: 'i-solar:user-bold-duotone',
+  },
+  {
+    id: 'page-card',
+    title: 'Character Config',
+    category: 'Character',
+    to: '/settings/airi-card',
+    icon: 'i-solar:pen-bold-duotone',
+  },
+  {
+    id: 'mod-discord',
+    title: 'Discord Bot',
+    category: 'Modules',
+    to: '/settings/modules/messaging-discord',
+    icon: 'i-simple-icons:discord',
+  },
+  {
+    id: 'mod-cloudsync',
+    title: 'Cloud Sync',
+    category: 'Modules',
+    to: '/settings/modules/cloud-sync',
+    icon: 'i-solar:cloud-bold-duotone',
+  },
+  {
+    id: 'prov-kokoro',
+    title: 'Local Voice',
+    category: 'Providers (Speech)',
+    to: '/settings/providers/speech/kokoro-local',
+    icon: 'i-solar:volume-loud-bold-duotone',
+  },
+  {
+    id: 'prov-whisper',
+    title: 'Local Hearing',
+    category: 'Providers (Transcription)',
+    to: '/settings/providers/transcription/whisper-local',
+    icon: 'i-solar:microphone-3-bold-duotone',
+  },
+  {
+    id: 'prov-web-llm',
+    title: 'Local Free AI',
+    category: 'Providers (Chat)',
+    to: '/settings/providers/chat/web-llm',
+    icon: 'i-solar:cpu-bolt-bold-duotone',
+  },
+  {
+    id: 'page-models',
+    title: 'Find Free Bodies',
+    category: 'Models',
+    to: '/settings/models',
+    icon: 'i-solar:people-nearby-bold-duotone',
+  },
 ]
 
 // Recent / Featured destinations
 const recentDestinations: SearchItem[] = [
-  { id: 'mod-consciousness', title: 'Consciousness (LLM)', category: 'Modules', to: '/settings/modules/consciousness', icon: 'i-solar:ghost-bold-duotone' },
-  { id: 'mod-stmm', title: 'Short-Term Awareness (STMM)', category: 'Memory', to: '/settings/modules/memory-short-term', icon: 'i-solar:alarm-bold-duotone' },
-  { id: 'prov-elevenlabs', title: 'ElevenLabs Speech Engine', category: 'Providers (Speech)', to: '/settings/providers/speech/elevenlabs', icon: 'i-solar:microphone-large-bold-duotone' },
-  { id: 'sys-developer', title: 'Developer Laboratory', category: 'System', to: '/settings/system/developer', icon: 'i-solar:code-bold-duotone' },
+  {
+    id: 'mod-consciousness',
+    title: 'Consciousness (LLM)',
+    category: 'Modules',
+    to: '/settings/modules/consciousness',
+    icon: 'i-solar:ghost-bold-duotone',
+  },
+  {
+    id: 'mod-stmm',
+    title: 'Short-Term Awareness (STMM)',
+    category: 'Memory',
+    to: '/settings/modules/memory-short-term',
+    icon: 'i-solar:alarm-bold-duotone',
+  },
+  {
+    id: 'prov-elevenlabs',
+    title: 'ElevenLabs Speech Engine',
+    category: 'Providers (Speech)',
+    to: '/settings/providers/speech/elevenlabs',
+    icon: 'i-solar:microphone-large-bold-duotone',
+  },
+  {
+    id: 'sys-developer',
+    title: 'Developer Laboratory',
+    category: 'System',
+    to: '/settings/system/developer',
+    icon: 'i-solar:code-bold-duotone',
+  },
 ]
 
 // Filtered search results

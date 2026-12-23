@@ -17,7 +17,9 @@ export class Nan0CapabilityRegistry {
   }
 
   availableCapabilityIds(): string[] {
-    return [...this.definitions.values()]
+    return [
+      ...this.definitions.values(),
+    ]
       .filter(definition => definition.availability === 'available')
       .map(definition => definition.capabilityId)
       .sort()
@@ -29,7 +31,9 @@ export class Nan0CapabilityRegistry {
       return null
     if (executionMode && !definition.supportedExecutionModes.includes(executionMode as never))
       return null
-    return definition.acceptedParameters(parameters) ? definition : null
+    return definition.acceptedParameters(parameters)
+      ? definition
+      : null
   }
 
   authorityFor(

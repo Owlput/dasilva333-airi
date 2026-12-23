@@ -46,7 +46,9 @@ const navGroups = computed<NavGroup[]>(() => {
 
     groupsMap.get(groupId)!.items.push({
       id: item.id,
-      title: item.titleKey ? t(item.titleKey, item.label) : item.label,
+      title: item.titleKey
+        ? t(item.titleKey, item.label)
+        : item.label,
       glyph: item.glyph,
       icon: item.icon || 'i-solar:settings-bold-duotone',
       to: item.route || '/settings',

@@ -124,7 +124,12 @@ export const usePerfTracerBridgeStore = defineStore('perfTracerBridge', () => {
   function requestEnable(token?: string, mode: PerfTracerMode = 'forward', localState: PerfTracerState = mode) {
     const tokenToUse = token ?? BRIDGE_TOKEN
     transition(localState, tokenToUse)
-    post({ type: 'enable', token: tokenToUse, origin: instanceId, mode })
+    post({
+      type: 'enable',
+      token: tokenToUse,
+      origin: instanceId,
+      mode,
+    })
   }
 
   function requestDisable(token?: string) {

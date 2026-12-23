@@ -18,6 +18,7 @@ import type { StoredLive2DModel } from '../storage'
 
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
 import { describe, expect, it } from 'vitest'
 
 import { modelBytesKey, modelRecordKey } from '../storage'
@@ -32,7 +33,9 @@ function memoryStorage(): HostStorageInterface {
     },
     getBytes: (key: string) => {
       const value = values.get(key)
-      return Promise.resolve(value instanceof Uint8Array ? value : undefined)
+      return Promise.resolve(value instanceof Uint8Array
+        ? value
+        : undefined)
     },
     setBytes: async (key: string, bytes: Uint8Array) => {
       values.set(key, bytes)
@@ -41,7 +44,9 @@ function memoryStorage(): HostStorageInterface {
       values.delete(key)
       return Promise.resolve()
     },
-    keys: () => Promise.resolve([...values.keys()]),
+    keys: () => Promise.resolve([
+      ...values.keys(),
+    ]),
     watch: () => () => {},
   }
 }
@@ -61,7 +66,10 @@ const RECORD: StoredLive2DModel = {
 }
 
 function descriptor(textures: string[]): string {
-  return JSON.stringify({ Version: 3, FileReferences: { Moc: 'Hiyori.moc3', Textures: textures } })
+  return JSON.stringify({
+    Version: 3,
+    FileReferences: { Moc: 'Hiyori.moc3', Textures: textures },
+  })
 }
 
 async function archiveOf(files: Record<string, string | Uint8Array>): Promise<Uint8Array> {
@@ -107,7 +115,7 @@ async function refusalOf(action: () => Promise<unknown>): Promise<string> {
     await action()
   }
   catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return errorMessageFrom(error) ?? (String(error))
   }
   throw new Error('expected the call to refuse')
 }
@@ -124,18 +132,30 @@ describe('authoring export', () => {
     const patched = await exportPatchedArchive({
       storage,
       modelId: MODEL_ID,
-      edits: new Map([[1, imageOf([9, 9])]]),
+      edits: new Map([
+        [
+          1,
+          imageOf([9, 9]),
+        ],
+      ]),
     })
 
     expect(patched.patched).toBe(1)
     expect(patched.skipped).toBe(0)
 
     const entries = await entriesOf(patched.archive)
-    expect([...entries.get('textures/01.png')!]).toEqual([9, 9])
-    expect([...entries.get('textures/00.png')!]).toEqual([1, 2, 3])
+    expect([
+      ...entries.get('textures/01.png')!,
+    ]).toEqual([9, 9])
+    expect([
+      ...entries.get('textures/00.png')!,
+    ]).toEqual([1, 2, 3])
     expect(JSON.parse(new TextDecoder().decode(entries.get('Hiyori.model3.json')!))).toEqual({
       Version: 3,
-      FileReferences: { Moc: 'Hiyori.moc3', Textures: ['textures/00.png', 'textures/01.png'] },
+      FileReferences: {
+        Moc: 'Hiyori.moc3',
+        Textures: ['textures/00.png', 'textures/01.png'],
+      },
     })
   })
 
@@ -149,13 +169,22 @@ describe('authoring export', () => {
     const patched = await exportPatchedArchive({
       storage,
       modelId: MODEL_ID,
-      edits: new Map([[0, imageOf([7])]]),
+      edits: new Map([
+        [
+          0,
+          imageOf([7]),
+        ],
+      ]),
     })
     const entries = await entriesOf(patched.archive)
 
     // One texture, not two: the case-insensitive lookup is what decides the key that gets written.
-    expect([...entries.keys()].sort()).toEqual(['Hiyori.model3.json', 'textures/00.png'])
-    expect([...entries.get('textures/00.png')!]).toEqual([7])
+    expect([
+      ...entries.keys(),
+    ].sort()).toEqual(['Hiyori.model3.json', 'textures/00.png'])
+    expect([
+      ...entries.get('textures/00.png')!,
+    ]).toEqual([7])
   })
 
   it('counts an edit for a texture the settings file does not declare, instead of inventing one', async () => {
@@ -168,13 +197,20 @@ describe('authoring export', () => {
     const patched = await exportPatchedArchive({
       storage,
       modelId: MODEL_ID,
-      edits: new Map([[3, imageOf([8])]]),
+      edits: new Map([
+        [
+          3,
+          imageOf([8]),
+        ],
+      ]),
     })
     const entries = await entriesOf(patched.archive)
 
     expect(patched.patched).toBe(0)
     expect(patched.skipped).toBe(1)
-    expect([...entries.keys()].sort()).toEqual(['Hiyori.model3.json', 'textures/00.png'])
+    expect([
+      ...entries.keys(),
+    ].sort()).toEqual(['Hiyori.model3.json', 'textures/00.png'])
   })
 
   it('uses the settings file the record names when the archive carries more than one', async () => {
@@ -189,12 +225,21 @@ describe('authoring export', () => {
     const patched = await exportPatchedArchive({
       storage,
       modelId: MODEL_ID,
-      edits: new Map([[0, imageOf([6])]]),
+      edits: new Map([
+        [
+          0,
+          imageOf([6]),
+        ],
+      ]),
     })
     const entries = await entriesOf(patched.archive)
 
-    expect([...entries.get('variant/tex/b.png')!]).toEqual([6])
-    expect([...entries.get('variant/tex/a.png')!]).toEqual([1])
+    expect([
+      ...entries.get('variant/tex/b.png')!,
+    ]).toEqual([6])
+    expect([
+      ...entries.get('variant/tex/a.png')!,
+    ]).toEqual([1])
   })
 
   it('refuses a payload that is not an inline image', async () => {
@@ -208,7 +253,9 @@ describe('authoring export', () => {
     const message = await refusalOf(() => exportPatchedArchive({
       storage,
       modelId: MODEL_ID,
-      edits: new Map([[0, 'blob:http://localhost/abc']]),
+      edits: new Map([
+        [0, 'blob:http://localhost/abc'],
+      ]),
     }))
     expect(message).toMatch(/not an inline image/)
   })
@@ -217,15 +264,25 @@ describe('authoring export', () => {
     const storage = memoryStorage()
     await storage.set(modelRecordKey(MODEL_ID), RECORD)
 
-    const message = await refusalOf(() => exportPatchedArchive({ storage, modelId: MODEL_ID, edits: new Map() }))
+    const message = await refusalOf(() => exportPatchedArchive({
+      storage,
+      modelId: MODEL_ID,
+      edits: new Map(),
+    }))
     expect(message).toMatch(/No Live2D archive/)
   })
 
   it('names the download after the model, with a name a filesystem will take', async () => {
-    const archive = await archiveOf({ 'Hiyori.model3.json': descriptor([]) })
+    const archive = await archiveOf({
+      'Hiyori.model3.json': descriptor([]),
+    })
     const storage = await stored(archive, { ...RECORD, name: 'Hiyori / Snow' })
 
-    const patched = await exportPatchedArchive({ storage, modelId: MODEL_ID, edits: new Map() })
+    const patched = await exportPatchedArchive({
+      storage,
+      modelId: MODEL_ID,
+      edits: new Map(),
+    })
     expect(patched.fileName).toBe('Hiyori-Snow.lhack.zip')
   })
 })

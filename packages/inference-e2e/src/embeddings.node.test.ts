@@ -58,8 +58,13 @@ function cosine(a: number[], b: number[]): number {
 
 /** Every fixture document, by descending cosine similarity to `vector`. */
 function rank(vector: number[]): Array<{ id: string, score: number }> {
-  return [...vectors.entries()]
-    .map(([id, embedding]) => ({ id, score: cosine(vector, embedding) }))
+  return [
+    ...vectors.entries(),
+  ]
+    .map(([id, embedding]) => ({
+      id,
+      score: cosine(vector, embedding),
+    }))
     .sort((a, b) => b.score - a.score)
 }
 
@@ -80,7 +85,10 @@ beforeAll(async () => {
 
 describe('the embedding model on onnxruntime-node', () => {
   it('answers with unit-normalised vectors of the model\'s width', () => {
-    for (const vector of [queryVector, ...vectors.values()]) {
+    for (const vector of [
+      queryVector,
+      ...vectors.values(),
+    ]) {
       expect(vector).toHaveLength(EMBEDDING_DIMENSIONS)
       expect(vector.every(value => Number.isFinite(value))).toBe(true)
 

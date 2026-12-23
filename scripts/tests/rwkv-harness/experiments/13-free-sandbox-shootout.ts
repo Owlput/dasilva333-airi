@@ -1,19 +1,19 @@
+import fs from 'node:fs'
 /**
  * Phase 13: 100% Free Sandbox Shootout (Simple Flower Target).
  *
  * Runs exclusively on 100% free / zero-cost provider endpoints (Kios, SeekAI, OrcaRouter).
  * Tests generative p5.brush synthesis against the minimal simple flower reference target.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { CANVAS_SIZE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { startStaticServer } from '../engine/server.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
+import { CANVAS_SIZE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { startStaticServer } from '../engine/server'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
 
 const COMPREHENSIVE_FLOWER_PROMPT = `You are a master generative artist specializing in p5.js and the p5.brush watercolor library.
 Your task is to write a p5.js sketch using p5.brush to paint:
@@ -68,13 +68,55 @@ interface FreeModelCandidate {
 }
 
 const FREE_CANDIDATES: FreeModelCandidate[] = [
-  { filename: 'kios-kimi-k3.png', name: 'Kimi K3 (Kios)', providerKey: 'kios', modelId: 'kimi-k3', temperature: 1.0 },
-  { filename: 'kios-minimax-m3.png', name: 'MiniMax M3 (Kios)', providerKey: 'kios', modelId: 'minimax-m3', temperature: 0.7 },
-  { filename: 'kios-nemotron-3-ultra.png', name: 'Nemotron 3 Ultra 550B (Kios)', providerKey: 'kios', modelId: 'nemotron-3-ultra-550b-a55b', temperature: 0.7 },
-  { filename: 'seekai-ox-alpha.png', name: 'Stealth Ox-Alpha (SeekAI)', providerKey: 'seekai', modelId: 'stealth/ox-alpha', temperature: 0.7 },
-  { filename: 'seekai-deepseek-v4-flash.png', name: 'DeepSeek V4 Flash (SeekAI)', providerKey: 'seekai', modelId: 'deepseek-v4-flash', temperature: 0.7 },
-  { filename: 'orcarouter-qwen-3-8-free.png', name: 'Qwen 3.8 27B Free (OrcaRouter)', providerKey: 'orcarouter', modelId: 'qwen/qwen3.8-27b-free', temperature: 0.7 },
-  { filename: 'orcarouter-deepseek-v4-flash.png', name: 'DeepSeek V4 Flash Free (OrcaRouter)', providerKey: 'orcarouter', modelId: 'deepseek/deepseek-v4-flash-free', temperature: 0.7 },
+  {
+    filename: 'kios-kimi-k3.png',
+    name: 'Kimi K3 (Kios)',
+    providerKey: 'kios',
+    modelId: 'kimi-k3',
+    temperature: 1.0,
+  },
+  {
+    filename: 'kios-minimax-m3.png',
+    name: 'MiniMax M3 (Kios)',
+    providerKey: 'kios',
+    modelId: 'minimax-m3',
+    temperature: 0.7,
+  },
+  {
+    filename: 'kios-nemotron-3-ultra.png',
+    name: 'Nemotron 3 Ultra 550B (Kios)',
+    providerKey: 'kios',
+    modelId: 'nemotron-3-ultra-550b-a55b',
+    temperature: 0.7,
+  },
+  {
+    filename: 'seekai-ox-alpha.png',
+    name: 'Stealth Ox-Alpha (SeekAI)',
+    providerKey: 'seekai',
+    modelId: 'stealth/ox-alpha',
+    temperature: 0.7,
+  },
+  {
+    filename: 'seekai-deepseek-v4-flash.png',
+    name: 'DeepSeek V4 Flash (SeekAI)',
+    providerKey: 'seekai',
+    modelId: 'deepseek-v4-flash',
+    temperature: 0.7,
+  },
+  {
+    filename: 'orcarouter-qwen-3-8-free.png',
+    name: 'Qwen 3.8 27B Free (OrcaRouter)',
+    providerKey: 'orcarouter',
+    modelId: 'qwen/qwen3.8-27b-free',
+    temperature: 0.7,
+  },
+  {
+    filename: 'orcarouter-deepseek-v4-flash.png',
+    name: 'DeepSeek V4 Flash Free (OrcaRouter)',
+    providerKey: 'orcarouter',
+    modelId: 'deepseek/deepseek-v4-flash-free',
+    temperature: 0.7,
+  },
 ]
 
 function extractJs(raw: string): string {
@@ -85,7 +127,9 @@ function extractJs(raw: string): string {
     const newline = afterFirstFence.indexOf('\n')
     const codeContent = afterFirstFence.slice(newline + 1)
     const lastFence = codeContent.lastIndexOf('```')
-    code = (lastFence >= 0 ? codeContent.slice(0, lastFence) : codeContent).trim()
+    code = (lastFence >= 0
+      ? codeContent.slice(0, lastFence)
+      : codeContent).trim()
   }
   else {
     code = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
@@ -106,11 +150,11 @@ function extractJs(raw: string): string {
   return repairTruncatedProgram(full) || full
 }
 
-async function queryModel(p: any, modelId: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
+async function queryModel(p: unknown, modelId: string, temp = 0.7): Promise<{ text: string, latencyMs: number }> {
   const url = `${p.baseUrl.replace(/\/+$/, '')}/chat/completions`
   const t0 = Date.now()
 
-  const payload: any = {
+  const payload: unknown = {
     model: modelId,
     messages: [
       { role: 'system', content: 'You are a master generative artist specializing in p5.js and p5.brush.' },
@@ -143,7 +187,7 @@ async function queryModel(p: any, modelId: string, temp = 0.7): Promise<{ text: 
 }
 
 async function main() {
-  console.log('=== 100% Free Sandbox Shootout: Simple Flower Target ===\n')
+  console.info('=== 100% Free Sandbox Shootout: Simple Flower Target ===\n')
 
   const credsPath = path.resolve(process.cwd(), 'credentials.json')
   const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'))
@@ -162,34 +206,34 @@ async function main() {
   const page = await browser.newPage()
   const renderer = new CanvasRenderer(page)
   await renderer.open(server.baseUrl)
-  console.log('✓ CanvasRenderer ready\n')
+  console.info('✓ CanvasRenderer ready\n')
 
   try {
     for (let i = 0; i < FREE_CANDIDATES.length; i++) {
       const c = FREE_CANDIDATES[i]
-      console.log(`------------------------------------------------------`)
-      console.log(`[${i + 1}/${FREE_CANDIDATES.length}] ${c.name} -> ${c.filename}`)
-      console.log(`------------------------------------------------------`)
+      console.info(`------------------------------------------------------`)
+      console.info(`[${i + 1}/${FREE_CANDIDATES.length}] ${c.name} -> ${c.filename}`)
+      console.info(`------------------------------------------------------`)
 
       const provider = creds[c.providerKey]
       if (!provider) {
-        console.log(`  ✗ Provider "${c.providerKey}" missing`)
+        console.info(`  ✗ Provider "${c.providerKey}" missing`)
         continue
       }
 
       let gen
       try {
-        console.log(`  Calling ${provider.name} (${c.modelId})...`)
+        console.info(`  Calling ${provider.name} (${c.modelId})...`)
         gen = await queryModel(provider, c.modelId, c.temperature)
-        console.log(`  ✓ Generated in ${(gen.latencyMs / 1000).toFixed(1)}s (${gen.text.length} chars)`)
+        console.info(`  ✓ Generated in ${(gen.latencyMs / 1000).toFixed(1)}s (${gen.text.length} chars)`)
       }
-      catch (err: any) {
-        console.log(`  ✗ Generation failed: ${err.message}`)
+      catch (err: unknown) {
+        console.info(`  ✗ Generation failed: ${err.message}`)
         continue
       }
 
       const jsCode = extractJs(gen.text)
-      console.log('  Rendering sketch on WebGL canvas...')
+      console.info('  Rendering sketch on WebGL canvas...')
       let outcome
       try {
         outcome = await renderer.render({
@@ -199,18 +243,18 @@ async function main() {
           timeoutMs: 30000,
         })
       }
-      catch (err: any) {
-        console.log(`  ✗ Render error: ${err.message}`)
+      catch (err: unknown) {
+        console.info(`  ✗ Render error: ${err.message}`)
         continue
       }
 
       if (outcome.dataUrl && !outcome.blank) {
         const outPath = path.join(outDir, c.filename)
         renderer.savePng(outPath, outcome.dataUrl)
-        console.log(`  ✓ SAVED -> ${outPath} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
+        console.info(`  ✓ SAVED -> ${outPath} (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
       }
       else {
-        console.log(`  ✗ Blank canvas or error: ${outcome.error || outcome.sketchError}`)
+        console.info(`  ✗ Blank canvas or error: ${outcome.error || outcome.sketchError}`)
       }
     }
   }
@@ -219,10 +263,10 @@ async function main() {
     await server.close()
   }
 
-  console.log(`\n======================================================`)
-  console.log(`✓ 100% Free Sandbox Shootout Complete!`)
-  console.log(`✓ Files saved to: ${outDir}`)
-  console.log(`======================================================\n`)
+  console.info(`\n======================================================`)
+  console.info(`✓ 100% Free Sandbox Shootout Complete!`)
+  console.info(`✓ Files saved to: ${outDir}`)
+  console.info(`======================================================\n`)
 }
 
 main().catch(console.error)

@@ -17,7 +17,12 @@ describe('providerAwsPollyTts', () => {
 
   it('lists the four Polly engines', async () => {
     const models = await providerAwsPollyTts.extraMethods!.listModels!({}, {} as any)
-    expect(models.map(model => model.id)).toEqual(['neural', 'generative', 'long-form', 'standard'])
+    expect(models.map(model => model.id)).toEqual([
+      'neural',
+      'generative',
+      'long-form',
+      'standard',
+    ])
   })
 
   it('falls back to the bundled voices when no credentials are configured', async () => {

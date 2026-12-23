@@ -30,8 +30,14 @@ afterEach(() => {
 
 describe('isModelCached', () => {
   it('answers from whichever registered store holds the model', async () => {
-    registerModelStore(fakeStore({ id: 'a', has: async () => false }))
-    registerModelStore(fakeStore({ id: 'b', has: async () => true }))
+    registerModelStore(fakeStore({
+      id: 'a',
+      has: async () => false,
+    }))
+    registerModelStore(fakeStore({
+      id: 'b',
+      has: async () => true,
+    }))
 
     expect(await isModelCached('Xenova/bge-small-en-v1.5')).toBe(true)
   })
@@ -42,15 +48,25 @@ describe('isModelCached', () => {
 
   it('does not ask a store that does not own the model', async () => {
     const has = vi.fn(async () => true)
-    registerModelStore(fakeStore({ id: 'laya', owns: modelId => modelId === 'laya', has }))
+    registerModelStore(fakeStore({
+      id: 'laya',
+      owns: modelId => modelId === 'laya',
+      has,
+    }))
 
     expect(await isModelCached('Xenova/bge-small-en-v1.5')).toBe(false)
     expect(has).not.toHaveBeenCalled()
   })
 
   it('reports no hit when a store throws instead of failing the caller', async () => {
-    registerModelStore(fakeStore({ id: 'broken', has: async () => unavailable() }))
-    registerModelStore(fakeStore({ id: 'healthy', has: async () => true }))
+    registerModelStore(fakeStore({
+      id: 'broken',
+      has: async () => unavailable(),
+    }))
+    registerModelStore(fakeStore({
+      id: 'healthy',
+      has: async () => true,
+    }))
 
     expect(await isModelCached('anything')).toBe(true)
   })
@@ -58,15 +74,27 @@ describe('isModelCached', () => {
 
 describe('getModelCacheSize', () => {
   it('sums every registered store', async () => {
-    registerModelStore(fakeStore({ id: 'a', measure: async () => 100 * 1024 * 1024 }))
-    registerModelStore(fakeStore({ id: 'b', measure: async () => 24 * 1024 * 1024 }))
+    registerModelStore(fakeStore({
+      id: 'a',
+      measure: async () => 100 * 1024 * 1024,
+    }))
+    registerModelStore(fakeStore({
+      id: 'b',
+      measure: async () => 24 * 1024 * 1024,
+    }))
 
     expect(await getModelCacheSize()).toBe(124 * 1024 * 1024)
   })
 
   it('counts the stores that answered when one throws', async () => {
-    registerModelStore(fakeStore({ id: 'a', measure: async () => 1024 }))
-    registerModelStore(fakeStore({ id: 'broken', measure: async () => unavailable() }))
+    registerModelStore(fakeStore({
+      id: 'a',
+      measure: async () => 1024,
+    }))
+    registerModelStore(fakeStore({
+      id: 'broken',
+      measure: async () => unavailable(),
+    }))
 
     expect(await getModelCacheSize()).toBe(1024)
   })
@@ -88,8 +116,16 @@ describe('clearing', () => {
   it('clears only the stores that own a named model', async () => {
     const owned = vi.fn(async () => {})
     const other = vi.fn(async () => {})
-    registerModelStore(fakeStore({ id: 'laya', owns: modelId => modelId === 'laya', clear: owned }))
-    registerModelStore(fakeStore({ id: 'transformers', owns: modelId => modelId !== 'laya', clear: other }))
+    registerModelStore(fakeStore({
+      id: 'laya',
+      owns: modelId => modelId === 'laya',
+      clear: owned,
+    }))
+    registerModelStore(fakeStore({
+      id: 'transformers',
+      owns: modelId => modelId !== 'laya',
+      clear: other,
+    }))
 
     await clearSingleModelCache('laya')
 
@@ -99,7 +135,10 @@ describe('clearing', () => {
 
   it('keeps clearing the others when one store refuses', async () => {
     const healthy = vi.fn(async () => {})
-    registerModelStore(fakeStore({ id: 'broken', clear: async () => unavailable() }))
+    registerModelStore(fakeStore({
+      id: 'broken',
+      clear: async () => unavailable(),
+    }))
     registerModelStore(fakeStore({ id: 'healthy', clear: healthy }))
 
     await expect(clearModelCache()).resolves.toBeUndefined()

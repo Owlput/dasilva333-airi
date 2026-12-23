@@ -44,7 +44,12 @@ import { MMD_DRIVER_ID, MMD_IMPORT_SPECIFIER, MMD_MANAGER_SPECIFIER, MMD_MOUNT_S
 import { isMMDProviderReply } from './protocol'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 /**
  * Correlations are process-wide, not per manager.
@@ -102,8 +107,12 @@ export function createManager(handle: RegistryHandle, options: MMDManagerOptions
     const pending = (async (): Promise<ContractResult<ManagerChannel>> => {
       const requested = await handle.requestRenderer({
         driverId: MMD_DRIVER_ID,
-        ...(surface ? { surface } : {}),
-        ...(purpose ? { purpose } : {}),
+        ...(surface
+          ? { surface }
+          : {}),
+        ...(purpose
+          ? { purpose }
+          : {}),
       })
       if (!requested.ok)
         return fail(ContractFailureCode.DRIVER_UNAVAILABLE, `No renderer could run the MMD driver: ${requested.reason}`)

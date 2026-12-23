@@ -71,18 +71,57 @@ describe('nan0KernelObservatory', () => {
   })
 
   it.each([
-    [{ outcome: 'SPEAK' }, 'SPEAK'],
-    [{ outcome: 'SILENCE' }, 'CHOSEN_SILENCE'],
-    [{ outcome: 'WAIT' }, 'WAIT'],
-    [{ outcome: 'ACT' }, 'ACT'],
-    [{ outcome: 'BODY_EXPRESSION' }, 'BODY_EXPRESSION'],
+    [
+      { outcome: 'SPEAK' },
+      'SPEAK',
+    ],
+    [
+      { outcome: 'SILENCE' },
+      'CHOSEN_SILENCE',
+    ],
+    [
+      { outcome: 'WAIT' },
+      'WAIT',
+    ],
+    [
+      { outcome: 'ACT' },
+      'ACT',
+    ],
+    [
+      { outcome: 'BODY_EXPRESSION' },
+      'BODY_EXPRESSION',
+    ],
     [{}, 'NO_COGNITION'],
-    [{ outcome: 'idle' }, 'NO_COGNITION'],
-    [{ outcome: 'skipped' }, 'SUPPRESSED_SILENCE'],
-    [{ outcome: 'provider-failure' }, 'FAILURE_SILENCE'],
-    [{ thought: { status: 'failed', decision: 'SILENCE' } }, 'FAILURE_SILENCE'],
-    [{ thought: { status: 'interrupted', decision: 'SILENCE' } }, 'STALE'],
-    [{ decision: { finalDecision: 'SPEAK', allowed: false, suppressionReason: 'authority' } }, 'SUPPRESSED_SILENCE'],
+    [
+      { outcome: 'idle' },
+      'NO_COGNITION',
+    ],
+    [
+      { outcome: 'skipped' },
+      'SUPPRESSED_SILENCE',
+    ],
+    [
+      { outcome: 'provider-failure' },
+      'FAILURE_SILENCE',
+    ],
+    [
+      {
+        thought: { status: 'failed', decision: 'SILENCE' },
+      },
+      'FAILURE_SILENCE',
+    ],
+    [
+      {
+        thought: { status: 'interrupted', decision: 'SILENCE' },
+      },
+      'STALE',
+    ],
+    [
+      {
+        decision: { finalDecision: 'SPEAK', allowed: false, suppressionReason: 'authority' },
+      },
+      'SUPPRESSED_SILENCE',
+    ],
   ] as const)('classifies %o as %s', (input, expected) => {
     expect(classifyNan0DiagnosticResult(input)).toBe(expected)
   })
@@ -94,7 +133,9 @@ describe('nan0KernelObservatory', () => {
       configuration: { enabled: true },
       createId: () => String(++nextId),
       now: () => 2_000,
-      sink: { async write(events) { batches.push([...events]) } },
+      sink: {
+        async write(events) { batches.push([...events]) },
+      },
     })
 
     const created = observatory.emit({
@@ -140,7 +181,9 @@ describe('nan0KernelObservatory', () => {
   })
 
   it('exposes only a summary by default and gates full private text explicitly', () => {
-    const hidden = createNan0KernelObservatory({ configuration: { enabled: true } }).emit({
+    const hidden = createNan0KernelObservatory({
+      configuration: { enabled: true },
+    }).emit({
       event: 'thought.generated',
       privateThought: thought(),
       details: {
@@ -155,7 +198,10 @@ describe('nan0KernelObservatory', () => {
 
     const exposed = createNan0KernelObservatory({
       configuration: { enabled: true, privateThoughts: true },
-    }).emit({ event: 'thought.generated', privateThought: thought() })
+    }).emit({
+      event: 'thought.generated',
+      privateThought: thought(),
+    })
     expect(exposed?.privateText).toBe('This raw narrative must also stay private by default.')
   })
 
@@ -175,8 +221,13 @@ describe('nan0KernelObservatory', () => {
   })
 
   it('contains sink failures without throwing into cognition or recursively logging them', async () => {
-    const sink = { write: vi.fn(async () => { throw new Error('disk unavailable') }) }
-    const diagnosticConsole = { info: vi.fn(), error: vi.fn() }
+    const sink = {
+      write: vi.fn(async () => { throw new Error('disk unavailable') }),
+    }
+    const diagnosticConsole = {
+      info: vi.fn(),
+      error: vi.fn(),
+    }
     const observatory = createNan0KernelObservatory({
       configuration: { enabled: true, batchSize: 1 },
       sink,
@@ -202,6 +253,11 @@ describe('nan0KernelObservatory', () => {
     expect(classifyNan0OutputDuplicate(base, base)).toBe('duplicate-logging')
     expect(classifyNan0OutputDuplicate(base, { ...base, eventId: 'event-2' })).toBe('duplicate-finish-emission')
     expect(classifyNan0OutputDuplicate(base, { ...base, eventId: 'event-3', generationId: 'generation-2' })).toBe('duplicate-generation')
-    expect(classifyNan0OutputDuplicate(base, { ...base, eventId: 'event-4', generationId: 'generation-3', thoughtId: 'thought-2' })).toBe('distinct-output')
+    expect(classifyNan0OutputDuplicate(base, {
+      ...base,
+      eventId: 'event-4',
+      generationId: 'generation-3',
+      thoughtId: 'thought-2',
+    })).toBe('distinct-output')
   })
 })

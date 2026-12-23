@@ -100,7 +100,10 @@ export function createDirectorySource({ id, dir, category, runtime = 'node' }: {
 
 async function readManifest(fs: typeof import('node:fs/promises'), path: string): Promise<{ value: unknown, parseFailed: boolean }> {
   try {
-    return { value: JSON.parse(await fs.readFile(path, 'utf-8')), parseFailed: false }
+    return {
+      value: JSON.parse(await fs.readFile(path, 'utf-8')),
+      parseFailed: false,
+    }
   }
   catch {
     return { value: null, parseFailed: true }
@@ -123,7 +126,9 @@ export function createByteHandle(manifestPath: string, manifest: unknown, runtim
     }
     // §4.1 — paths resolve relative to the manifest location; absolute entry
     // points are preserved.
-    const target = isAbsolute(entry) ? entry : resolve(join(manifestPath, '..'), entry)
+    const target = isAbsolute(entry)
+      ? entry
+      : resolve(join(manifestPath, '..'), entry)
     let href = pathToFileURL(target).href
     if (fresh) {
       reloads += 1

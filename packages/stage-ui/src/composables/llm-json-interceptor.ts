@@ -1,6 +1,6 @@
 export interface LlmJsonInterceptorOptions {
   onText: (text: string) => void | Promise<void>
-  onJson: (json: any, raw: string) => void | Promise<void>
+  onJson: (json: unknown, raw: string) => void | Promise<void>
 }
 
 /**
@@ -64,7 +64,9 @@ export function createLlmJsonInterceptor(options: LlmJsonInterceptorOptions) {
           currentBlockType = type
         }
         else {
-          const startMarker = currentBlockType === 'json' ? JSON_BLOCK_START : GENERIC_BLOCK_START
+          const startMarker = currentBlockType === 'json'
+            ? JSON_BLOCK_START
+            : GENERIC_BLOCK_START
           const endIdx = buffer.indexOf(BLOCK_END, startMarker.length)
 
           if (endIdx === -1)

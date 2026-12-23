@@ -1,4 +1,4 @@
-import type { ProvidedBy } from 'injeca'
+import type { ProvidedKey } from 'injeca'
 import type * as vscode from 'vscode'
 
 import { initLogger, LoggerFormat, LoggerLevel, useLogger } from '@guiiai/logg'
@@ -257,13 +257,13 @@ function stopMonitoring(params: { controlLoopInterval: IntervalHandle }) {
  */
 export async function deactivate() {
   const { client } = await injeca.resolve({
-    client: { key: 'proj-airi:client' } as unknown as ProvidedBy<Client>,
+    client: { key: 'proj-airi:client' } as ProvidedKey<'proj-airi:client', Client, undefined>,
   })
   const { eventListeners } = await injeca.resolve({
-    eventListeners: { key: 'self:event-listeners' } as unknown as ProvidedBy<vscode.Disposable[]>,
+    eventListeners: { key: 'self:event-listeners' } as ProvidedKey<'self:event-listeners', vscode.Disposable[], undefined>,
   })
   const { controlLoopInterval } = await injeca.resolve({
-    controlLoopInterval: { key: 'self:control-loop:interval:send' } as unknown as ProvidedBy<IntervalHandle>,
+    controlLoopInterval: { key: 'self:control-loop:interval:send' } as ProvidedKey<'self:control-loop:interval:send', IntervalHandle, undefined>,
   })
 
   unregisterListeners({ eventListeners, controlLoopInterval })

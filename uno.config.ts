@@ -57,11 +57,38 @@ export function presetStoryMockHover(): PresetOrFactoryAwaitable {
 }
 
 export function safelistAllPrimaryBackgrounds(): string[] {
-  return [undefined, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((shade) => {
-    const prefix = shade ? `bg-primary-${shade}` : `bg-primary`
+  return [
+    undefined,
+    50,
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    800,
+    900,
+    950,
+  ].map((shade) => {
+    const prefix = shade
+      ? `bg-primary-${shade}`
+      : `bg-primary`
     return [
       prefix,
-      ...[5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(opacity => `${prefix}/${opacity}`),
+      ...[
+        5,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100,
+      ].map(opacity => `${prefix}/${opacity}`),
     ]
   }).flat()
 }
@@ -69,7 +96,9 @@ export function safelistAllPrimaryBackgrounds(): string[] {
 export function presetWebFontsFonts(provider: 'fontsource' | 'none'): Record<string, string | WebFontMeta | (string | WebFontMeta)[]> {
   return {
     'sans': {
-      name: provider === 'fontsource' ? 'DM Sans' : 'DM Sans Variable',
+      name: provider === 'fontsource'
+        ? 'DM Sans'
+        : 'DM Sans Variable',
       provider,
     },
     'serif': {
@@ -90,7 +119,9 @@ export function presetWebFontsFonts(provider: 'fontsource' | 'none'): Record<str
       provider,
     },
     'jura': {
-      name: provider === 'fontsource' ? 'Jura' : 'Jura Variable',
+      name: provider === 'fontsource'
+        ? 'Jura'
+        : 'Jura Variable',
       provider,
     },
     'gugi': {
@@ -98,15 +129,21 @@ export function presetWebFontsFonts(provider: 'fontsource' | 'none'): Record<str
       provider,
     },
     'quicksand': {
-      name: provider === 'fontsource' ? 'Quicksand' : 'Quicksand Variable',
+      name: provider === 'fontsource'
+        ? 'Quicksand'
+        : 'Quicksand Variable',
       provider,
     },
     'urbanist': {
-      name: provider === 'fontsource' ? 'Urbanist' : 'Urbanist Variable',
+      name: provider === 'fontsource'
+        ? 'Urbanist'
+        : 'Urbanist Variable',
       provider,
     },
     'comfortaa': {
-      name: provider === 'fontsource' ? 'Comfortaa' : 'Comfortaa Variable',
+      name: provider === 'fontsource'
+        ? 'Comfortaa'
+        : 'Comfortaa Variable',
       provider,
     },
     'm-plus-rounded': {
@@ -211,16 +248,27 @@ export function sharedUnoConfig() {
       },
     },
     rules: [
-      [/^mask-\[(.*)\]$/, ([, suffix]) => ({ '-webkit-mask-image': suffix.replace(/_/g, ' ') })],
-      [/^bg-dotted-\[(.*)\]$/, ([, color], { theme }) => {
-        const parsedColor = parseColor(color, theme)
-        // Util usage: https://github.com/unocss/unocss/blob/f57ef6ae50006a92f444738e50f3601c0d1121f2/packages-presets/preset-mini/src/_utils/utilities.ts#L186
-        return {
-          'background-image': `radial-gradient(circle at 1px 1px, ${colorToString(parsedColor?.cssColor ?? parsedColor?.color ?? color, 'var(--un-background-opacity)')} 1px, transparent 0)`,
-          '--un-background-opacity': parsedColor?.cssColor?.alpha ?? parsedColor?.alpha ?? 1,
-        }
-      }],
-      [/drag-region/, () => ({ 'app-region': 'drag' })],
+      [
+        /^mask-\[(.*)\]$/,
+        ([, suffix]) => ({
+          '-webkit-mask-image': suffix.replace(/_/g, ' '),
+        }),
+      ],
+      [
+        /^bg-dotted-\[(.*)\]$/,
+        ([, color], { theme }) => {
+          const parsedColor = parseColor(color, theme)
+          // Util usage: https://github.com/unocss/unocss/blob/f57ef6ae50006a92f444738e50f3601c0d1121f2/packages-presets/preset-mini/src/_utils/utilities.ts#L186
+          return {
+            'background-image': `radial-gradient(circle at 1px 1px, ${colorToString(parsedColor?.cssColor ?? parsedColor?.color ?? color, 'var(--un-background-opacity)')} 1px, transparent 0)`,
+            '--un-background-opacity': parsedColor?.cssColor?.alpha ?? parsedColor?.alpha ?? 1,
+          }
+        },
+      ],
+      [
+        /drag-region/,
+        () => ({ 'app-region': 'drag' }),
+      ],
     ],
     theme: {
       fontFamily: {

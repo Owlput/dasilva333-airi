@@ -51,9 +51,16 @@ describe('host records', () => {
 
   it('derives the search key from the fields a filter matches', async () => {
     const host = await createTestHost()
-    const stored = unwrap(await host.core.records.models.create(model({ tags: ['Cute'], nsfw: false })))
+    const stored = unwrap(await host.core.records.models.create(model({
+      tags: ['Cute'],
+      nsfw: false,
+    })))
     expect(stored.searchKey).toBe('airi cute')
-    expect(buildSearchKey({ displayName: '  Airi  ', tags: ['Cute', 'Stage'], groups: ['Airis'] })).toBe('airi cute stage airis')
+    expect(buildSearchKey({
+      displayName: '  Airi  ',
+      tags: ['Cute', 'Stage'],
+      groups: ['Airis'],
+    })).toBe('airi cute stage airis')
 
     // A patch recomputes it, so a caller cannot set the two out of step.
     const patched = await host.core.records.models.patch('model_a', { displayName: 'Renamed' })
@@ -62,9 +69,24 @@ describe('host records', () => {
 
   it('keeps profiles under their model and drops them with it', async () => {
     const host = await createTestHost()
-    unwrap(await host.core.records.profiles.create({ profileId: 'profile_a', modelId: 'model_a', displayName: 'Default', createdAt: 1 }))
-    unwrap(await host.core.records.profiles.create({ profileId: 'profile_b', modelId: 'model_a', displayName: 'Outfit', createdAt: 2 }))
-    unwrap(await host.core.records.profiles.create({ profileId: 'profile_c', modelId: 'model_b', displayName: 'Other', createdAt: 3 }))
+    unwrap(await host.core.records.profiles.create({
+      profileId: 'profile_a',
+      modelId: 'model_a',
+      displayName: 'Default',
+      createdAt: 1,
+    }))
+    unwrap(await host.core.records.profiles.create({
+      profileId: 'profile_b',
+      modelId: 'model_a',
+      displayName: 'Outfit',
+      createdAt: 2,
+    }))
+    unwrap(await host.core.records.profiles.create({
+      profileId: 'profile_c',
+      modelId: 'model_b',
+      displayName: 'Other',
+      createdAt: 3,
+    }))
 
     expect(await host.core.records.profiles.listForModel('model_a')).toHaveLength(2)
     expect(await host.core.records.profiles.removeForModel('model_a')).toBe(2)
@@ -135,22 +157,40 @@ describe('prompt store', () => {
 
     const held = await host.core.prompts.get(STUB_DRIVER_ID, 'model_a', 'profile_a')
     expect(held).toMatchObject({ text: '', tokens: [] })
-    expect(await host.core.prompts.stateFor({ driverId: STUB_DRIVER_ID, modelId: 'model_a', profileId: 'profile_a', promptCapable: true }))
+    expect(await host.core.prompts.stateFor({
+      driverId: STUB_DRIVER_ID,
+      modelId: 'model_a',
+      profileId: 'profile_a',
+      promptCapable: true,
+    }))
       .toBe(PromptPublicationState.PUBLISHED)
   })
 
   it('reports a missing publication for a prompt-capable driver as a fault, and as nothing for one that is not', async () => {
     const host = await createTestHost()
 
-    expect(await host.core.prompts.stateFor({ driverId: STUB_DRIVER_ID, modelId: 'model_a', profileId: 'profile_a', promptCapable: true }))
+    expect(await host.core.prompts.stateFor({
+      driverId: STUB_DRIVER_ID,
+      modelId: 'model_a',
+      profileId: 'profile_a',
+      promptCapable: true,
+    }))
       .toBe(PromptPublicationState.MISSING)
-    expect(await host.core.prompts.stateFor({ driverId: STUB_DRIVER_ID, modelId: 'model_a', profileId: 'profile_a', promptCapable: false }))
+    expect(await host.core.prompts.stateFor({
+      driverId: STUB_DRIVER_ID,
+      modelId: 'model_a',
+      profileId: 'profile_a',
+      promptCapable: false,
+    }))
       .toBe(PromptPublicationState.NONE)
   })
 
   it('refuses a malformed publication', async () => {
     const host = await createTestHost()
-    const result = await host.core.prompts.publish({ ...publication(), tokens: undefined } as never)
+    const result = await host.core.prompts.publish({
+      ...publication(),
+      tokens: undefined,
+    } as never)
     expect(result.ok).toBe(false)
   })
 
@@ -202,7 +242,12 @@ describe('prompt store', () => {
     await host.core.prompts.remove(STUB_DRIVER_ID, 'model_a', 'profile_a')
 
     expect(await host.core.prompts.get(STUB_DRIVER_ID, 'model_a', 'profile_a')).toBeUndefined()
-    expect(await host.core.prompts.stateFor({ driverId: STUB_DRIVER_ID, modelId: 'model_a', profileId: 'profile_a', promptCapable: true }))
+    expect(await host.core.prompts.stateFor({
+      driverId: STUB_DRIVER_ID,
+      modelId: 'model_a',
+      profileId: 'profile_a',
+      promptCapable: true,
+    }))
       .toBe(PromptPublicationState.MISSING)
   })
 
@@ -211,7 +256,12 @@ describe('prompt store', () => {
     unwrap(await host.core.prompts.publish(publication()))
 
     // The declaration's flag outranks the store: a panel must not report a publication the driver never claimed.
-    expect(await host.core.prompts.stateFor({ driverId: STUB_DRIVER_ID, modelId: 'model_a', profileId: 'profile_a', promptCapable: false }))
+    expect(await host.core.prompts.stateFor({
+      driverId: STUB_DRIVER_ID,
+      modelId: 'model_a',
+      profileId: 'profile_a',
+      promptCapable: false,
+    }))
       .toBe(PromptPublicationState.NONE)
   })
 })
@@ -270,14 +320,18 @@ describe('id minting', () => {
     const minter = createIdMinter({
       random: () => {
         calls += 1
-        return calls <= 2 ? 'same' : `value-${calls}`
+        return calls <= 2
+          ? 'same'
+          : `value-${calls}`
       },
     })
 
     expect(minter.mintModelId()).toBe('model_same')
     expect(minter.mintModelId()).toBe('model_value-3')
 
-    const stuck = createIdMinter({ random: () => 'forever' })
+    const stuck = createIdMinter({
+      random: () => 'forever',
+    })
     stuck.mintModelId()
     expect(() => stuck.mintModelId()).toThrow(/unique host id/)
   })
@@ -369,7 +423,12 @@ describe('backup and restore', () => {
     await window.mount({ surface: 'acting', purpose: 'acting' })
 
     unwrap(await host.core.records.models.create(model()))
-    unwrap(await host.core.records.profiles.create({ profileId: 'profile_a', modelId: 'model_a', displayName: 'Default', createdAt: 1 }))
+    unwrap(await host.core.records.profiles.create({
+      profileId: 'profile_a',
+      modelId: 'model_a',
+      displayName: 'Default',
+      createdAt: 1,
+    }))
     unwrap(await host.core.prompts.publish(publication({ version: 2 })))
     // An opaque bundle the host must carry without reading.
     await host.storage.set(HOST_STORAGE_KEYS.driverBundle(STUB_DRIVER_ID), new Blob(['opaque-driver-state']))
@@ -381,7 +440,9 @@ describe('backup and restore', () => {
     expect(backup.entries.length).toBeGreaterThan(0)
 
     // A fresh host over empty storage, as a restore-on-another-device would be.
-    const restored = await createTestHost({ storage: createMemoryStoragePort() })
+    const restored = await createTestHost({
+      storage: createMemoryStoragePort(),
+    })
     unwrap(await restored.core.restore(backup))
 
     expect(await restored.core.records.models.get('model_a')).toMatchObject({ displayName: 'Airi' })
@@ -393,7 +454,12 @@ describe('backup and restore', () => {
 
   it('refuses a backup from a version it does not understand', async () => {
     const host = await createTestHost()
-    const result = await host.core.restore({ version: 2 as never, createdAt: 0, entries: [], state: host.core.registry.snapshot() })
+    const result = await host.core.restore({
+      version: 2 as never,
+      createdAt: 0,
+      entries: [],
+      state: host.core.registry.snapshot(),
+    })
     expect(result.ok).toBe(false)
     if (!result.ok)
       expect(result.error.code).toBe(ContractFailureCode.INVALID_PACKAGE)

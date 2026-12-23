@@ -1,19 +1,19 @@
+import fs from 'node:fs'
 /**
  * Phase 14: Synthesize Verified High-Quality Training Corpus V2 (Full 24-Subject Run).
  *
  * Uses KiosAPI (Kimi K3 & Nemotron 3 Ultra 550B) with 10s rate-limit pacing.
  * Verified 100% non-blank WebGL execution for every training sample.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { CANVAS_SIZE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { startStaticServer } from '../engine/server.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
+import { CANVAS_SIZE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { startStaticServer } from '../engine/server'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
 
 interface SubjectSpec {
   category: string
@@ -24,36 +24,156 @@ interface SubjectSpec {
 
 const SUBJECT_CATALOG: SubjectSpec[] = [
   // 1. Florals & Botanical
-  { category: 'floral', subject: 'peach rose', prompt: 'A single blooming peach rose with soft blush petals, a green stem, and two leaves on a light cream background.', anchors: 'Blossom at (0, -40), stem down to (0, 160), leaves at (-35, 60) and (35, 90).' },
-  { category: 'floral', subject: 'red poppy', prompt: 'A vibrant red poppy flower with delicate crimson petals, a dark center, and a slender green stem on a light background.', anchors: 'Blossom at (0, -30), dark core at (0, -30), stem down to (0, 170).' },
-  { category: 'floral', subject: 'sunflower', prompt: 'A cheerful bright yellow sunflower with a rich textured brown seed center and green stem on a light background.', anchors: 'Flower head at (0, -40), large brown center at (0, -40), stem down to (0, 160).' },
-  { category: 'floral', subject: 'blue hydrangea', prompt: 'A cluster of soft sky-blue hydrangea petals forming a round blossom with green leaves below on a light background.', anchors: 'Blossom cluster centered at (0, -30), green leaves at (-40, 70) and (40, 70).' },
-  { category: 'floral', subject: 'lavender sprig', prompt: 'A delicate sprig of purple lavender with small violet flower buds along a slender green stem on a light background.', anchors: 'Buds clustered from (0, -120) to (0, 20), slender stem extending down to (0, 180).' },
-  { category: 'floral', subject: 'white daisy', prompt: 'A simple white daisy with radiating petals, a sunny yellow center, and a fresh green stem on a light cream background.', anchors: 'Center at (0, -30), petals radiating out, stem down to (0, 160).' },
-  { category: 'floral', subject: 'cherry blossom branch', prompt: 'A graceful cherry blossom twig with delicate pale pink petals and tiny brown branches on a light background.', anchors: 'Twig spanning from (-120, -60) to (120, 60), blossoms clustered along the branch.' },
-  { category: 'floral', subject: 'tulip', prompt: 'A solitary elegant red tulip with closed cupped petals and two long upright green leaves on a light background.', anchors: 'Tulip cup at (0, -50), stem down to (0, 170), long leaves curving up from (0, 120).' },
-  { category: 'floral', subject: 'monstera leaf', prompt: 'A single lush green monstera leaf with iconic cutouts and delicate vein lines centered on light paper.', anchors: 'Leaf centered at (0, -10), stem extending down to (0, 170).' },
-  { category: 'floral', subject: 'bonsai pine', prompt: 'A miniature Japanese bonsai pine with a gnarled brown trunk and rounded green needle clusters on a light background.', anchors: 'Trunk rooted at (0, 120) curving up to (-30, -20), green needle clouds around (-40, -50) and (40, -20).' },
+  {
+    category: 'floral',
+    subject: 'peach rose',
+    prompt: 'A single blooming peach rose with soft blush petals, a green stem, and two leaves on a light cream background.',
+    anchors: 'Blossom at (0, -40), stem down to (0, 160), leaves at (-35, 60) and (35, 90).',
+  },
+  {
+    category: 'floral',
+    subject: 'red poppy',
+    prompt: 'A vibrant red poppy flower with delicate crimson petals, a dark center, and a slender green stem on a light background.',
+    anchors: 'Blossom at (0, -30), dark core at (0, -30), stem down to (0, 170).',
+  },
+  {
+    category: 'floral',
+    subject: 'sunflower',
+    prompt: 'A cheerful bright yellow sunflower with a rich textured brown seed center and green stem on a light background.',
+    anchors: 'Flower head at (0, -40), large brown center at (0, -40), stem down to (0, 160).',
+  },
+  {
+    category: 'floral',
+    subject: 'blue hydrangea',
+    prompt: 'A cluster of soft sky-blue hydrangea petals forming a round blossom with green leaves below on a light background.',
+    anchors: 'Blossom cluster centered at (0, -30), green leaves at (-40, 70) and (40, 70).',
+  },
+  {
+    category: 'floral',
+    subject: 'lavender sprig',
+    prompt: 'A delicate sprig of purple lavender with small violet flower buds along a slender green stem on a light background.',
+    anchors: 'Buds clustered from (0, -120) to (0, 20), slender stem extending down to (0, 180).',
+  },
+  {
+    category: 'floral',
+    subject: 'white daisy',
+    prompt: 'A simple white daisy with radiating petals, a sunny yellow center, and a fresh green stem on a light cream background.',
+    anchors: 'Center at (0, -30), petals radiating out, stem down to (0, 160).',
+  },
+  {
+    category: 'floral',
+    subject: 'cherry blossom branch',
+    prompt: 'A graceful cherry blossom twig with delicate pale pink petals and tiny brown branches on a light background.',
+    anchors: 'Twig spanning from (-120, -60) to (120, 60), blossoms clustered along the branch.',
+  },
+  {
+    category: 'floral',
+    subject: 'tulip',
+    prompt: 'A solitary elegant red tulip with closed cupped petals and two long upright green leaves on a light background.',
+    anchors: 'Tulip cup at (0, -50), stem down to (0, 170), long leaves curving up from (0, 120).',
+  },
+  {
+    category: 'floral',
+    subject: 'monstera leaf',
+    prompt: 'A single lush green monstera leaf with iconic cutouts and delicate vein lines centered on light paper.',
+    anchors: 'Leaf centered at (0, -10), stem extending down to (0, 170).',
+  },
+  {
+    category: 'floral',
+    subject: 'bonsai pine',
+    prompt: 'A miniature Japanese bonsai pine with a gnarled brown trunk and rounded green needle clusters on a light background.',
+    anchors: 'Trunk rooted at (0, 120) curving up to (-30, -20), green needle clouds around (-40, -50) and (40, -20).',
+  },
 
   // 2. Still Life & Organic Objects
-  { category: 'still-life', subject: 'matcha bowl', prompt: 'A rustic ceramic Japanese matcha bowl with frothy vibrant green tea inside centered on light paper.', anchors: 'Bowl base at (0, 60), rim at (0, -20), green tea surface inside.' },
-  { category: 'still-life', subject: 'steaming tea cup', prompt: 'A simple ceramic teacup with gentle curling steam lines rising into the air on a light background.', anchors: 'Cup at (0, 40), steam swirls rising from (0, 0) up to (0, -120).' },
-  { category: 'still-life', subject: 'ripe peach', prompt: 'A plump ripe peach with golden-yellow and blush-pink watercolor blush and a single green leaf on top.', anchors: 'Fruit centered at (0, 0), stem and green leaf at (0, -70).' },
-  { category: 'still-life', subject: 'strawberry', prompt: 'A bright red ripe strawberry with tiny golden seed dots and a green leafy cap on a light background.', anchors: 'Berry centered at (0, 10), green cap at (0, -60).' },
-  { category: 'still-life', subject: 'slice of watermelon', prompt: 'A fresh wedge of watermelon with pink-red fruit flesh, dark seeds, and a green rind on a light background.', anchors: 'Curved green rind along the bottom, red triangle body pointing up to (0, -80).' },
-  { category: 'still-life', subject: 'origami crane', prompt: 'A graceful paper origami crane folded from pale blue paper with soft shadow washes on a light background.', anchors: 'Body centered at (0, 0), wings spreading to (-120, -50) and (120, -50), tail and head.' },
+  {
+    category: 'still-life',
+    subject: 'matcha bowl',
+    prompt: 'A rustic ceramic Japanese matcha bowl with frothy vibrant green tea inside centered on light paper.',
+    anchors: 'Bowl base at (0, 60), rim at (0, -20), green tea surface inside.',
+  },
+  {
+    category: 'still-life',
+    subject: 'steaming tea cup',
+    prompt: 'A simple ceramic teacup with gentle curling steam lines rising into the air on a light background.',
+    anchors: 'Cup at (0, 40), steam swirls rising from (0, 0) up to (0, -120).',
+  },
+  {
+    category: 'still-life',
+    subject: 'ripe peach',
+    prompt: 'A plump ripe peach with golden-yellow and blush-pink watercolor blush and a single green leaf on top.',
+    anchors: 'Fruit centered at (0, 0), stem and green leaf at (0, -70).',
+  },
+  {
+    category: 'still-life',
+    subject: 'strawberry',
+    prompt: 'A bright red ripe strawberry with tiny golden seed dots and a green leafy cap on a light background.',
+    anchors: 'Berry centered at (0, 10), green cap at (0, -60).',
+  },
+  {
+    category: 'still-life',
+    subject: 'slice of watermelon',
+    prompt: 'A fresh wedge of watermelon with pink-red fruit flesh, dark seeds, and a green rind on a light background.',
+    anchors: 'Curved green rind along the bottom, red triangle body pointing up to (0, -80).',
+  },
+  {
+    category: 'still-life',
+    subject: 'origami crane',
+    prompt: 'A graceful paper origami crane folded from pale blue paper with soft shadow washes on a light background.',
+    anchors: 'Body centered at (0, 0), wings spreading to (-120, -50) and (120, -50), tail and head.',
+  },
 
   // 3. Creatures & Nature Elements
-  { category: 'creature', subject: 'monarch butterfly', prompt: 'A vibrant monarch butterfly with glowing orange wings and delicate black veins centered on light paper.', anchors: 'Body along central vertical axis, wings spreading symmetrically from (-130, -60) to (130, 40).' },
-  { category: 'creature', subject: 'blue dragonfly', prompt: 'A slender blue dragonfly with long translucent wings and pencil body lines centered on light background.', anchors: 'Long vertical body from (0, -80) to (0, 100), wings spreading out to (-140, -30) and (140, -30).' },
-  { category: 'creature', subject: 'goldfish', prompt: 'A flowing orange and red Japanese goldfish with delicate ruffled fin washes swimming on a light background.', anchors: 'Fish body from (-50, -20) to (40, 10), wavy tail fin trailing to (120, 40).' },
-  { category: 'creature', subject: 'small bird on twig', prompt: 'A charming small round songbird with a warm yellow chest perched on a slender brown twig on a light background.', anchors: 'Bird body centered at (0, -30), twig spanning horizontally from (-120, 50) to (120, 50).' },
+  {
+    category: 'creature',
+    subject: 'monarch butterfly',
+    prompt: 'A vibrant monarch butterfly with glowing orange wings and delicate black veins centered on light paper.',
+    anchors: 'Body along central vertical axis, wings spreading symmetrically from (-130, -60) to (130, 40).',
+  },
+  {
+    category: 'creature',
+    subject: 'blue dragonfly',
+    prompt: 'A slender blue dragonfly with long translucent wings and pencil body lines centered on light background.',
+    anchors: 'Long vertical body from (0, -80) to (0, 100), wings spreading out to (-140, -30) and (140, -30).',
+  },
+  {
+    category: 'creature',
+    subject: 'goldfish',
+    prompt: 'A flowing orange and red Japanese goldfish with delicate ruffled fin washes swimming on a light background.',
+    anchors: 'Fish body from (-50, -20) to (40, 10), wavy tail fin trailing to (120, 40).',
+  },
+  {
+    category: 'creature',
+    subject: 'small bird on twig',
+    prompt: 'A charming small round songbird with a warm yellow chest perched on a slender brown twig on a light background.',
+    anchors: 'Bird body centered at (0, -30), twig spanning horizontally from (-120, 50) to (120, 50).',
+  },
 
   // 4. Scenery Landmarks & Trees
-  { category: 'scenery', subject: 'solitary autumn tree', prompt: 'A solitary maple tree with a golden-orange leafy canopy and a slender brown trunk on a light cream background.', anchors: 'Round orange foliage canopy centered at (0, -60), brown trunk rooted at (0, 140).' },
-  { category: 'scenery', subject: 'mountain peak at dawn', prompt: 'A solitary majestic mountain peak with soft purple watercolor mountain slopes and a pale morning sun behind it.', anchors: 'Mountain peak at (0, -80) sloping down to (-250, 140) and (250, 140), golden sun at (60, -120).' },
-  { category: 'scenery', subject: 'lighthouse', prompt: 'A simple white and red coastal lighthouse on a small grassy hill with a light watercolor sky.', anchors: 'Hill at (0, 120), lighthouse tower rising from (0, 110) up to (0, -80).' },
-  { category: 'scenery', subject: 'sunset cloud', prompt: 'A soft drifting cumulus cloud glowing with pink, apricot, and golden twilight watercolor washes on a light background.', anchors: 'Puffy cloud cluster spanning from (-140, -40) to (140, 40).' },
+  {
+    category: 'scenery',
+    subject: 'solitary autumn tree',
+    prompt: 'A solitary maple tree with a golden-orange leafy canopy and a slender brown trunk on a light cream background.',
+    anchors: 'Round orange foliage canopy centered at (0, -60), brown trunk rooted at (0, 140).',
+  },
+  {
+    category: 'scenery',
+    subject: 'mountain peak at dawn',
+    prompt: 'A solitary majestic mountain peak with soft purple watercolor mountain slopes and a pale morning sun behind it.',
+    anchors: 'Mountain peak at (0, -80) sloping down to (-250, 140) and (250, 140), golden sun at (60, -120).',
+  },
+  {
+    category: 'scenery',
+    subject: 'lighthouse',
+    prompt: 'A simple white and red coastal lighthouse on a small grassy hill with a light watercolor sky.',
+    anchors: 'Hill at (0, 120), lighthouse tower rising from (0, 110) up to (0, -80).',
+  },
+  {
+    category: 'scenery',
+    subject: 'sunset cloud',
+    prompt: 'A soft drifting cumulus cloud glowing with pink, apricot, and golden twilight watercolor washes on a light background.',
+    anchors: 'Puffy cloud cluster spanning from (-140, -40) to (140, 40).',
+  },
 ]
 
 function buildSynthesisPrompt(spec: SubjectSpec): string {
@@ -100,7 +220,9 @@ function extractJs(raw: string): string {
     const nl = after.indexOf('\n')
     const body = after.slice(nl + 1)
     const end = body.lastIndexOf('```')
-    code = (end >= 0 ? body.slice(0, end) : body).trim()
+    code = (end >= 0
+      ? body.slice(0, end)
+      : body).trim()
   }
   else {
     code = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim()
@@ -121,7 +243,7 @@ function extractJs(raw: string): string {
   return repairTruncatedProgram(full) || full
 }
 
-async function queryKios(p: any, modelId: string, promptText: string, temp = 0.7): Promise<string> {
+async function queryKios(p: unknown, modelId: string, promptText: string, temp = 0.7): Promise<string> {
   const url = `${p.baseUrl.replace(/\/+$/, '')}/chat/completions`
 
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -142,7 +264,7 @@ async function queryKios(p: any, modelId: string, promptText: string, temp = 0.7
       })
 
       if (res.status === 429) {
-        console.log(`    [429 Rate Limit on ${modelId}] Pausing 15s before retry...`)
+        console.info(`    [429 Rate Limit on ${modelId}] Pausing 15s before retry...`)
         await new Promise(r => setTimeout(r, 15000))
         continue
       }
@@ -155,10 +277,10 @@ async function queryKios(p: any, modelId: string, promptText: string, temp = 0.7
       const data = await res.json()
       return data.choices?.[0]?.message?.content || data.choices?.[0]?.text || ''
     }
-    catch (e: any) {
+    catch (e: unknown) {
       if (attempt === 3)
         throw e
-      console.log(`    [Retry ${attempt}] ${e.message}. Waiting 10s...`)
+      console.info(`    [Retry ${attempt}] ${e.message}. Waiting 10s...`)
       await new Promise(r => setTimeout(r, 10000))
     }
   }
@@ -166,7 +288,7 @@ async function queryKios(p: any, modelId: string, promptText: string, temp = 0.7
 }
 
 async function main() {
-  console.log('=== Phase 14: Synthesizing Full Training Corpus V2 (24 Subjects) ===\n')
+  console.info('=== Phase 14: Synthesizing Full Training Corpus V2 (24 Subjects) ===\n')
 
   const credsPath = path.resolve(process.cwd(), 'credentials.json')
   const creds = JSON.parse(fs.readFileSync(credsPath, 'utf8'))
@@ -189,7 +311,7 @@ async function main() {
   const page = await browser.newPage()
   const renderer = new CanvasRenderer(page)
   await renderer.open(server.baseUrl)
-  console.log('✓ CanvasRenderer ready\n')
+  console.info('✓ CanvasRenderer ready\n')
 
   const models = [
     { name: 'Kios Kimi K3', model: 'kimi-k3', temp: 1.0 },
@@ -203,18 +325,18 @@ async function main() {
       const spec = SUBJECT_CATALOG[i]
       const modelChoice = models[i % models.length]
 
-      console.log(`------------------------------------------------------`)
-      console.log(`[${i + 1}/${SUBJECT_CATALOG.length}] Synthesizing: "${spec.subject}" via ${modelChoice.name}`)
-      console.log(`------------------------------------------------------`)
+      console.info(`------------------------------------------------------`)
+      console.info(`[${i + 1}/${SUBJECT_CATALOG.length}] Synthesizing: "${spec.subject}" via ${modelChoice.name}`)
+      console.info(`------------------------------------------------------`)
 
       const promptStr = buildSynthesisPrompt(spec)
       let rawText = ''
       try {
         rawText = await queryKios(creds.kios, modelChoice.model, promptStr, modelChoice.temp)
-        console.log(`  ✓ Generated ${rawText.length} chars`)
+        console.info(`  ✓ Generated ${rawText.length} chars`)
       }
-      catch (err: any) {
-        console.log(`  ✗ Query failed: ${err.message}`)
+      catch (err: unknown) {
+        console.info(`  ✗ Query failed: ${err.message}`)
         continue
       }
 
@@ -228,8 +350,8 @@ async function main() {
           timeoutMs: 30000,
         })
       }
-      catch (err: any) {
-        console.log(`  ✗ Render error: ${err.message}`)
+      catch (err: unknown) {
+        console.info(`  ✗ Render error: ${err.message}`)
         continue
       }
 
@@ -253,14 +375,14 @@ async function main() {
         }
 
         fs.appendFileSync(corpusPath, `${JSON.stringify(record)}\n`)
-        console.log(`  ✓ VERIFIED & SAVED [${record.id}] (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors}) -> ${slug}.png`)
+        console.info(`  ✓ VERIFIED & SAVED [${record.id}] (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors}) -> ${slug}.png`)
       }
       else {
-        console.log(`  ✗ Rejected (blank/low ink: ${outcome.inkCoverage ?? 0})`)
+        console.info(`  ✗ Rejected (blank/low ink: ${outcome.inkCoverage ?? 0})`)
       }
 
       // 10s cooldown per request to keep within 6 req/min (< 10 req/min limit)
-      console.log('  (Cooldown 10s for zero-rate-limit safety...)')
+      console.info('  (Cooldown 10s for zero-rate-limit safety...)')
       await new Promise(r => setTimeout(r, 10000))
     }
   }
@@ -269,12 +391,12 @@ async function main() {
     await server.close()
   }
 
-  console.log(`\n======================================================`)
-  console.log(`✓ Full Corpus V2 Generation Complete!`)
-  console.log(`✓ Total Verified Samples: ${verifiedCount}/${SUBJECT_CATALOG.length}`)
-  console.log(`✓ Dataset saved to: ${corpusPath}`)
-  console.log(`✓ Visual previews in: ${previewDir}`)
-  console.log(`======================================================\n`)
+  console.info(`\n======================================================`)
+  console.info(`✓ Full Corpus V2 Generation Complete!`)
+  console.info(`✓ Total Verified Samples: ${verifiedCount}/${SUBJECT_CATALOG.length}`)
+  console.info(`✓ Dataset saved to: ${corpusPath}`)
+  console.info(`✓ Visual previews in: ${previewDir}`)
+  console.info(`======================================================\n`)
 }
 
 main().catch(console.error)

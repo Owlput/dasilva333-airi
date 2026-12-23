@@ -17,11 +17,13 @@
  *   seams engine plugins install into.
  */
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { InferenceProvider, MotionClip } from '@proj-airi/inference-sdk/provider-contract'
 import type { WebLlmChatMessage, WebLlmGenerateRequest } from '@proj-airi/inference-sdk/providers/web-llm'
 
 import type { VRMStore } from '../settings'
 import type { VRMAMotionSpec } from '../vrma-builder'
 
+import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_FLOWMDM_STEPS } from '@proj-airi/inference-sdk/constants'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider } from '@proj-airi/inference-sdk/provider-contract'
@@ -42,6 +44,18 @@ export interface MotionArtifact {
 
 /** The registry id of the SDK's messages-shaped text engine. */
 export const LOCAL_TEXT_ENGINE_ID = 'web-llm'
+
+interface FlowmdmGenerateRequest {
+  prompt: string
+  seqLen: number
+  numSteps: number
+}
+
+type WebLlmProvider = InferenceProvider<'text', WebLlmGenerateRequest, string> & {
+  loaded?: { model?: string } | null
+}
+
+type FlowmdmProvider = InferenceProvider<'motion', FlowmdmGenerateRequest, MotionClip>
 
 export interface ProceduralMotionOptions {
   /**
@@ -75,20 +89,18 @@ export async function generateProceduralMotion(prompt: string, options: Procedur
 
   // Resolved once, asked repeatedly: the transcript — including the engine's
   // own past failures — grows in place, so a stateless engine still sees them.
-  let engine: Awaited<ReturnType<typeof resolveProvider>>
+  let engine: WebLlmProvider
   try {
-    engine = await resolveProvider(engineId)
+    engine = await resolveProvider(engineId) as WebLlmProvider
   }
   catch (error) {
-    throw new Error(`No \`${engineId}\` provider is registered in the inference provider registry: ${error instanceof Error
-      ? error.message
-      : String(error)}`)
+    throw new Error(`No \`${engineId}\` provider is registered in the inference provider registry: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
   // Which text model to ask is the provider's own state: WebLLM's provider keeps
   // the model it has resident (`loaded`). The driver never reads host settings
   // for a model id; a provider that has not loaded one yet is simply an error.
-  const resident = (engine as { loaded?: { model?: string } | null }).loaded?.model
+  const resident = engine.loaded?.model
   if (!resident)
     throw new Error(`The \`${engineId}\` provider has no model loaded yet; load a model into it before generating motion.`)
 
@@ -112,9 +124,7 @@ export async function generateProceduralMotion(prompt: string, options: Procedur
       spec = parsed
     }
     catch (error) {
-      failure = error instanceof Error
-        ? error.message
-        : String(error)
+      failure = errorMessageFrom(error) ?? (String(error))
     }
 
     if (spec) {
@@ -156,14 +166,12 @@ export async function generateFlowmdmMotion(prompt: string, options: FlowmdmMoti
   const log = options.onLog ?? (() => {})
   const seqLen = options.seqLen ?? 60
 
-  let provider: Awaited<ReturnType<typeof resolveProvider>>
+  let provider: FlowmdmProvider
   try {
-    provider = await resolveProvider(FLOWMDM_PROVIDER_ID)
+    provider = await resolveProvider(FLOWMDM_PROVIDER_ID) as FlowmdmProvider
   }
   catch (error) {
-    throw new Error(`No \`${FLOWMDM_PROVIDER_ID}\` provider is registered in the inference provider registry: ${error instanceof Error
-      ? error.message
-      : String(error)}`)
+    throw new Error(`No \`${FLOWMDM_PROVIDER_ID}\` provider is registered in the inference provider registry: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 
   const clip = await settle(provider.invoke(

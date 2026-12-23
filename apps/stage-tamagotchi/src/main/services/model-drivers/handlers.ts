@@ -83,7 +83,7 @@ export interface ModelDriverHandlerControl {
 
 export interface RegisterModelDriverHandlersOptions {
   /** The process's global eventa context. Any adapter; this table never names one. */
-  context: EventContext<any, any>
+  context: EventContext<unknown, unknown>
   control: ModelDriverHandlerControl
   /** The sender of an invoke, or `undefined` when the transport cannot attribute one. */
   resolveSender: (handlerOptions: unknown) => InvokeSender | undefined
@@ -195,4 +195,4 @@ export function registerModelDriverHandlers(options: RegisterModelDriverHandlers
 }
 
 /** The handler type this table's callbacks must satisfy; re-exported so a test can type its recorder. */
-export type ModelDriverInvokeHandler<Res, Req> = Handler<Res, Req, EventContext<any, any>, any>
+export type ModelDriverInvokeHandler<Res, Req> = Handler<Res, Req, EventContext<unknown, unknown>, unknown>

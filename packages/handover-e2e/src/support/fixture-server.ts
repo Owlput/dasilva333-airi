@@ -531,11 +531,10 @@ export async function startFixtureServer(): Promise<void> {
     }
     if (url.pathname === '/api/plugins') {
       json(response, {
-        // The apps/server listing shape, verbatim — with one deliberate cruelty for
-        // the lifecycle suite: `?full=1` also lists the grammar-invalid record, which
-        // the real host would have filtered. The platform must not trust the listing
-        // (§5.2), and the base listing (no query) stays exactly the three records the
-        // served lane asserts against.
+        // The apps/server listing shape, verbatim — with one deliberate cruelty for the
+        // lifecycle suite: `?full=1` also lists the grammar-invalid record the real host
+        // would filter. The platform must not trust the listing (§5.2); the base listing
+        // stays exactly the three records the served lane asserts against.
         plugins: listing(url).map(({ slug, manifest: manifestBody }) => ({ slug, manifest: manifestBody })),
       })
       return

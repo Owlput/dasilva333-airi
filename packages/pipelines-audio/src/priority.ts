@@ -8,7 +8,10 @@ const DEFAULT_LEVELS: Record<PriorityLevel, number> = {
 }
 
 export function createPriorityResolver(levels?: Partial<Record<PriorityLevel, number>>): PriorityResolver {
-  const resolved = { ...DEFAULT_LEVELS, ...levels }
+  const resolved = {
+    ...DEFAULT_LEVELS,
+    ...levels,
+  }
 
   return {
     resolve(priority?: PriorityLevel | number) {
@@ -24,5 +27,7 @@ export function createPriorityResolver(levels?: Partial<Record<PriorityLevel, nu
 export function comparePriority(a: number, b: number) {
   if (a === b)
     return 0
-  return a > b ? 1 : -1
+  return a > b
+    ? 1
+    : -1
 }

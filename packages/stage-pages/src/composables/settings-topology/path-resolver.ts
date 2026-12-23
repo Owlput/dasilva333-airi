@@ -73,7 +73,9 @@ export function getSiblings(topology: SettingsTopology, nodeId: string): string[
     return [node.id] // Root has no siblings
   }
   const parent = topology.nodesById[node.parentId]
-  return parent ? [...parent.children] : [node.id]
+  return parent
+    ? [...parent.children]
+    : [node.id]
 }
 
 /**
@@ -83,7 +85,9 @@ export function getSiblingPosition(topology: SettingsTopology, nodeId: string): 
   const siblings = getSiblings(topology, nodeId)
   const index = siblings.indexOf(nodeId)
   return {
-    index: index >= 0 ? index : 0,
+    index: index >= 0
+      ? index
+      : 0,
     total: siblings.length,
   }
 }

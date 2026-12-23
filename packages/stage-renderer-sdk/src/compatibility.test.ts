@@ -30,7 +30,10 @@ describe('contract compatibility: a patch difference is compatible', () => {
   })
 
   it('returns the declaration it read, patch included', () => {
-    expect(isContractCompatible(v(0, 1, 4), v(0, 1, 0))).toEqual({ ok: true, value: { major: 0, minor: 1, patch: 4 } })
+    expect(isContractCompatible(v(0, 1, 4), v(0, 1, 0))).toEqual({
+      ok: true,
+      value: { major: 0, minor: 1, patch: 4 },
+    })
   })
 })
 
@@ -38,11 +41,18 @@ describe('contract compatibility: below 1.0', () => {
   it('accepts the same minor and returns the declaration it read', () => {
     const accepted = isContractCompatible(v(0, 1), v(0, 1))
 
-    expect(accepted).toEqual({ ok: true, value: { major: 0, minor: 1, patch: 0 } })
+    expect(accepted).toEqual({
+      ok: true,
+      value: { major: 0, minor: 1, patch: 0 },
+    })
   })
 
   it('refuses any other minor, in both directions', () => {
-    for (const declared of [v(0, 0), v(0, 2), v(0, 11)]) {
+    for (const declared of [
+      v(0, 0),
+      v(0, 2),
+      v(0, 11),
+    ]) {
       const refused = isContractCompatible(declared, v(0, 1))
 
       expect(refused.ok).toBe(false)
@@ -79,7 +89,10 @@ describe('contract compatibility: from 1.0', () => {
   })
 
   it('refuses a different major', () => {
-    for (const declared of [v(1, 3), v(3, 0)]) {
+    for (const declared of [
+      v(1, 3),
+      v(3, 0),
+    ]) {
       const refused = isContractCompatible(declared, v(2, 3))
 
       expect(refused.ok).toBe(false)
@@ -92,7 +105,16 @@ describe('contract compatibility: from 1.0', () => {
 
 describe('contract compatibility: the pre-1.0 boundary', () => {
   it('refuses to pair a draft revision with a published one, whichever side is which', () => {
-    for (const [declared, host] of [[v(1, 0), v(0, 9)], [v(0, 9), v(1, 0)]] as const) {
+    for (const [declared, host] of [
+      [
+        v(1, 0),
+        v(0, 9),
+      ],
+      [
+        v(0, 9),
+        v(1, 0),
+      ],
+    ] as const) {
       const refused = isContractCompatible(declared, host)
 
       expect(refused.ok).toBe(false)

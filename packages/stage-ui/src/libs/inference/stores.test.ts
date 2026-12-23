@@ -25,7 +25,9 @@ let entries: string[] = []
 function fakeCache(): FakeCache {
   return {
     keys: async () => entries.map(url => ({ url })),
-    match: async request => entries.includes(String(request)) ? new Response('x') : undefined,
+    match: async request => entries.includes(String(request))
+      ? new Response('x')
+      : undefined,
     put: async () => {},
     delete: async () => true,
   }
@@ -39,7 +41,7 @@ beforeEach(() => {
     open: async () => fakeCache(),
     has: async () => true,
     delete: async () => true,
-  } as unknown as CacheStorage
+  } as CacheStorage
 })
 
 afterEach(() => {

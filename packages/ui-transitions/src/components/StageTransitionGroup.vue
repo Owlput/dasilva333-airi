@@ -58,7 +58,7 @@ export type TransitionStage
     | 'after-leave' // Complete animation cycle finished
 
 // Define hook types
-type TransitionHook = (stage: TransitionStage, data: any) => void | Promise<void>
+type TransitionHook = (stage: TransitionStage, data: unknown) => void | Promise<void>
 type NavigationCallback = () => void
 
 interface TransitionOptions {
@@ -117,7 +117,7 @@ function addTransitionHook(hook: TransitionHook): () => void {
 }
 
 // Trigger all hooks for a stage
-async function triggerHooks(stage: TransitionStage, data: any = {}) {
+async function triggerHooks(stage: TransitionStage, data: unknown = {}) {
   transitionStage.value = stage
 
   // Execute all hooks and wait for them to complete
@@ -269,7 +269,7 @@ router.beforeEach((to, from, next) => {
   }
 
   // NOTICE: Do not run page transition on initial cold boot / entry route
-  if (!from.name && ((from as any).matched?.length ?? 0) === 0) {
+  if (!from.name && from.matched.length === 0) {
     next()
     return
   }

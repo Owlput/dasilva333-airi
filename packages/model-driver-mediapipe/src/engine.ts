@@ -18,7 +18,9 @@ export function createStats() {
       return smoothedFps
 
     const fps = 1000 / dt
-    smoothedFps = smoothedFps ? (smoothedFps * 0.9 + fps * 0.1) : fps
+    smoothedFps = smoothedFps
+      ? (smoothedFps * 0.9 + fps * 0.1)
+      : fps
 
     return smoothedFps
   }
@@ -110,10 +112,15 @@ export function createMocapEngine(backend: MocapBackend, initialConfig: MocapCon
 
         const jobs = scheduler.plan(now)
         const t0 = performance.now()
-        const partial = jobs.length > 0 ? await backend.run(frame, jobs, now) : {}
+        const partial = jobs.length > 0
+          ? await backend.run(frame, jobs, now)
+          : {}
         const latencyMs = performance.now() - t0
 
-        lastPartial = { ...lastPartial, ...partial }
+        lastPartial = {
+          ...lastPartial,
+          ...partial,
+        }
 
         onState({
           t: now,

@@ -20,6 +20,8 @@ import type {
 } from '@proj-airi/live2d-runtime'
 import type { Live2DModel } from 'pixi-live2d-display/cubism4'
 
+import type { PixiLive2DInternalModel } from '../composables/live2d/motion-manager'
+
 import { useBroadcastChannel } from '@vueuse/core'
 import { MotionPriority } from 'pixi-live2d-display/cubism4'
 import { watch } from 'vue'
@@ -77,7 +79,7 @@ export interface RenderHostActions {
 
 export interface Live2DRuntimeAdapterConfig {
   /** The loaded model (works for both cubism4 and cubism2 internal models). */
-  model: Live2DModel<any>
+  model: Live2DModel<PixiLive2DInternalModel>
   /**
    * The persistence key for this costume/model. Raw DSL intimacy is stored under this id
    * by the dedicated stage-ui-live2d dsl-intimacy store (Phase 3 Option 1).
@@ -102,7 +104,7 @@ export interface Live2DRuntimeAdapterConfig {
  * the VM host: `new DSLVirtualMachine({ host: adapter.ports })`.
  */
 export class Live2DRuntimeAdapter {
-  private readonly model: Live2DModel<any>
+  private readonly model: Live2DModel<PixiLive2DInternalModel>
   private readonly cfg: Live2DRuntimeAdapterConfig
 
   /** Set after VM construction so a bridged choice selection can resume the VM. */
@@ -140,7 +142,7 @@ export class Live2DRuntimeAdapter {
   }
 
   private get internalModel() {
-    return this.model?.internalModel as any
+    return this.model?.internalModel
   }
 
   // -- Motion (IMotionSink) ------------------------------------------------
@@ -163,7 +165,7 @@ export class Live2DRuntimeAdapter {
 
     if (!enabled) {
       const motionManager = this.internalModel?.motionManager
-      const currentGroup = (motionManager as any)?.state?.currentGroup as string | undefined
+      const currentGroup = motionManager?.state?.currentGroup
       // Stop only when the *active* motion belongs to the group being disabled — we must not
       // clobber an in-flight reaction just because an idle pool next to it was turned off.
       if (motionManager && currentGroup === ref.group) {
@@ -195,7 +197,9 @@ export class Live2DRuntimeAdapter {
     // The DSL's parallel lanes (Body, Sound#1 voice, Face#2 face) each carry a motion or
     // audio item. The motion manager keys those groups by their base name (`motionName`),
     // and the item selects the index inside it (0 by default).
-    const index = ref.item != null && /^\d+$/.test(ref.item) ? Number(ref.item) : 0
+    const index = ref.item != null && /^\d+$/.test(ref.item)
+      ? Number(ref.item)
+      : 0
     void motionManager.startMotion(ref.group, index, MotionPriority.FORCE).catch(() => {
       // Unknown DSL group on the physical model: harmless — DSL motion groups are a superset.
     })
@@ -334,7 +338,9 @@ export class Live2DRuntimeAdapter {
 
   /** Stop every live sound channel and close the bridge; call on unmount / model unload. */
   dispose(): void {
-    for (const channel of [...this.channelAudios.keys()])
+    for (const channel of [
+      ...this.channelAudios.keys(),
+    ])
       this.stopSound(channel)
     this.stopBridgeWatch()
     this.bridge.close()

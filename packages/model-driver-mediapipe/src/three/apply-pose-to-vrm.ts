@@ -25,10 +25,11 @@ export interface VrmPoseApplyOptions {
 }
 
 type BoneKey = keyof VrmPoseDirections
+type VrmBoneName = Parameters<NonNullable<VRM['humanoid']>['getNormalizedBoneNode']>[0]
 
 interface BoneChain {
-  bone: string
-  childCandidates: readonly string[]
+  bone: VrmBoneName
+  childCandidates: readonly VrmBoneName[]
 }
 
 const DEFAULT_ALPHA = 0.35
@@ -102,16 +103,16 @@ function isFiniteVec3(v: { x: number, y: number, z?: number } | undefined): v is
   return Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z ?? 0)
 }
 
-function firstExistingBone(vrm: VRM, candidates: readonly string[]) {
+function firstExistingBone(vrm: VRM, candidates: readonly VrmBoneName[]) {
   for (const name of candidates) {
-    const node = vrm.humanoid?.getNormalizedBoneNode(name as any)
+    const node = vrm.humanoid?.getNormalizedBoneNode(name)
     if (node)
       return node
   }
   return null
 }
 
-function grandchildCandidatesFor(key: BoneKey): readonly string[] {
+function grandchildCandidatesFor(key: BoneKey): readonly VrmBoneName[] {
   if (key === 'leftUpperArm')
     return ['leftHand']
   if (key === 'rightUpperArm')
@@ -170,7 +171,7 @@ export function createVrmPoseApplier(options?: VrmPoseApplyOptions) {
       return existing
 
     const chain = CHAINS[key]
-    const bone = vrm.humanoid?.getNormalizedBoneNode(chain.bone as any)
+    const bone = vrm.humanoid?.getNormalizedBoneNode(chain.bone)
     if (!bone)
       return null
 
@@ -202,7 +203,7 @@ export function createVrmPoseApplier(options?: VrmPoseApplyOptions) {
       return existing
 
     const chain = CHAINS[key]
-    const bone = vrm.humanoid?.getNormalizedBoneNode(chain.bone as any)
+    const bone = vrm.humanoid?.getNormalizedBoneNode(chain.bone)
     if (!bone)
       return null
 
@@ -215,7 +216,9 @@ export function createVrmPoseApplier(options?: VrmPoseApplyOptions) {
         return null
 
       const grandCandidates = grandchildCandidatesFor(key)
-      const grand = grandCandidates.length ? firstExistingBone(vrm, grandCandidates) : null
+      const grand = grandCandidates.length
+        ? firstExistingBone(vrm, grandCandidates)
+        : null
       if (!grand)
         return null
 
@@ -248,7 +251,7 @@ export function createVrmPoseApplier(options?: VrmPoseApplyOptions) {
 
   function applyOne(vrm: VRM, key: BoneKey, target: VrmPoseTarget) {
     const chain = CHAINS[key]
-    const bone = vrm.humanoid?.getNormalizedBoneNode(chain.bone as any)
+    const bone = vrm.humanoid?.getNormalizedBoneNode(chain.bone)
     if (!bone)
       return
 
@@ -280,7 +283,9 @@ export function createVrmPoseApplier(options?: VrmPoseApplyOptions) {
       tmpParentWorldQ.identity()
     }
 
-    const restPole = target.pole ? ensureRestPole(vrm, key) : null
+    const restPole = target.pole
+      ? ensureRestPole(vrm, key)
+      : null
     const usePole = !!(target.pole && restPole)
 
     if (usePole) {

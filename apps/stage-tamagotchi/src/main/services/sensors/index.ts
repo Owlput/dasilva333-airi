@@ -21,9 +21,9 @@ import { powerMonitor } from 'electron'
 import { x } from 'tinyexec'
 
 const require = createRequire(import.meta.url)
-let activeWindow: any = null
-let loudness: any = null
-let si: any = null
+let activeWindow: unknown = null
+let loudness: unknown = null
+let si: unknown = null
 
 try {
   activeWindow = require('get-windows')
@@ -55,16 +55,19 @@ const MAX_HISTORY = 50
 const activeWindowHistory: ActiveWindowEntry[] = []
 let pollInterval: NodeJS.Timeout | null = null
 let systemLoadInterval: NodeJS.Timeout | null = null
-let cachedSystemLoad = { cpu: [0, 0, 0] as [number, number, number], gpuAvg: 0 }
+let cachedSystemLoad = {
+  cpu: [0, 0, 0] as [number, number, number],
+  gpuAvg: 0,
+}
 
 let lastActiveWinErrorTime = 0
 const ERROR_LOG_INTERVAL = 60000 // Only log once per minute
 
 // Initialize Win32 FFI bridge via Koffi once at startup
-let win32Bridge: any = null
+let win32Bridge: unknown = null
 if (platform === 'win32') {
   try {
-    const koffi: any = require('koffi')
+    const koffi: unknown = require('koffi')
     const user32 = koffi.load('user32.dll')
     const kernel32 = koffi.load('kernel32.dll')
 
@@ -73,7 +76,12 @@ if (platform === 'win32') {
       GetWindowTextW: user32.func('GetWindowTextW', 'int', ['void *', 'char16_t *', 'int']),
       GetWindowThreadProcessId: user32.func('GetWindowThreadProcessId', 'uint32', ['void *', 'uint32 *']),
       OpenProcess: kernel32.func('OpenProcess', 'void *', ['uint32', 'bool', 'uint32']),
-      QueryFullProcessImageNameW: kernel32.func('QueryFullProcessImageNameW', 'bool', ['void *', 'uint32', 'char16_t *', 'uint32 *']),
+      QueryFullProcessImageNameW: kernel32.func('QueryFullProcessImageNameW', 'bool', [
+        'void *',
+        'uint32',
+        'char16_t *',
+        'uint32 *',
+      ]),
       CloseHandle: kernel32.func('CloseHandle', 'bool', ['void *']),
     }
     log.debug('Win32 FFI bridge initialized via Koffi.')
@@ -111,7 +119,7 @@ async function getActiveWindowInfo(): Promise<WindowInfo | null> {
 
   try {
     if (typeof activeWindow !== 'function')
-      throw new Error('get-windows is not loaded')
+      throw new TypeError('get-windows is not loaded')
     const result = await activeWindow()
     if (result) {
       return {
@@ -209,7 +217,7 @@ async function updateSystemLoadCache() {
     if (!si)
       throw new Error('systeminformation is not loaded')
     const graphics = await si.graphics()
-    gpuLoad = Math.max(0, ...graphics.controllers.map((c: any) => (c.utilizationGpu || 0) as number))
+    gpuLoad = Math.max(0, ...graphics.controllers.map((c: unknown) => (c.utilizationGpu || 0) as number))
   }
   catch (err) {
     log.withError(err).warn('Failed to get GPU load via systeminformation')
@@ -361,7 +369,9 @@ export async function createSensorsService(params: { context: ReturnType<typeof 
       // Dispatch a background update to refresh the cache without blocking the IPC call
       void updateSystemLoadCache()
       return {
-        cpu: cachedSystemLoad.cpu[0] > 0 ? cachedSystemLoad.cpu : cpuLoads,
+        cpu: cachedSystemLoad.cpu[0] > 0
+          ? cachedSystemLoad.cpu
+          : cpuLoads,
         gpuAvg: cachedSystemLoad.gpuAvg,
       }
     },

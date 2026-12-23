@@ -44,7 +44,9 @@ const CANCELLED = new DOMException('worker-sdk: stream cancelled', 'AbortError')
 function abortGate(signal: AbortSignal): { promise: Promise<never>, dispose: () => void } {
   let rejectGate: () => void = () => {}
   const promise = new Promise<never>((_resolve, reject) => {
-    rejectGate = () => reject(signal.reason instanceof Error ? signal.reason : CLOSED)
+    rejectGate = () => reject(signal.reason instanceof Error
+      ? signal.reason
+      : CLOSED)
   })
   if (signal.aborted)
     rejectGate()
@@ -135,7 +137,10 @@ export function createInMemoryTransport(serve: (connection: ServeConnection) => 
           controller.abort(CLOSED)
         else
           inFlight.add(controller)
-        return { controller, signal: linkSignals(options?.signal, controller.signal) }
+        return {
+          controller,
+          signal: linkSignals(options?.signal, controller.signal),
+        }
       }
 
       return {
@@ -145,12 +150,18 @@ export function createInMemoryTransport(serve: (connection: ServeConnection) => 
           try {
             // Cross-thread hop: nothing may resolve in the same turn.
             await Promise.resolve()
-            if (signal.aborted)
-              throw signal.reason instanceof Error ? signal.reason : CLOSED
+            if (signal.aborted) {
+              throw signal.reason instanceof Error
+                ? signal.reason
+                : CLOSED
+            }
             const handler = unary.get(eventId)
             if (!handler)
               throw new Error(`worker-sdk: in-memory worker has no handler for "${eventId}"`)
-            return await Promise.race([Promise.resolve(handler(request, { signal })), gate.promise])
+            return await Promise.race([
+              Promise.resolve(handler(request, { signal })),
+              gate.promise,
+            ])
           }
           finally {
             gate.dispose()
@@ -165,8 +176,11 @@ export function createInMemoryTransport(serve: (connection: ServeConnection) => 
             let finished = false
             try {
               await Promise.resolve()
-              if (signal.aborted)
-                throw signal.reason instanceof Error ? signal.reason : CLOSED
+              if (signal.aborted) {
+                throw signal.reason instanceof Error
+                  ? signal.reason
+                  : CLOSED
+              }
               const handler = streaming.get(eventId)
               if (!handler)
                 throw new Error(`worker-sdk: in-memory worker has no stream handler for "${eventId}"`)
@@ -174,7 +188,10 @@ export function createInMemoryTransport(serve: (connection: ServeConnection) => 
               const iterator = handler(request, { signal })[Symbol.asyncIterator]()
               try {
                 while (true) {
-                  const step = await Promise.race([iterator.next(), gate.promise])
+                  const step = await Promise.race([
+                    iterator.next(),
+                    gate.promise,
+                  ])
                   if (step.done) {
                     finished = true
                     return

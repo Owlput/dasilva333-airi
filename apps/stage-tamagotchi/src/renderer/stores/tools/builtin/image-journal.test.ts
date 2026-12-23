@@ -57,7 +57,15 @@ vi.mock('@proj-airi/stage-ui/stores', () => ({
   }),
   useBackgroundStore: () => ({
     entries: new Map([
-      ['bg-1', { id: 'bg-1', title: 'Sunset at Beach', type: 'journal', characterId: 'card-test-1' }],
+      [
+        'bg-1',
+        {
+          id: 'bg-1',
+          title: 'Sunset at Beach',
+          type: 'journal',
+          characterId: 'card-test-1',
+        },
+      ],
     ]),
     addBackground: mockAddBackground,
     setActiveBackground: mockSetActiveBackground,

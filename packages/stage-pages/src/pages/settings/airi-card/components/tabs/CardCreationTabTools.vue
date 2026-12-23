@@ -210,10 +210,14 @@ For searching past memories, use:
 
 function loadTemplate(type: 'image' | 'text', templateType: 'tool' | 'token') {
   if (type === 'image') {
-    selectedImageJournalInstruction.value = templateType === 'tool' ? IMAGE_JOURNAL_TOOL_CALL : IMAGE_JOURNAL_TOKEN
+    selectedImageJournalInstruction.value = templateType === 'tool'
+      ? IMAGE_JOURNAL_TOOL_CALL
+      : IMAGE_JOURNAL_TOKEN
   }
   else {
-    selectedTextJournalInstruction.value = templateType === 'tool' ? TEXT_JOURNAL_TOOL_CALL : TEXT_JOURNAL_TOKEN
+    selectedTextJournalInstruction.value = templateType === 'tool'
+      ? TEXT_JOURNAL_TOOL_CALL
+      : TEXT_JOURNAL_TOKEN
   }
 }
 

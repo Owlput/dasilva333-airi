@@ -16,7 +16,7 @@ export async function datingSimTools(): Promise<Tool[]> {
     name: 'update_dating_sim_variables',
     description: 'Update the dating sim variables (Intimacy, Tension, ActionPoints) and the overall mood based on the user\'s action or response. Intimacy (0-100) measures how close you are. Tension (0-100) measures romantic or awkward tension. ActionPoints (0-10) measure remaining actions. Mood describes your character\'s current feeling in 1-2 words.',
     parameters: updateVariablesParams,
-    execute: async (args: any) => {
+    execute: async (args: unknown) => {
       const store = useDatingSimStore()
       if (!store.enabled) {
         return 'Dating Sim mode is disabled. Ignoring update.'

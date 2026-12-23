@@ -8,14 +8,24 @@ describe('mergeVoiceProfiles', () => {
   it('merges distinct voice profiles from local and remote without losing any', () => {
     const local = {
       value: JSON.stringify([
-        { id: 'voice_profile_Butter_auto', name: 'Butter', baseProvider: 'custom', createdAt: 1000 },
+        {
+          id: 'voice_profile_Butter_auto',
+          name: 'Butter',
+          baseProvider: 'custom',
+          createdAt: 1000,
+        },
       ]),
       originalKey: 'settings/speech/voice-profiles',
     }
 
     const remote = {
       value: JSON.stringify([
-        { id: 'voice_profile_Kommy_auto', name: 'Kommy', baseProvider: 'custom', createdAt: 2000 },
+        {
+          id: 'voice_profile_Kommy_auto',
+          name: 'Kommy',
+          baseProvider: 'custom',
+          createdAt: 2000,
+        },
       ]),
       originalKey: 'settings/speech/voice-profiles',
     }

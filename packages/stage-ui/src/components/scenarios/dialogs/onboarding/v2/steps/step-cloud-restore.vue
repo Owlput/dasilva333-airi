@@ -21,7 +21,7 @@ async function handleSyncSelected(_checkedIds: string[]) {
     toast.success('Successfully restored companion data!')
     gate?.requestNext?.()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Failed to restore companion from cloud')
   }
   finally {

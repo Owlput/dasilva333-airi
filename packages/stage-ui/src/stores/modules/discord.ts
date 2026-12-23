@@ -1,6 +1,7 @@
 import type { DiscordCommandDefinition, DiscordEventLogEntry, DiscordInboundMessage, DiscordInteractionPayload, DiscordServiceStatus } from '@proj-airi/stage-shared'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import {
   debug,
   discordServiceDeployCloudRelay,
@@ -22,7 +23,6 @@ import {
   normalizeSearchText,
 } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
-import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { useBroadcastChannel } from '@vueuse/core'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
@@ -282,7 +282,7 @@ export const useDiscordStore = defineStore('discord', () => {
   const visionEnabled = useLocalStorageManualReset<boolean>('settings/discord/visionEnabled', true)
   const dmsEnabled = useLocalStorageManualReset<boolean>('settings/discord/dmsEnabled', false)
 
-  const pendingCollectBatch = ref<{ formattedContent: string, attachments: any[], msg: DiscordInboundMessage }[]>([])
+  const pendingCollectBatch = ref<{ formattedContent: string, attachments: unknown[], msg: DiscordInboundMessage }[]>([])
   let collectTimer: ReturnType<typeof setTimeout> | null = null
 
   function flushCollectBatch() {
@@ -325,28 +325,60 @@ export const useDiscordStore = defineStore('discord', () => {
   const isConnecting = computed(() => serviceStatus.value.state === 'connecting')
 
   // ── IPC Invokers ───────────────────────────────────────────────────────────
-  const isElectron = typeof window !== 'undefined' && !!(window as any).electron
+  const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
 
-  const invokeStart = isElectron ? useElectronEventaInvoke(discordServiceStart) : null
-  const invokeStop = isElectron ? useElectronEventaInvoke(discordServiceStop) : null
-  const invokeGetStatus = isElectron ? useElectronEventaInvoke(discordServiceGetStatus) : null
+  const invokeStart = isElectron
+    ? useElectronEventaInvoke(discordServiceStart)
+    : null
+  const invokeStop = isElectron
+    ? useElectronEventaInvoke(discordServiceStop)
+    : null
+  const invokeGetStatus = isElectron
+    ? useElectronEventaInvoke(discordServiceGetStatus)
+    : null
 
   async function authenticateWithCloudflare() {
     return await cloudflareStore.authenticateWithCloudflare()
   }
-  const invokeForceSync = isElectron ? useElectronEventaInvoke(discordServiceForceSync) : null
-  const invokeSimulate = isElectron ? useElectronEventaInvoke(discordServiceSimulateEvent) : null
-  const invokeSendMessage = isElectron ? useElectronEventaInvoke(discordServiceSendMessage) : null
-  const invokeSendTyping = isElectron ? useElectronEventaInvoke(discordServiceSendTyping) : null
-  const invokeRegisterCommands = isElectron ? useElectronEventaInvoke(discordServiceRegisterCommands) : null
-  const invokeReplyInteraction = isElectron ? useElectronEventaInvoke(discordServiceReplyInteraction) : null
-  const invokeSendImage = isElectron ? useElectronEventaInvoke(discordServiceSendImage) : null
-  const invokeSummon = isElectron ? useElectronEventaInvoke(discordServiceSummon) : null
-  const invokeLeave = isElectron ? useElectronEventaInvoke(discordServiceLeave) : null
-  const invokeDeployCloudRelay = isElectron ? useElectronEventaInvoke(discordServiceDeployCloudRelay) : null
-  const invokeFetchCloudRelayMemories = isElectron ? useElectronEventaInvoke(discordServiceFetchCloudRelayMemories) : null
-  const invokeGetCloudflareSubdomain = isElectron ? useElectronEventaInvoke(discordServiceGetCloudflareSubdomain) : null
-  const invokeSetCloudflareSubdomain = isElectron ? useElectronEventaInvoke(discordServiceSetCloudflareSubdomain) : null
+  const invokeForceSync = isElectron
+    ? useElectronEventaInvoke(discordServiceForceSync)
+    : null
+  const invokeSimulate = isElectron
+    ? useElectronEventaInvoke(discordServiceSimulateEvent)
+    : null
+  const invokeSendMessage = isElectron
+    ? useElectronEventaInvoke(discordServiceSendMessage)
+    : null
+  const invokeSendTyping = isElectron
+    ? useElectronEventaInvoke(discordServiceSendTyping)
+    : null
+  const invokeRegisterCommands = isElectron
+    ? useElectronEventaInvoke(discordServiceRegisterCommands)
+    : null
+  const invokeReplyInteraction = isElectron
+    ? useElectronEventaInvoke(discordServiceReplyInteraction)
+    : null
+  const invokeSendImage = isElectron
+    ? useElectronEventaInvoke(discordServiceSendImage)
+    : null
+  const invokeSummon = isElectron
+    ? useElectronEventaInvoke(discordServiceSummon)
+    : null
+  const invokeLeave = isElectron
+    ? useElectronEventaInvoke(discordServiceLeave)
+    : null
+  const invokeDeployCloudRelay = isElectron
+    ? useElectronEventaInvoke(discordServiceDeployCloudRelay)
+    : null
+  const invokeFetchCloudRelayMemories = isElectron
+    ? useElectronEventaInvoke(discordServiceFetchCloudRelayMemories)
+    : null
+  const invokeGetCloudflareSubdomain = isElectron
+    ? useElectronEventaInvoke(discordServiceGetCloudflareSubdomain)
+    : null
+  const invokeSetCloudflareSubdomain = isElectron
+    ? useElectronEventaInvoke(discordServiceSetCloudflareSubdomain)
+    : null
 
   async function getCloudflareSubdomain(): Promise<string | null> {
     const apiToken = cfApiToken.value || cfOAuthTokens.value?.accessToken || ''
@@ -542,7 +574,7 @@ export const useDiscordStore = defineStore('discord', () => {
 
   async function simulateEvent(payload?: { username?: string, content?: string }) {
     try {
-      await invokeSimulate?.(payload as any)
+      await invokeSimulate?.(payload as unknown)
     }
     catch (err) {
       console.error('[DiscordStore] Simulate failed:', err)
@@ -579,7 +611,7 @@ export const useDiscordStore = defineStore('discord', () => {
 
     try {
       // Signal the end of the voice stream to clear passthrough players
-      ;(window as any).electron?.ipcRenderer?.send('gemini-audio-end')
+      ;(window as unknown).electron?.ipcRenderer?.send('gemini-audio-end')
 
       const channelName = 'eventa:invoke:electron:discord:send-voice-note'
 
@@ -588,7 +620,7 @@ export const useDiscordStore = defineStore('discord', () => {
       const buffers = audioTurnBuffer.value.map(buf => new Uint8Array(buf))
 
       // We send the array of buffers to the main process for merging and delivery
-      const result = await (window as any).electron?.ipcRenderer?.invoke(
+      const result = await (window as unknown).electron?.ipcRenderer?.invoke(
         channelName,
         {
           channelId,
@@ -611,7 +643,7 @@ export const useDiscordStore = defineStore('discord', () => {
   function clearAudioTurn() {
     debug('[DiscordStore] Clearing audio turn bucket.')
     audioTurnBuffer.value = []
-    ;(window as any).electron?.ipcRenderer?.send('gemini-audio-end')
+    ;(window as unknown).electron?.ipcRenderer?.send('gemini-audio-end')
   }
 
   async function sendImageToDiscord(channelId: string, base64: string, content?: string, filename?: string) {
@@ -628,7 +660,7 @@ export const useDiscordStore = defineStore('discord', () => {
       debug(`[DiscordStore] NATIVE BYPASS: Invoking ${channelName}. Shape: ${base64.substring(0, 50)}...`)
 
       // We bypass the wrapper and use the literal channel name to avoid "undefined" contract issues
-      const result = await (window as any).electron?.ipcRenderer?.invoke(
+      const result = await (window as unknown).electron?.ipcRenderer?.invoke(
         channelName,
         toRaw({ channelId, base64, content, filename }),
       )
@@ -667,21 +699,24 @@ export const useDiscordStore = defineStore('discord', () => {
     if (!isElectron)
       return
 
-    const ipcRenderer = (window as any).electron?.ipcRenderer
+    const ipcRenderer = (window as unknown).electron?.ipcRenderer
     if (!ipcRenderer)
       return
 
     debug('[DiscordStore] Initializing IPC listeners...')
 
-    const onStatusChanged = (_event: any, status: DiscordServiceStatus) => {
+    const onStatusChanged = (_event: unknown, status: DiscordServiceStatus) => {
       serviceStatus.value = status
     }
 
-    const onEventLog = (_event: any, entry: DiscordEventLogEntry) => {
-      eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), entry]
+    const onEventLog = (_event: unknown, entry: DiscordEventLogEntry) => {
+      eventLog.value = [
+        ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+        entry,
+      ]
     }
 
-    const onInboundMessage = (_event: any, msg: DiscordInboundMessage) => {
+    const onInboundMessage = (_event: unknown, msg: DiscordInboundMessage) => {
       if (!dmsEnabled.value && !msg.guildId) {
         debug(`[DiscordStore] Ignoring message ${msg.messageId.slice(-6)}: private DMs are disabled.`)
         return
@@ -714,7 +749,10 @@ export const useDiscordStore = defineStore('discord', () => {
         type: 'BRAIN_HANDOVER',
         summary: `Stage taking control of message ${msg.messageId.slice(-6)}`,
       }
-      eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), handoverEntry]
+      eventLog.value = [
+        ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+        handoverEntry,
+      ]
 
       const formattedContent = formatDiscordInboundMessage(msg.displayName, msg.content)
 
@@ -729,7 +767,7 @@ export const useDiscordStore = defineStore('discord', () => {
               }
             }
             return null
-          }).filter(Boolean) as any[]
+          }).filter(Boolean) as unknown[]
         : []
 
       if (chatMode.value === 'collect') {
@@ -777,8 +815,8 @@ export const useDiscordStore = defineStore('discord', () => {
       })
     }
 
-    const onChatTurnComplete = async (chat: any, context: any) => {
-      const source = (context.message as any)?._discordSource
+    const onChatTurnComplete = async (chat: unknown, context: unknown) => {
+      const source = (context.message as unknown)?._discordSource
       if (!source?.channelId) {
         debug('[DiscordStore] onChatTurnComplete: No Discord source found in context.')
         return
@@ -810,7 +848,10 @@ export const useDiscordStore = defineStore('discord', () => {
           type: 'ERROR_RELAY',
           summary: `Relaying error to ${source.username}: ${reply.content.substring(0, 50)}`,
         }
-        eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), errorLogEntry]
+        eventLog.value = [
+          ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+          errorLogEntry,
+        ]
 
         await sendMessageToDiscord(source.channelId, reply.content)
 
@@ -829,7 +870,10 @@ export const useDiscordStore = defineStore('discord', () => {
         type: 'MESSAGE_SEND',
         summary: `Sending reply to ${source.username} in channel ${source.channelId.slice(-4)}`,
       }
-      eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), logEntry]
+      eventLog.value = [
+        ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+        logEntry,
+      ]
 
       debug('[DiscordStore] calling sendMessageToDiscord with content:', JSON.stringify(reply.content))
       await sendMessageToDiscord(source.channelId, reply.content)
@@ -849,7 +893,7 @@ export const useDiscordStore = defineStore('discord', () => {
       }
     }
 
-    const onInteraction = async (_event: any, payload: DiscordInteractionPayload) => {
+    const onInteraction = async (_event: unknown, payload: DiscordInteractionPayload) => {
       // Leadership Election: Only the 'Stage' window should handle interactions
       // to prevent duplicate responses when multiple windows (like Settings) are open.
       const hash = window.location.hash || '#/'
@@ -900,7 +944,7 @@ export const useDiscordStore = defineStore('discord', () => {
             })
           }
         }
-        catch (err: any) {
+        catch (err: unknown) {
           await invokeReplyInteraction?.({
             interactionId: payload.interactionId,
             content: `❌ Failed to join voice channel: ${err.message || err}`,
@@ -925,7 +969,7 @@ export const useDiscordStore = defineStore('discord', () => {
             })
           }
         }
-        catch (err: any) {
+        catch (err: unknown) {
           await invokeReplyInteraction?.({
             interactionId: payload.interactionId,
             content: `❌ Failed to disconnect: ${err.message || err}`,
@@ -948,7 +992,9 @@ export const useDiscordStore = defineStore('discord', () => {
 
         const lines: string[] = []
         for (const msg of history) {
-          const role = msg.role === 'user' ? 'User' : (airiCard.activeCard?.name || 'Assistant')
+          const role = msg.role === 'user'
+            ? 'User'
+            : (airiCard.activeCard?.name || 'Assistant')
           const content = stripMarkers(String(msg.content || '')).trim()
           if (content) {
             lines.push(`**${role}**: ${content}`)
@@ -1012,7 +1058,7 @@ export const useDiscordStore = defineStore('discord', () => {
           replyContent += `🟢 **Active:** **${activeCard?.name || 'None'}**\n`
           replyContent += `--------------------------------------------------\n`
 
-          const components: any[] = []
+          const components: unknown[] = []
           const buttonsPerRow = 3
 
           for (let i = 0; i < pageCards.length; i += buttonsPerRow) {
@@ -1022,7 +1068,9 @@ export const useDiscordStore = defineStore('discord', () => {
               return {
                 type: 2, // Button
                 style: isActive ? 2 : 1, // Grey if active, Blurple if not
-                label: isActive ? `🟢 ${card.name}` : card.name,
+                label: isActive
+                  ? `🟢 ${card.name}`
+                  : card.name,
                 customId: `characters:switch:${id}`,
                 disabled: isActive,
               }
@@ -1077,13 +1125,13 @@ export const useDiscordStore = defineStore('discord', () => {
         const allCards = Array.from(airiCard.cards.entries())
         const target = allCards.find(([id]) => id === query || normalizeSearchText(id) === queryNorm)
           || allCards.find(([, card]) => {
-            const nameNorm = normalizeSearchText(card.name || (card as any).data?.name)
-            const nicknameNorm = normalizeSearchText(card.nickname || (card as any).data?.nickname)
+            const nameNorm = normalizeSearchText(card.name || (card as unknown).data?.name)
+            const nicknameNorm = normalizeSearchText(card.nickname || (card as unknown).data?.nickname)
             return (nicknameNorm && nicknameNorm === queryNorm) || nameNorm === queryNorm
           })
           || allCards.find(([, card]) => {
-            const nameNorm = normalizeSearchText(card.name || (card as any).data?.name)
-            const nicknameNorm = normalizeSearchText(card.nickname || (card as any).data?.nickname)
+            const nameNorm = normalizeSearchText(card.name || (card as unknown).data?.name)
+            const nicknameNorm = normalizeSearchText(card.nickname || (card as unknown).data?.nickname)
             return (nicknameNorm && nicknameNorm.includes(queryNorm)) || nameNorm.includes(queryNorm)
           })
 
@@ -1125,7 +1173,7 @@ export const useDiscordStore = defineStore('discord', () => {
           replyContent += `🟢 **Active:** **${activeCard?.name || 'None'}**\n`
           replyContent += `--------------------------------------------------\n`
 
-          const components: any[] = []
+          const components: unknown[] = []
           const buttonsPerRow = 3
 
           for (let i = 0; i < pageCards.length; i += buttonsPerRow) {
@@ -1135,7 +1183,9 @@ export const useDiscordStore = defineStore('discord', () => {
               return {
                 type: 2,
                 style: isActive ? 2 : 1,
-                label: isActive ? `🟢 ${card.name}` : card.name,
+                label: isActive
+                  ? `🟢 ${card.name}`
+                  : card.name,
                 customId: `characters:switch:${id}`,
                 disabled: isActive,
               }
@@ -1183,7 +1233,9 @@ export const useDiscordStore = defineStore('discord', () => {
 
           // Re-render widget on page containing the newly active card
           const idx = allCards.findIndex(([id]) => id === targetId)
-          const page = idx >= 0 ? Math.floor(idx / 12) : 0
+          const page = idx >= 0
+            ? Math.floor(idx / 12)
+            : 0
           await renderCharactersWidget(payload.interactionId, page)
         }
         else if (action === 'page' && targetId) {
@@ -1239,13 +1291,15 @@ export const useDiscordStore = defineStore('discord', () => {
           replyContent += `🟢 **Active:** **${activeTitle}** (id: \`${activeId}\`)\n`
           replyContent += `--------------------------------------------------\n`
 
-          const components: any[] = []
+          const components: unknown[] = []
 
           pageSessions.forEach((s, idx) => {
             const num = startIdx + idx + 1
             const title = s.title || 'Untitled Session'
             const count = s.messageCount || 0
-            const activeIndicator = s.sessionId === activeId ? '🟢 ' : ''
+            const activeIndicator = s.sessionId === activeId
+              ? '🟢 '
+              : ''
             replyContent += `${num}. ${activeIndicator}**${title}** (id: \`${s.sessionId}\`, ${count} messages)\n`
 
             components.push({
@@ -1253,8 +1307,12 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2, // Button
-                  style: s.sessionId === activeId ? 2 : 3, // Grey if active, Success/Green if not
-                  label: s.sessionId === activeId ? `Active #${num}` : `Select #${num}`,
+                  style: s.sessionId === activeId
+                    ? 2
+                    : 3, // Grey if active, Success/Green if not
+                  label: s.sessionId === activeId
+                    ? `Active #${num}`
+                    : `Select #${num}`,
                   customId: `timelines:select:${s.sessionId}`,
                   disabled: s.sessionId === activeId,
                 },
@@ -1364,13 +1422,15 @@ export const useDiscordStore = defineStore('discord', () => {
           replyContent += `🟢 **Active:** **${activeTitle}** (id: \`${activeId}\`)\n`
           replyContent += `--------------------------------------------------\n`
 
-          const components: any[] = []
+          const components: unknown[] = []
 
           pageSessions.forEach((s, idx) => {
             const num = startIdx + idx + 1
             const title = s.title || 'Untitled Session'
             const count = s.messageCount || 0
-            const activeIndicator = s.sessionId === activeId ? '🟢 ' : ''
+            const activeIndicator = s.sessionId === activeId
+              ? '🟢 '
+              : ''
             replyContent += `${num}. ${activeIndicator}**${title}** (id: \`${s.sessionId}\`, ${count} messages)\n`
 
             components.push({
@@ -1378,8 +1438,12 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: s.sessionId === activeId ? 2 : 3,
-                  label: s.sessionId === activeId ? `Active #${num}` : `Select #${num}`,
+                  style: s.sessionId === activeId
+                    ? 2
+                    : 3,
+                  label: s.sessionId === activeId
+                    ? `Active #${num}`
+                    : `Select #${num}`,
                   customId: `timelines:select:${s.sessionId}`,
                   disabled: s.sessionId === activeId,
                 },
@@ -1434,7 +1498,9 @@ export const useDiscordStore = defineStore('discord', () => {
           if (sessions[targetId]) {
             chatSession.setActiveSession(targetId)
             const idx = sessionList.findIndex(s => s.sessionId === targetId)
-            const page = idx >= 0 ? Math.floor(idx / 4) : 0
+            const page = idx >= 0
+              ? Math.floor(idx / 4)
+              : 0
             await renderTimelinesWidget(payload.interactionId, page)
           }
         }
@@ -1483,7 +1549,9 @@ export const useDiscordStore = defineStore('discord', () => {
           const artModelLabel = artDriver?.modelLabel ?? 'Model'
           if (artDriver?.workflows) {
             const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
-            const wf = Array.isArray(saved) ? saved.find((w: any) => w.id === artModelId) : undefined
+            const wf = Array.isArray(saved)
+              ? saved.find((w: unknown) => w.id === artModelId)
+              : undefined
             if (wf?.name)
               artModelName = wf.name
           }
@@ -1504,7 +1572,9 @@ export const useDiscordStore = defineStore('discord', () => {
 -------------------------
 **Active Character:** ${activeCardName}
 **Conversation:** ${turns} turns (Timeline: "${timelineName}" | Universe: "${universeId}")
-**Chat Mode:** ${chatMode.value === 'followup' ? 'Follow-up' : chatMode.value.charAt(0).toUpperCase() + chatMode.value.slice(1)}
+**Chat Mode:** ${chatMode.value === 'followup'
+  ? 'Follow-up'
+  : chatMode.value.charAt(0).toUpperCase() + chatMode.value.slice(1)}
 **Discord Voice Mode:** ${voiceMode.value}
 **Discord Voice Call:** ${voiceCall.value}
 
@@ -1560,10 +1630,14 @@ export const useDiscordStore = defineStore('discord', () => {
           // renderer setting. The pose now travels as an ACT cue to the card's bound driver; an unbound card
           // or a driver-less window just captures whatever the stage shows.
           const cueAdapter = driverHost?.adapter.value
-          const binding = airiCard.activeCard ? readCardBinding(airiCard.activeCard).binding : undefined
+          const binding = airiCard.activeCard
+            ? readCardBinding(airiCard.activeCard).binding
+            : undefined
           if (cueAdapter && binding) {
             void cueAdapter.cues.send({
-              cues: [{ kind: CueKind.ACT, actToken: `<|ACT:emotion="${emotion}"|>` }],
+              cues: [
+                { kind: CueKind.ACT, actToken: `<|ACT:emotion="${emotion}"|>` },
+              ],
               source: CueSource.HOST,
               override: true,
               target: {
@@ -1607,7 +1681,9 @@ export const useDiscordStore = defineStore('discord', () => {
           const artModelLabel = artDriver?.modelLabel ?? 'Model'
           if (artDriver?.workflows) {
             const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
-            const wf = Array.isArray(saved) ? saved.find((w: any) => w.id === artModelId) : undefined
+            const wf = Array.isArray(saved)
+              ? saved.find((w: unknown) => w.id === artModelId)
+              : undefined
             if (wf?.name)
               artModelName = wf.name
           }
@@ -1629,7 +1705,9 @@ export const useDiscordStore = defineStore('discord', () => {
 -------------------------
 **Active Character:** ${activeCardName}
 **Conversation:** ${turns} turns (Timeline: "${timelineName}" | Universe: "${universeId}")
-**Chat Mode:** ${chatMode.value === 'followup' ? 'Follow-up' : chatMode.value.charAt(0).toUpperCase() + chatMode.value.slice(1)}
+**Chat Mode:** ${chatMode.value === 'followup'
+  ? 'Follow-up'
+  : chatMode.value.charAt(0).toUpperCase() + chatMode.value.slice(1)}
 **Discord Voice Mode:** ${voiceMode.value}
 **Discord Voice Call:** ${voiceCall.value}
 
@@ -1656,19 +1734,25 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: voiceMode.value === 'puppet' ? 3 : 2,
+                  style: voiceMode.value === 'puppet'
+                    ? 3
+                    : 2,
                   label: '🔊 Puppet',
                   customId: 'manage:voicemode:puppet',
                 },
                 {
                   type: 2,
-                  style: voiceMode.value === 'voicenote' ? 3 : 2,
+                  style: voiceMode.value === 'voicenote'
+                    ? 3
+                    : 2,
                   label: '📝 Voice Note',
                   customId: 'manage:voicemode:voicenote',
                 },
                 {
                   type: 2,
-                  style: voiceMode.value === 'none' ? 4 : 2,
+                  style: voiceMode.value === 'none'
+                    ? 4
+                    : 2,
                   label: '🔇 Mute',
                   customId: 'manage:voicemode:none',
                 },
@@ -1680,19 +1764,25 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: voiceCall.value === 'gemini' ? 1 : 2,
+                  style: voiceCall.value === 'gemini'
+                    ? 1
+                    : 2,
                   label: '📞 Gemini Live',
                   customId: 'manage:voicecall:gemini',
                 },
                 {
                   type: 2,
-                  style: voiceCall.value === 'classic' ? 1 : 2,
+                  style: voiceCall.value === 'classic'
+                    ? 1
+                    : 2,
                   label: '⚙️ Classic TTS',
                   customId: 'manage:voicecall:classic',
                 },
                 {
                   type: 2,
-                  style: voiceCall.value === 'off' ? 4 : 2,
+                  style: voiceCall.value === 'off'
+                    ? 4
+                    : 2,
                   label: '🛑 Call Off',
                   customId: 'manage:voicecall:off',
                 },
@@ -1704,19 +1794,25 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: chatMode.value === 'followup' ? 3 : 2,
+                  style: chatMode.value === 'followup'
+                    ? 3
+                    : 2,
                   label: '📥 Follow-up',
                   customId: 'manage:chatmode:followup',
                 },
                 {
                   type: 2,
-                  style: chatMode.value === 'steer' ? 3 : 2,
+                  style: chatMode.value === 'steer'
+                    ? 3
+                    : 2,
                   label: '🎯 Steer',
                   customId: 'manage:chatmode:steer',
                 },
                 {
                   type: 2,
-                  style: chatMode.value === 'collect' ? 3 : 2,
+                  style: chatMode.value === 'collect'
+                    ? 3
+                    : 2,
                   label: '🔋 Collect',
                   customId: 'manage:chatmode:collect',
                 },
@@ -1728,7 +1824,9 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: (artistryExt?.autonomousEnabled || false) ? 3 : 2,
+                  style: (artistryExt?.autonomousEnabled || false)
+                    ? 3
+                    : 2,
                   label: '🎬 Director',
                   customId: 'manage:module:director',
                 },
@@ -1801,7 +1899,9 @@ export const useDiscordStore = defineStore('discord', () => {
           const artModelLabel = artDriver?.modelLabel ?? 'Model'
           if (artDriver?.workflows) {
             const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
-            const wf = Array.isArray(saved) ? saved.find((w: any) => w.id === artModelId) : undefined
+            const wf = Array.isArray(saved)
+              ? saved.find((w: unknown) => w.id === artModelId)
+              : undefined
             if (wf?.name)
               artModelName = wf.name
           }
@@ -1823,7 +1923,9 @@ export const useDiscordStore = defineStore('discord', () => {
 -------------------------
 **Active Character:** ${activeCardName}
 **Conversation:** ${turns} turns (Timeline: "${timelineName}" | Universe: "${universeId}")
-**Chat Mode:** ${chatMode.value === 'followup' ? 'Follow-up' : chatMode.value.charAt(0).toUpperCase() + chatMode.value.slice(1)}
+**Chat Mode:** ${chatMode.value === 'followup'
+  ? 'Follow-up'
+  : chatMode.value.charAt(0).toUpperCase() + chatMode.value.slice(1)}
 **Discord Voice Mode:** ${voiceMode.value}
 **Discord Voice Call:** ${voiceCall.value}
 
@@ -1850,19 +1952,25 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: voiceMode.value === 'puppet' ? 3 : 2,
+                  style: voiceMode.value === 'puppet'
+                    ? 3
+                    : 2,
                   label: '🔊 Puppet',
                   customId: 'manage:voicemode:puppet',
                 },
                 {
                   type: 2,
-                  style: voiceMode.value === 'voicenote' ? 3 : 2,
+                  style: voiceMode.value === 'voicenote'
+                    ? 3
+                    : 2,
                   label: '📝 Voice Note',
                   customId: 'manage:voicemode:voicenote',
                 },
                 {
                   type: 2,
-                  style: voiceMode.value === 'none' ? 4 : 2,
+                  style: voiceMode.value === 'none'
+                    ? 4
+                    : 2,
                   label: '🔇 Mute',
                   customId: 'manage:voicemode:none',
                 },
@@ -1874,19 +1982,25 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: voiceCall.value === 'gemini' ? 1 : 2,
+                  style: voiceCall.value === 'gemini'
+                    ? 1
+                    : 2,
                   label: '📞 Gemini Live',
                   customId: 'manage:voicecall:gemini',
                 },
                 {
                   type: 2,
-                  style: voiceCall.value === 'classic' ? 1 : 2,
+                  style: voiceCall.value === 'classic'
+                    ? 1
+                    : 2,
                   label: '⚙️ Classic TTS',
                   customId: 'manage:voicecall:classic',
                 },
                 {
                   type: 2,
-                  style: voiceCall.value === 'off' ? 4 : 2,
+                  style: voiceCall.value === 'off'
+                    ? 4
+                    : 2,
                   label: '🛑 Call Off',
                   customId: 'manage:voicecall:off',
                 },
@@ -1898,19 +2012,25 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: chatMode.value === 'followup' ? 3 : 2,
+                  style: chatMode.value === 'followup'
+                    ? 3
+                    : 2,
                   label: '📥 Follow-up',
                   customId: 'manage:chatmode:followup',
                 },
                 {
                   type: 2,
-                  style: chatMode.value === 'steer' ? 3 : 2,
+                  style: chatMode.value === 'steer'
+                    ? 3
+                    : 2,
                   label: '🎯 Steer',
                   customId: 'manage:chatmode:steer',
                 },
                 {
                   type: 2,
-                  style: chatMode.value === 'collect' ? 3 : 2,
+                  style: chatMode.value === 'collect'
+                    ? 3
+                    : 2,
                   label: '🔋 Collect',
                   customId: 'manage:chatmode:collect',
                 },
@@ -1922,7 +2042,9 @@ export const useDiscordStore = defineStore('discord', () => {
               components: [
                 {
                   type: 2,
-                  style: (artistryExt?.autonomousEnabled || false) ? 3 : 2,
+                  style: (artistryExt?.autonomousEnabled || false)
+                    ? 3
+                    : 2,
                   label: '🎬 Director',
                   customId: 'manage:module:director',
                 },
@@ -1969,17 +2091,17 @@ export const useDiscordStore = defineStore('discord', () => {
 
         if (action === 'voicemode' && targetId) {
           if (['puppet', 'voicenote', 'none'].includes(targetId)) {
-            voiceMode.value = targetId as any
+            voiceMode.value = targetId as unknown
           }
         }
         else if (action === 'voicecall' && targetId) {
           if (['gemini', 'classic', 'off'].includes(targetId)) {
-            voiceCall.value = targetId as any
+            voiceCall.value = targetId as unknown
           }
         }
         else if (action === 'chatmode' && targetId) {
           if (['followup', 'steer', 'collect'].includes(targetId)) {
-            chatMode.value = targetId as any
+            chatMode.value = targetId as unknown
           }
         }
         else if (action === 'module' && targetId) {
@@ -2046,7 +2168,7 @@ export const useDiscordStore = defineStore('discord', () => {
         })
 
         // Fire autonomous task with assistant target to force display
-        await artistryAutonomousStore.runArtistTask(prompt, chatSession.messages as any, 'assistant')
+        await artistryAutonomousStore.runArtistTask(prompt, chatSession.messages as unknown, 'assistant')
       }
       else if (payload.commandName === 'journalmoment') {
         const prompt = payload.options.prompt?.toString().trim()
@@ -2085,7 +2207,7 @@ export const useDiscordStore = defineStore('discord', () => {
             content: `📖 **Journal Moment Created!**\n**Title**: ${entry.title}\n> ${entry.content}`,
           })
         }
-        catch (err: any) {
+        catch (err: unknown) {
           console.error('[DiscordStore] Failed to generate journal moment:', err)
           await invokeReplyInteraction?.({
             interactionId: payload.interactionId,
@@ -2103,7 +2225,7 @@ export const useDiscordStore = defineStore('discord', () => {
       }
     }
 
-    const onClassicSpeechCaptured = async (_event: any, payload: { userId: string, username: string, pcmBase64: string }) => {
+    const onClassicSpeechCaptured = async (_event: unknown, payload: { userId: string, username: string, pcmBase64: string }) => {
       // Leadership election: only the Stage window should run transcription.
       // Multiple renderer windows (Stage, Settings, etc.) all receive the IPC broadcast;
       // without this guard we'd get N parallel transcription jobs fighting over the Whisper worker.
@@ -2124,8 +2246,8 @@ export const useDiscordStore = defineStore('discord', () => {
 
       const initLog = `[DiscordStore/Classic] 🎙️ IPC Captured speech from ${payload.username}. Length: ${payload.pcmBase64.length} chars.`
       debug(initLog)
-      if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-        (window as any).electron.ipcRenderer.send('logger:write', 'info', initLog)
+      if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+        (window as unknown).electron.ipcRenderer.send('logger:write', 'info', initLog)
       }
 
       try {
@@ -2166,16 +2288,16 @@ export const useDiscordStore = defineStore('discord', () => {
 
         const procLog = `[DiscordStore/Classic] 🎙️ Processing transcription for ${payload.username} (${wavBlob.size} bytes)...`
         debug(procLog)
-        if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-          (window as any).electron.ipcRenderer.send('logger:write', 'info', procLog)
+        if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+          (window as unknown).electron.ipcRenderer.send('logger:write', 'info', procLog)
         }
 
         const text = await hearingPipeline.transcribeForRecording(wavBlob)
 
         const resultLog = `[Discord Classic STT Verification] User Said: "${text}"`
         debug(resultLog)
-        if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-          (window as any).electron.ipcRenderer.send('logger:write', 'info', resultLog)
+        if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+          (window as unknown).electron.ipcRenderer.send('logger:write', 'info', resultLog)
         }
 
         // Phase 2: Ingest the transcription into the active chat session,
@@ -2192,11 +2314,11 @@ export const useDiscordStore = defineStore('discord', () => {
           })
         }
       }
-      catch (err: any) {
+      catch (err: unknown) {
         const errLog = `[DiscordStore/Classic] Failed to transcribe classic speech: ${err.message}`
         console.error(errLog)
-        if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-          (window as any).electron.ipcRenderer.send('logger:write', 'error', errLog)
+        if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+          (window as unknown).electron.ipcRenderer.send('logger:write', 'error', errLog)
         }
       }
     }
@@ -2207,14 +2329,18 @@ export const useDiscordStore = defineStore('discord', () => {
     ipcRenderer.on(INTERACTION_CHANNEL, onInteraction)
     ipcRenderer.on('discord-classic-speech-captured', onClassicSpeechCaptured)
 
-    const onBeforeSend = async (_message: string, options: any) => {
+    const onBeforeSend = async (_message: string, options: unknown) => {
       // ── VERIFICATION LOGS ──
       // We log the structure to confirm where _discordSource actually lives
       debug('[DiscordStore] onBeforeSend triggered. Context Structure:', {
         hasMessage: !!options?.message,
-        messageKeys: options?.message ? Object.keys(options.message) : [],
+        messageKeys: options?.message
+          ? Object.keys(options.message)
+          : [],
         hasMetadata: !!options?.metadata,
-        metadataKeys: options?.metadata ? Object.keys(options.metadata) : [],
+        metadataKeys: options?.metadata
+          ? Object.keys(options.metadata)
+          : [],
       })
 
       const source = options?.message?._discordSource
@@ -2267,7 +2393,10 @@ export const useDiscordStore = defineStore('discord', () => {
         type: 'image-debug-log',
         summary: `New background detected: ${entry.id} (Type: ${entry.type})`,
       }
-      eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), detectLog]
+      eventLog.value = [
+        ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+        detectLog,
+      ]
 
       // Only route Journal or Selfie images to Discord
       if (entry.type !== 'journal' && entry.type !== 'selfie')
@@ -2284,7 +2413,10 @@ export const useDiscordStore = defineStore('discord', () => {
           type: 'image-debug-log',
           summary: `Routing skipped: Connected=${isConnected.value}, TargetChannel=${targetChannelId}`,
         }
-        eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), failLog]
+        eventLog.value = [
+          ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+          failLog,
+        ]
         return
       }
 
@@ -2299,7 +2431,10 @@ export const useDiscordStore = defineStore('discord', () => {
           type: 'image-debug-log',
           summary: `Routing skipped: This window (${hash}) is not the Stage leader.`,
         }
-        eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), leaderLog]
+        eventLog.value = [
+          ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+          leaderLog,
+        ]
         return
       }
 
@@ -2316,7 +2451,7 @@ export const useDiscordStore = defineStore('discord', () => {
         // Fetch the Director's reasoning to include in the caption (if enabled)
         const artistryStore = useAutonomousArtistryStore()
         const cardStore = useAiriCardStore()
-        const monitorDiscordEnabled = (cardStore.activeCard?.extensions?.airi?.artistry as any)?.autonomousMonitorDiscordEnabled ?? false
+        const monitorDiscordEnabled = (cardStore.activeCard?.extensions?.airi?.artistry as unknown)?.autonomousMonitorDiscordEnabled ?? false
         const recentNote = [...artistryStore.directorNotes].reverse().find(n => n.title === entry.title || n.prompt === entry.prompt)
 
         let caption = `🎨 **New Visual Manifestation: ${entry.title}**`
@@ -2326,14 +2461,17 @@ export const useDiscordStore = defineStore('discord', () => {
 
         await sendImageToDiscord(targetChannelId, base64, caption)
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.error('[DiscordStore] Failed to route image to discord:', err)
         const errLog: DiscordEventLogEntry = {
           timestamp: Date.now(),
           type: 'ERROR',
           summary: `Image routing failed: ${err.message}`,
         }
-        eventLog.value = [...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)), errLog]
+        eventLog.value = [
+          ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),
+          errLog,
+        ]
       }
     })
 

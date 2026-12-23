@@ -1,10 +1,9 @@
 import type { PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
-
 import type { PluginRegistrySnapshot } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
 
 import { usePluginHostInspectorStore } from '@proj-airi/stage-ui/stores/devtools/plugin-host-debug'
-import { describe, expect, it } from 'vitest'
 import { createPinia } from 'pinia'
+import { describe, expect, it } from 'vitest'
 
 import { attachPluginInspectorBridge } from './plugin-inspector-bridge'
 
@@ -26,7 +25,10 @@ function fakePlatform(overrides: Partial<PluginPlatform> = {}) {
       faultKind: null,
       validation: { status: 'ok', reasons: [] },
       sdkStatuses: { providers: 'unfulfilled-SDK' },
-      manifest: { version: '1.2.0', sdkKeys: ['providers'] },
+      manifest: {
+        version: '1.2.0',
+        sdkKeys: ['providers'],
+      },
       path: 'g-slug',
     },
     {
@@ -43,7 +45,7 @@ function fakePlatform(overrides: Partial<PluginPlatform> = {}) {
     },
   ]
 
-  const platform = {
+  const platform: unknown = {
     view: () => records,
     discover: async () => {
       calls.push('discover')
@@ -51,17 +53,23 @@ function fakePlatform(overrides: Partial<PluginPlatform> = {}) {
     },
     enable: async (address: string) => {
       calls.push(`enable:${address}`)
-      records = records.map(record => record.address === address ? { ...record, state: 'enabled' as const } : record)
+      records = records.map(record => record.address === address
+        ? { ...record, state: 'enabled' as const }
+        : record)
     },
     disable: async (address: string) => {
       calls.push(`disable:${address}`)
-      records = records.map(record => record.address === address ? { ...record, state: 'disabled' as const } : record)
+      records = records.map(record => record.address === address
+        ? { ...record, state: 'disabled' as const }
+        : record)
     },
     load: async (address: string) => {
       calls.push(`load:${address}`)
       if (address === 'boom')
         throw new Error('runtime fault')
-      records = records.map(record => record.address === address ? { ...record, state: 'loaded' as const } : record)
+      records = records.map(record => record.address === address
+        ? { ...record, state: 'loaded' as const }
+        : record)
     },
     reload: async (address: string, opts?: { reimport?: boolean }) => {
       calls.push(`reload:${address}:${opts?.reimport ? 'reimport' : 'hot'}`)
@@ -69,8 +77,18 @@ function fakePlatform(overrides: Partial<PluginPlatform> = {}) {
     sessions: () => [],
     transitions: () => [],
     policy: {
-      hydrate: async () => ({ known: ['g'], enabled: [], disabled: [], boot: [] }),
-      snapshot: () => ({ known: ['g'], enabled: ['g'], disabled: [], boot: ['g'] }),
+      hydrate: async () => ({
+        known: ['g'],
+        enabled: [],
+        disabled: [],
+        boot: [],
+      }),
+      snapshot: () => ({
+        known: ['g'],
+        enabled: ['g'],
+        disabled: [],
+        boot: ['g'],
+      }),
       isAllowed: () => true,
       wantsBootLoad: () => false,
       setBoot: async () => {},
@@ -79,9 +97,12 @@ function fakePlatform(overrides: Partial<PluginPlatform> = {}) {
       forget: async () => {},
       categoryDefault: () => true,
     },
-  } as unknown as PluginPlatform
+  }
 
-  return { platform: Object.assign(platform, overrides) as PluginPlatform, calls }
+  return {
+    platform: Object.assign(platform as PluginPlatform, overrides),
+    calls,
+  }
 }
 
 function attach() {
@@ -107,7 +128,11 @@ describe('web plugin inspector bridge (rosetta §16)', () => {
     expect(calls).toContain('discover')
     expect(snapshot.root).toBe('http://localhost:8787/api/plugins')
     const greeter = snapshot.plugins.find(record => record.address === 'g')!
-    expect(greeter).toMatchObject({ version: '1.2.0', sdkKeys: ['providers'], boot: true })
+    expect(greeter).toMatchObject({
+      version: '1.2.0',
+      sdkKeys: ['providers'],
+      boot: true,
+    })
     // First-sight is measured against the pre-boot known set (§7.1): 'g' was
     // known, the bridge record never is.
     expect(greeter.isNew).toBe(false)
@@ -125,12 +150,37 @@ describe('web plugin inspector bridge (rosetta §16)', () => {
     const { platform, calls } = fakePlatform()
     // Add an enabled record whose load faults and one that succeeds.
     ;(platform.view() as Array<Record<string, unknown>>).push(
-      { recordKey: 'r:boom', address: 'boom', name: 'Boom', category: 'user', state: 'enabled', faultKind: null, validation: { status: 'ok', reasons: [] }, sdkStatuses: {}, manifest: null, path: 'boom' },
-      { recordKey: 'r:ok', address: 'ok', name: 'OK', category: 'user', state: 'enabled', faultKind: null, validation: { status: 'ok', reasons: [] }, sdkStatuses: {}, manifest: null, path: 'ok' },
+      {
+        recordKey: 'r:boom',
+        address: 'boom',
+        name: 'Boom',
+        category: 'user',
+        state: 'enabled',
+        faultKind: null,
+        validation: { status: 'ok', reasons: [] },
+        sdkStatuses: {},
+        manifest: null,
+        path: 'boom',
+      },
+      {
+        recordKey: 'r:ok',
+        address: 'ok',
+        name: 'OK',
+        category: 'user',
+        state: 'enabled',
+        faultKind: null,
+        validation: { status: 'ok', reasons: [] },
+        sdkStatuses: {},
+        manifest: null,
+        path: 'ok',
+      },
     )
     const pinia = createPinia()
     const store = usePluginHostInspectorStore(pinia)
-    attachPluginInspectorBridge(platform, { root: 'http://x/api/plugins', knownAtBoot: new Set<string>() }, pinia)
+    attachPluginInspectorBridge(platform, {
+      root: 'http://x/api/plugins',
+      knownAtBoot: new Set<string>(),
+    }, pinia)
     await store.loadEnabled()
     expect(calls).not.toContain('load:b') // bridge category: never asked (§5.4)
     expect(calls).toContain('load:boom')
@@ -154,13 +204,18 @@ describe('web plugin inspector bridge (rosetta §16)', () => {
     })
     const pinia = createPinia()
     const store = usePluginHostInspectorStore(pinia)
-    attachPluginInspectorBridge(platform, { root: 'http://x/api/plugins', knownAtBoot: new Set<string>() }, pinia)
+    attachPluginInspectorBridge(platform, {
+      root: 'http://x/api/plugins',
+      knownAtBoot: new Set<string>(),
+    }, pinia)
     let thrown: Error | undefined
     try {
       await store.setEnabled({ address: 'g', enabled: true })
     }
     catch (error) {
-      thrown = error instanceof Error ? error : new Error(String(error))
+      thrown = error instanceof Error
+        ? error
+        : new Error(String(error))
     }
     expect(thrown?.message ?? '').toMatch(/collided/)
     expect(store.error).toContain('collided')

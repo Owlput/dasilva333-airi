@@ -45,15 +45,28 @@ describe('cdpClient', () => {
     const unsubscribe = client.on('Runtime.exceptionThrown', listener)
 
     const pending = client.send('Runtime.enable')
-    socket.emit('message', { data: JSON.stringify({ method: 'Runtime.exceptionThrown', params: { exceptionDetails: { text: 'boom' } } }) })
-    socket.emit('message', { data: JSON.stringify({ id: 1, result: {} }) })
+    socket.emit('message', {
+      data: JSON.stringify({
+        method: 'Runtime.exceptionThrown',
+        params: {
+          exceptionDetails: { text: 'boom' },
+        },
+      }),
+    })
+    socket.emit('message', {
+      data: JSON.stringify({ id: 1, result: {} }),
+    })
 
     await expect(pending).resolves.toEqual({ id: 1, result: {} })
     expect(listener).toHaveBeenCalledTimes(1)
-    expect(listener).toHaveBeenCalledWith({ exceptionDetails: { text: 'boom' } })
+    expect(listener).toHaveBeenCalledWith({
+      exceptionDetails: { text: 'boom' },
+    })
 
     unsubscribe()
-    socket.emit('message', { data: JSON.stringify({ method: 'Runtime.exceptionThrown', params: {} }) })
+    socket.emit('message', {
+      data: JSON.stringify({ method: 'Runtime.exceptionThrown', params: {} }),
+    })
     expect(listener).toHaveBeenCalledTimes(1)
   })
 })

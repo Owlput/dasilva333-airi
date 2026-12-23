@@ -75,14 +75,14 @@ const props = withDefaults(defineProps<{
 }>(), { visible: true })
 
 const emit = defineEmits<{
-  (event: 'state-change', state: RendererMountReadinessState): void
-  (event: 'first-frame'): void
+  (event: 'stateChange', state: RendererMountReadinessState): void
+  (event: 'firstFrame'): void
   (event: 'disposed'): void
   (event: 'error', failure: ContractFailure): void
-  (event: 'hit-area-change', change: RendererMountHitAreaChange): void
-  (event: 'animation-finished', nonce: OperationNonce): void
-  (event: 'cue-rejected', payload: { nonce: OperationNonce, index: number, kind: CueKind, reason: string }): void
-  (event: 'load-failed', message: string): void
+  (event: 'hitAreaChange', change: RendererMountHitAreaChange): void
+  (event: 'animationFinished', nonce: OperationNonce): void
+  (event: 'cueRejected', payload: { nonce: OperationNonce, index: number, kind: CueKind, reason: string }): void
+  (event: 'loadFailed', message: string): void
 }>()
 
 const { t } = useI18n()
@@ -139,14 +139,22 @@ const mountProps = computed(() => {
   return {
     modelDriverId: props.driverId,
     mountId: id,
-    ...(props.characterId ? { characterId: props.characterId } : {}),
+    ...(props.characterId
+      ? { characterId: props.characterId }
+      : {}),
     purpose: props.purpose,
     surface: props.surface,
     paused: props.paused ?? false,
     visible: props.visible,
-    ...(props.reducedMotion !== undefined ? { reducedMotion: props.reducedMotion } : {}),
-    ...(props.qualityHint ? { qualityHint: props.qualityHint } : {}),
-    ...(props.interactionMode ? { interactionMode: props.interactionMode } : {}),
+    ...(props.reducedMotion !== undefined
+      ? { reducedMotion: props.reducedMotion }
+      : {}),
+    ...(props.qualityHint
+      ? { qualityHint: props.qualityHint }
+      : {}),
+    ...(props.interactionMode
+      ? { interactionMode: props.interactionMode }
+      : {}),
   }
 })
 
@@ -163,7 +171,7 @@ function record(value: ContractFailure): void {
     return
   failure.value = value
   emit('error', value)
-  emit('load-failed', value.message)
+  emit('loadFailed', value.message)
 }
 
 function fail(code: ContractFailureCode, message: string): void {
@@ -175,14 +183,34 @@ function toRawPointer(event: PointerEvent | WheelEvent, phase: RendererPointerPh
   const isWheel = 'deltaX' in event
   return {
     phase,
-    pointerId: 'pointerId' in event ? event.pointerId : 0,
+    pointerId: 'pointerId' in event
+      ? event.pointerId
+      : 0,
     clientX: event.clientX,
     clientY: event.clientY,
-    ...('pointerType' in event && event.pointerType ? { pointerType: event.pointerType } : {}),
+    ...('pointerType' in event && event.pointerType
+      ? { pointerType: event.pointerType }
+      : {}),
     buttons: event.buttons,
-    ...(phase === RendererPointerPhase.DOWN || phase === RendererPointerPhase.UP ? { button: event.button } : {}),
-    ...(isWheel ? { wheel: { deltaX: event.deltaX, deltaY: event.deltaY, deltaZ: event.deltaZ, deltaMode: event.deltaMode } } : {}),
-    modifiers: { alt: event.altKey, ctrl: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey },
+    ...(phase === RendererPointerPhase.DOWN || phase === RendererPointerPhase.UP
+      ? { button: event.button }
+      : {}),
+    ...(isWheel
+      ? {
+          wheel: {
+            deltaX: event.deltaX,
+            deltaY: event.deltaY,
+            deltaZ: event.deltaZ,
+            deltaMode: event.deltaMode,
+          },
+        }
+      : {}),
+    modifiers: {
+      alt: event.altKey,
+      ctrl: event.ctrlKey,
+      meta: event.metaKey,
+      shift: event.shiftKey,
+    },
     timeStamp: event.timeStamp,
   }
 }
@@ -231,12 +259,10 @@ function detachPointerListeners(): void {
 async function start() {
   failure.value = undefined
 
-  // Three asks that share no input, so one round of waiting rather than three.
-  //
-  // Registering the mount (a host round trip), starting the driver's entry (a round trip *and* a module import) and
-  // importing this mount's component (a round trip and the heaviest import in the window: Pixi and the model
-  // runtime) were awaited in sequence, which put every one of them in front of the first frame of a cold window.
-  // The order only matters for reporting, so it is the order the results are checked in below.
+  // Three independent asks share one round of waiting instead of running in sequence:
+  // registering the mount, starting the driver, and importing this mount's component.
+  // Sequential awaits put all three before the first cold-window frame. Order only
+  // affects reporting, so results are checked in the order below.
   const [registered, entry, component] = await Promise.all([
     props.adapter.registerMount({
       driverId: props.driverId,
@@ -294,7 +320,9 @@ async function loadModelIfReady(state: RendererMountReadinessState) {
   // A new model is a new attempt: whatever the previous one reported is no longer the answer.
   failure.value = undefined
   const envelope: CueEnvelopeInput = {
-    cues: [{ kind: CueKind.LOAD, modelId: model.modelId, profileId: model.profileId }],
+    cues: [
+      { kind: CueKind.LOAD, modelId: model.modelId, profileId: model.profileId },
+    ],
     source: CueSource.HOST,
     override: true,
     target: { modelDriverId: props.driverId, surface: props.surface, purpose: props.purpose },
@@ -309,12 +337,12 @@ async function loadModelIfReady(state: RendererMountReadinessState) {
   if (!settled.ok)
     record(settled.error)
   else if (!settled.value.handled)
-    emit('load-failed', `No mount of driver \`${props.driverId}\` handled the load`)
+    emit('loadFailed', `No mount of driver \`${props.driverId}\` handled the load`)
 }
 
 async function onStateChange(state: RendererMountReadinessState) {
   readiness.value = state
-  emit('state-change', state)
+  emit('stateChange', state)
 
   // A refused transition is the host's answer, not a suggestion: report it and stop claiming the new state.
   const id = mountId.value
@@ -330,27 +358,25 @@ async function onStateChange(state: RendererMountReadinessState) {
   await loadModelIfReady(state)
 }
 
-function onMountError(value: ContractFailure) {
-  record(value)
-}
-
 function onHitAreaChange(change: RendererMountHitAreaChange) {
-  emit('hit-area-change', change)
+  emit('hitAreaChange', change)
 }
 
 function onAnimationFinished(nonce: OperationNonce) {
-  emit('animation-finished', nonce)
+  emit('animationFinished', nonce)
 }
 
 function onCueRejected(payload: { nonce: OperationNonce, index: number, kind: CueKind, reason: string }) {
-  emit('cue-rejected', payload)
+  emit('cueRejected', payload)
 }
 
 watch(() => props.model, async () => {
   // A model change on one mount is a `LoadCue`, not a remount: the mount survives it (only a driver change replaces
   // it, §5.6). The readiness walk back to `ready-for-model` is what re-arms the load.
   loadedModelId = undefined
-  await loadModelIfReady(readiness.value === Readiness.MODEL_LOADED ? Readiness.READY_FOR_MODEL : readiness.value)
+  await loadModelIfReady(readiness.value === Readiness.MODEL_LOADED
+    ? Readiness.READY_FOR_MODEL
+    : readiness.value)
 })
 
 onMounted(() => {
@@ -391,10 +417,10 @@ defineExpose({
       ref="mountRef"
       v-bind="mountProps"
       @state-change="onStateChange"
-      @first-frame="emit('first-frame')"
+      @first-frame="emit('firstFrame')"
       @context-change="() => {}"
       @disposed="emit('disposed')"
-      @error="onMountError"
+      @error="record"
       @hit-area-change="onHitAreaChange"
       @animation-finished="onAnimationFinished"
       @cue-rejected="onCueRejected"

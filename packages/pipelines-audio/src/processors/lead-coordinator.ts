@@ -139,9 +139,9 @@ export function createLeadCoordinatorStream(
         let readResult: ReadableStreamReadResult<TextSegment>
 
         if (pendingSentences.length > 0 && getBufferLead) {
-          let timer: any
+          let timer: ReturnType<typeof setTimeout> | undefined
           const timeoutPromise = new Promise<{ timeout: true }>((resolve) => {
-            timer = setTimeout(() => resolve({ timeout: true }), checkIntervalMs)
+            timer = setTimeout(resolve, checkIntervalMs, { timeout: true })
           })
 
           const raceResult = await Promise.race([

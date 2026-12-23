@@ -49,12 +49,10 @@ export const useProvidersStore = defineStore('providers', () => {
     void detectWebGPU().catch(() => {})
   }
 
-  // `createProviderRegistry` converts the definitions from `@proj-airi/provider-online`
-  // and `@proj-airi/provider-local` into the metadata the stores read.
-  //
-  // An app that pulls its provider modules on demand creates this store before any plugin
-  // has arrived, so the catalogue starts empty. The object identity stays fixed — every
-  // selector below is closed over it — and its keys are filled in as plugins land.
+  // `createProviderRegistry` turns provider-package definitions into store metadata.
+  // An app that loads provider modules on demand creates this store before plugins
+  // arrive, so the catalogue starts empty. Its reactive object identity stays fixed
+  // (selectors close over it); plugins fill its keys later.
   const providerMetadata = reactive(createProviderRegistry(t)) as Record<string, ProviderMetadata>
 
   watch(providerCatalogueVersion, () => {
@@ -170,7 +168,9 @@ export const useProvidersStore = defineStore('providers', () => {
 
   // Get models for a specific provider (supports composite instance keys like providerId:instanceId)
   function getModelsForProvider(providerKey: string): ModelInfo[] {
-    const baseId = providerKey.includes(':') ? providerKey.split(':')[0] : providerKey
+    const baseId = providerKey.includes(':')
+      ? providerKey.split(':')[0]
+      : providerKey
     return providerRuntimeState.value[baseId]?.models || []
   }
 
@@ -179,10 +179,14 @@ export const useProvidersStore = defineStore('providers', () => {
    * no model field. The definition owns the choice (quantization, CoreML build).
    */
   function getDefaultModelForProvider(providerKey: string): string | undefined {
-    const baseId = providerKey.includes(':') ? providerKey.split(':')[0] : providerKey
+    const baseId = providerKey.includes(':')
+      ? providerKey.split(':')[0]
+      : providerKey
     const defaults = providerMetadata[baseId]?.defaultOptions?.() as Record<string, unknown> | undefined
     const model = defaults?.model
-    return typeof model === 'string' && model.trim().length > 0 ? model : undefined
+    return typeof model === 'string' && model.trim().length > 0
+      ? model
+      : undefined
   }
 
   // Get all available models across all configured providers
@@ -196,12 +200,14 @@ export const useProvidersStore = defineStore('providers', () => {
 
   // Function to get localized provider metadata (supports composite instance keys like providerId:instanceId)
   function getProviderMetadata(providerKey: string) {
-    const baseId = providerKey.includes(':') ? providerKey.split(':')[0] : providerKey
+    const baseId = providerKey.includes(':')
+      ? providerKey.split(':')[0]
+      : providerKey
     const metadata = providerMetadata[baseId]
 
     if (!metadata) {
       console.warn(`Provider metadata for ${providerKey} not found`)
-      return null as any
+      return null
     }
 
     return {
@@ -249,7 +255,12 @@ export const useProvidersStore = defineStore('providers', () => {
   const allAudioTranscriptionProvidersMetadata = computed(() => {
     return availableProvidersMetadata.value.filter(metadata =>
       metadata.category === 'transcription'
-      || metadata.tasks.some(task => ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'].includes(task.toLowerCase())),
+      || metadata.tasks.some(task => [
+        'speech-to-text',
+        'automatic-speech-recognition',
+        'asr',
+        'stt',
+      ].includes(task.toLowerCase())),
     )
   })
 
@@ -307,7 +318,9 @@ export const useProvidersStore = defineStore('providers', () => {
           const displayName = isMulti
             ? `${baseName} (${inst.label || cleanId})`
             : baseName
-          const valKey = isMulti ? `${metadata.id}:${cleanId}` : metadata.id
+          const valKey = isMulti
+            ? `${metadata.id}:${cleanId}`
+            : metadata.id
           list.push({
             value: valKey,
             providerId: metadata.id,
@@ -352,7 +365,9 @@ export const useProvidersStore = defineStore('providers', () => {
           const displayName = isMulti
             ? `${baseName} (${inst.label || cleanId})`
             : baseName
-          const valKey = isMulti ? `${metadata.id}:${cleanId}` : metadata.id
+          const valKey = isMulti
+            ? `${metadata.id}:${cleanId}`
+            : metadata.id
           list.push({
             value: valKey,
             providerId: metadata.id,
@@ -405,7 +420,12 @@ export const useProvidersStore = defineStore('providers', () => {
   const persistedTranscriptionProvidersMetadata = computed(() => {
     return persistedProvidersMetadata.value.filter(metadata =>
       metadata.category === 'transcription'
-      || metadata.tasks.some(task => ['speech-to-text', 'automatic-speech-recognition', 'asr', 'stt'].includes(task.toLowerCase())),
+      || metadata.tasks.some(task => [
+        'speech-to-text',
+        'automatic-speech-recognition',
+        'asr',
+        'stt',
+      ].includes(task.toLowerCase())),
     )
   })
 

@@ -6,11 +6,10 @@ import { createI18n } from 'vue-i18n'
 
 import { installedDriverLocales } from '../libs/model-drivers/locales'
 
-// NOTICE: only English ships in the boot chunk. Every locale module carries the full
-// subtree set (base/settings/stage/onboarding/tamagotchi/docs), so importing the
-// aggregated `@proj-airi/i18n/locales` eagerly pinned all 10 languages (~290 KB gzip)
-// into the entry. The loaders below are explicit per-locale dynamic imports: a
-// variable path cannot be resolved through the package exports map at build time.
+// NOTICE: only English ships in the boot chunk. Each locale aggregates
+// base/settings/stage/onboarding/tamagotchi/docs; eagerly importing the
+// `@proj-airi/i18n/locales` aggregate pinned all 10 languages (~290 KB gzip)
+// into the entry. Explicit dynamic imports avoid a variable export path.
 const localeLoaders = {
   'en': () => import('@proj-airi/i18n/locales/en'),
   'es': () => import('@proj-airi/i18n/locales/es'),
@@ -50,7 +49,9 @@ const languageRemap: Record<string, string> = {
 function normalizeLocale(language: string | null | undefined): Locale {
   const mapped = language ? languageRemap[language] : undefined
   const candidate = mapped ?? language ?? 'en'
-  return candidate in localeLoaders ? candidate as Locale : 'en'
+  return candidate in localeLoaders
+    ? candidate as Locale
+    : 'en'
 }
 
 export function getLocale(): Locale {
@@ -69,14 +70,10 @@ export const i18n = createI18n({
   messages: bootMessages,
 })
 
-// Drivers ship the records their own UI shows (P3-D23, web twin of desktop's merge): every bundle
-// is already namespaced (`model-drivers.live2d.*`), merging is deep, and untranslated languages
-// fall back through `fallbackLocale` like any other key. The `./locales` entries are message data
-// only by construction, so this adds no renderer code to the boot chunk.
-//
-// NOTICE: it also runs again after every lazy locale load — `setLocaleMessage` REPLACES the tree,
-// so a driver bundle merged once at boot would not survive switching to a language whose module
-// is loaded later (desktop merges after its eager tree for the same reason).
+// Drivers ship locale records for their own UI (P3-D23). Bundles are already
+// namespaced and deep-merged. Re-run after every lazy locale load:
+// `setLocaleMessage` replaces the tree, so a boot-time merge would be lost on
+// a later language switch. The ./locales entries are message data only.
 function mergeDriverLocales() {
   for (const bundle of installedDriverLocales) {
     for (const [locale, driverMessages] of Object.entries(bundle))

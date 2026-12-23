@@ -1,12 +1,33 @@
 import type { VRM } from '@pixiv/three-vrm'
-import type { Object3D } from 'three'
+import type { VRMExpression, VRMExpressionBind } from '@pixiv/three-vrm-core'
+import type { Object3D, Texture } from 'three'
 
-import { CanvasTexture, Line, Raycaster, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three'
-import { ref, shallowRef } from 'vue'
+import type { VRMEmote } from './expression'
+
+import { CanvasTexture, Line, Material, Mesh, Raycaster, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three'
+import { ref, shallowRef, unref } from 'vue'
 
 import * as THREE from 'three'
 
 import { useModelStore } from '../../stores/model-store'
+import { getGltfTextureSource } from './core'
+
+type VRMClothMaterial = Material & {
+  map?: Texture | null
+  shadeMultiplyTexture?: Texture | null
+}
+
+function getMaterialTexture(material: Material | null | undefined): Texture | null {
+  const clothMaterial = material as VRMClothMaterial | null | undefined
+  return clothMaterial?.map ?? clothMaterial?.shadeMultiplyTexture ?? null
+}
+
+function getBindMaterial(bind: VRMExpressionBind): Material | null {
+  if (!('material' in bind))
+    return null
+  const material = bind.material
+  return material instanceof Material ? material : null
+}
 
 /**
  * useVRMClothInteraction
@@ -28,7 +49,7 @@ export function useVRMClothInteraction() {
   // Interaction State
   const modelStore = useModelStore()
   const activePuffs: Sprite[] = []
-  const clothMeshCache = shallowRef<Object3D[]>([])
+  const clothMeshCache = shallowRef<Mesh[]>([])
   const boneCache = shallowRef<Object3D[]>([])
 
   // Persistent Rest-Position Memory (Stops Drift)
@@ -74,7 +95,7 @@ export function useVRMClothInteraction() {
 
   // Wardrobe Manifest: TextureIndex -> { expression, sisters[] }
   // This is the precomputed "Rosetta Stone" built at load time.
-  const wardrobeManifest = new Map<number, { active: any, siblings: any[] }>()
+  const wardrobeManifest = new Map<number, { active: VRMExpression | null, siblings: VRMExpression[] }>()
 
   function resolveNodes(vrm: VRM) {
     if (!vrm)
@@ -90,10 +111,10 @@ export function useVRMClothInteraction() {
       nodes.hasBoundary = true
 
       // [PERFORMANCE-RESTORATION] Only cache primary renderable meshes
-      const meshes: Object3D[] = []
+      const meshes: Mesh[] = []
       const bones: Object3D[] = []
       vrm.scene.traverse((obj) => {
-        if ((obj.type === 'Mesh' || obj.type === 'SkinnedMesh') && obj.visible) {
+        if (obj instanceof Mesh && obj.visible) {
           const name = obj.name.toLowerCase()
           const isOutline = name.includes('outline')
           const isInternal = name.includes('collider') || name.includes('proxy')
@@ -111,16 +132,16 @@ export function useVRMClothInteraction() {
 
       // [WIRED-PRECOMPUTATION] Build the Wardrobe Manifest once
       // This eliminates the 10s "discovery" period on first click.
-      if (vrm.expressionManager && modelStore.activeVrmParser) {
+      const parser = modelStore.activeVrmParser
+      if (vrm.expressionManager && parser) {
         const start = performance.now()
-        vrm.expressionManager.expressions.forEach((expr: any) => {
-          const binds = expr.binds || expr._binds || []
-          binds.forEach((b: any) => {
-            if (!b.material)
+        vrm.expressionManager.expressions.forEach((expr) => {
+          expr.binds.forEach((bind) => {
+            const material = getBindMaterial(bind)
+            if (!material)
               return
-            const tex = b.material.map || b.material.shadeMultiplyTexture
-            const assoc = modelStore.activeVrmParser.associations.get(tex)
-            const hitTexIndex = (assoc && assoc.textures !== undefined) ? modelStore.activeVrmParser.json.textures[assoc.textures]?.source : null
+            const tex = getMaterialTexture(material)
+            const hitTexIndex = getGltfTextureSource(parser, tex)
 
             if (hitTexIndex !== null) {
               if (!wardrobeManifest.has(hitTexIndex)) {
@@ -131,7 +152,7 @@ export function useVRMClothInteraction() {
             }
           })
         })
-        console.log(`[WIRED] Wardrobe Manifest Precomputed in ${(performance.now() - start).toFixed(2)}ms. Mapped ${wardrobeManifest.size} texture slots.`)
+        console.info(`[WIRED] Wardrobe Manifest Precomputed in ${(performance.now() - start).toFixed(2)}ms. Mapped ${wardrobeManifest.size} texture slots.`)
       }
     }
   }
@@ -163,7 +184,7 @@ export function useVRMClothInteraction() {
     event: { x: number, y: number, isCtrlPressed?: boolean, isDoubleClick?: boolean },
     camera: THREE.Camera,
     vrm: VRM,
-    vrmEmote?: any, // Accept managed emote service
+    vrmEmote?: VRMEmote,
   ) {
     if (!vrm || modelStore.interactionMode !== 'tactile')
       return
@@ -182,10 +203,13 @@ export function useVRMClothInteraction() {
     const candidates: { mesh: THREE.Mesh, distance: number }[] = []
     const sphere = new THREE.Sphere()
 
-    visibleMeshes.forEach((obj: any) => {
+    visibleMeshes.forEach((obj) => {
       if (!obj.geometry.boundingSphere)
         obj.geometry.computeBoundingSphere()
-      sphere.copy(obj.geometry.boundingSphere).applyMatrix4(obj.matrixWorld)
+      const boundingSphere = obj.geometry.boundingSphere
+      if (!boundingSphere)
+        return
+      sphere.copy(boundingSphere).applyMatrix4(obj.matrixWorld)
 
       if (raycaster.ray.intersectsSphere(sphere)) {
         const dist = raycaster.ray.origin.distanceTo(sphere.center)
@@ -200,10 +224,13 @@ export function useVRMClothInteraction() {
     if (intersects.length === 0 && event.isCtrlPressed) {
       const hiddenMeshes = clothMeshCache.value.filter(m => !m.visible)
       const hiddenCandidates: { mesh: THREE.Mesh, distance: number }[] = []
-      hiddenMeshes.forEach((obj: any) => {
+      hiddenMeshes.forEach((obj) => {
         if (!obj.geometry.boundingSphere)
           obj.geometry.computeBoundingSphere()
-        sphere.copy(obj.geometry.boundingSphere).applyMatrix4(obj.matrixWorld)
+        const boundingSphere = obj.geometry.boundingSphere
+        if (!boundingSphere)
+          return
+        sphere.copy(boundingSphere).applyMatrix4(obj.matrixWorld)
 
         if (raycaster.ray.intersectsSphere(sphere)) {
           const dist = raycaster.ray.origin.distanceTo(sphere.center)
@@ -219,7 +246,9 @@ export function useVRMClothInteraction() {
 
       // MUX: Ctrl+Click (Visibility Toggle)
       if (event.isCtrlPressed) {
-        window.dispatchEvent(new CustomEvent('vrm-node-visibility-toggle', { detail: { uuid: hit.object.uuid, node: hit.object } }))
+        window.dispatchEvent(new CustomEvent('vrm-node-visibility-toggle', {
+          detail: { uuid: hit.object.uuid, node: hit.object },
+        }))
         return // Abort drag and emotions
       }
 
@@ -259,9 +288,7 @@ export function useVRMClothInteraction() {
 
         const boneName = bone.name.toLowerCase()
         if (boneName.includes('bust') || boneName.includes('chest') || (boneName.includes('upper') && boneName.includes('leg'))) {
-          if (vrmEmote?.setEmotionWithResetAfter) {
-            vrmEmote.setEmotionWithResetAfter('happy', 2000, 1.0)
-          }
+          vrmEmote?.setEmotionWithResetAfter('happy', 2000, 1.0)
         }
 
         spawnPuff(intersectionPoint, vrm.scene)
@@ -270,35 +297,46 @@ export function useVRMClothInteraction() {
   }
 
   function triggerDiscovery(vrm: VRM, hitObject: Object3D) {
-    const material = (hitObject as any).material
-    const mat = Array.isArray(material) ? material[0] : material
+    if (!(hitObject instanceof Mesh))
+      return
 
-    if (vrm.expressionManager && modelStore.activeVrmParser) {
+    const material = hitObject.material
+    const mat = Array.isArray(material)
+      ? material[0]
+      : material
+
+    const parser = modelStore.activeVrmParser
+    if (vrm.expressionManager && parser) {
       const normalizeRaw = (name: string) => name.replace(/^VRMExpression_/, '')
       const formatName = (name: string) => normalizeRaw(name).split('_').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ')
 
-      const tex = mat?.map || mat?.shadeMultiplyTexture
-      const assoc = modelStore.activeVrmParser.associations.get(tex)
-      const hitTexIndex = (assoc && assoc.textures !== undefined) ? modelStore.activeVrmParser.json.textures[assoc.textures]?.source : null
+      const tex = getMaterialTexture(mat)
+      const hitTexIndex = getGltfTextureSource(parser, tex)
 
       if (hitTexIndex !== null && wardrobeManifest.has(hitTexIndex)) {
         const entry = wardrobeManifest.get(hitTexIndex)!
-        const activeOutfit = entry.siblings.find((s: any) => s.weight > 0.5)
+        const activeOutfit = entry.siblings.find(s => s.weight > 0.5)
 
         // Build siblings as { display, raw } pairs for the UI
         const seen = new Set<string>()
         const siblingPairs = entry.siblings
-          .filter((s: any) => {
+          .filter((s) => {
             if (seen.has(s.name))
               return false
             seen.add(s.name)
             return true
           })
-          .map((s: any) => ({ display: formatName(s.name), raw: normalizeRaw(s.name) }))
+          .map(s => ({
+            display: formatName(s.name),
+            raw: normalizeRaw(s.name),
+          }))
 
         // Determine the active outfit pair
         const activePair = activeOutfit
-          ? { display: formatName(activeOutfit.name), raw: normalizeRaw(activeOutfit.name) }
+          ? {
+              display: formatName(activeOutfit.name),
+              raw: normalizeRaw(activeOutfit.name),
+            }
           : (siblingPairs[0] || { display: 'Unknown', raw: '' })
 
         const restSiblings = siblingPairs.filter(p => p.raw !== activePair.raw)
@@ -348,7 +386,7 @@ export function useVRMClothInteraction() {
   /**
    * Main update loop for physics and emotional sync
    */
-  function update(vrm: VRM, delta: number, vrmEmote?: any) {
+  function update(vrm: VRM, delta: number, vrmEmote?: VRMEmote) {
     if (!vrm)
       return
 
@@ -392,17 +430,17 @@ export function useVRMClothInteraction() {
     }
 
     // Emotional Coupling (Default reactive behavior for tugging)
-    // Leveraging the global emote system to ensure character-specific mappings and compound reactions.
+    // Using the global emote system preserves character-specific mappings and compound reactions.
     if (vrmEmote && currentTension.value > 0) {
       const tension = currentTension.value
-      if (vrmEmote.currentEmotion !== 'angry') {
+      if (unref(vrmEmote.currentEmotion) !== 'angry') {
         vrmEmote.setEmotion('angry', tension)
       }
       else {
         vrmEmote.updateIntensity(tension)
       }
     }
-    else if (vrmEmote && currentTension.value === 0 && vrmEmote.currentEmotion === 'angry') {
+    else if (vrmEmote && currentTension.value === 0 && unref(vrmEmote.currentEmotion) === 'angry') {
       // Return to neutral when tension is fully released
       vrmEmote.setEmotion('neutral')
     }

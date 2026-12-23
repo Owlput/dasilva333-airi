@@ -25,14 +25,16 @@ export function formatChatError(
   let technicalDetail = ''
 
   if (error && typeof error === 'object') {
-    const errObj = error as Record<string, any>
+    const errObj = error as Record<string, unknown>
     errorMessage = errObj.message || 'An object error occurred.'
 
     // Handle XSAIError or similar with response/data info
     try {
-      const detail = errObj.response || errObj.data || errObj.body || (errObj.cause as any)?.response
+      const detail = errObj.response || errObj.data || errObj.body || (errObj.cause as unknown)?.response
       if (detail) {
-        technicalDetail = typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2)
+        technicalDetail = typeof detail === 'string'
+          ? detail
+          : JSON.stringify(detail, null, 2)
       }
 
       // Best effort: if message itself contains JSON (common in 429s), extract it

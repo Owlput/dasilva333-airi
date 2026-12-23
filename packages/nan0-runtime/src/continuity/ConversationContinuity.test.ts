@@ -286,7 +286,9 @@ describe('conversation continuity', () => {
       source: 'discord',
       actorId: 'visitor-42',
       displayName: 'Visitor',
-      metadata: { sourceIdentity: { source: 'discord', actorId: 'visitor-42' } },
+      metadata: {
+        sourceIdentity: { source: 'discord', actorId: 'visitor-42' },
+      },
     }))
     const thread = kernel.getContinuityThreads()[0]
 

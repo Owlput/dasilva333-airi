@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { Live2dCapabilities } from '../../interpreter'
+import type { DslMotionGroup } from '@proj-airi/live2d-runtime'
+
+import type { GimmickReaction, Live2dCapabilities } from '../../interpreter'
 
 import { useIntervalFn } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
@@ -7,8 +9,26 @@ import { computed, ref, watch } from 'vue'
 import { useLive2dTranslator } from '../../composables/use-live2d-translator'
 import { introspectCapabilities } from '../../interpreter'
 
+interface Live2dModelDslState {
+  active: boolean
+  varFloats: Record<string, number>
+  pendingChoices: unknown
+  intimacyRaw: number
+  intimacyDisplay: number
+}
+
+interface Live2dModelExposed {
+  getDslState?: () => Live2dModelDslState | null
+  getCapturedDslGroups?: () => DslMotionGroup[]
+  getRawSettings?: () => unknown
+  dispatchDsl?: (command: string) => unknown
+  selectDslChoice?: (index: number) => unknown
+  setVarFloat?: (name: string, value: number) => void
+  setParamValue?: (id: string, value: number) => void
+}
+
 interface Props {
-  model?: any
+  model?: Live2dModelExposed
   modelId?: string
   modelTitle?: string
   modelFormat?: string
@@ -26,10 +46,10 @@ const modelIdRef = computed(() => props.modelId || 'model')
 const { languageMode, isTranslating, resolve, translateMissing } = useLive2dTranslator(modelIdRef)
 
 const activeCostume = ref<string>('Default')
-const dslState = ref<any>(null)
+const dslState = ref<Live2dModelDslState | null>(null)
 const localSliderValues = ref<Record<string, number>>({})
 const toastMessage = ref<{ title: string, body: string } | null>(null)
-let toastTimer: any = null
+let toastTimer: ReturnType<typeof setTimeout> | null = null
 
 function showToast(title: string, body: string) {
   if (toastTimer)
@@ -76,7 +96,9 @@ function handleCostumeSelect(costumeFile: string) {
 }
 
 function handleSwitchToggle(varName: string, currentVal: number) {
-  const nextVal = currentVal > 0 ? 0 : 1
+  const nextVal = currentVal > 0
+    ? 0
+    : 1
   if (props.model?.setVarFloat) {
     props.model.setVarFloat(varName, nextVal)
   }
@@ -100,7 +122,7 @@ function handleChoiceSelect(idx: number, optText: string, nextMtn?: string) {
   showToast('Choice Selected', `Dispatched option: "${optText}"`)
 }
 
-function handleReactionTrigger(reaction: any) {
+function handleReactionTrigger(reaction: GimmickReaction) {
   if (props.model?.dispatchDsl) {
     props.model.dispatchDsl(reaction.group)
   }

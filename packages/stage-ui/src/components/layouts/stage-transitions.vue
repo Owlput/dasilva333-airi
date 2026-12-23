@@ -5,11 +5,10 @@ import { storeToRefs } from 'pinia'
 import { useChromaticColors } from '../../composables/use-chromatic-colors'
 import { useSettingsGeneral } from '../../stores/settings/general'
 
-// Everything the app shell used to thread into `<RouterView>`: the chromatic palette and the
-// two motion preferences. `StageTransitionGroup` is generic motion — it plays whatever it is
-// handed — so the wrapper is where an AIRI theme decides *what* and *whether* it plays. The
-// shell keeps only structural props (z-index); the transitions package stays free of settings
-// and Pinia.
+// The chromatic palette and motion preferences used to live in the app shell's
+// `<RouterView>`. `StageTransitionGroup` is generic motion; this wrapper supplies AIRI's
+// theme-specific what/whether choice. The shell keeps only z-index, so the transitions
+// package stays free of settings and Pinia.
 defineOptions({ inheritAttrs: false })
 
 const { primaryColor, secondaryColor, tertiaryColor, colors } = useChromaticColors()

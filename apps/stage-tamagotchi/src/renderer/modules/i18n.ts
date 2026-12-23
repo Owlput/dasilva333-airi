@@ -42,10 +42,10 @@ export const i18n = createI18n({
   messages,
 })
 
-// Drivers ship the records their own UI shows (P3-D23). They are merged after the instance exists rather than spread
-// into `messages` above, because a driver's bundle is one message tree per language, already namespaced
-// (`model-drivers.live2d.*`); merging is deep, so two drivers never collide and a missing language falls back through
-// `fallbackLocale` like any other untranslated key.
+// Drivers ship locale records for their own UI (P3-D23). Merge them after the
+// instance exists: each bundle is namespaced (e.g. `model-drivers.live2d.*`),
+// and deep merging keeps drivers from colliding. Missing languages still fall
+// back through `fallbackLocale`.
 for (const bundle of installedDriverLocales) {
   for (const [locale, driverMessages] of Object.entries(bundle))
     i18n.global.mergeLocaleMessage(locale, driverMessages)

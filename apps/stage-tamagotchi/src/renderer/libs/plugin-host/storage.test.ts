@@ -29,7 +29,7 @@ function createProviderDestination() {
     removeProvidersByOwner: registry.removeByOwner,
     ownerOf: registry.ownerOf,
     collisions: registry.collisions,
-  }) as unknown as InferenceHost
+  }) as InferenceHost
   return {
     registry,
     providersHook: createProvidersSdkHook(host, silent),

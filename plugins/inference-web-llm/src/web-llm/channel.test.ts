@@ -15,9 +15,16 @@ if (typeof window === 'undefined')
 const mockActivate = vi.fn(async (options?: any) => {
   options?.onProgress?.({ phase: 'download', percent: 50, message: 'Downloading...' })
   options?.onProgress?.({ phase: 'download', percent: 100, message: 'Loaded' })
-  if (options?.model === 'missing')
-    return { ok: false, error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' } }
-  return { ok: true, value: { model: options?.model } }
+  if (options?.model === 'missing') {
+    return {
+      ok: false,
+      error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' },
+    }
+  }
+  return {
+    ok: true,
+    value: { model: options?.model },
+  }
 })
 const mockTerminate = vi.fn()
 
@@ -125,7 +132,10 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
 
     expect(mockActivate).toHaveBeenCalledWith(expect.objectContaining({ model: 'test-qwen' }))
     expect(progressLogs).toEqual([50, 100])
-    expect(activated).toEqual({ ok: true, value: { model: 'test-qwen' } })
+    expect(activated).toEqual({
+      ok: true,
+      value: { model: 'test-qwen' },
+    })
     expect(leader.state).toBe('ready')
     expect(leader.loaded).toEqual({ model: 'test-qwen', custom: false })
 
@@ -159,7 +169,10 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
 
     expect(mockActivate).toHaveBeenCalledWith(expect.objectContaining({ model: 'qwen-proxy' }))
     expect(clientProgress).toEqual([50, 100])
-    expect(activated).toEqual({ ok: true, value: { model: 'qwen-proxy' } })
+    expect(activated).toEqual({
+      ok: true,
+      value: { model: 'qwen-proxy' },
+    })
     expect(client.state).toBe('ready')
     expect(client.loaded).toEqual({ model: 'qwen-proxy', custom: false })
 
@@ -169,7 +182,10 @@ describe('singleOwnerWebLlmProvider (Leader / Client coordination)', () => {
     // 5. The leader's failure code survives the channel rather than being
     //    re-classified by message on the client side.
     const refused = await client.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID, model: 'missing' })
-    expect(refused).toEqual({ ok: false, error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' } })
+    expect(refused).toEqual({
+      ok: false,
+      error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' },
+    })
 
     client.terminate()
     leader.terminate()

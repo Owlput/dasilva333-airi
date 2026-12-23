@@ -39,14 +39,16 @@ async function searchWorker() {
 }
 
 const indexStorage = createStorage({
-  driver: typeof indexedDB !== 'undefined' ? indexedDbDriver({ base: 'airi-search-index' }) : memoryDriver(),
+  driver: typeof indexedDB !== 'undefined'
+    ? indexedDbDriver({ base: 'airi-search-index' })
+    : memoryDriver(),
 })
 
 export interface LayeredSearchResult extends HybridSearchResult {
   subject?: string
   predicate?: string
   object?: string
-  dateInfo?: any
+  dateInfo?: unknown
   claimId?: string
   entityId?: string
   evidence?: string[]
@@ -65,8 +67,15 @@ export interface LayeredSearchOptions {
   signal?: AbortSignal
   systemOneStore?: {
     configured: boolean
-    runTriage: (q: string, options?: { signal?: AbortSignal }) => Promise<any>
-    runRerank: (q: string, candidates: Array<{ id: string, text: string, score?: number }>, options?: { signal?: AbortSignal }) => Promise<any>
+    runTriage: (q: string, options?: { signal?: AbortSignal }) => Promise<TriageDecision>
+    runRerank: (
+      q: string,
+      candidates: Array<{ id: string, text: string, score?: number }>,
+      options?: { signal?: AbortSignal },
+    ) => Promise<{
+      rankedCandidates: Array<{ id: string, score?: number, finalScore?: number }>
+      latencyMs?: number
+    }>
   }
 }
 
@@ -133,7 +142,7 @@ export const layeredMemory = {
     isPersisting = true
     try {
       const snapshot = await (await searchWorker()).persist()
-      await indexStorage.setItem('snapshot', snapshot as any)
+      await indexStorage.setItem('snapshot', snapshot)
       lastPersistAt = Date.now()
     }
     finally {
@@ -211,13 +220,23 @@ export const layeredMemory = {
 
     const isDetective = triage.choice === 'c3_detective' || triage.category === 3
 
-    const workerLimit = isMultiHop ? Math.max(limit, 25) : (isDetective ? Math.max(limit, 20) : limit)
-    const returnLimit = (isMultiHop || isTemporal) ? Math.max(limit, 6) : limit
+    const workerLimit = isMultiHop
+      ? Math.max(limit, 25)
+      : (isDetective
+          ? Math.max(limit, 20)
+          : limit)
+    const returnLimit = (isMultiHop || isTemporal)
+      ? Math.max(limit, 6)
+      : limit
 
     const categoryScorerConfig = {
       ...defaultScorerConfig,
-      weightVector: isLiteral ? 0.50 : (isMultiHop ? 0.65 : defaultScorerConfig.weightVector),
-      weightKeyword: isLiteral ? 0.50 : (isMultiHop ? 0.35 : defaultScorerConfig.weightKeyword),
+      weightVector: isLiteral
+        ? 0.50
+        : (isMultiHop ? 0.65 : defaultScorerConfig.weightVector),
+      weightKeyword: isLiteral
+        ? 0.50
+        : (isMultiHop ? 0.35 : defaultScorerConfig.weightKeyword),
       temporalWeight: isTemporal ? 0.35 : defaultScorerConfig.temporalWeight,
     }
 
@@ -295,7 +314,9 @@ export const layeredMemory = {
 
       // C. Format into LayeredSearchResults
       for (const c of matchedClaims.values()) {
-        const dateStr = c.dateInfo?.formatted_label ? ` (${c.dateInfo.formatted_label})` : ''
+        const dateStr = c.dateInfo?.formatted_label
+          ? ` (${c.dateInfo.formatted_label})`
+          : ''
         const content = `[Knowledge Graph] ${c.subject} ${c.predicate} ${c.object}${dateStr}`
         kgHits.push({
           id: `claim:${c.claimId}`,
@@ -352,16 +373,28 @@ export const layeredMemory = {
             subAnalysis.expandedQuery,
             workerLimit,
             characterId,
-            subAnalysis.temporalHooks.length > 0 ? subAnalysis.temporalHooks : analysis.temporalHooks,
+            subAnalysis.temporalHooks.length > 0
+              ? subAnalysis.temporalHooks
+              : analysis.temporalHooks,
             options?.signal,
             primaryVector,
           )
-          return { sq, subAnalysis, res, isPrimary: false }
+          return {
+            sq,
+            subAnalysis,
+            res,
+            isPrimary: false,
+          }
         }),
       )
 
       const subResults = [
-        { sq: subQueries[0], subAnalysis: analysis, res: primaryRes, isPrimary: true },
+        {
+          sq: subQueries[0],
+          subAnalysis: analysis,
+          res: primaryRes,
+          isPrimary: true,
+        },
         ...secondaryResults,
       ]
 
@@ -387,7 +420,9 @@ export const layeredMemory = {
           sub.res.vectorHits,
           sub.res.keywordHits,
           categoryScorerConfig,
-          sub.subAnalysis.temporalHooks.length > 0 ? sub.subAnalysis.temporalHooks : analysis.temporalHooks,
+          sub.subAnalysis.temporalHooks.length > 0
+            ? sub.subAnalysis.temporalHooks
+            : analysis.temporalHooks,
         )
         return { ...sub, hits }
       })
@@ -399,7 +434,9 @@ export const layeredMemory = {
       const reservedIds = new Set<string>()
 
       // 1. Quota reservation: reserve top 1-2 hits from each sub-query to guarantee both clue halves
-      const quotaPerSub = isMultiHop || isTemporal ? 2 : 1
+      const quotaPerSub = isMultiHop || isTemporal
+        ? 2
+        : 1
       for (const sub of perSubScored) {
         let reservedCount = 0
         for (const h of sub.hits) {
@@ -409,7 +446,9 @@ export const layeredMemory = {
             reservedIds.add(h.id)
             const taggedHit: LayeredSearchResult = {
               ...h,
-              subGoal: sub.sq !== query ? sub.sq : undefined,
+              subGoal: sub.sq !== query
+                ? sub.sq
+                : undefined,
               triage,
             }
             reservedHits.push(taggedHit)
@@ -428,7 +467,9 @@ export const layeredMemory = {
           if (!bestHitMap.has(h.id) || (bestHitMap.get(h.id)!.score < h.score)) {
             bestHitMap.set(h.id, {
               ...h,
-              subGoal: sub.sq !== query ? sub.sq : undefined,
+              subGoal: sub.sq !== query
+                ? sub.sq
+                : undefined,
               triage,
             })
           }
@@ -451,7 +492,10 @@ export const layeredMemory = {
         }
       }
 
-      scoredWorkerHits = [...reservedHits, ...fusedRemaining]
+      scoredWorkerHits = [
+        ...reservedHits,
+        ...fusedRemaining,
+      ]
     }
     else {
       // Standard Single-Pass Retrieval
@@ -463,7 +507,7 @@ export const layeredMemory = {
         analysis.temporalHooks,
         options?.signal,
       )
-      const documents = rawResults.documents.map((document: SearchDocumentMeta & { kind: string }) => ({
+      const documents: SearchDocumentMeta[] = rawResults.documents.map(document => ({
         ...document,
         kind: resolveMemoryLayer(document.kind),
       }))
@@ -526,10 +570,15 @@ export const layeredMemory = {
           'System-1 rerank',
         )
         if (rerankRes.rankedCandidates && rerankRes.rankedCandidates.length > 0) {
-          const scoreMap = new Map<string, number>(rerankRes.rankedCandidates.map((r: any) => [r.id, Number(r.finalScore ?? r.score ?? 0)]))
+          const scoreMap = new Map<string, number>(rerankRes.rankedCandidates.map(r => [
+            r.id,
+            Number(r.finalScore ?? r.score ?? 0),
+          ]))
           finalHits = mergedHits.map(h => ({
             ...h,
-            score: scoreMap.has(h.id) ? (scoreMap.get(h.id) ?? h.score) : h.score,
+            score: scoreMap.has(h.id)
+              ? (scoreMap.get(h.id) ?? h.score)
+              : h.score,
           })).sort((a, b) => b.score - a.score)
         }
       }
@@ -543,7 +592,7 @@ export const layeredMemory = {
     return finalHits.slice(0, returnLimit)
   },
 
-  async indexDocuments(documents: any[]) {
+  async indexDocuments(documents: unknown[]) {
     if (isIndexing)
       return
     isIndexing = true
@@ -581,8 +630,12 @@ export function formatEvidenceContextBlock(
 
   const lines = eligible.map((r, i) => {
     const kindTag = r.kind.toUpperCase()
-    const dateStr = r.timestamp ? ` [${new Date(r.timestamp).toISOString().split('T')[0]}]` : ''
-    const scoreStr = options?.includeScore ? ` (score: ${r.score.toFixed(2)})` : ''
+    const dateStr = r.timestamp
+      ? ` [${new Date(r.timestamp).toISOString().split('T')[0]}]`
+      : ''
+    const scoreStr = options?.includeScore
+      ? ` (score: ${r.score.toFixed(2)})`
+      : ''
     return `${i + 1}. [${kindTag}]${dateStr}${scoreStr}: ${r.content}`
   })
 

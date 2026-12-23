@@ -27,8 +27,12 @@ const openRouterFields = {
 } satisfies ProviderFormFields<OpenRouterSpeechConfig>
 
 function resolveBaseUrl(config: OpenRouterSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
-  return raw.endsWith('/') ? raw : `${raw}/`
+  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
+  return raw.endsWith('/')
+    ? raw
+    : `${raw}/`
 }
 
 async function readAudioChunks(response: Response): Promise<string[]> {
@@ -84,7 +88,9 @@ export const providerOpenRouterAudioSpeech = defineProvider<OpenRouterSpeechConf
   fields: openRouterFields,
 
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     const baseUrl = resolveBaseUrl(config)
 
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
@@ -170,33 +176,45 @@ export const providerOpenRouterAudioSpeech = defineProvider<OpenRouterSpeechConf
 
   validationRequiredWhen: config => !!config.apiKey?.trim(),
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'openrouter-audio-speech:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: (config) => {
-        const resolved = config as OpenRouterSpeechConfig
-        const errors: Array<{ error: unknown }> = []
+    validateConfig: [
+      ({ t }) => ({
+        id: 'openrouter-audio-speech:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: (config) => {
+          const resolved = config as OpenRouterSpeechConfig
+          const errors: Array<{ error: unknown }> = []
 
-        if (typeof resolved.apiKey !== 'string' || !resolved.apiKey.trim())
-          errors.push({ error: new Error('API Key is required.') })
+          if (typeof resolved.apiKey !== 'string' || !resolved.apiKey.trim()) {
+            errors.push({
+              error: new Error('API Key is required.'),
+            })
+          }
 
-        try {
-          const parsed = new URL(resolveBaseUrl(resolved))
-          if (!parsed.host)
-            errors.push({ error: new Error('Base URL is not absolute. Check your input.') })
-        }
-        catch {
-          errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
-        }
+          try {
+            const parsed = new URL(resolveBaseUrl(resolved))
+            if (!parsed.host) {
+              errors.push({
+                error: new Error('Base URL is not absolute. Check your input.'),
+              })
+            }
+          }
+          catch {
+            errors.push({
+              error: new Error('Base URL is invalid. It must be an absolute URL.'),
+            })
+          }
 
-        return {
-          errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
-          reasonKey: '',
-          valid: errors.length === 0,
-        }
-      },
-    })],
+          return {
+            errors,
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
+            reasonKey: '',
+            valid: errors.length === 0,
+          }
+        },
+      }),
+    ],
   },
   capabilities: {
     speech: {

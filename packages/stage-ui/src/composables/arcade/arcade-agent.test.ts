@@ -97,7 +97,12 @@ describe('useArcadeAgent', () => {
       spoken_commentary: 'Building now!',
       emotion: 'excited',
       actions: [
-        { type: 'click', x: 250, y: 350, label: 'Tool' },
+        {
+          type: 'click',
+          x: 250,
+          y: 350,
+          label: 'Tool',
+        },
         { type: 'key_press', key: 'Space', label: 'Pause' },
       ],
     }
@@ -194,7 +199,7 @@ describe('useArcadeAgent', () => {
       quadraticCurveTo: vi.fn(),
       closePath: vi.fn(),
       setLineDash: vi.fn(),
-    } as unknown as CanvasRenderingContext2D
+    } as CanvasRenderingContext2D
 
     drawCoordinateGrid(mockCtx, 1000, 1000)
     expect(mockCtx.save).toHaveBeenCalled()
@@ -212,8 +217,21 @@ describe('useArcadeAgent', () => {
 
   it('normalizes drag actions with alternative property naming', () => {
     const rawActions = [
-      { type: 'drag', startX: 250, startY: 545, endX: 560, endY: 545, label: 'Pave Road' },
-      { type: 'drag', from_x: 100, from_y: 200, to_x: 300, to_y: 400 },
+      {
+        type: 'drag',
+        startX: 250,
+        startY: 545,
+        endX: 560,
+        endY: 545,
+        label: 'Pave Road',
+      },
+      {
+        type: 'drag',
+        from_x: 100,
+        from_y: 200,
+        to_x: 300,
+        to_y: 400,
+      },
       { type: 'click', normX: 88, normY: 230 },
     ]
 
@@ -260,7 +278,14 @@ describe('useArcadeAgent', () => {
       plan: 'Drag test plan',
       spoken_commentary: 'Testing drag',
       actions: [
-        { type: 'drag', fromX: 250, fromY: 545, toX: 560, toY: 545, label: 'Drag Road' },
+        {
+          type: 'drag',
+          fromX: 250,
+          fromY: 545,
+          toX: 560,
+          toY: 545,
+          label: 'Drag Road',
+        },
       ],
     }
 
@@ -330,7 +355,9 @@ describe('useArcadeAgent', () => {
           spoken_commentary: `Executing turn ${turnNum}`,
           emotion: 'focused',
           plan: `Plan for turn ${turnNum}`,
-          actions: [{ type: 'click', x: 100 * turnNum, y: 200 * turnNum }],
+          actions: [
+            { type: 'click', x: 100 * turnNum, y: 200 * turnNum },
+          ],
         }),
       } as any
     })
@@ -360,8 +387,14 @@ describe('useArcadeAgent', () => {
     expect(firstCallMessages[0].content).toContain('playing \'SimCity (1989)\'')
     expect(firstCallMessages[1].role).toBe('user')
     expect(firstCallMessages[1].content).toEqual([
-      { type: 'text', text: expect.stringContaining('Turn 1: Here is our current game screen for \'SimCity (1989)\'') },
-      { type: 'image_url', image_url: { url: 'data:image/png;base64,frame-data' } },
+      {
+        type: 'text',
+        text: expect.stringContaining('Turn 1: Here is our current game screen for \'SimCity (1989)\''),
+      },
+      {
+        type: 'image_url',
+        image_url: { url: 'data:image/png;base64,frame-data' },
+      },
     ])
 
     // Turn 2
@@ -381,8 +414,14 @@ describe('useArcadeAgent', () => {
     expect(secondCallMessages[2].content).toContain('Plan for turn 1')
     expect(secondCallMessages[3].role).toBe('user')
     expect(secondCallMessages[3].content).toEqual([
-      { type: 'text', text: expect.stringContaining('Turn 2: Here is the updated game screen after executing your previous moves.') },
-      { type: 'image_url', image_url: { url: 'data:image/png;base64,frame-data' } },
+      {
+        type: 'text',
+        text: expect.stringContaining('Turn 2: Here is the updated game screen after executing your previous moves.'),
+      },
+      {
+        type: 'image_url',
+        image_url: { url: 'data:image/png;base64,frame-data' },
+      },
     ])
   })
 })

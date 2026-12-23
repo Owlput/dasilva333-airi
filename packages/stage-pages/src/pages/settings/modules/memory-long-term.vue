@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { MarkdownRenderer } from '@proj-airi/stage-ui/components'
 import { useAiriCardStore, useEntityLedgerStore, useTextJournalStore } from '@proj-airi/stage-ui/stores'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -49,12 +50,14 @@ function openEntityDetail(idOrLabel: string) {
 const selectedCharacter = ref('all')
 const searchTerm = ref('')
 const isSearching = ref(false)
-const semanticResults = ref<(any & { kind?: string })[]>([])
+const semanticResults = ref<(unknown & { kind?: string })[]>([])
 
 const characterOptions = computed<CharacterOption[]>(() => {
   const options = Array.from(cards.value.entries()).map(([id, card]) => ({
     value: id,
-    label: card.nickname?.trim() ? `${card.name} (${card.nickname.trim()})` : card.name,
+    label: card.nickname?.trim()
+      ? `${card.name} (${card.nickname.trim()})`
+      : card.name,
   }))
 
   return [
@@ -64,14 +67,17 @@ const characterOptions = computed<CharacterOption[]>(() => {
 })
 
 const activeCharacterCard = computed(() => {
-  if (!selectedCharacter.value || selectedCharacter.value === 'all')
-    return activeCardId.value ? cardStore.getCard(activeCardId.value) : null
+  if (!selectedCharacter.value || selectedCharacter.value === 'all') {
+    return activeCardId.value
+      ? cardStore.getCard(activeCardId.value)
+      : null
+  }
   return cardStore.getCard(selectedCharacter.value)
 })
 
 const cognitionConfig = computed(() => {
   const card = activeCharacterCard.value
-  const airiExt = card?.extensions?.airi as any
+  const airiExt = card?.extensions?.airi as unknown
   return airiExt?.cognition || airiExt?.modules?.cognition || null
 })
 
@@ -129,7 +135,7 @@ const visibleEntries = computed(() => {
   return keywordFilteredEntries.value
 })
 
-let searchTimeout: any = null
+let searchTimeout: unknown = null
 watch(searchTerm, (term) => {
   if (searchTimeout)
     clearTimeout(searchTimeout)
@@ -167,7 +173,7 @@ async function seedEntry() {
       selectedCharacter.value = activeCardId.value
   }
   catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessageFrom(error) ?? (String(error))
     toast.error(`Failed to seed journal entry: ${message}`)
   }
 }
@@ -178,7 +184,7 @@ async function handleDeleteEntry(id: string) {
     toast.success('Journal entry deleted.')
   }
   catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessageFrom(err) ?? (String(err))
     toast.error(`Failed to delete entry: ${message}`)
   }
 }

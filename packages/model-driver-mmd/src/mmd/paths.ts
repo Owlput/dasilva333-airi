@@ -13,25 +13,43 @@ export function isZipBytes(bytes: Uint8Array): boolean {
 }
 
 /** The extensions MMDLoader actually decodes as textures/toons (the extractor's set verbatim). */
-export const MMD_TEXTURE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.bmp', '.tga', '.dds', '.spa', '.sph', '.toon'] as const
+export const MMD_TEXTURE_EXTENSIONS = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.bmp',
+  '.tga',
+  '.dds',
+  '.spa',
+  '.sph',
+  '.toon',
+] as const
 
 export function extensionOf(path: string): string {
   // The dot must come after the last separator: `v.2/model.pmx` has extension `.pmx`, not `.2/model.pmx`.
   const base = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
   const lastDot = base.lastIndexOf('.')
-  return lastDot === -1 ? '' : base.slice(lastDot).toLowerCase()
+  return lastDot === -1
+    ? ''
+    : base.slice(lastDot).toLowerCase()
 }
 
 export function basenameOf(path: string): string {
   const normalized = path.replace(/\\/g, '/')
   const slash = normalized.lastIndexOf('/')
-  return slash === -1 ? normalized : normalized.slice(slash + 1)
+  return slash === -1
+    ? normalized
+    : normalized.slice(slash + 1)
 }
 
 /** The loader format for a path's extension, or `undefined` when it is not a model file. */
 export function modelFormatOf(path: string): 'pmx' | 'pmd' | undefined {
   const ext = extensionOf(path)
-  return ext === '.pmx' ? 'pmx' : ext === '.pmd' ? 'pmd' : undefined
+  return ext === '.pmx'
+    ? 'pmx'
+    : ext === '.pmd'
+      ? 'pmd'
+      : undefined
 }
 
 /** Archive paths are POSIX-ish but Windows zippers write backslashes; depth counts forward slashes. */
@@ -50,7 +68,13 @@ export function pickModelPath(paths: readonly string[]): { modelPath: string, fo
     return undefined
   const pmx = models.filter(path => extensionOf(path) === '.pmx')
   // Shallowest wins (the legacy rule); equal depths break by path so the pick survives a reshuffled zip listing.
-  const candidates = (pmx.length > 0 ? pmx : models).sort((a, b) => depthOf(a) - depthOf(b) || (a < b ? -1 : a > b ? 1 : 0))
+  const candidates = (pmx.length > 0
+    ? pmx
+    : models).sort((a, b) => depthOf(a) - depthOf(b) || (a < b
+    ? -1
+    : a > b
+      ? 1
+      : 0))
   const chosen = candidates[0]
   const format = modelFormatOf(chosen)
   if (!format)

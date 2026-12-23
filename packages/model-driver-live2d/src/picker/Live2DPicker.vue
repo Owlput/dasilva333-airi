@@ -41,6 +41,7 @@ import type { ModelPickerProps, ModelSelection } from '@proj-airi/stage-renderer
 import type { DownloadableModel } from '../catalog'
 import type { StoredLive2DModel } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button } from '@proj-airi/ui'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -131,9 +132,7 @@ async function refresh() {
     }
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     busy.value = false
@@ -198,9 +197,7 @@ async function onDownload(model: DownloadableModel) {
       [model.id]: {
         state: 'error',
         percent: 0,
-        message: cause instanceof Error
-          ? cause.message
-          : String(cause),
+        message: errorMessageFrom(cause) ?? (String(cause)),
       },
     }
   }

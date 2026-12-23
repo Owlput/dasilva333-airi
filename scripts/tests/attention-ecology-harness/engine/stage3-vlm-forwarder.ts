@@ -38,9 +38,9 @@
  * failure (proposal §11 heuristics fallback), keeping the benchmark green.
  */
 
-import type { ProgressCallback } from './stage1-vision-embed.js'
-import type { OcrEvidence } from './stage2-ocr.js'
-import type { SalienceLabel, ZeroShotResult } from './stage2-salience-eval.js'
+import type { ProgressCallback } from './stage1-vision-embed'
+import type { OcrEvidence } from './stage2-ocr'
+import type { SalienceLabel, ZeroShotResult } from './stage2-salience-eval'
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -51,20 +51,17 @@ import sharp from 'sharp'
 
 import { AutoProcessor, AutoTokenizer, env, Moondream1ForConditionalGeneration, RawImage } from '@huggingface/transformers'
 
-import { extractErrorSnippet } from './stage2-ocr.js'
+import { extractErrorSnippet } from './stage2-ocr'
 
 const HARNESS_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 env.cacheDir = path.join(HARNESS_ROOT, '.cache')
 
 export const VLM_MODEL_ID = 'Xenova/moondream2'
 
-// q8/int8 weight files required before load is safe. NOTICE: from_pretrained
-// fails as an UNHANDLED stream 'error' event (not a promise rejection) when a
-// download hits ENOSPC, so we never start a download when the disk lacks
-// headroom — proposal §11 "Model download declined -> heuristics-only".
-// Partial caches are fine: transformers.js downloads only missing files, so a
-// cache-resume (e.g. missing vision_encoder after a prior disk-full) works as
-// long as free space clears the headroom floor.
+// q8/int8 weight files required before loading. NOTICE: from_pretrained fails
+// as an unhandled stream "error" on ENOSPC, so skip downloads without enough
+// free disk space (proposal §11). Partial caches stay resumable because
+// transformers.js fetches only missing files.
 const VLM_ONNX_REQUIRED = ['decoder_model_merged_quantized.onnx', 'vision_encoder_quantized.onnx']
 const VLM_DOWNLOAD_HEADROOM = 1536 * 1024 * 1024 // 1.5GiB free space needed to attempt a download
 
@@ -101,11 +98,11 @@ export interface VlmForwarderResult {
   note?: string
 }
 
-let captionModelPromise: Promise<{ model: any, processor: any, tokenizer: any }> | null = null
+let captionModelPromise: Promise<{ model: unknown, processor: unknown, tokenizer: unknown }> | null = null
 let vlmAttempted = false
 let numImageTokens: number | null = null
 
-export async function loadCaptioner(onProgress?: ProgressCallback): Promise<{ model: any, processor: any, tokenizer: any }> {
+export async function loadCaptioner(onProgress?: ProgressCallback): Promise<{ model: unknown, processor: unknown, tokenizer: unknown }> {
   // NOTICE: direct class load bypasses the AutoModelForVision2Seq auto-map
   // bug (see header NOTICE A).
   const model = await Moondream1ForConditionalGeneration.from_pretrained(VLM_MODEL_ID, {
@@ -151,26 +148,33 @@ async function generateCaption(imagePath: string): Promise<{ caption: string, ms
     const imageTokenId = Number(model.config.image_token_index)
     const prompt = `${'<image>'.repeat(imageTokens)}\n\nQuestion: Describe what is happening in this screenshot in one short sentence.\n\nAnswer:`
     const textInputs = await tokenizer(prompt)
-    const imageTokenCount = Array.from(textInputs.input_ids.data as any).filter((x: any) => Number(x) === imageTokenId).length
+    const imageTokenCount = Array.from(textInputs.input_ids.data as unknown).filter((x: unknown) => Number(x) === imageTokenId).length
     if (imageTokenCount !== imageTokens) {
       throw new Error(`image token expansion mismatch: prompt has ${imageTokenCount}, vision produced ${imageTokens}`)
     }
 
     const started = performance.now()
     const output = await model.generate(
-      { ...visionInputs, ...textInputs, max_new_tokens: 48, do_sample: false },
+      {
+        ...visionInputs,
+        ...textInputs,
+        max_new_tokens: 48,
+        do_sample: false,
+      },
     )
     const decoded = tokenizer.batch_decode(output, { skip_special_tokens: false }) as string[]
     const raw = decoded[0] ?? ''
     const answerIdx = raw.lastIndexOf('Answer:')
-    const caption = (answerIdx >= 0 ? raw.slice(answerIdx + 'Answer:'.length) : raw)
+    const caption = (answerIdx >= 0
+      ? raw.slice(answerIdx + 'Answer:'.length)
+      : raw)
       .replace(/<\|endoftext\|>/g, '')
       .trim()
     if (!caption)
       return null
     return { caption, ms: performance.now() - started }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     vlmAttempted = true
     console.error(`  [stage3] VLM caption failed (${err.code || err.message || String(err)}) — degrading to deterministic summary`)
     return null
@@ -187,7 +191,9 @@ export async function computeTheme(imagePath: string): Promise<'dark' | 'light'>
   const { data } = await sharp(imagePath).grayscale().resize(64, null, { fit: 'inside' }).raw().toBuffer({ resolveWithObject: true })
   let sum = 0
   for (let i = 0; i < data.length; i++) sum += data[i]
-  return sum / data.length >= 128 ? 'light' : 'dark'
+  return sum / data.length >= 128
+    ? 'light'
+    : 'dark'
 }
 
 /** Builds the [Visual Event] summary block from deterministic signals + VLM. */
@@ -199,7 +205,10 @@ export async function runForwarder(
 ): Promise<VlmForwarderResult> {
   const window = activeWindowLabel(zeroShot)
   const theme = await computeTheme(framePath)
-  const snippet = extractErrorSnippet(ocr.text, [...ocr.errorPatterns, ...ocr.interestKeywords])
+  const snippet = extractErrorSnippet(ocr.text, [
+    ...ocr.errorPatterns,
+    ...ocr.interestKeywords,
+  ])
 
   const lines = [
     '[Visual Event]',
@@ -207,7 +216,9 @@ export async function runForwarder(
   ]
 
   const captionResult = await generateCaption(framePath)
-  const vlmStatus: VlmForwarderResult['vlmStatus'] = captionResult ? 'ok' : vlmAttempted ? 'error' : 'degraded'
+  const vlmStatus: VlmForwarderResult['vlmStatus'] = captionResult
+    ? 'ok'
+    : vlmAttempted ? 'error' : 'degraded'
 
   if (captionResult) {
     lines.push(`Screen Content Tags: ${captionResult.caption}`)

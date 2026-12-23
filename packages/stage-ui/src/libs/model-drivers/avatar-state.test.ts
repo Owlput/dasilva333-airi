@@ -18,7 +18,14 @@ function fakeAdapter(options: {
 }): ModelDriverAdapter {
   return {
     hostState: async () => ({
-      drivers: [{ driverId: DRIVER, name: 'Stub', status: options.status ?? DriverStatus.ENABLED, hasManager: true }],
+      drivers: [
+        {
+          driverId: DRIVER,
+          name: 'Stub',
+          status: options.status ?? DriverStatus.ENABLED,
+          hasManager: true,
+        },
+      ],
       rows: {},
       rowsUpdatedAt: {},
       rejections: [],
@@ -30,11 +37,17 @@ function fakeAdapter(options: {
         options.pulls.count += 1
       return { ok: true, value: [] }
     },
-  } as unknown as ModelDriverAdapter
+  } as ModelDriverAdapter
 }
 
 function boundCard(modelId = 'model_a', profileId = 'profile_a'): CardAvatarCarrier {
-  return { extensions: { airi: { avatar: { driverId: DRIVER, modelId, profileId } } } }
+  return {
+    extensions: {
+      airi: {
+        avatar: { driverId: DRIVER, modelId, profileId },
+      },
+    },
+  }
 }
 
 /** One macrotask, which is enough for the composable's host round trip to settle. */
@@ -134,7 +147,13 @@ describe('the state a stage should render', () => {
   })
 
   it('reports a partial avatar as invalid before consulting any record', async () => {
-    const card = ref<CardAvatarCarrier>({ extensions: { airi: { avatar: { driverId: DRIVER } } } })
+    const card = ref<CardAvatarCarrier>({
+      extensions: {
+        airi: {
+          avatar: { driverId: DRIVER },
+        },
+      },
+    })
     const state = useCardAvatarState({
       card: () => card.value,
       adapter: () => fakeAdapter({}),
@@ -153,9 +172,13 @@ describe('the state a stage should render', () => {
       hostState: async () => {
         throw new Error('the IPC hop never answered')
       },
-    } as unknown as ModelDriverAdapter
+    } as ModelDriverAdapter
 
-    const state = useCardAvatarState({ card: () => card.value, adapter: () => adapter, legacyRendererAvailable: () => true })
+    const state = useCardAvatarState({
+      card: () => card.value,
+      adapter: () => adapter,
+      legacyRendererAvailable: () => true,
+    })
 
     await settle()
     expect(state.state.value?.state).toBe('driver-missing')

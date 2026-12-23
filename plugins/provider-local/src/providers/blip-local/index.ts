@@ -124,7 +124,8 @@ export const providerBlipLocal = defineProvider<BlipConfig>({
   cache: { store: 'transformers' },
 
   createProvider(config) {
-    return createBlipLocalProvider(config) as unknown as ProviderInstance
+    const instance: object = createBlipLocalProvider(config)
+    return instance as ProviderInstance
   },
 
   validationRequiredWhen() {
@@ -133,7 +134,8 @@ export const providerBlipLocal = defineProvider<BlipConfig>({
 
   extraMethods: {
     async loadModel(_config, provider, hooks) {
-      const instance = provider as unknown as BlipLocalProvider
+      const providerObject: object = provider
+      const instance = providerObject as BlipLocalProvider
       await instance.loadModel({
         onProgress: progress => hooks?.onProgress?.(toProgressInfo(progress)),
       })
@@ -161,13 +163,22 @@ export const providerBlipLocal = defineProvider<BlipConfig>({
           const url = config.model || DEFAULT_LOCAL_VISION_MODEL
           if (!url) {
             return {
-              errors: [{ error: new Error('No model configured') }],
+              errors: [
+                {
+                  error: new Error('No model configured'),
+                },
+              ],
               reason: 'A model is required.',
               reasonKey: '',
               valid: false,
             }
           }
-          return { errors: [], reason: '', reasonKey: '', valid: true }
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
         },
       }),
     ],

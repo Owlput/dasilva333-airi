@@ -35,7 +35,10 @@ function createLoopbackBroadcast(): SpeechFrameBroadcast & { subscribers: number
 describe('speech frames', () => {
   it('fan out locally and across the observation transport, latest-wins', () => {
     const transport = createLoopbackBroadcast()
-    const analyzerWindow = createSpeechFrameBus({ broadcast: transport, now: () => 5 })
+    const analyzerWindow = createSpeechFrameBus({
+      broadcast: transport,
+      now: () => 5,
+    })
     const actorWindow = createSpeechFrameBus({ broadcast: transport })
 
     const received: SpeechAnalysisFrame[] = []
@@ -52,7 +55,9 @@ describe('speech frames', () => {
   })
 
   it('drops a malformed frame instead of fanning it out', () => {
-    const bus = createSpeechFrameBus({ now: () => 1 })
+    const bus = createSpeechFrameBus({
+      now: () => 1,
+    })
     const received: SpeechAnalysisFrame[] = []
     bus.subscribe(frame => received.push(frame))
 
@@ -92,7 +97,9 @@ describe('speech frames', () => {
     const attempted = await window.cueChannel.send({
       source: CueSource.HOST,
       override: false,
-      cues: [{ kind: 'speech-frame', rms: 0.5, mouthOpen: 0.5 }],
+      cues: [
+        { kind: 'speech-frame', rms: 0.5, mouthOpen: 0.5 },
+      ],
       target: { modelDriverId: STUB_DRIVER_ID, purpose: RendererMountPurpose.ACTING },
     } as never)
 
@@ -103,7 +110,9 @@ describe('speech frames', () => {
 
     // The validator enforces the same rule for any sender.
     const direct = validateCueEnvelope({
-      cues: [{ kind: 'speech-frame' }],
+      cues: [
+        { kind: 'speech-frame' },
+      ],
       source: CueSource.HOST,
       override: false,
       target: { modelDriverId: STUB_DRIVER_ID },
@@ -119,7 +128,9 @@ describe('speech frames', () => {
 
   it('reaches main only through the sidecar relay', () => {
     const transported: SpeechAnalysisFrame[] = []
-    const plain = createSpeechFrameBus({ now: () => 2 })
+    const plain = createSpeechFrameBus({
+      now: () => 2,
+    })
     plain.publish({ rms: 0.5 })
 
     const relayed: SpeechAnalysisFrame[] = []

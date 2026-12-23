@@ -7,7 +7,13 @@
  */
 import JSZip from 'jszip'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import { isMojibakeMatch } from './live2d-cp437'
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
 export interface Live2DValidationReport {
   fileName: string
@@ -130,7 +136,12 @@ export async function validateLive2DZip(file: File | Blob): Promise<Live2DValida
       const resolve = (rel: string) => {
         if (!rel)
           return ''
-        const parts = baseDir ? [...baseDir.split('/'), ...rel.split(/[\\/]/)] : rel.split(/[\\/]/)
+        const parts = baseDir
+          ? [
+              ...baseDir.split('/'),
+              ...rel.split(/[\\/]/),
+            ]
+          : rel.split(/[\\/]/)
         const stack: string[] = []
         for (const p of parts) {
           if (p === '.' || p === '')
@@ -204,11 +215,16 @@ export async function validateLive2DZip(file: File | Blob): Promise<Live2DValida
       if (refs.DisplayInfo)
         checkRef(refs.DisplayInfo, 'DisplayInfo')
       if (Array.isArray(refs.Expressions)) {
-        refs.Expressions.forEach((e: any) => checkRef(typeof e === 'string' ? e : e.File, 'Expression'))
+        refs.Expressions.forEach((e: unknown) => {
+          if (typeof e === 'string')
+            checkRef(e, 'Expression')
+          else if (isRecord(e) && typeof e.File === 'string')
+            checkRef(e.File, 'Expression')
+        })
       }
     }
-    catch (e: any) {
-      report.errors.push(`JSON PARSE ERROR: Failed to parse ${report.entryPoint}: ${e.message}`)
+    catch (e: unknown) {
+      report.errors.push(`JSON PARSE ERROR: Failed to parse ${report.entryPoint}: ${errorMessageFrom(e) ?? String(e)}`)
     }
   }
 

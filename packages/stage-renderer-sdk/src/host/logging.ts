@@ -2,7 +2,9 @@
 import type { HostLogger } from '../contract/host-services'
 
 function format(scope: string, args: unknown[]): unknown[] {
-  return args.length === 0 ? [`[${scope}]`] : [`[${scope}]`, ...args]
+  return args.length === 0
+    ? [`[${scope}]`]
+    : [`[${scope}]`, ...args]
 }
 
 /** A logger that says nothing. */

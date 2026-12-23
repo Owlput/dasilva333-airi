@@ -7,7 +7,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import { resolveEntrypointPath } from './protocol.mjs'
+import { resolveEntrypointPath } from './protocol'
 
 /**
  * Filesystem source: a directory of plugin folders (or symlinked manifest
@@ -55,7 +55,12 @@ export function createFsSource({ id = 'fs', dir, category = 'user', runtime = 'n
           const raw = await readManifest(manifestPath)
           if (raw.parseFailed) {
             // Unreadable JSON is still a record to LIST, never silently drop.
-            records.push({ path: manifestPath, manifest: { name: entry.name }, recordId: `fs:${manifestPath}`, unparseable: true })
+            records.push({
+              path: manifestPath,
+              manifest: { name: entry.name },
+              recordId: `fs:${manifestPath}`,
+              unparseable: true,
+            })
             continue
           }
           records.push({
@@ -93,7 +98,12 @@ export function createFsSource({ id = 'fs', dir, category = 'user', runtime = 'n
  * other record.
  */
 export function createBundledSource({ id = 'bundled', dir, runtime = 'node' }) {
-  const fsSource = createFsSource({ id, dir, category: 'bundled', runtime })
+  const fsSource = createFsSource({
+    id,
+    dir,
+    category: 'bundled',
+    runtime,
+  })
   return fsSource
 }
 
@@ -103,7 +113,10 @@ function async_readManifest(path) {
 
 async function readManifest(path) {
   try {
-    return { value: JSON.parse(await async_readManifest(path)), parseFailed: false }
+    return {
+      value: JSON.parse(await async_readManifest(path)),
+      parseFailed: false,
+    }
   }
   catch {
     return { value: null, parseFailed: true }
@@ -119,7 +132,9 @@ function createByteHandle(manifestPath, manifest, runtime) {
     }
     // §4.1 — paths resolve relative to the manifest location; absolute entry
     // points are preserved (upstream fix #1323 behavior).
-    const target = isAbsolute(entry) ? entry : resolve(join(manifestPath, '..'), entry)
+    const target = isAbsolute(entry)
+      ? entry
+      : resolve(join(manifestPath, '..'), entry)
     let href = pathToFileURL(target).href
     if (fresh) {
       // §8.3 — reload with true byte refresh: the ESM module map keys on the

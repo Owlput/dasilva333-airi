@@ -55,7 +55,7 @@ export function createCharacterService(db: Database) {
     },
 
     async like(userId: string, characterId: string) {
-      return await db.transaction(async (tx: any) => {
+      return await db.transaction(async (tx) => {
         const existing = await tx.query.characterLikes.findFirst({
           where: and(
             eq(userCharacterSchema.characterLikes.userId, userId),
@@ -93,7 +93,7 @@ export function createCharacterService(db: Database) {
     },
 
     async bookmark(userId: string, characterId: string) {
-      return await db.transaction(async (tx: any) => {
+      return await db.transaction(async (tx) => {
         const existing = await tx.query.characterBookmarks.findFirst({
           where: and(
             eq(userCharacterSchema.characterBookmarks.userId, userId),
@@ -138,7 +138,7 @@ export function createCharacterService(db: Database) {
       i18n?: Omit<schema.NewCharacterI18n, 'characterId'>[]
       prompts?: Omit<schema.NewCharacterPrompt, 'characterId'>[]
     }) {
-      return await db.transaction(async (tx: any) => {
+      return await db.transaction(async (tx) => {
         const [inserted] = await tx.insert(schema.character).values(data.character).returning()
 
         if (data.cover) {
@@ -178,7 +178,10 @@ export function createCharacterService(db: Database) {
 
     async update(id: string, data: Partial<schema.NewCharacter>) {
       return await db.update(schema.character)
-        .set({ ...data, updatedAt: new Date() })
+        .set({
+          ...data,
+          updatedAt: new Date(),
+        })
         .where(and(
           eq(schema.character.id, id),
           isNull(schema.character.deletedAt),
@@ -188,7 +191,9 @@ export function createCharacterService(db: Database) {
 
     async delete(id: string) {
       return await db.update(schema.character)
-        .set({ deletedAt: new Date() })
+        .set({
+          deletedAt: new Date(),
+        })
         .where(and(
           eq(schema.character.id, id),
           isNull(schema.character.deletedAt),

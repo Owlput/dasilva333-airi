@@ -19,7 +19,9 @@ export function providerProvides(providerId: string | undefined, service: Provid
  */
 export function providerDeclaring(service: ProviderService): string | undefined {
   const declared = listProviderDefinitions().filter(definition => definition.provides?.includes(service) ?? false)
-  return declared.length === 1 ? declared[0].id : undefined
+  return declared.length === 1
+    ? declared[0].id
+    : undefined
 }
 
 /**

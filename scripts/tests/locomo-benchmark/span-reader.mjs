@@ -210,7 +210,7 @@ export function extractCandidateSpans(text, question = '') {
 
   // 4. Activity, Hobby, & Noun Phrases
   // Extract noun chunks following action or preference markers
-  const activityRegex = /\b(?:play|playing|pursue|pursuing|pursued|love|loves|loved|like|likes|liked|collect|collects|collected|practice|practicing|practiced|work\s+on|working\s+on|worked\s+on|enjoy|enjoying|enjoyed|topping\s+is|favorite\s+is|eat|eating|favorite\s+\w+\s+is)\s+([\w+#/\s]{2,40}?)(?=[,.;!?]|\s+(?:when|because|since|and|but|with|for|to)\b|$)/gi
+  const activityRegex = /\b(?:play|playing|pursue|pursuing|pursued|love|loves|loved|like|likes|liked|collect|collects|collected|practice|practicing|practiced|work\s+on|working\s+on|worked\s+on|enjoy|enjoying|enjoyed|topping\s+is|favorite\s+is|eat|eating|favorite\s+\w+\s+is)\s+([\w+#/][\w+#/\s]{1,39}?)(?=[,.;!?]|\s+(?:when|because|since|and|but|with|for|to)\b|$)/gi
   while ((match = activityRegex.exec(clean)) !== null) {
     let act = match[1].trim()
     act = act.replace(/^(?:the|a|an|my|some|all|his|her)\s+/i, '').trim()
@@ -296,11 +296,16 @@ export function extractCandidateSpans(text, question = '') {
  * @param {string} question
  * @param {string} contextText - Raw evidence dialogue turn(s)
  * @param {string[]} candidateSpans
- * @returns {Promise<{ status: 'found' | 'abstain' | 'error', answer: string|null, confidence: number, choice: string }>}
+ * @returns {Promise<{ status: 'found' | 'abstain' | 'error', answer: string|null, confidence: number, choice: string }>} Selected answer span outcome with status, answer, and confidence.
  */
 export async function selectAnswerSpanWithJev(jev, question, contextText, candidateSpans = []) {
   if (!jev || !question || !contextText) {
-    return { status: 'abstain', answer: null, confidence: 0, choice: 'none' }
+    return {
+      status: 'abstain',
+      answer: null,
+      confidence: 0,
+      choice: 'none',
+    }
   }
 
   let candidates = candidateSpans
@@ -309,7 +314,12 @@ export async function selectAnswerSpanWithJev(jev, question, contextText, candid
   }
 
   if (candidates.length === 0) {
-    return { status: 'abstain', answer: null, confidence: 0, choice: 'none' }
+    return {
+      status: 'abstain',
+      answer: null,
+      confidence: 0,
+      choice: 'none',
+    }
   }
 
   // Limit to at most 10 best candidates to stay well within Jev criteria bounds
@@ -348,10 +358,20 @@ export async function selectAnswerSpanWithJev(jev, question, contextText, candid
       }
     }
 
-    return { status: 'abstain', answer: null, confidence, choice: 'none' }
+    return {
+      status: 'abstain',
+      answer: null,
+      confidence,
+      choice: 'none',
+    }
   }
   catch (err) {
     console.warn(`[SpanReader] Jev span selection error: ${err.message}`)
-    return { status: 'error', answer: null, confidence: 0, choice: 'error' }
+    return {
+      status: 'error',
+      answer: null,
+      confidence: 0,
+      choice: 'error',
+    }
   }
 }

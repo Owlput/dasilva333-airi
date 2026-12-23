@@ -5,10 +5,14 @@
  * 3. Local Vite dev server (http://localhost:5173/)
  */
 export function resolveBuiltinMmdAnimationUrl(name: string, baseUrl?: string, docHref?: string): string {
-  const base = baseUrl ?? (typeof import.meta !== 'undefined' && (import.meta as any).env?.BASE_URL) ?? './'
-  const normalizedBase = base.endsWith('/') ? base : `${base}/`
+  const base = baseUrl ?? import.meta.env?.BASE_URL ?? './'
+  const normalizedBase = base.endsWith('/')
+    ? base
+    : `${base}/`
   const relativePath = `${normalizedBase}assets/mmd/animations/${name}`
-  const targetDoc = docHref ?? (typeof window !== 'undefined' && window.location ? window.location.href : '')
+  const targetDoc = docHref ?? (typeof window !== 'undefined' && window.location
+    ? window.location.href
+    : '')
   if (targetDoc) {
     try {
       const docBase = targetDoc.split('#')[0]
@@ -29,5 +33,7 @@ export function parseMmdCycleAnimations(idleAnimations: string[] | undefined): s
     return []
   return idleAnimations
     .filter(key => typeof key === 'string' && !key.startsWith('live2d:') && !key.startsWith('spine:'))
-    .map(key => key.startsWith('mmd:') ? key.slice('mmd:'.length) : key)
+    .map(key => key.startsWith('mmd:')
+      ? key.slice('mmd:'.length)
+      : key)
 }

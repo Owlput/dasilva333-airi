@@ -1,3 +1,4 @@
+import { errorMessageFrom } from '@moeru/std'
 /**
  * The artistry driver contract, and the one runner that executes it.
  *
@@ -280,7 +281,9 @@ async function readImage(
 function toRequestList(
   requests: ArtistryHttpRequest[] | ArtistryHttpRequest,
 ): ArtistryHttpRequest[] {
-  return Array.isArray(requests) ? requests : [requests]
+  return Array.isArray(requests)
+    ? requests
+    : [requests]
 }
 
 /**
@@ -366,6 +369,9 @@ export async function runArtistryJob(
   catch (error) {
     if (hooks.signal?.aborted)
       return { ok: false, error: 'Cancelled.' }
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return {
+      ok: false,
+      error: errorMessageFrom(error) ?? (String(error)),
+    }
   }
 }

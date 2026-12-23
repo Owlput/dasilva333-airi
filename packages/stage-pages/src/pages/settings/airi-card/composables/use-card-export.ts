@@ -3,14 +3,14 @@ import type { AiriCard } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import JSZip from 'jszip'
 
 import { exportToJSON } from '@proj-airi/ccc'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useDataMaintenance } from '@proj-airi/stage-ui/composables/use-data-maintenance'
 import { getLatestSelfie } from '@proj-airi/stage-ui/libs/character-media-resolver'
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
-import { providerProvides } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
+import { providerProvides } from '@proj-airi/stage-ui/stores/providers/derived'
 import { toRaw } from 'vue'
 
 import cardExportFrameUrl from '../card-export-frame.png?url'
@@ -109,14 +109,14 @@ export function useCardExport() {
     const voiceIds = new Set<string>()
     const isProfileProvider = (providerId: string | undefined) =>
       Boolean(providerId) && providerProvides(providerId!, PROVIDER_SERVICES.virtualVoiceProfiles)
-    const speechConfig = (card as any).extensions?.airi?.modules?.speech
+    const speechConfig = (card as unknown).extensions?.airi?.modules?.speech
     if (speechConfig && isProfileProvider(speechConfig.provider) && speechConfig.voice_id) {
       voiceIds.add(speechConfig.voice_id)
     }
-    const assets = (card as any).extensions?.airi?.visual_assets
+    const assets = (card as unknown).extensions?.airi?.visual_assets
     if (assets) {
       for (const key of Object.keys(assets)) {
-        const concept = assets[key] as any
+        const concept = assets[key] as unknown
         if (concept.speech && isProfileProvider(concept.speech.provider) && concept.speech.voice_id) {
           voiceIds.add(concept.speech.voice_id)
         }
@@ -138,7 +138,7 @@ export function useCardExport() {
     // Collect and append voice profiles referencing virtual-audio-studio
     const voiceIds = collectVirtualVoiceIds(card)
 
-    const profiles: any[] = []
+    const profiles: unknown[] = []
     for (const id of voiceIds) {
       const profile = speechStore.savedVoiceProfiles.find(p => p.id === id)
       if (profile) {
@@ -148,7 +148,7 @@ export function useCardExport() {
 
     if (profiles.length > 0) {
       if (!card.extensions.airi) {
-        card.extensions.airi = {} as any
+        card.extensions.airi = {} as unknown
       }
       card.extensions.airi.voice_profiles = profiles
     }
@@ -179,7 +179,7 @@ export function useCardExport() {
               },
             },
           },
-        } as any)
+        } as unknown)
       }
       reader.onerror = () => resolve(card)
       reader.readAsDataURL(exportBackground.blob)
@@ -213,10 +213,14 @@ export function useCardExport() {
         first_mes: card.greetings?.[0] || '',
         mes_example: Array.isArray(card.messageExample)
           ? card.messageExample
-              .map(example => Array.isArray(example) ? example.join('\n') : String(example))
+              .map(example => Array.isArray(example)
+                ? example.join('\n')
+                : String(example))
               .join('\n<START>\n')
           : '',
-        creator_notes: options?.omitNotes ? '' : (card.notes || ''),
+        creator_notes: options?.omitNotes
+          ? ''
+          : (card.notes || ''),
         system_prompt: card.systemPrompt || '',
         post_history_instructions: card.postHistoryInstructions || '',
         alternate_greetings: card.greetings?.slice(1) || [],
@@ -252,7 +256,9 @@ export function useCardExport() {
     for (let i = 0; i < 256; i += 1) {
       let c = i
       for (let j = 0; j < 8; j += 1) {
-        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1)
+        c = (c & 1)
+          ? (0xEDB88320 ^ (c >>> 1))
+          : (c >>> 1)
       }
       table[i] = c >>> 0
     }
@@ -425,7 +431,7 @@ export function useCardExport() {
 
     // Resolve episodic memories if requested — full records via the shared
     // vault helper (index metas alone carry no transcript content).
-    let sessions: any[] | undefined
+    let sessions: unknown[] | undefined
     if (options.includeMemories) {
       const sessionsExport = await dataMaintenance.exportSessionsForCharacter(cardId)
       const records = Object.values(sessionsExport.sessions || {})
@@ -433,12 +439,14 @@ export function useCardExport() {
         sessions = records
     }
 
-    const payload: Record<string, any> = {
+    const payload: Record<string, unknown> = {
       format: 'airi-card',
       version: 1,
       exportedAt: new Date().toISOString(),
       card,
-      ...(sessions && sessions.length > 0 ? { sessions } : {}),
+      ...(sessions && sessions.length > 0
+        ? { sessions }
+        : {}),
     }
 
     const indent = options.pretty ? 2 : 0
@@ -457,20 +465,22 @@ export function useCardExport() {
 
     const displayModelId = cardStore.getCardDisplayModelId(cardId)
     await displayModelsStore.loadDisplayModelsFromIndexedDB()
-    const previewModel = displayModelId ? await displayModelsStore.getDisplayModel(displayModelId) : null
+    const previewModel = displayModelId
+      ? await displayModelsStore.getDisplayModel(displayModelId)
+      : null
 
     let previewImage: string | null = options.imageSourceUrl ?? null
 
     // If no specific imageSourceUrl was selected, resolve dynamically
     if (previewImage === null) {
-      previewImage = previewModel?.previewImage || (cardId ? getLatestSelfie(cardId) : null)
+      previewImage = previewModel?.previewImage || (cardId
+        ? getLatestSelfie(cardId)
+        : null)
 
-      // NOTICE (redesign v24): the export-time offscreen snapshot is gone — it offscreen-rendered through the
-      // detached legacy preview utils (a dynamic import of the whole legacy scene) and read the legacy store's
-      // active expressions. Both images it could produce are already driver results the host presents instead:
-      // `previewModel.previewImage` is the frame the driver stamped when it first drew this model (P3-D21), and
-      // the live-outfit picture comes from the selfie path — the stage answers a CAPTURE cue and stores it, so
-      // `getLatestSelfie` carries current expressions. An export never renders; it adopts what was drawn.
+      // NOTICE (redesign v24): export no longer renders an offscreen snapshot or
+      // reads legacy expression state. Both images are driver results instead:
+      // `previewModel.previewImage` is the driver's stored frame (P3-D21), and
+      // `getLatestSelfie` holds the stage's latest CAPTURE. Export adopts them.
     }
 
     // Determine raw image bytes
@@ -514,12 +524,20 @@ export function useCardExport() {
    * Acting, agents, outfits, voice profiles, visual assets, and background
    * bindings never ship in v1.
    */
-  function sanitizeAiriForV1(airi: any) {
+  function sanitizeAiriForV1(airi: unknown) {
     const modules = airi?.modules || {}
     return {
       modules: {
-        ...(modules.consciousness ? { consciousness: { provider: modules.consciousness.provider, model: modules.consciousness.model } } : {}),
-        ...(modules.speech ? { speech: { provider: modules.speech.provider, model: modules.speech.model, voice_id: modules.speech.voice_id } } : {}),
+        ...(modules.consciousness
+          ? {
+              consciousness: { provider: modules.consciousness.provider, model: modules.consciousness.model },
+            }
+          : {}),
+        ...(modules.speech
+          ? {
+              speech: { provider: modules.speech.provider, model: modules.speech.model, voice_id: modules.speech.voice_id },
+            }
+          : {}),
       },
     }
   }
@@ -534,7 +552,7 @@ export function useCardExport() {
       return null
 
     await displayModelsStore.loadDisplayModelsFromIndexedDB()
-    const model = await displayModelsStore.getDisplayModel(modelId) as any
+    const model = await displayModelsStore.getDisplayModel(modelId) as unknown
     if (!model)
       return null
 
@@ -552,14 +570,24 @@ export function useCardExport() {
     if (model.type === 'file' && model.file) {
       // NOTICE: unwrap the Vue reactive proxy or the stored blob corrupts on read.
       const file = toRaw(model.file) as File
-      return { file, name: model.name || 'model', format: model.format as DisplayModelFormat, ext }
+      return {
+        file,
+        name: model.name || 'model',
+        format: model.format as DisplayModelFormat,
+        ext,
+      }
     }
 
     if (model.type === 'url' && model.url) {
       const res = await fetch(model.url)
       const blob = await res.blob()
       const name = model.name || 'model'
-      return { file: new File([blob], name), name, format: model.format as DisplayModelFormat, ext }
+      return {
+        file: new File([blob], name),
+        name,
+        format: model.format as DisplayModelFormat,
+        ext,
+      }
     }
 
     return { skipped: 'unavailable' }
@@ -569,7 +597,7 @@ export function useCardExport() {
    * Resolves the card's active scene background blob (builtin URLs are fetched to blob).
    */
   async function resolveBackgroundForZip(card: AiriCard): Promise<{ blob: Blob, title: string } | null> {
-    const bgId = (card as any).extensions?.airi?.modules?.activeBackgroundId
+    const bgId = (card as unknown).extensions?.airi?.modules?.activeBackgroundId
     if (!bgId || bgId === 'none')
       return null
 
@@ -581,7 +609,7 @@ export function useCardExport() {
     if (entry.blob)
       return { blob: entry.blob, title }
 
-    const url = (entry as any).url
+    const url = (entry as unknown).url
     if (!url)
       return null
 
@@ -602,17 +630,25 @@ export function useCardExport() {
     const lines = [
       `# Character: ${input.name}`,
       '',
-      `This character card package was created using AIRI (${input.flavor === 'v2' ? 'Extended v2' : 'Upstream-compatible v1'}).`,
+      `This character card package was created using AIRI (${input.flavor === 'v2'
+        ? 'Extended v2'
+        : 'Upstream-compatible v1'}).`,
       '',
       '## Compatibility',
-      `- **AIRI Fork (dasilva333)**: ${input.flavor === 'v2' ? 'Full support for multi-model loading, custom acting prompts, voice profiles, visual manifestations, and memories.' : 'Core CCv3 persona fields and primary display model.'}`,
-      `- **AIRI Upstream (moeru-ai/airi)**: ${input.flavor === 'v1' ? 'Compatible (primary display model and core CCv3 persona fields imported).' : 'v2 packages are fork-only; import `card.json` directly for the base persona.'}`,
+      `- **AIRI Fork (dasilva333)**: ${input.flavor === 'v2'
+        ? 'Full support for multi-model loading, custom acting prompts, voice profiles, visual manifestations, and memories.'
+        : 'Core CCv3 persona fields and primary display model.'}`,
+      `- **AIRI Upstream (moeru-ai/airi)**: ${input.flavor === 'v1'
+        ? 'Compatible (primary display model and core CCv3 persona fields imported).'
+        : 'v2 packages are fork-only; import `card.json` directly for the base persona.'}`,
       '- **SillyTavern / CCv3 Readers**: Import `card.json` directly.',
       '',
       '## Assets & Credits',
     ]
     if (input.modelPath) {
-      lines.push(`- **Primary Model**: \`${input.modelPath}\`${input.modelName && input.modelName !== input.modelPath ? ` (${input.modelName})` : ''} — only share if the model license permits redistribution.`)
+      lines.push(`- **Primary Model**: \`${input.modelPath}\`${input.modelName && input.modelName !== input.modelPath
+        ? ` (${input.modelName})`
+        : ''} — only share if the model license permits redistribution.`)
     }
     if (input.backgroundTitle)
       lines.push(`- **Background**: \`background.png\` (${input.backgroundTitle})`)
@@ -647,20 +683,26 @@ export function useCardExport() {
 
     // Clean card.json: background Data URLs and inline voice profiles ship as
     // separate files instead (v1 additionally drops all non-whitelisted airi blocks).
-    const clean: any = JSON.parse(JSON.stringify(enriched))
+    const clean: unknown = JSON.parse(JSON.stringify(enriched))
     const preferredBackgroundName = clean.extensions?.airi?.modules?.preferredBackgroundName
     if (clean.extensions?.airi?.modules)
       delete clean.extensions.airi.modules.preferredBackgroundDataUrl
     if (clean.extensions?.airi)
       delete clean.extensions.airi.voice_profiles
 
-    let cardJson: any
+    let cardJson: unknown
     if (isV2) {
       cardJson = exportToJSON(clean)
     }
     else {
       const { airi, ...restExtensions } = clean.extensions || {}
-      cardJson = exportToJSON({ ...clean, extensions: { ...restExtensions, airi: sanitizeAiriForV1(airi) } })
+      cardJson = exportToJSON({
+        ...clean,
+        extensions: {
+          ...restExtensions,
+          airi: sanitizeAiriForV1(airi),
+        },
+      })
     }
 
     // --- Gather assets (sizes first for the 1 GB pre-flight estimate) ---
@@ -681,7 +723,7 @@ export function useCardExport() {
       }
     }
 
-    const voiceProfiles: any[] = []
+    const voiceProfiles: unknown[] = []
     if (isV2 && includeVoiceProfiles) {
       for (const id of collectVirtualVoiceIds(enriched)) {
         const profile = speechStore.savedVoiceProfiles.find(p => p.id === id)
@@ -700,8 +742,8 @@ export function useCardExport() {
       }
     }
 
-    let sessionsExport: any = null
-    let memoryExport: any = null
+    let sessionsExport: unknown = null
+    let memoryExport: unknown = null
     if (isV2 && includeMemories) {
       sessionsExport = await dataMaintenance.exportSessionsForCharacter(cardId)
       memoryExport = await dataMaintenance.exportMemoryForCharacter(cardId)
@@ -712,17 +754,27 @@ export function useCardExport() {
       filename: `${((p.id || `voice-${i + 1}`) as string).toLowerCase().replace(/[^a-z0-9_-]/g, '_')}.json`,
       text: JSON.stringify(p, null, 2),
     }))
-    const sessionsText = sessionsExport ? JSON.stringify(sessionsExport, null, 2) : null
-    const memoryText = memoryExport ? JSON.stringify(memoryExport, null, 2) : null
+    const sessionsText = sessionsExport
+      ? JSON.stringify(sessionsExport, null, 2)
+      : null
+    const memoryText = memoryExport
+      ? JSON.stringify(memoryExport, null, 2)
+      : null
 
     const encoder = new TextEncoder()
-    const estimated = (model && 'file' in model ? model.file.size : 0)
-      + (background?.blob.size ?? 0)
-      + (coverBytes?.length ?? 0)
-      + encoder.encode(cardJsonText).length
-      + voicesTexts.reduce((sum, v) => sum + encoder.encode(v.text).length, 0)
-      + (sessionsText ? encoder.encode(sessionsText).length : 0)
-      + (memoryText ? encoder.encode(memoryText).length : 0)
+    const estimated = (model && 'file' in model
+      ? model.file.size
+      : 0)
+    + (background?.blob.size ?? 0)
+    + (coverBytes?.length ?? 0)
+    + encoder.encode(cardJsonText).length
+    + voicesTexts.reduce((sum, v) => sum + encoder.encode(v.text).length, 0)
+    + (sessionsText
+      ? encoder.encode(sessionsText).length
+      : 0)
+    + (memoryText
+      ? encoder.encode(memoryText).length
+      : 0)
     if (estimated > ZIP_SIZE_CAP_BYTES) {
       throw new Error(`Package would be ~${(estimated / 1024 ** 3).toFixed(2)} GB, over the 1 GB archive cap — deselect assets to proceed`)
     }
@@ -732,7 +784,7 @@ export function useCardExport() {
     const modelFileName = model && 'file' in model
       ? `${(model.name || 'model').replace(/\.[a-z0-9]+$/i, '').toLowerCase().replace(/[^a-z0-9_-]/g, '_') || 'model'}.${model.ext}`
       : null
-    let manifest: any
+    let manifest: unknown
     if (!isV2) {
       manifest = {
         format: ZIP_MANIFEST_V1_FORMAT,
@@ -754,13 +806,36 @@ export function useCardExport() {
         createdAt,
         card: { path: 'card.json', spec: 'chara_card_v3' },
         resources: {
-          ...(coverBytes ? { cardImage: { path: 'cover.png' } } : {}),
-          ...(background ? { backgroundImage: { path: 'background.png', title: background.title } } : {}),
+          ...(coverBytes
+            ? {
+                cardImage: { path: 'cover.png' },
+              }
+            : {}),
+          ...(background
+            ? {
+                backgroundImage: { path: 'background.png', title: background.title },
+              }
+            : {}),
           displayModels: model && 'file' in model && modelFileName
-            ? [{ id: 'primary', format: model.format, name: model.file.name, path: `models/${modelFileName}`, role: 'base' }]
+            ? [
+                {
+                  id: 'primary',
+                  format: model.format,
+                  name: model.file.name,
+                  path: `models/${modelFileName}`,
+                  role: 'base',
+                },
+              ]
             : [],
           voiceProfiles: voicesTexts.map((v, i) => ({ id: voiceProfiles[i].id || `voice-${i + 1}`, path: `voices/${v.filename}` })),
-          ...(sessionsExport ? { memories: { chatSessions: { path: 'memories/chat_sessions.json' }, memory: { path: 'memories/memory.json' } } } : {}),
+          ...(sessionsExport
+            ? {
+                memories: {
+                  chatSessions: { path: 'memories/chat_sessions.json' },
+                  memory: { path: 'memories/memory.json' },
+                },
+              }
+            : {}),
         },
       }
     }
@@ -770,7 +845,9 @@ export function useCardExport() {
     zip.file('manifest.json', JSON.stringify(manifest, null, 2))
     zip.file('card.json', cardJsonText)
     if (model && 'file' in model) {
-      const modelPath = !isV2 ? `models/body-model.${model.ext}` : `models/${modelFileName}`
+      const modelPath = !isV2
+        ? `models/body-model.${model.ext}`
+        : `models/${modelFileName}`
       zip.file(modelPath, await model.file.arrayBuffer())
     }
     if (background)
@@ -784,13 +861,21 @@ export function useCardExport() {
     if (memoryText)
       zip.file('memories/memory.json', memoryText)
     if (isV2 && generateReadme) {
-      const records = sessionsExport ? Object.values(sessionsExport.sessions || {}) as any[] : []
+      const records = sessionsExport
+        ? Object.values(sessionsExport.sessions || {}) as unknown[]
+        : []
       const messageCount = records.reduce((sum, r) => sum + (r.messages?.length ?? 0), 0)
       zip.file('README.md', buildZipReadme({
         name: enriched.name || 'airi-card',
         flavor,
-        modelName: model && 'file' in model ? model.name : undefined,
-        modelPath: model && 'file' in model ? `models/${!isV2 ? `body-model.${model.ext}` : modelFileName}` : undefined,
+        modelName: model && 'file' in model
+          ? model.name
+          : undefined,
+        modelPath: model && 'file' in model
+          ? `models/${!isV2
+            ? `body-model.${model.ext}`
+            : modelFileName}`
+          : undefined,
         backgroundTitle: background?.title ?? preferredBackgroundName,
         voiceCount: voiceProfiles.length,
         sessionCount: records.length,

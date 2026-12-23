@@ -1,42 +1,13 @@
-// File: worker.js
-//
-// Discord Global /chat command
-// - Works in guild channels and Bot DMs
-// - Supports text and one optional image, audio file, or video file
-// - Uses Gemini 3 Flash Preview
-// - Stores permanent memory by Discord User ID
-// - Stores each new turn in an independent KV key first
-// - Archives every 10 complete turns into one immutable archive key
-// - Deletes source turn keys only after archive verification succeeds
-// - Keeps media Base64 out of KV
-// - Displays only the assistant reply in Discord
-// - Splits long Discord replies into multiple messages
-// - Separates the system owner, designated users, and general visitors
-// - Summarizes every 20 owner turns into long-term memory
-// - Does not automatically migrate or modify old history_<userId>_0001 data
-//
-// Required Cloudflare bindings:
-//
-// Secret:
-//   GEMINI_API_KEY
-//   DISCORD_TOKEN
-//
-// Plaintext variables:
-//   DISCORD_PUBLIC_KEY
-//   SYSTEM_PROMPT
-//
-// Optional plaintext variable:
-//   GEMINI_MODEL = gemini-3-flash-preview
-//
-// KV binding:
-//   MEMORY
-//
-// Discord /chat command options must include:
-//   message : STRING     (optional)
-//   image   : ATTACHMENT (optional)
-//   audio   : ATTACHMENT (optional)
-//   video   : ATTACHMENT (optional)
-// The Worker accepts at most one attachment per request.
+import { errorMessageFrom } from '@moeru/std'
+// Discord /chat worker: text plus one optional image/audio/video.
+// Stores per-user turns and permanent memory as independent KV keys, archives
+// 10-turn groups after read-back validation, and keeps media Base64 out of KV.
+// Replies are split to fit Discord; owner turns are summarized every 20 messages.
+
+// Required secrets: GEMINI_API_KEY, DISCORD_TOKEN.
+// Plaintext: DISCORD_PUBLIC_KEY, SYSTEM_PROMPT.
+// Optional: GEMINI_MODEL (default gemini-3-flash-preview). KV binding: MEMORY.
+// Command options: message (STRING); image/audio/video (ATTACHMENT), at most one.
 
 // ============================================================
 // Discord signature verification
@@ -1271,7 +1242,7 @@ async function loadLongTermMemory(
       return ''
     }
 
-    console.log(
+    console.info(
       'Long-term memory loaded:',
       memoryKey,
       'characters:',
@@ -1483,7 +1454,7 @@ async function saveIndependentChatTurn(
     turnRecord,
   )
 
-  console.log(
+  console.info(
     'Independent chat turn saved:',
     turnKey,
   )
@@ -2178,8 +2149,8 @@ function archiveMatchesSourceTurns(
         archivedTurn.model,
       )
       !== JSON.stringify(
-          sourceTurn.model,
-        )
+        sourceTurn.model,
+      )
     ) {
       return false
     }
@@ -2263,18 +2234,9 @@ async function deleteKvKeys(
 }
 
 /*
- * Archive full groups of 10 independent turn keys.
- *
- * Safety order:
- * 1. Select only turns older than the settle delay.
- * 2. Load 10 source turns.
- * 3. Write immutable archive.
- * 4. Read archive back and validate it.
- * 5. Update archive metadata.
- * 6. Only then delete the 10 source turn keys.
- *
- * If read-back validation does not see the archive yet,
- * source keys remain untouched and the next chat retries.
+ * Archive older 10-turn groups: select turns past the settle delay, write the
+ * immutable archive, read it back, update metadata, then delete the 10 sources.
+ * If validation cannot see the archive, keep sources for the next chat retry.
  */
 async function archivePendingTurns(
   env,
@@ -2623,7 +2585,7 @@ async function archivePendingTurns(
       )
     }
     else {
-      console.log(
+      console.info(
         'Ten turns archived and source keys deleted:',
         archiveKey,
       )
@@ -3642,7 +3604,7 @@ async function compactLongTermMemoryIfNeeded(
     document,
   )
 
-  console.log(
+  console.info(
     'Long-term memory compacted:',
     userId,
     'characters:',
@@ -4151,7 +4113,7 @@ async function summarizeAndMergeLongTermMemory(
         ),
       )
 
-      console.log(
+      console.info(
         'Independent memory summary saved:',
         summaryKey,
       )
@@ -4187,13 +4149,9 @@ const SECURITY_REPORT_CHANNEL_ID
   = 'SECURITY_REPORT_CHANNEL_ID_HERE'
 
 /*
- * Automatic alert scope:
- * - New Bot additions are always announced, including additions by the creator.
- * - Important changes made by the creator are skipped automatically.
- * - Important changes made by any other account are announced.
- * - Manual /security still shows the complete 24-hour audit report.
- * - No security KV is used. Alerted Audit Log IDs are recorded in
- *   the recent messages of the locked guard-room channel.
+ * Security alerts cover new bot additions and important changes by non-creators;
+ * creator changes are skipped. Manual /security still reports the full 24-hour
+ * audit. Alerted Audit Log IDs live in recent locked guard-room messages, not KV.
  */
 const AUTOMATIC_SECURITY_LOOKBACK_MINUTES
   = 45
@@ -4876,7 +4834,9 @@ function buildAutomaticSecurityAlertMessage(
       `- ${formatSecurityEventTime(timestamp)}｜`
       + `${action?.name || `動作 ${actionType}`}｜`
       + `執行者：${executorName}${
-        targetId ? `｜目標：${targetText}` : ''}`,
+        targetId
+          ? `｜目標：${targetText}`
+          : ''}`,
     )
   }
 
@@ -5065,9 +5025,7 @@ async function handleSecurityCommand(
     )
 
     const errorMessage
-      = error instanceof Error
-        ? error.message
-        : String(error)
+      = errorMessageFrom(error) ?? (String(error))
 
     try {
       await updateDiscordOriginalReply(
@@ -5200,6 +5158,15 @@ async function handleChatCommand(
         'message',
       )
 
+    const media
+      = getMediaAttachment(
+        interaction,
+      )
+
+    validateMediaAttachment(
+      media,
+    )
+
     const userMessage
       = typeof messageOption?.value
         === 'string'
@@ -5257,7 +5224,7 @@ async function handleChatCommand(
     const geminiStartedAt
       = Date.now()
 
-    console.log(
+    console.info(
       'Gemini request started:',
       userId,
       interactionId,
@@ -5286,7 +5253,7 @@ async function handleChatCommand(
             userIdentityInstruction,
           )
 
-    console.log(
+    console.info(
       'Gemini request completed:',
       userId,
       interactionId,
@@ -5484,7 +5451,7 @@ async function handleChatCommand(
       )
     }
 
-    console.log(
+    console.info(
       'Chat command completed:',
       userId,
       'interactionId:',
@@ -5539,9 +5506,7 @@ async function handleChatCommand(
     }
 
     const errorMessage
-      = error instanceof Error
-        ? error.message
-        : String(error)
+      = errorMessageFrom(error) ?? (String(error))
 
     try {
       await updateDiscordOriginalReply(

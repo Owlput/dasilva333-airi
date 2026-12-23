@@ -1,3 +1,5 @@
+import process from 'node:process'
+
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,5 +13,10 @@ record('EXEC vanishing')
 
 export function registerChat() {
   record('HANDSHAKE vanishing')
-  return { send(text) { record(`CHAT vanishing ${text}`); return text } }
+  return {
+    send(text) {
+      record(`CHAT vanishing ${text}`)
+      return text
+    },
+  }
 }

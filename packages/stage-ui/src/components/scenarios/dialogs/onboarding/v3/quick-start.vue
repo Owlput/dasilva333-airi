@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
+import type { VoiceProfile } from '../../../../../stores/providers/types'
+
+import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -155,7 +160,9 @@ function selectCompanion(c: StarterCompanion) {
 
   // The voice follows the provider the user chose, not the companion.
   if (!isVoiceManuallyEdited.value) {
-    draftStore.setSpeech({ voiceId: getCompanionVoice(draftStore.state.ttsProvider || '') })
+    draftStore.setSpeech({
+      voiceId: getCompanionVoice(draftStore.state.ttsProvider || ''),
+    })
   }
 }
 
@@ -163,11 +170,11 @@ function selectCompanion(c: StarterCompanion) {
 // 3. Brain (LLM Provider, Models & Live Benchmark)
 // ==========================================
 // Chat providers come from the catalogue the installed plugins filled.
-const allChatProviders = computed(() => (providersStore.allChatProvidersMetadata || []) as any[])
+const allChatProviders = computed(() => (providersStore.allChatProvidersMetadata || []))
 
 // Speech and hearing providers likewise: every choice on these steps is a catalogue entry.
-const allSpeechProviders = computed(() => (providersStore.allAudioSpeechProvidersMetadata || []) as any[])
-const allHearingProviders = computed(() => (providersStore.allAudioTranscriptionProvidersMetadata || []) as any[])
+const allSpeechProviders = computed(() => (providersStore.allAudioSpeechProvidersMetadata || []))
+const allHearingProviders = computed(() => (providersStore.allAudioTranscriptionProvidersMetadata || []))
 
 // Nothing is preselected: the brain step starts blank and says so if the user skips it.
 function getInitialProvider(): string {
@@ -194,7 +201,9 @@ const availableLlmModels = computed(() => {
 
 /** The models the chosen provider declares for the mind, before it lists its own. */
 const declaredLlmModels = computed(() =>
-  llmProvider.value ? (getProviderDefinition(llmProvider.value)?.taskModels?.consciousness ?? []) : [],
+  llmProvider.value
+    ? (getProviderDefinition(llmProvider.value)?.taskModels?.consciousness ?? [])
+    : [],
 )
 
 const llmModel = computed({
@@ -230,14 +239,31 @@ const calibratedPacing = computed(() => {
     return null
 
   const ms = benchmarkDurationMs.value
-  const ttft = ms < 1000 ? `${Math.round(ms)}ms TTFT` : `${(ms / 1000).toFixed(1)}s TTFT`
+  const ttft = ms < 1000
+    ? `${Math.round(ms)}ms TTFT`
+    : `${(ms / 1000).toFixed(1)}s TTFT`
   if (ms < 800) {
-    return { preset: 'snappy' as const, label: 'Snappy', icon: '⚡', ttft }
+    return {
+      preset: 'snappy' as const,
+      label: 'Snappy',
+      icon: '⚡',
+      ttft,
+    }
   }
   if (ms > 2500) {
-    return { preset: 'deep' as const, label: 'Deep CoT', icon: '🧠', ttft }
+    return {
+      preset: 'deep' as const,
+      label: 'Deep CoT',
+      icon: '🧠',
+      ttft,
+    }
   }
-  return { preset: 'balanced' as const, label: 'Balanced', icon: '⚖️', ttft }
+  return {
+    preset: 'balanced' as const,
+    label: 'Balanced',
+    icon: '⚖️',
+    ttft,
+  }
 })
 
 async function testConnection() {
@@ -269,16 +295,18 @@ async function testConnection() {
       providersStore.markProviderAdded(llmProvider.value)
     }
 
-    const providerInstance = await providersStore.getProviderInstance(llmProvider.value)
-    if (!providerInstance || typeof (providerInstance as any).chat !== 'function') {
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(llmProvider.value)
+    if (!providerInstance || typeof providerInstance.chat !== 'function') {
       throw new Error(`Provider "${llmProvider.value}" does not expose chat completions.`)
     }
 
     const { generateText } = await import('@xsai/generate-text')
     const modelToTest = llmModel.value || 'default'
     const result = await generateText({
-      ...(providerInstance as any).chat(modelToTest),
-      messages: [{ role: 'user', content: 'Say "Ready" in one word.' }],
+      ...providerInstance.chat(modelToTest),
+      messages: [
+        { role: 'user', content: 'Say "Ready" in one word.' },
+      ],
     })
 
     if (!result?.text) {
@@ -290,14 +318,20 @@ async function testConnection() {
     connectionStatus.value = 'connected'
 
     // Auto-calibrate draftStore pacingPreset based on measured latency
-    const recommendedPreset = elapsed < 800 ? 'snappy' : elapsed > 2500 ? 'deep' : 'balanced'
+    const recommendedPreset = elapsed < 800
+      ? 'snappy'
+      : elapsed > 2500
+        ? 'deep'
+        : 'balanced'
     draftStore.setThinking({ pacingPreset: recommendedPreset })
-    toast.success(`Connected! (${elapsed < 1000 ? `${elapsed}ms` : `${(elapsed / 1000).toFixed(1)}s`} TTFT)`)
+    toast.success(`Connected! (${elapsed < 1000
+      ? `${elapsed}ms`
+      : `${(elapsed / 1000).toFixed(1)}s`} TTFT)`)
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[QuickStart] Connection test failed:', err)
     connectionStatus.value = 'error'
-    toast.error(err?.message || 'Connection test failed. Check API key, model ID, and network.')
+    toast.error(errorMessageFrom(err) ?? 'Connection test failed. Check API key, model ID, and network.')
   }
   finally {
     if (benchmarkTimer) {
@@ -325,7 +359,9 @@ const ttsProvider = computed({
     // The model follows the provider's own default; the user can change it after.
     draftStore.setSpeech({ model: getProviderDefinition(val)?.taskModels?.speech?.[0]?.id ?? '' })
     if (!isVoiceManuallyEdited.value) {
-      draftStore.setSpeech({ voiceId: getCompanionVoice(val) })
+      draftStore.setSpeech({
+        voiceId: getCompanionVoice(val),
+      })
     }
   },
 })
@@ -348,7 +384,7 @@ const availableTtsModels = computed(() => {
     return declared.map(model => ({ id: model.id, label: model.name }))
 
   return (providersStore.getModelsForProvider(providerId) || [])
-    .map((model: any) => ({ id: model.id, label: model.name || model.id }))
+    .map(model => ({ id: model.id, label: model.name || model.id }))
 })
 
 const ttsModel = computed({
@@ -366,7 +402,7 @@ const availableTtsVoices = computed(() => {
     return declared.map(voice => ({ id: voice.id, label: voice.name }))
 
   return (speechStore.getVoicesForProvider(providerId) || [])
-    .map((voice: any) => ({ id: voice.id, label: voice.name || voice.id }))
+    .map(voice => ({ id: voice.id, label: voice.name || voice.id }))
 })
 
 const ttsVoice = computed({
@@ -428,7 +464,7 @@ const availableSttModels = computed(() => {
     return declared.map(model => ({ id: model.id, label: model.name }))
 
   return (providersStore.getModelsForProvider(providerId) || [])
-    .map((model: any) => ({ id: model.id, label: model.name || model.id }))
+    .map(model => ({ id: model.id, label: model.name || model.id }))
 })
 
 const sttModel = computed({
@@ -441,7 +477,9 @@ const availableMics = computed(() => {
   if (inputs.length > 0) {
     return inputs.map(d => ({ id: d.deviceId, label: d.label || 'Microphone' }))
   }
-  return [{ id: 'default', label: 'Default Microphone' }]
+  return [
+    { id: 'default', label: 'Default Microphone' },
+  ]
 })
 
 const selectedMicId = computed({
@@ -601,16 +639,20 @@ async function handleStartChatting() {
       // `loaded` is the engine's own progress bookkeeping, not part of the provider
       // contract: the handle is widened at the one call site that asks "is the model I
       // want already resident?". Nothing is resident when nothing was chosen.
-      const engine = mindProviderId ? await resolveResidentEngine(mindProviderId) : undefined
+      const engine = mindProviderId
+        ? await resolveResidentEngine(mindProviderId)
+        : undefined
       if (engine && (engine.state !== 'ready' || engine.loaded?.model !== llmModel.value)) {
         prepSteps.value[0].desc = 'Downloading model weights...'
         await activateEngine(mindProviderId, {
           profileId: DEFAULT_PROVIDER_PROFILE_ID,
           model: llmModel.value,
-          onProgress: (p: any) => {
+          onProgress: (p) => {
             const percent = typeof p?.percent === 'number' && p.percent >= 0
               ? p.percent
-              : (p && p.loaded && p.total ? (p.loaded / p.total) * 100 : 0)
+              : (p && p.loaded && p.total
+                  ? (p.loaded / p.total) * 100
+                  : 0)
             prepSteps.value[0].desc = `Downloading the model (${Math.round(percent)}%)...`
             preparationProgress.value = Math.max(5, Math.min(24, Math.round(5 + (percent * 0.2))))
           },
@@ -655,7 +697,7 @@ async function handleStartChatting() {
         try {
           await ensureWhisperLoaded({
             model: sttModel.value,
-            onProgress: (p: any) => {
+            onProgress: (p) => {
               if (p.phase === 'warmup') {
                 prepSteps.value[1].desc = 'Compiling WebGPU shaders & warming up...'
               }
@@ -702,8 +744,10 @@ async function handleStartChatting() {
           await activateEngine(engineId, {
             profileId: DEFAULT_PROVIDER_PROFILE_ID,
             model: ttsModel.value,
-            onProgress: (p: any) => {
-              const percent = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
+            onProgress: (p) => {
+              const percent = Math.round(p.percent ?? (p.loaded && p.total
+                ? (p.loaded / p.total) * 100
+                : 0))
               prepSteps.value[2].desc = `Loading voice weights (${percent}%)...`
               preparationProgress.value = Math.max(50, Math.min(74, Math.round(50 + (percent * 0.24))))
             },
@@ -717,7 +761,7 @@ async function handleStartChatting() {
 
       // Save character voice profile into speechStore
       try {
-        speechStore.saveVoiceProfile({
+        const seededProfile: unknown = {
           id: profileId,
           name: `${charName}'s Voice`,
           baseProvider: speechProviderId,
@@ -735,7 +779,7 @@ async function handleStartChatting() {
           },
           ust: {
             enabled: true,
-            mode: 'mute' as any,
+            mode: 'mute',
             customStripChars: '*_[]()<>"\'',
             stripEmojis: true,
             tildeReplacement: '',
@@ -744,7 +788,8 @@ async function handleStartChatting() {
             convertBracketsToTokenFormat: true,
             customReplacements: [],
           },
-        } as any)
+        }
+        speechStore.saveVoiceProfile(seededProfile as VoiceProfile)
         speechStore.activeSpeechProvider = speechProviderId
         speechStore.activeSpeechModel = ttsModel.value
         speechStore.activeSpeechVoiceId = profileId
@@ -808,7 +853,7 @@ async function handleStartChatting() {
     await new Promise(resolve => setTimeout(resolve, 450))
     props.onComplete()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[QuickStart] Pre-flight preparation error:', err)
     toast.error('Setup encountered an issue, but you can continue into Stage.')
     await new Promise(resolve => setTimeout(resolve, 500))
@@ -893,7 +938,7 @@ async function handleStartChatting() {
                 :key="p.id"
                 :value="p.id"
               >
-                {{ (p as any).name || p.id }}
+                {{ p.name || p.id }}
               </option>
             </select>
           </div>

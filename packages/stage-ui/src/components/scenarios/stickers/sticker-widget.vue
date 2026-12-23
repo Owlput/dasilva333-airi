@@ -19,7 +19,7 @@ const el = ref<HTMLElement | null>(null)
 
 // Calculate if near expiration (last 5 seconds)
 const now = ref(Date.now())
-let interval: any
+let interval: unknown
 onMounted(() => {
   if (props.expiresAt) {
     interval = setInterval(() => {
@@ -58,7 +58,11 @@ onMounted(async () => {
 })
 
 const rotationStyle = computed(() => {
-  const angle = isHovered.value ? currentRotation.value + (Math.random() > 0.5 ? 4 : -4) : currentRotation.value
+  const angle = isHovered.value
+    ? currentRotation.value + (Math.random() > 0.5
+      ? 4
+      : -4)
+    : currentRotation.value
   return {
     transform: `rotate(${angle}deg)`,
   }

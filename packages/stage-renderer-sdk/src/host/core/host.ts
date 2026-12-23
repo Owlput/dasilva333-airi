@@ -232,20 +232,35 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
           if (immediate) {
             const key = settlementKey(windowId, nonce)
             earlySettlements.delete(key)
-            return { ok: true, value: { nonce, settled: Promise.resolve(immediate) } }
+            return {
+              ok: true,
+              value: {
+                nonce,
+                settled: Promise.resolve(immediate),
+              },
+            }
           }
 
           const key = settlementKey(windowId, nonce)
           const early = earlySettlements.get(key)
           if (early) {
             earlySettlements.delete(key)
-            return { ok: true, value: { nonce, settled: Promise.resolve(early) } }
+            return {
+              ok: true,
+              value: {
+                nonce,
+                settled: Promise.resolve(early),
+              },
+            }
           }
 
           const settled = new Promise<ContractResult<CueAck>>((resolve) => {
             waiting.set(key, resolve)
           })
-          return { ok: true, value: { nonce, settled } }
+          return {
+            ok: true,
+            value: { nonce, settled },
+          }
         },
 
         subscribe(handler) {
@@ -337,7 +352,12 @@ export function createHostCore(deps: HostCoreDependencies): HostCore {
         if (value !== undefined)
           entries.push({ key, value })
       }
-      return { version: 1, createdAt: now(), entries, state: registry.snapshot() }
+      return {
+        version: 1,
+        createdAt: now(),
+        entries,
+        state: registry.snapshot(),
+      }
     },
 
     async restore(backup) {

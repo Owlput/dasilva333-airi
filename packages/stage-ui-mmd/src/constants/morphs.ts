@@ -45,7 +45,13 @@ export const MORPH_CANDIDATES: Record<MorphSlot, readonly string[]> = {
   // Eyes.
   blink: ['まばたき', 'blink', 'Blink'],
   blinkLeft: ['ウィンク', 'ウインク', 'wink', 'Wink'],
-  blinkRight: ['ウィンク右', 'ウインク右', 'ウィンク2', 'wink_r', 'Wink_R'],
+  blinkRight: [
+    'ウィンク右',
+    'ウインク右',
+    'ウィンク2',
+    'wink_r',
+    'Wink_R',
+  ],
 
   // Expression morphs. Multiple common spellings per emotion are listed
   // because model authors are inconsistent (にこり vs 笑い for "smile", etc.).
@@ -58,7 +64,13 @@ export const MORPH_CANDIDATES: Record<MorphSlot, readonly string[]> = {
 }
 
 /** Vowel slots in the order used by the lip-sync mixer. */
-export const VOWEL_SLOTS = ['vowelA', 'vowelI', 'vowelU', 'vowelE', 'vowelO'] as const
+export const VOWEL_SLOTS = [
+  'vowelA',
+  'vowelI',
+  'vowelU',
+  'vowelE',
+  'vowelO',
+] as const
 export type VowelSlot = typeof VOWEL_SLOTS[number]
 
 /** A single weighted morph target produced by an emotion definition. */
@@ -84,35 +96,58 @@ export interface EmotionMorphState {
  */
 export const EMOTION_MORPHS: Record<Emotion, EmotionMorphState> = {
   [Emotion.Happy]: {
-    influences: [{ slot: 'smile', value: 0.8 }, { slot: 'vowelA', value: 0.2 }],
+    influences: [
+      { slot: 'smile', value: 0.8 },
+      { slot: 'vowelA', value: 0.2 },
+    ],
     blendDuration: 0.4,
   },
   [Emotion.Sad]: {
-    influences: [{ slot: 'sad', value: 0.75 }, { slot: 'troubled', value: 0.3 }],
+    influences: [
+      { slot: 'sad', value: 0.75 },
+      { slot: 'troubled', value: 0.3 },
+    ],
     blendDuration: 0.4,
   },
   [Emotion.Angry]: {
-    influences: [{ slot: 'anger', value: 0.8 }],
+    influences: [
+      { slot: 'anger', value: 0.8 },
+    ],
     blendDuration: 0.3,
   },
   [Emotion.Surprise]: {
-    influences: [{ slot: 'surprise', value: 0.8 }, { slot: 'vowelO', value: 0.4 }],
+    influences: [
+      { slot: 'surprise', value: 0.8 },
+      { slot: 'vowelO', value: 0.4 },
+    ],
     blendDuration: 0.15,
   },
   [Emotion.Think]: {
-    influences: [{ slot: 'troubled', value: 0.5 }, { slot: 'serious', value: 0.4 }],
+    influences: [
+      { slot: 'troubled', value: 0.5 },
+      { slot: 'serious', value: 0.4 },
+    ],
     blendDuration: 0.5,
   },
   [Emotion.Awkward]: {
-    influences: [{ slot: 'troubled', value: 0.6 }, { slot: 'smile', value: 0.2 }],
+    influences: [
+      { slot: 'troubled', value: 0.6 },
+      { slot: 'smile', value: 0.2 },
+    ],
     blendDuration: 0.4,
   },
   [Emotion.Question]: {
-    influences: [{ slot: 'troubled', value: 0.4 }, { slot: 'surprise', value: 0.2 }],
+    influences: [
+      { slot: 'troubled', value: 0.4 },
+      { slot: 'surprise', value: 0.2 },
+    ],
     blendDuration: 0.4,
   },
   [Emotion.Curious]: {
-    influences: [{ slot: 'surprise', value: 0.35 }, { slot: 'smile', value: 0.25 }],
+    influences: [
+      { slot: 'surprise', value: 0.35 },
+      { slot: 'smile', value: 0.25 },
+    ],
     blendDuration: 0.4,
   },
   [Emotion.Neutral]: {

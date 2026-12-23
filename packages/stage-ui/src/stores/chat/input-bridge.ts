@@ -9,11 +9,15 @@ export interface ChatInputBridgeStopPayload {
 export interface ChatInputBridgeMessagePayload {
   type?: 'message'
   sendingMessage?: string
-  options?: Record<string, any>
+  options?: Record<string, unknown>
   targetSessionId?: string
 }
 
 export type ChatInputBridgePayload = ChatInputBridgeStopPayload | ChatInputBridgeMessagePayload
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
 
 /**
  * Ensures payload is safely serializable for BroadcastChannel structured cloning.
@@ -44,30 +48,35 @@ export function buildBridgeStopPayload(targetSessionId?: string): ChatInputBridg
  * Builds a sanitized, cloneable message payload for cross-window ingestion.
  * Ensures clientMessageId is injected into options.metadata for echo verification.
  */
-export function buildBridgeMessagePayload(
+export function buildBridgeMessagePayload<Options extends { metadata?: unknown, chatProvider?: unknown }>(
   sendingMessage: string,
-  options: Record<string, any> = {},
+  options: Options = {} as Options,
   targetSessionId?: string,
   clientMessageId?: string,
 ): ChatInputBridgeMessagePayload {
   const metadata = {
-    ...(options.metadata && typeof options.metadata === 'object' ? options.metadata : {}),
-    ...(clientMessageId ? { clientMessageId } : {}),
+    ...(options.metadata && typeof options.metadata === 'object'
+      ? options.metadata
+      : {}),
+    ...(clientMessageId
+      ? { clientMessageId }
+      : {}),
   }
 
   // NOTICE: Intentional normalization behavior: In addition to string-valued chatProvider,
   // we also extract and forward .id from provider account objects if and only if .id is a non-empty string.
   // Missing, numeric, boolean, or object-valued IDs are normalized to undefined.
-  const cleanOptions: Record<string, any> = {
+  let chatProvider: string | undefined
+  if (typeof options.chatProvider === 'string') {
+    chatProvider = options.chatProvider
+  }
+  else if (isRecord(options.chatProvider) && typeof options.chatProvider.id === 'string' && options.chatProvider.id.trim().length > 0) {
+    chatProvider = options.chatProvider.id
+  }
+
+  const cleanOptions: Record<string, unknown> = {
     ...options,
-    chatProvider: typeof options.chatProvider === 'string'
-      ? options.chatProvider
-      : (typeof options.chatProvider === 'object'
-        && options.chatProvider !== null
-        && typeof (options.chatProvider as any).id === 'string'
-        && (options.chatProvider as any).id.trim().length > 0)
-          ? (options.chatProvider as any).id
-          : undefined,
+    chatProvider,
     tools: undefined, // Tools cannot be serialized across BroadcastChannel and are resolved in main window
   }
 
@@ -91,8 +100,9 @@ export function matchesClientEcho(message: unknown, clientMessageId: string): bo
     return false
   }
 
-  const msg = message as Record<string, any>
-  const effectiveId = msg.clientMessageId || msg.metadata?.clientMessageId
+  const msg = message as Record<string, unknown>
+  const metadata = isRecord(msg.metadata) ? msg.metadata : undefined
+  const effectiveId = msg.clientMessageId || metadata?.clientMessageId
 
   return effectiveId === clientMessageId
 }
@@ -182,7 +192,7 @@ export function createBridgedIngestionAcknowledgment(options: BridgedAcknowledgm
 /**
  * Determines whether the secondary window should bypass the 5-second echo verification loop.
  */
-export function shouldBypassVerificationLoop(options?: Record<string, any>): boolean {
+export function shouldBypassVerificationLoop(options?: Record<string, unknown>): boolean {
   return Boolean(options?.triggerOnly)
 }
 
@@ -194,7 +204,7 @@ export type BridgeInboundAction
       shouldSwitchSession: boolean
       targetSessionId?: string
       sendingMessage: string
-      options?: Record<string, any>
+      options?: Record<string, unknown>
     }
 
 /**
@@ -208,24 +218,27 @@ export function evaluateBridgeInboundAction(
     return { action: 'ignore', reason: 'empty_or_invalid_payload' }
   }
 
-  const p = payload as Record<string, any>
+  const p = payload as Record<string, unknown>
+  const targetSessionId = typeof p.targetSessionId === 'string' ? p.targetSessionId : undefined
+  const options = isRecord(p.options) ? p.options : undefined
 
   if (p.type === 'stop') {
     return {
       action: 'stop',
-      targetSessionId: p.targetSessionId,
+      targetSessionId,
     }
   }
 
-  const sendingMessage = typeof p.sendingMessage === 'string' ? p.sendingMessage : ''
-  const isTriggerOnly = Boolean(p.options?.triggerOnly)
-  const hasAttachments = Array.isArray(p.options?.attachments) && p.options.attachments.length > 0
+  const sendingMessage = typeof p.sendingMessage === 'string'
+    ? p.sendingMessage
+    : ''
+  const isTriggerOnly = Boolean(options?.triggerOnly)
+  const hasAttachments = Array.isArray(options?.attachments) && options.attachments.length > 0
 
   if (!sendingMessage && !isTriggerOnly && !hasAttachments) {
     return { action: 'ignore', reason: 'empty_message_without_trigger_or_attachments' }
   }
 
-  const targetSessionId = p.targetSessionId
   const shouldSwitchSession = Boolean(targetSessionId && targetSessionId !== activeSessionId)
 
   return {
@@ -233,6 +246,6 @@ export function evaluateBridgeInboundAction(
     shouldSwitchSession,
     targetSessionId,
     sendingMessage,
-    options: p.options,
+    options,
   }
 }

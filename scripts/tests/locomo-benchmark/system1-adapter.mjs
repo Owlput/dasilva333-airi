@@ -9,7 +9,7 @@
  *   systemOne(state: string | object, questions: Record<string, Schema>): Promise<{ answers: Record<string, Answer> }>
  */
 
-import { TypeSafeJevClient } from './jev-client.mjs'
+import { TypeSafeJevClient } from './jev-client'
 
 export class SystemOneAdapter {
   /**
@@ -19,7 +19,9 @@ export class SystemOneAdapter {
   constructor(type, engine) {
     this.type = type
     this.engine = engine
-    this.method = type === 'laya' ? 'laya_system1_onnx' : 'typesafe_jev_system1'
+    this.method = type === 'laya'
+      ? 'laya_system1_onnx'
+      : 'typesafe_jev_system1'
   }
 
   /**
@@ -27,7 +29,7 @@ export class SystemOneAdapter {
    *
    * @param {string | object} state
    * @param {Record<string, object>} questions
-   * @returns {Promise<object>}
+   * @returns {Promise<object>} Adapter response object.
    */
   async systemOne(state, questions) {
     return this.engine.systemOne(state, questions)
@@ -50,7 +52,7 @@ export class SystemOneAdapter {
  * @param {object} [opts]
  * @param {string[]} [opts.executionProviders=['cpu']]
  * @param {string} [opts.apiKey]
- * @returns {Promise<SystemOneAdapter>}
+ * @returns {Promise<SystemOneAdapter>} Initialized System-1 coprocessor adapter.
  */
 export async function createSystemOneCoprocessor(type = 'laya', opts = {}) {
   if (type === 'laya') {

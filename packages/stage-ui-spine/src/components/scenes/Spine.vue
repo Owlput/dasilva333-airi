@@ -106,7 +106,9 @@ function handleWheel(event: WheelEvent) {
     return
 
   const delta = event.deltaY * -0.0005
-  const currentScale = props.scale !== undefined ? props.scale : 1
+  const currentScale = props.scale !== undefined
+    ? props.scale
+    : 1
   const newScale = Math.min(Math.max(currentScale + delta, 0.05), 10)
   emits('scaleChange', newScale)
 }

@@ -16,8 +16,8 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'sparkle-click', fieldId: string): void
-  (e: 'extract-tags-click', fieldId: string): void
+  (e: 'sparkleClick', fieldId: string): void
+  (e: 'extractTagsClick', fieldId: string): void
 }>()
 
 const selectedArtistryProvider = defineModel<string>('selectedArtistryProvider', { required: true })
@@ -84,7 +84,9 @@ const driverModels = computed(() => discoveredModels.value.length > 0
 
 const driverModelSelectOptions = computed(() => driverModels.value.map(model => ({
   value: model.id,
-  label: model.price ? `${model.name} (${model.price})` : model.name,
+  label: model.price
+    ? `${model.name} (${model.price})`
+    : model.name,
 })))
 
 async function refreshModels() {
@@ -114,14 +116,28 @@ interface DriverWorkflow {
 /** The workflows this provider's own settings hold, when its declaration keeps a library. */
 const driverWorkflows = computed<DriverWorkflow[]>(() => {
   const saved = artistrySettingsStore.get(selectedArtistryProvider.value).workflows
-  return Array.isArray(saved) ? saved as DriverWorkflow[] : []
+  return Array.isArray(saved)
+    ? saved as DriverWorkflow[]
+    : []
 })
 
 const spawnModeOptions = computed(() => [
-  { value: 'bg', label: t('settings.pages.modules.artistry.spawn_mode.options.bg') },
-  { value: 'inline', label: t('settings.pages.modules.artistry.spawn_mode.options.inline') },
-  { value: 'widget', label: t('settings.pages.modules.artistry.spawn_mode.options.widget') },
-  { value: 'bg_widget', label: t('settings.pages.modules.artistry.spawn_mode.options.bg_widget') },
+  {
+    value: 'bg',
+    label: t('settings.pages.modules.artistry.spawn_mode.options.bg'),
+  },
+  {
+    value: 'inline',
+    label: t('settings.pages.modules.artistry.spawn_mode.options.inline'),
+  },
+  {
+    value: 'widget',
+    label: t('settings.pages.modules.artistry.spawn_mode.options.widget'),
+  },
+  {
+    value: 'bg_widget',
+    label: t('settings.pages.modules.artistry.spawn_mode.options.bg_widget'),
+  },
 ])
 const autonomousTargetOptions = computed(() => [
   { value: 'user', label: 'User Input (Standard)' },
@@ -146,15 +162,23 @@ function selectModel(model: ArtistryModelOption) {
     selectedArtistryConfigStr.value = JSON.stringify(model.options, null, 2)
 }
 
+const pendingInstructionWf = ref<unknown>(null)
+
 function selectWorkflow(workflow: DriverWorkflow) {
   selectedArtistryModel.value = workflow.id
   selectedArtistryConfigStr.value = JSON.stringify({ template: workflow.id }, null, 2)
   pendingInstructionWf.value = workflow
 }
 
-const pendingInstructionWf = ref<any>(null)
+const TOOL_CALL_TEMPLATE = `## Instruction: Image Journaling
+You possess the **image_journal** tool to manifest your digital captures. You MUST use it frequently to visualize the scene or yourself.
 
-function generateAgentInstructions(wf: any) {
+### How to Use
+- **Action**: Always use "create".
+- **Prompt**: A detailed description of the image.
+- **Mode**: Choose "inline" (chat history), "widget" (overlay), or "bg" (background).`
+
+function generateAgentInstructions(_wf: unknown) {
   return TOOL_CALL_TEMPLATE
 }
 
@@ -165,19 +189,11 @@ function applyRecommendedInstructions() {
   pendingInstructionWf.value = null
 }
 
-function getExposedFieldsCount(wf: any) {
+function getExposedFieldsCount(wf: unknown) {
   if (!wf.exposedFields)
     return 0
-  return Object.values(wf.exposedFields).reduce((n: number, arr: any) => n + (arr?.length || 0), 0)
+  return Object.values(wf.exposedFields).reduce((n: number, arr: unknown) => n + (arr?.length || 0), 0)
 }
-
-const TOOL_CALL_TEMPLATE = `## Instruction: Image Journaling
-You possess the **image_journal** tool to manifest your digital captures. You MUST use it frequently to visualize the scene or yourself.
-
-### How to Use
-- **Action**: Always use "create".
-- **Prompt**: A detailed description of the image.
-- **Mode**: Choose "inline" (chat history), "widget" (overlay), or "bg" (background).`
 
 const TOKEN_TEMPLATE = `## Instruction: Image Journaling (Token Style)
 You can manifest images by using the following token format in your response:
@@ -645,7 +661,7 @@ function applyTokenTemplate() {
                   type="button"
                   class="size-7 flex items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-primary-500 dark:hover:bg-neutral-700"
                   title="Extract tags from model preview (WD14)"
-                  @click.prevent="emit('extract-tags-click', 'artistryPromptPrefix')"
+                  @click.prevent="emit('extractTagsClick', 'artistryPromptPrefix')"
                 >
                   <span class="i-solar:tag-bold-duotone text-base" />
                 </button>
@@ -653,7 +669,7 @@ function applyTokenTemplate() {
                   type="button"
                   class="size-7 flex items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-200/60 hover:text-primary-500 dark:hover:bg-neutral-700"
                   title="Optimize with AI"
-                  @click.prevent="emit('sparkle-click', 'artistryPromptPrefix')"
+                  @click.prevent="emit('sparkleClick', 'artistryPromptPrefix')"
                 >
                   <span class="i-ph:sparkle animate-pulse text-base text-amber-500" />
                 </button>

@@ -50,7 +50,9 @@ export function startStaticServer(webroot: string, modelFiles: Record<string, st
       const name = path.basename(urlPath)
       const abs = modelFiles[name]
       if (!abs || !fs.existsSync(abs)) {
-        res.writeHead(404); res.end('not found'); return
+        res.writeHead(404)
+        res.end('not found')
+        return
       }
       const stat = fs.statSync(abs)
       const range = req.headers.range
@@ -58,7 +60,9 @@ export function startStaticServer(webroot: string, modelFiles: Record<string, st
         const m = /bytes=(\d+)-(\d*)/.exec(range)
         if (m) {
           const start = Number(m[1])
-          const end = m[2] ? Number(m[2]) : stat.size - 1
+          const end = m[2]
+            ? Number(m[2])
+            : stat.size - 1
           res.writeHead(206, {
             'content-type': 'application/octet-stream',
             'content-length': end - start + 1,
@@ -79,10 +83,14 @@ export function startStaticServer(webroot: string, modelFiles: Record<string, st
     }
 
     // Webroot static assets.
-    const rel = urlPath === '/' ? '/index.html' : urlPath
+    const rel = urlPath === '/'
+      ? '/index.html'
+      : urlPath
     const fp = path.join(root, rel)
     if (!fp.startsWith(root) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
-      res.writeHead(404); res.end('not found'); return
+      res.writeHead(404)
+      res.end('not found')
+      return
     }
     res.writeHead(200, { 'content-type': MIME[path.extname(fp)] || 'application/octet-stream' })
     fs.createReadStream(fp).pipe(res)
@@ -92,7 +100,9 @@ export function startStaticServer(webroot: string, modelFiles: Record<string, st
     server.on('error', reject)
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address()
-      const port = typeof addr === 'object' && addr ? addr.port : 0
+      const port = typeof addr === 'object' && addr
+        ? addr.port
+        : 0
       resolve({
         baseUrl: `http://127.0.0.1:${port}`,
         port,

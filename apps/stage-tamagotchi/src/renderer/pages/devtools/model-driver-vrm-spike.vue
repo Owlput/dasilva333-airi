@@ -56,11 +56,36 @@ const MODEL = { modelId: 'model_stub_demo', profileId: 'profile_stub_demo' }
 
 /** The five surfaces of §5.1, in the order a user meets them. */
 const SURFACES = [
-  { key: 'acting', label: 'acting / acting', surface: RendererMountSurfaceKind.ACTING, purpose: RendererMountPurpose.ACTING },
-  { key: 'stage', label: 'stage / stage', surface: RendererMountSurfaceKind.STAGE, purpose: RendererMountPurpose.STAGE },
-  { key: 'chat', label: 'stage / chat', surface: RendererMountSurfaceKind.STAGE, purpose: RendererMountPurpose.CHAT },
-  { key: 'rehearsal', label: 'rehearsal / rehearsal', surface: RendererMountSurfaceKind.REHEARSAL, purpose: RendererMountPurpose.REHEARSAL },
-  { key: 'preview', label: 'preview / preview', surface: RendererMountSurfaceKind.PREVIEW, purpose: RendererMountPurpose.PREVIEW },
+  {
+    key: 'acting',
+    label: 'acting / acting',
+    surface: RendererMountSurfaceKind.ACTING,
+    purpose: RendererMountPurpose.ACTING,
+  },
+  {
+    key: 'stage',
+    label: 'stage / stage',
+    surface: RendererMountSurfaceKind.STAGE,
+    purpose: RendererMountPurpose.STAGE,
+  },
+  {
+    key: 'chat',
+    label: 'stage / chat',
+    surface: RendererMountSurfaceKind.STAGE,
+    purpose: RendererMountPurpose.CHAT,
+  },
+  {
+    key: 'rehearsal',
+    label: 'rehearsal / rehearsal',
+    surface: RendererMountSurfaceKind.REHEARSAL,
+    purpose: RendererMountPurpose.REHEARSAL,
+  },
+  {
+    key: 'preview',
+    label: 'preview / preview',
+    surface: RendererMountSurfaceKind.PREVIEW,
+    purpose: RendererMountPurpose.PREVIEW,
+  },
 ] as const
 
 // The adapter is a service object (methods plus Maps of mounts and subscriptions), not view state: a deep `ref`
@@ -101,15 +126,60 @@ const blocking = computed(() => checks.value.filter(check => check.state === 'fa
 
 function initialChecks(): SpikeCheck[] {
   return [
-    { id: 'D-1', title: 'Per-instance state', detail: 'Five live mounts of one driver in one window, each with its own id.', state: 'pending' },
-    { id: 'D-1b', title: 'Mandatory two-mount case', detail: 'acting + preview hold the same model; a load to one does not touch the other.', state: 'pending' },
-    { id: 'D-4', title: 'occupiesPoint', detail: 'The mount answers "is anything drawn here", synchronously.', state: 'pending' },
-    { id: 'D-4b', title: 'hitTest', detail: 'The mount answers which interaction region covers a point.', state: 'pending' },
-    { id: 'D-13', title: 'Capture in the ack', detail: 'A capture cue settles with bytes, not a handle.', state: 'pending' },
-    { id: 'D-9', title: 'Profiles as outfits', detail: 'A profile cue reaches a mount; the profile is driver-owned, not card-owned.', state: 'pending' },
-    { id: 'D-10', title: 'Prompt publication', detail: 'A prompt-capable driver published a (text, tokens, version) pair on activation.', state: 'pending' },
-    { id: 'D-3', title: 'Edge-triggered hit-area-change', detail: 'The renderer, not the host, reports region changes under a still pointer.', state: 'attention' },
-    { id: 'D-2', title: 'animation-finished nonce', detail: 'Completion echoes the transaction correlation, so two motions are distinguishable.', state: 'attention' },
+    {
+      id: 'D-1',
+      title: 'Per-instance state',
+      detail: 'Five live mounts of one driver in one window, each with its own id.',
+      state: 'pending',
+    },
+    {
+      id: 'D-1b',
+      title: 'Mandatory two-mount case',
+      detail: 'acting + preview hold the same model; a load to one does not touch the other.',
+      state: 'pending',
+    },
+    {
+      id: 'D-4',
+      title: 'occupiesPoint',
+      detail: 'The mount answers "is anything drawn here", synchronously.',
+      state: 'pending',
+    },
+    {
+      id: 'D-4b',
+      title: 'hitTest',
+      detail: 'The mount answers which interaction region covers a point.',
+      state: 'pending',
+    },
+    {
+      id: 'D-13',
+      title: 'Capture in the ack',
+      detail: 'A capture cue settles with bytes, not a handle.',
+      state: 'pending',
+    },
+    {
+      id: 'D-9',
+      title: 'Profiles as outfits',
+      detail: 'A profile cue reaches a mount; the profile is driver-owned, not card-owned.',
+      state: 'pending',
+    },
+    {
+      id: 'D-10',
+      title: 'Prompt publication',
+      detail: 'A prompt-capable driver published a (text, tokens, version) pair on activation.',
+      state: 'pending',
+    },
+    {
+      id: 'D-3',
+      title: 'Edge-triggered hit-area-change',
+      detail: 'The renderer, not the host, reports region changes under a still pointer.',
+      state: 'attention',
+    },
+    {
+      id: 'D-2',
+      title: 'animation-finished nonce',
+      detail: 'Completion echoes the transaction correlation, so two motions are distinguishable.',
+      state: 'attention',
+    },
   ]
 }
 
@@ -119,7 +189,13 @@ function say(line: string) {
 
 function mark(id: string, state: SpikeCheck['state'], detail?: string) {
   checks.value = checks.value.map(check => check.id === id
-    ? { ...check, state, ...(detail ? { detail } : {}) }
+    ? {
+        ...check,
+        state,
+        ...(detail
+          ? { detail }
+          : {}),
+      }
     : check)
 }
 
@@ -164,19 +240,20 @@ async function runSpike() {
   if (!current)
     return
 
-  // D-1: five mounts, five registry-issued ids.
-  //
-  // The host state carries no mount table — it is `drivers`, the **model** row cache, rejections, legacy retention
-  // and a background-window flag — so the question "how many mounts does the host think it has" has no answer to
-  // read here. What this page can attest is one `state-change` stream per mount, each reporting for the id the
-  // registry issued at registration, which is the claim D-1 makes: five independently addressed mounts rather
-  // than five renderings of one.
+  // D-1: five mounts, five registry-issued ids. The host state has no mount
+  // table to read, so attest this from one `state-change` stream per mount,
+  // each reporting the id the registry issued — evidence of five independently
+  // addressed mounts, not five renderings of one.
   const reporting = Object.keys(mountReadiness.value)
   const ids = SURFACES.map(entry => `${entry.key}:${mountHosts.get(entry.key)?.mountId ?? '(none)'}`)
-  mark('D-1', reporting.length >= 5 ? 'pass' : 'fail', `Mounts reporting: ${reporting.join(', ') || '(none)'} · registry ids ${ids.join(' ')}`)
+  mark('D-1', reporting.length >= 5
+    ? 'pass'
+    : 'fail', `Mounts reporting: ${reporting.join(', ') || '(none)'} · registry ids ${ids.join(' ')}`)
 
   // D-13: capture settles with bytes — and with the format the ack declares, not just a length.
-  const captured = await send([{ kind: CueKind.CAPTURE }])
+  const captured = await send([
+    { kind: CueKind.CAPTURE },
+  ])
   if (captured.ok) {
     const slot = captured.value.results[0]
     if (slot?.status === 'resolved' && slot.value.kind === CueKind.CAPTURE) {
@@ -193,8 +270,14 @@ async function runSpike() {
   }
 
   // D-9: a profile cue is deliverable — profiles are driver data, not a card field.
-  const profiled = await send([{ kind: CueKind.PROFILE, profileId: MODEL.profileId }])
-  mark('D-9', profiled.ok && profiled.value.handled ? 'pass' : 'fail', profiled.ok ? describeAck(profiled) : profiled.error.message)
+  const profiled = await send([
+    { kind: CueKind.PROFILE, profileId: MODEL.profileId },
+  ])
+  mark('D-9', profiled.ok && profiled.value.handled
+    ? 'pass'
+    : 'fail', profiled.ok
+    ? describeAck(profiled)
+    : profiled.error.message)
 
   // D-10: the driver published a pair on activation.
   const published = await current.pullRows(STUB_DRIVER_ID)
@@ -205,46 +288,48 @@ async function runSpike() {
     mark('D-10', 'fail', 'The driver published nothing and enumerated nothing: a prompt-capable driver must do both.')
   }
 
-  // D-1b: the mandatory two-mount case — the obligation a singleton breaks silently.
-  //
-  // Both mounts already hold `MODEL` above (the page passes the same `:model` to all five), which is exactly the
-  // case the plan calls mandatory. What has to be shown is that a **cue addressed at one arrives at one**: address
-  // a load at `acting/acting`, then read what each mount recorded.
-  //
-  // The observable is `received`, not `modelIds`: re-loading a model both mounts already hold adds nothing to
-  // `modelIds` (the fixture dedupes), and an id the fixture does not enumerate is refused by the *driver* with
-  // `ASSET_MISSING` before the addressing question is even asked — the first version of this probe used one and
-  // therefore measured the wrong thing.
+  // D-1b: the mandatory two-mount case. Both mounts already hold `MODEL`, so
+  // address a load at `acting/acting` and read what each mount recorded.
+  // The observable is `received`, not `modelIds`: the fixture dedupes already
+  // loaded models, and unknown ids are refused before addressing is tested.
   const session = stubSession(STUB_DRIVER_ID)
   const acting = session?.mounts.find(mount =>
     mount.surface === RendererMountSurfaceKind.ACTING && mount.purpose === RendererMountPurpose.ACTING)
   const preview = session?.mounts.find(mount =>
     mount.surface === RendererMountSurfaceKind.PREVIEW && mount.purpose === RendererMountPurpose.PREVIEW)
   if (!session || !acting || !preview) {
-    mark('D-1b', 'fail', `No acting+preview pair in this window's stub session (${session ? `${session.mounts.length} mount(s)` : 'no session'})`)
+    mark('D-1b', 'fail', `No acting+preview pair in this window's stub session (${session
+      ? `${session.mounts.length} mount(s)`
+      : 'no session'})`)
   }
   else {
     const actingBefore = acting.received.length
     const previewBefore = preview.received.length
     const addressed = await send(
-      [{ kind: CueKind.LOAD, modelId: MODEL.modelId, profileId: MODEL.profileId }],
+      [
+        { kind: CueKind.LOAD, modelId: MODEL.modelId, profileId: MODEL.profileId },
+      ],
       { surface: RendererMountSurfaceKind.ACTING, purpose: RendererMountPurpose.ACTING },
     )
     const reachedActing = acting.received.length === actingBefore + 1
     const leftPreview = preview.received.length === previewBefore
     const handled = addressed.ok && addressed.value.handled
-    mark('D-1b', handled && reachedActing && leftPreview ? 'pass' : 'fail', `${describeAck(addressed)}; acting received ${acting.received.length - actingBefore} envelope(s), preview ${preview.received.length - previewBefore} (of ${previewBefore} already)`)
+    mark('D-1b', handled && reachedActing && leftPreview
+      ? 'pass'
+      : 'fail', `${describeAck(addressed)}; acting received ${acting.received.length - actingBefore} envelope(s), preview ${preview.received.length - previewBefore} (of ${previewBefore} already)`)
   }
 
   // D-4/D-4b: the declared queries, called through the host's own handle.
   probeQueryRoute()
 
-  // The row cache is written *by* the pull above, so reading it before the pull can only report the empty cache a
-  // fresh window starts with — not a driver that enumerated nothing (P1-D20: `rows` means "the cache was just
-  // written", a pull means "re-read the authority"). Reading it afterwards is what makes the number an observation.
+  // The row cache is written by the pull above, so read it afterwards: a
+  // pre-pull read only reports the empty cache a fresh window starts with.
+  // A pull re-reads the authority; `rows` means the cache was just written.
   const state = await current.hostState()
   const cached = state.rows[STUB_DRIVER_ID] ?? []
-  say(`Host row cache for the stub driver: ${cached.length} model(s) after the pull${cached.length > 0 ? ` — ${cached.map(row => row.modelId).join(', ')}` : ''}.`)
+  say(`Host row cache for the stub driver: ${cached.length} model(s) after the pull${cached.length > 0
+    ? ` — ${cached.map(row => row.modelId).join(', ')}`
+    : ''}.`)
 
   say(`Verdicts: ${checks.value.map(check => `${check.id}=${check.state}`).join(' ')}`)
   say('Spike run complete. D-3 and D-2 stay "attention": the stub never emits them, so their shape is confirmed by the contract and unproven by this fixture.')
@@ -273,10 +358,16 @@ function probeQueryRoute() {
   const areaInside = host.hitTest(inside)
   const areaOutside = host.hitTest(outside)
 
-  mark('D-4', occupiedInside && !occupiedOutside ? 'pass' : 'fail', `occupiesPoint (${inside.x},${inside.y})=${occupiedInside}, (${outside.x},${outside.y})=${occupiedOutside} — synchronous through the host handle`)
+  mark('D-4', occupiedInside && !occupiedOutside
+    ? 'pass'
+    : 'fail', `occupiesPoint (${inside.x},${inside.y})=${occupiedInside}, (${outside.x},${outside.y})=${occupiedOutside} — synchronous through the host handle`)
 
-  const describeArea = (area: RendererMountHitArea | null) => area ? `${area.areaId}/${area.name}` : 'null'
-  mark('D-4b', areaInside && !areaOutside ? 'pass' : 'fail', `hitTest inside=${describeArea(areaInside)}, outside=${describeArea(areaOutside)}`)
+  const describeArea = (area: RendererMountHitArea | null) => area
+    ? `${area.areaId}/${area.name}`
+    : 'null'
+  mark('D-4b', areaInside && !areaOutside
+    ? 'pass'
+    : 'fail', `hitTest inside=${describeArea(areaInside)}, outside=${describeArea(areaOutside)}`)
 }
 
 function onReadiness(key: string, state: string) {

@@ -58,7 +58,9 @@ export function toRelayEntries(platform: PluginPlatform, urlFor: (token: string,
       manifest: record.manifest as Record<string, unknown>,
       // D2: main's policy is the truth the mirror copies.
       enabled: platform.policy.isAllowed(record.address, record.category),
-      importUrl: relPath ? urlFor(token, relPath) : null,
+      importUrl: relPath
+        ? urlFor(token, relPath)
+        : null,
       serveToken: token,
     })
     // Absolute entry points never relay: the scheme is an allowlist confined to

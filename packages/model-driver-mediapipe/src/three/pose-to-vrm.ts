@@ -115,7 +115,9 @@ function safePole(dir: Vector3Like, pole: Vector3Like, threshold = 0.85): Vector
   const d = Math.abs(vDot(dir, pole))
   if (!Number.isFinite(d))
     return null
-  return d > threshold ? null : pole
+  return d > threshold
+    ? null
+    : pole
 }
 
 function get(points: Vector3Like[], index: number): Vector3Like | null {
@@ -182,7 +184,9 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
     minPresence: options?.confidence?.minPresence ?? DEFAULT_MIN_PRESENCE,
   }
 
-  const getC = (index: number) => (isConfident(pose, index, thresholds) ? get(points, index) : null)
+  const getC = (index: number) => (isConfident(pose, index, thresholds)
+    ? get(points, index)
+    : null)
 
   const leftShoulder = getC(11)
   const rightShoulder = getC(12)
@@ -199,8 +203,12 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
 
   const out: VrmPoseTargets = {}
 
-  const shoulderCenter = leftShoulder && rightShoulder ? mid(leftShoulder, rightShoulder) : null
-  const hipCenter = leftHip && rightHip ? mid(leftHip, rightHip) : null
+  const shoulderCenter = leftShoulder && rightShoulder
+    ? mid(leftShoulder, rightShoulder)
+    : null
+  const hipCenter = leftHip && rightHip
+    ? mid(leftHip, rightHip)
+    : null
 
   const prevTargets = options?.stabilize?.previousTargets
   const stabilizePole = (key: keyof VrmPoseTargets, pole: Vector3Like): Vector3Like => {
@@ -232,7 +240,9 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
           fw = vNeg(fw)
 
         const prevForward = options?.stabilize?.previousForward ?? prevTargets?.hips?.pole ?? prevTargets?.spine?.pole ?? prevTargets?.chest?.pole
-        torsoForward = prevForward && vDot(prevForward, fw) < 0 ? vNeg(fw) : fw
+        torsoForward = prevForward && vDot(prevForward, fw) < 0
+          ? vNeg(fw)
+          : fw
       }
     }
   }
@@ -241,14 +251,25 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
   if (hipCenter && shoulderCenter) {
     const up = vNormalize(vRemapAxis(vSub(shoulderCenter, hipCenter), axis))
     if (up) {
-      if (torsoForward)
-        out.hips = { dir: up, pole: stabilizePole('hips', torsoForward) }
-      else
+      if (torsoForward) {
+        out.hips = {
+          dir: up,
+          pole: stabilizePole('hips', torsoForward),
+        }
+      }
+      else {
         out.hips = { dir: up }
+      }
 
       if (torsoForward) {
-        out.spine = { dir: up, pole: stabilizePole('spine', torsoForward) }
-        out.chest = { dir: up, pole: stabilizePole('chest', torsoForward) }
+        out.spine = {
+          dir: up,
+          pole: stabilizePole('spine', torsoForward),
+        }
+        out.chest = {
+          dir: up,
+          pole: stabilizePole('chest', torsoForward),
+        }
       }
       else {
         out.spine = { dir: up }
@@ -273,9 +294,15 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
   if (leftShoulder && leftElbow) {
     const upper = vNormalize(vRemapAxis(vSub(leftElbow, leftShoulder), axis))
     if (upper) {
-      const poleRaw = leftWrist ? vCross(vSub(leftElbow, leftShoulder), vSub(leftWrist, leftElbow)) : null
-      const pole = poleRaw ? vNormalize(vRemapAxis(poleRaw, axis)) : null
-      out.leftUpperArm = pole ? { dir: upper, pole } : { dir: upper }
+      const poleRaw = leftWrist
+        ? vCross(vSub(leftElbow, leftShoulder), vSub(leftWrist, leftElbow))
+        : null
+      const pole = poleRaw
+        ? vNormalize(vRemapAxis(poleRaw, axis))
+        : null
+      out.leftUpperArm = pole
+        ? { dir: upper, pole }
+        : { dir: upper }
     }
   }
   if (leftElbow && leftWrist) {
@@ -286,9 +313,15 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
   if (rightShoulder && rightElbow) {
     const upper = vNormalize(vRemapAxis(vSub(rightElbow, rightShoulder), axis))
     if (upper) {
-      const poleRaw = rightWrist ? vCross(vSub(rightElbow, rightShoulder), vSub(rightWrist, rightElbow)) : null
-      const pole = poleRaw ? vNormalize(vRemapAxis(poleRaw, axis)) : null
-      out.rightUpperArm = pole ? { dir: upper, pole } : { dir: upper }
+      const poleRaw = rightWrist
+        ? vCross(vSub(rightElbow, rightShoulder), vSub(rightWrist, rightElbow))
+        : null
+      const pole = poleRaw
+        ? vNormalize(vRemapAxis(poleRaw, axis))
+        : null
+      out.rightUpperArm = pole
+        ? { dir: upper, pole }
+        : { dir: upper }
     }
   }
   if (rightElbow && rightWrist) {
@@ -307,7 +340,9 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
         pole = stabilizePole('leftUpperLeg', pole)
       if (pole)
         pole = safePole(upper, pole)
-      out.leftUpperLeg = pole ? { dir: upper, pole } : { dir: upper }
+      out.leftUpperLeg = pole
+        ? { dir: upper, pole }
+        : { dir: upper }
     }
 
     const lower = vNormalize(vRemapAxis(vSub(leftAnkle, leftKnee), axis))
@@ -324,7 +359,9 @@ export function poseToVrmTargets(pose: PoseState, options?: PoseToVrmOptions): V
         pole = stabilizePole('rightUpperLeg', pole)
       if (pole)
         pole = safePole(upper, pole)
-      out.rightUpperLeg = pole ? { dir: upper, pole } : { dir: upper }
+      out.rightUpperLeg = pole
+        ? { dir: upper, pole }
+        : { dir: upper }
     }
 
     const lower = vNormalize(vRemapAxis(vSub(rightAnkle, rightKnee), axis))

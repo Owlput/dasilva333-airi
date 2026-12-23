@@ -14,8 +14,12 @@ function createTrainingSequence(): TrainingSequence {
   const frames = Array.from({ length: 240 }, (_, frame) => {
     const regime = Math.floor(frame / 60) % 2
     const phase = (frame % 60) / 60 * Math.PI * 2
-    const headX = Math.sin(phase) * (regime === 0 ? 0.25 : 0.7)
-    const headY = Math.cos(phase * 0.5) * (regime === 0 ? 0.2 : 0.55)
+    const headX = Math.sin(phase) * (regime === 0
+      ? 0.25
+      : 0.7)
+    const headY = Math.cos(phase * 0.5) * (regime === 0
+      ? 0.2
+      : 0.55)
     return [
       headX,
       0,
@@ -27,7 +31,9 @@ function createTrainingSequence(): TrainingSequence {
       headY * 0.3,
       0,
       0,
-      (Math.sin(phase * 2) + 1) * (regime === 0 ? 0.1 : 0.35),
+      (Math.sin(phase * 2) + 1) * (regime === 0
+        ? 0.1
+        : 0.35),
       0,
       0,
     ]
@@ -105,9 +111,24 @@ describe('ar-hmm motion model', () => {
       frame.values[mouthOpenIndex],
       frame.state,
     ])).toEqual([
-      [0.13943473079372, 0.06070498660996517, 0.020640206789858145, 0],
-      [0.11433926174359062, 0.06803350647613264, 0.04315048588173365, 0],
-      [0.08294112596838775, 0.03427563830236432, 0.07306459062250431, 0],
+      [
+        0.13943473079372,
+        0.06070498660996517,
+        0.020640206789858145,
+        0,
+      ],
+      [
+        0.11433926174359062,
+        0.06803350647613264,
+        0.04315048588173365,
+        0,
+      ],
+      [
+        0.08294112596838775,
+        0.03427563830236432,
+        0.07306459062250431,
+        0,
+      ],
     ])
   })
 })

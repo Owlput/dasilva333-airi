@@ -34,7 +34,9 @@ function createFixtureTable(): DriverLoaderTable {
 
   return {
     resolve: (kind, specifier) => modules.get(kind)?.get(specifier),
-    specifiers: kind => [...(modules.get(kind)?.keys() ?? [])],
+    specifiers: kind => [
+      ...(modules.get(kind)?.keys() ?? []),
+    ],
   }
 }
 

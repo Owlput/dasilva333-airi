@@ -58,7 +58,10 @@ let runtimeConfig: InferenceRuntimeConfig = {}
  * host can add (say) a native cache without re-declaring its status sink.
  */
 export function configureInferenceRuntime(config: InferenceRuntimeConfig): void {
-  runtimeConfig = { ...runtimeConfig, ...config }
+  runtimeConfig = {
+    ...runtimeConfig,
+    ...config,
+  }
 }
 
 /** Push a status patch into the host's store. No-op when unconfigured. */

@@ -1,5 +1,7 @@
 import type { ThinkingFillerPhrase } from '../../types/pacing'
 
+import { errorMessageFrom } from '@moeru/std'
+
 import {
   createThinkingAudioFingerprintParams,
   getThinkingAudio,
@@ -23,6 +25,10 @@ export interface PrewarmProgressEvent {
   error?: string
 }
 
+interface WindowWithWebkitAudio extends Window {
+  webkitAudioContext?: typeof AudioContext
+}
+
 /**
  * Checks whether a thinking audio clip is already present in localforage.
  */
@@ -39,17 +45,19 @@ export async function isThinkingAudioCached(
  * Estimates or decodes the duration in milliseconds of an audio ArrayBuffer.
  */
 export async function decodeOrEstimateAudioDurationMs(buffer: ArrayBuffer): Promise<number> {
-  if (typeof window !== 'undefined' && (window.AudioContext || (window as any).webkitAudioContext)) {
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+  if (typeof window !== 'undefined') {
+    const AudioCtx = window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext
+    if (AudioCtx) {
+      try {
       const ctx = new AudioCtx()
       const decoded = await ctx.decodeAudioData(buffer.slice(0))
       const durationMs = Math.round(decoded.duration * 1000)
       void ctx.close()
       return Math.max(200, durationMs)
-    }
-    catch {
-      // Fallback to estimation if audio decoding is unsupported or failed
+      }
+      catch {
+        // Fallback to estimation if audio decoding is unsupported or failed
+      }
     }
   }
 
@@ -129,7 +137,7 @@ export async function prewarmThinkingFillers(options: {
     catch (err) {
       completed++
       failed++
-      const msg = err instanceof Error ? err.message : String(err)
+      const msg = errorMessageFrom(err) ?? (String(err))
       errors.push(`"${text}": ${msg}`)
       onProgress?.({
         completed,

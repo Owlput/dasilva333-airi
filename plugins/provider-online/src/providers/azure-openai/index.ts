@@ -63,7 +63,9 @@ function resolveProviderBaseUrl(input: string): string {
   catch {
   }
 
-  return trimmed.endsWith('/') ? trimmed.slice(0, -1) : trimmed
+  return trimmed.endsWith('/')
+    ? trimmed.slice(0, -1)
+    : trimmed
 }
 
 function parseAzureEndpointHints(baseUrl: string | undefined): AzureEndpointHints {
@@ -102,21 +104,24 @@ function resolveCompletionsApiVersion(config: AzureOpenAIConfig, hints: AzureEnd
 
 function resolveConfiguredDeployments(config: AzureOpenAIConfig): string[] {
   const endpointHints = parseAzureEndpointHints(config.baseUrl)
-  return endpointHints.completionsDeployment ? [endpointHints.completionsDeployment] : []
+  return endpointHints.completionsDeployment
+    ? [endpointHints.completionsDeployment]
+    : []
 }
 
-function mapChatBodyToCompletions(body: any): Record<string, unknown> {
+function mapChatBodyToCompletions(body: unknown): Record<string, unknown> {
+  const fields = body && typeof body === 'object' ? body as Record<string, unknown> : {}
   const mappedBody: Record<string, unknown> = {
-    ...body,
-    messages: body?.messages,
-    max_completion_tokens: body?.max_completion_tokens ?? body?.max_output_tokens ?? body?.max_tokens,
+    ...fields,
+    messages: fields.messages,
+    max_completion_tokens: fields.max_completion_tokens ?? fields.max_output_tokens ?? fields.max_tokens,
   }
 
   delete mappedBody.input
   delete mappedBody.max_output_tokens
 
   if (mappedBody.tools && Array.isArray(mappedBody.tools)) {
-    mappedBody.tools = sanitizeTools(mappedBody.tools as any)
+    mappedBody.tools = sanitizeTools(mappedBody.tools as Parameters<typeof sanitizeTools>[0])
   }
 
   return mappedBody
@@ -141,7 +146,9 @@ function createAzureOpenAIFetch(config: AzureOpenAIConfig) {
       return fetch(request)
     }
 
-    const deployment = endpointHints.completionsDeployment || (typeof requestBody?.model === 'string' ? requestBody.model.trim() : '')
+    const deployment = endpointHints.completionsDeployment || (typeof requestBody?.model === 'string'
+      ? requestBody.model.trim()
+      : '')
     if (!deployment) {
       return fetch(request)
     }
@@ -191,32 +198,32 @@ export const providerAzureOpenAI = defineProvider<AzureOpenAIConfig>({
   fields: azureOpenAIFields,
   createProvider(config) {
     const normalizedBaseUrl = resolveProviderBaseUrl(config.baseUrl || DEFAULT_AZURE_BASE_URL)
-    const provider = createOpenAI(config.apiKey || '', normalizedBaseUrl) as any
+    const provider = createOpenAI(config.apiKey || '', normalizedBaseUrl)
     const fetch = createAzureOpenAIFetch(config)
 
     return {
       ...provider,
-      model: (...args: any[]) => ({
+      model: (...args: Parameters<typeof provider.model>) => ({
         ...provider.model(...args),
         fetch,
       }),
-      chat: (...args: any[]) => ({
+      chat: (...args: Parameters<typeof provider.chat>) => ({
         ...provider.chat(...args),
         fetch,
       }),
-      embed: (...args: any[]) => ({
+      embed: (...args: Parameters<typeof provider.embed>) => ({
         ...provider.embed(...args),
         fetch,
       }),
-      image: (...args: any[]) => ({
+      image: (...args: Parameters<typeof provider.image>) => ({
         ...provider.image(...args),
         fetch,
       }),
-      speech: (...args: any[]) => ({
+      speech: (...args: Parameters<typeof provider.speech>) => ({
         ...provider.speech(...args),
         fetch,
       }),
-      transcription: (...args: any[]) => ({
+      transcription: (...args: Parameters<typeof provider.transcription>) => ({
         ...provider.transcription(...args),
         fetch,
       }),
@@ -233,29 +240,45 @@ export const providerAzureOpenAI = defineProvider<AzureOpenAIConfig>({
         name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
         validator: async (config) => {
           const errors: Array<{ error: unknown }> = []
-          const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-          const baseUrl = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
+          const apiKey = typeof config.apiKey === 'string'
+            ? config.apiKey.trim()
+            : ''
+          const baseUrl = typeof config.baseUrl === 'string'
+            ? config.baseUrl.trim()
+            : ''
 
-          if (!apiKey)
-            errors.push({ error: new Error('API key is required.') })
+          if (!apiKey) {
+            errors.push({
+              error: new Error('API key is required.'),
+            })
+          }
 
           if (!baseUrl) {
-            errors.push({ error: new Error('Base URL is required.') })
+            errors.push({
+              error: new Error('Base URL is required.'),
+            })
           }
           else {
             try {
               const parsed = new URL(baseUrl)
-              if (!parsed.host)
-                errors.push({ error: new Error('Base URL is not absolute. Check your input.') })
+              if (!parsed.host) {
+                errors.push({
+                  error: new Error('Base URL is not absolute. Check your input.'),
+                })
+              }
             }
             catch {
-              errors.push({ error: new Error('Base URL is invalid. It must be an absolute URL.') })
+              errors.push({
+                error: new Error('Base URL is invalid. It must be an absolute URL.'),
+              })
             }
           }
 
           return {
             errors,
-            reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
             reasonKey: '',
             valid: errors.length === 0,
           }
@@ -269,15 +292,23 @@ export const providerAzureOpenAI = defineProvider<AzureOpenAIConfig>({
         validator: async (config) => {
           const errors: Array<{ error: unknown }> = []
 
-          const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
-          const baseUrlRaw = typeof config.baseUrl === 'string' ? config.baseUrl.trim() : ''
+          const apiKey = typeof config.apiKey === 'string'
+            ? config.apiKey.trim()
+            : ''
+          const baseUrlRaw = typeof config.baseUrl === 'string'
+            ? config.baseUrl.trim()
+            : ''
           const endpointHints = parseAzureEndpointHints(baseUrlRaw)
           const completionsApiVersion = resolveCompletionsApiVersion(config as AzureOpenAIConfig, endpointHints)
           const deployment = endpointHints.completionsDeployment || ''
 
           if (!apiKey || !baseUrlRaw) {
             return {
-              errors: [{ error: new Error('API key and Base URL are required.') }],
+              errors: [
+                {
+                  error: new Error('API key and Base URL are required.'),
+                },
+              ],
               reason: 'API key and Base URL are required.',
               reasonKey: '',
               valid: false,
@@ -297,11 +328,15 @@ export const providerAzureOpenAI = defineProvider<AzureOpenAIConfig>({
 
               if (response.status === 401 || response.status === 403) {
                 const responseText = await response.text()
-                errors.push({ error: new Error(`Authentication failed (${response.status}). Check API key / endpoint. Response: ${responseText || 'empty'}`) })
+                errors.push({
+                  error: new Error(`Authentication failed (${response.status}). Check API key / endpoint. Response: ${responseText || 'empty'}`),
+                })
               }
               else if (response.status >= 500) {
                 const responseText = await response.text()
-                errors.push({ error: new Error(`Server error (${response.status}). Response: ${responseText || 'empty'}`) })
+                errors.push({
+                  error: new Error(`Server error (${response.status}). Response: ${responseText || 'empty'}`),
+                })
               }
             }
             else {
@@ -321,7 +356,9 @@ export const providerAzureOpenAI = defineProvider<AzureOpenAIConfig>({
                 },
                 body: JSON.stringify({
                   model: deployment,
-                  messages: [{ role: 'user', content: 'ping' }],
+                  messages: [
+                    { role: 'user', content: 'ping' },
+                  ],
                   max_tokens: 1,
                 }),
               })
@@ -339,27 +376,39 @@ export const providerAzureOpenAI = defineProvider<AzureOpenAIConfig>({
                 }
 
                 if (response.status === 401 || response.status === 403) {
-                  errors.push({ error: new Error(`Authentication failed (${response.status}). Check API key / endpoint. Response: ${responseText || 'empty'}`) })
+                  errors.push({
+                    error: new Error(`Authentication failed (${response.status}). Check API key / endpoint. Response: ${responseText || 'empty'}`),
+                  })
                 }
                 else if (response.status === 404) {
-                  errors.push({ error: new Error(`Deployment or endpoint not found (${response.status}). Check Base URL and API version. Response: ${responseText || 'empty'}`) })
+                  errors.push({
+                    error: new Error(`Deployment or endpoint not found (${response.status}). Check Base URL and API version. Response: ${responseText || 'empty'}`),
+                  })
                 }
                 else if (response.status >= 500) {
-                  errors.push({ error: new Error(`Server error (${response.status}). Response: ${responseText || 'empty'}`) })
+                  errors.push({
+                    error: new Error(`Server error (${response.status}). Response: ${responseText || 'empty'}`),
+                  })
                 }
                 else {
-                  errors.push({ error: new Error(`Completions connectivity check returned ${response.status}. Response: ${responseText || 'empty'}`) })
+                  errors.push({
+                    error: new Error(`Completions connectivity check returned ${response.status}. Response: ${responseText || 'empty'}`),
+                  })
                 }
               }
             }
           }
           catch (error) {
-            errors.push({ error: new Error(`Connectivity check failed: ${errorMessageFrom(error) || 'Unknown error.'}`) })
+            errors.push({
+              error: new Error(`Connectivity check failed: ${errorMessageFrom(error) || 'Unknown error.'}`),
+            })
           }
 
           return {
             errors,
-            reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
             reasonKey: '',
             valid: errors.length === 0,
           }

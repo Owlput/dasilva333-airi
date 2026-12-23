@@ -22,7 +22,9 @@ const DEMO_MODEL = { modelId: 'model_stub_demo', profileId: 'profile_stub_demo',
 /** A load transaction addressed the way a host addresses one; the harness's `envelope()` is an ACT cue. */
 function loadEnvelope() {
   return {
-    cues: [{ kind: CueKind.LOAD, modelId: DEMO_MODEL.modelId, profileId: DEMO_MODEL.profileId }],
+    cues: [
+      { kind: CueKind.LOAD, modelId: DEMO_MODEL.modelId, profileId: DEMO_MODEL.profileId },
+    ],
     source: CueSource.HOST,
     override: false,
     target: { modelDriverId: STUB_DRIVER_ID, purpose: 'acting' },
@@ -41,11 +43,22 @@ function handover(overrides: Partial<ModelDriverLegacyHandoverEntry> = {}): Mode
     createdAt: 1,
     modelId: 'model_migrated',
     legacyModelId: 'display-model-legacy-1',
-    meta: { name: 'Legacy Airi', tags: ['cute'], groups: ['test'] },
-    settings: { values: { scale: 1 } },
+    meta: {
+      name: 'Legacy Airi',
+      tags: ['cute'],
+      groups: ['test'],
+    },
+    settings: {
+      values: { scale: 1 },
+    },
     placement: { x: 0, y: 0, scale: 1 },
     prompt: 'Legacy acting prompt.',
-    files: [{ name: 'model.bin', bytes: new Uint8Array([1, 2, 3]) }],
+    files: [
+      {
+        name: 'model.bin',
+        bytes: new Uint8Array([1, 2, 3]),
+      },
+    ],
     ...overrides,
   }
 }
@@ -98,7 +111,10 @@ describe('stub driver through the host', () => {
 
     const receipt = unwrap(await window.cueChannel.send({
       // `view` is the one cue kind the fixture does not declare.
-      cues: [{ kind: CueKind.LOAD, modelId: DEMO_MODEL.modelId, profileId: DEMO_MODEL.profileId }, { kind: CueKind.VIEW, pointOfInterestId: 'face' }],
+      cues: [
+        { kind: CueKind.LOAD, modelId: DEMO_MODEL.modelId, profileId: DEMO_MODEL.profileId },
+        { kind: CueKind.VIEW, pointOfInterestId: 'face' },
+      ],
       source: CueSource.HOST,
       override: false,
       target: { modelDriverId: STUB_DRIVER_ID, purpose: RendererMountPurpose.ACTING },
@@ -107,7 +123,10 @@ describe('stub driver through the host', () => {
 
     // A load that worked plus a refused cue: `handled` is false, but the mount did load.
     expect(settled.handled).toBe(false)
-    expect(settled.results[0]).toEqual({ status: 'resolved', value: { kind: CueKind.LOAD } })
+    expect(settled.results[0]).toEqual({
+      status: 'resolved',
+      value: { kind: CueKind.LOAD },
+    })
     expect(settled.results[1]).toMatchObject({ status: 'rejected', reason: CueRejection.UNSUPPORTED_CUE })
 
     await host.close()
@@ -119,7 +138,9 @@ describe('stub driver through the host', () => {
     await window.mount({ surface: 'acting', purpose: 'acting' })
 
     const receipt = unwrap(await window.cueChannel.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.HOST,
       override: false,
       target: { modelDriverId: STUB_DRIVER_ID, purpose: RendererMountPurpose.ACTING },

@@ -136,7 +136,9 @@ export function createOrbitalScene(
     // Sibling detent teeth distribution
     // Stepped angular interval: aligns active sibling at top apex (-Math.PI / 2)
     const angleStep = (2 * Math.PI) / Math.max(1, siblingTotal)
-    const baseOffset = -Math.PI / 2 - (activeSiblingIndex >= 0 ? activeSiblingIndex * angleStep : 0)
+    const baseOffset = -Math.PI / 2 - (activeSiblingIndex >= 0
+      ? activeSiblingIndex * angleStep
+      : 0)
 
     for (let i = 0; i < siblingTotal; i++) {
       const sibId = siblings[i]
@@ -198,7 +200,9 @@ export function createOrbitalScene(
       // Child markers positioned along the upper arc of the child iris
       const childSpan = Math.min(Math.PI * 1.4, childCount * 0.36)
       const childStart = -Math.PI / 2 - childSpan / 2
-      const childStep = childCount > 1 ? childSpan / (childCount - 1) : 0
+      const childStep = childCount > 1
+        ? childSpan / (childCount - 1)
+        : 0
 
       for (let c = 0; c < childCount; c++) {
         const childId = activeNode.children[c]
@@ -206,7 +210,9 @@ export function createOrbitalScene(
         if (!childNode)
           continue
 
-        const cAngle = childCount > 1 ? childStart + c * childStep : -Math.PI / 2
+        const cAngle = childCount > 1
+          ? childStart + c * childStep
+          : -Math.PI / 2
         const chx = cx + childRadius * Math.cos(cAngle)
         const chy = cy + childRadius * Math.sin(cAngle)
 

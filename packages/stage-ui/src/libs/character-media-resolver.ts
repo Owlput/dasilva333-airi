@@ -1,16 +1,14 @@
+import type JSZip from 'jszip'
+
 import localforage from 'localforage'
 
 import { useBackgroundStore } from '../stores/background'
 import { DisplayModelFormat, useDisplayModelsStore } from '../stores/display-models'
 
-// Global memory caches to avoid duplicate zip parsing or canvas computation.
-//
-// HMR survival: module-scope Maps are wiped on every Vite re-evaluation,
-// forcing a full re-parse of every model zip + re-decode of every image across
-// the card grid (GB-scale transient ArrayBuffers per reload — the card-hub
-// reboot signature). The underlying Map OBJECTS live in import.meta.hot.data
-// so fresh generations adopt them; each evaluation still exports its own
-// binding (same object). No-op in production (import.meta.hot is undefined).
+// Global memory caches to avoid duplicate zip parsing or canvas work.
+// NOTICE: HMR wipes module-scope Maps on each Vite re-evaluation, forcing full
+// re-parses and image decodes across the card grid. The Map objects live in
+// import.meta.hot.data, so fresh generations reuse them; production has no HMR.
 interface MediaResolverHotData {
   iconCache?: Map<string, string>
   colorCache?: Map<string, { light: string, dark: string }>
@@ -129,7 +127,7 @@ export async function extractModelIcon(displayModelId: string): Promise<string |
     // Locals are explicitly released in finally: zipData holds the full binary,
     // zip the inflated copy, fileData the base64 — none may linger per tick.
     let zipData: Blob | File | null = null
-    let zip: any = null
+  let zip: JSZip | null = null
     let fileData: string | null = null
     try {
       const fullModel = await displayModelsStore.getDisplayModel(displayModelId)
@@ -148,7 +146,7 @@ export async function extractModelIcon(displayModelId: string): Promise<string |
 
       // Size guard: never inflate warehouse-scale zips for a grid thumbnail.
       if (zipData && typeof zipData.size === 'number' && zipData.size > ICON_ZIP_MAX_BYTES) {
-        console.debug(`[CharacterMediaResolver] Skipping icon extraction for oversized model (${Math.round(zipData.size / 1024 / 1024)}MB > 15MB):`, displayModelId)
+        console.info(`[CharacterMediaResolver] Skipping icon extraction for oversized model (${Math.round(zipData.size / 1024 / 1024)}MB > 15MB):`, displayModelId)
         iconCache.set(displayModelId, '')
         return null
       }
@@ -162,7 +160,9 @@ export async function extractModelIcon(displayModelId: string): Promise<string |
         })
         if (iconFileName) {
           fileData = await zip.files[iconFileName].async('base64')
-          const mime = iconFileName.toLowerCase().endsWith('.jpg') ? 'image/jpeg' : 'image/png'
+          const mime = iconFileName.toLowerCase().endsWith('.jpg')
+            ? 'image/jpeg'
+            : 'image/png'
           const rawDataUrl = `data:${mime};base64,${fileData}`
 
           // Cache in memory, localforage, and model metadata so this tax is never paid again
@@ -170,7 +170,7 @@ export async function extractModelIcon(displayModelId: string): Promise<string |
           model.authorIcon = rawDataUrl
           void displayModelsStore.syncMetadataCacheFromMemory()
           if (fullModel.type === 'file' && displayModelId.startsWith('display-model-')) {
-            void localforage.getItem<any>(displayModelId).then((stored) => {
+            void localforage.getItem<{ authorIcon?: string }>(displayModelId).then((stored) => {
               if (stored && !stored.authorIcon) {
                 stored.authorIcon = rawDataUrl
                 return localforage.setItem(displayModelId, stored)
@@ -219,13 +219,22 @@ function rgbToHsv(r: number, g: number, b: number): [number, number, number] {
   const v = max
 
   const d = max - min
-  s = max === 0 ? 0 : d / max
+  s = max === 0
+    ? 0
+    : d / max
 
   if (max !== min) {
     switch (max) {
-      case r: h = (g - b) / d + (g < b ? 6 : 0); break
-      case g: h = (b - r) / d + 2; break
-      case b: h = (r - g) / d + 4; break
+      case r: h = (g - b) / d + (g < b
+        ? 6
+        : 0)
+        break
+      case g:
+        h = (b - r) / d + 2
+        break
+      case b:
+        h = (r - g) / d + 4
+        break
     }
     h /= 6
   }
@@ -243,14 +252,42 @@ function hsvToRgb(h: number, s: number, v: number): [number, number, number] {
   const t = v * (1 - (1 - f) * s)
 
   switch (i % 6) {
-    case 0: r = v; g = t; b = p; break
-    case 1: r = q; g = v; b = p; break
-    case 2: r = p; g = v; b = t; break
-    case 3: r = p; g = q; b = v; break
-    case 4: r = t; g = p; b = v; break
-    case 5: r = v; g = p; b = q; break
+    case 0:
+      r = v
+      g = t
+      b = p
+      break
+    case 1:
+      r = q
+      g = v
+      b = p
+      break
+    case 2:
+      r = p
+      g = v
+      b = t
+      break
+    case 3:
+      r = p
+      g = q
+      b = v
+      break
+    case 4:
+      r = t
+      g = p
+      b = v
+      break
+    case 5:
+      r = v
+      g = p
+      b = q
+      break
   }
-  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)]
+  return [
+    Math.round(r * 255),
+    Math.round(g * 255),
+    Math.round(b * 255),
+  ]
 }
 
 export function getContrastingComplementaryColor(
@@ -293,7 +330,9 @@ export async function extractComplementaryColors(imageUrl: string): Promise<{ li
 
   // Check localStorage first
   const cacheKey = `airi_cc_${hashString(imageUrl)}`
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(cacheKey) : null
+  const saved = typeof localStorage !== 'undefined'
+    ? localStorage.getItem(cacheKey)
+    : null
   if (saved) {
     try {
       const parsed = JSON.parse(saved)

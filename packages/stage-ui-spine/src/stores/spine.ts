@@ -75,6 +75,9 @@ export const useSpine = defineStore('spine', () => {
     shouldUpdateViewHooks.value.forEach(hook => hook())
   }
 
+  /** Transient request to play a one-shot animation. */
+  const oneShotAnimation = ref<SpineOneShotAnimation>()
+
   watch(data, (event) => {
     if (event?.type === 'spine-should-update-view') {
       shouldUpdateViewHooks.value.forEach(hook => hook())
@@ -131,9 +134,6 @@ export const useSpine = defineStore('spine', () => {
 
   /** Whether a Spine skeleton is currently loaded in the active scene. */
   const isModelLoaded = ref(false)
-
-  /** Transient request to play a one-shot animation. */
-  const oneShotAnimation = ref<SpineOneShotAnimation>()
 
   /** Triggers a one-shot animation on the emotion track and broadcasts to other windows. */
   function playOneShotAnimation(name: string, loop = false) {

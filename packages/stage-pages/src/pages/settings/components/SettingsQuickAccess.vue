@@ -66,8 +66,8 @@ function selectCharacterWizard(wizard: (typeof characterWizards)[number]) {
   if (wizard.action === 'companion') {
     onboardingStore.resetSetupState()
     onboardingStore.forceShowSetup()
-    if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-      void (window as any).electron.ipcRenderer.invoke('eventa:invoke:electron:windows:onboarding:open').catch(() => {})
+    if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+      void (window as unknown).electron.ipcRenderer.invoke('eventa:invoke:electron:windows:onboarding:open').catch(() => {})
     }
     return
   }
@@ -85,7 +85,14 @@ const localVoiceEngines = [
     tag: 'RECOMMENDED · CPU',
     tagBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
     desc: 'Low-latency ~100M multilingual CPU engine with zero-shot voice synthesis.',
-    badges: ['🇺🇸 EN', '🇫🇷 FR', '🇪🇸 ES', '🇩🇪 DE', '🇮🇹 IT', '🇯🇵 JP (★ Sakura)'],
+    badges: [
+      '🇺🇸 EN',
+      '🇫🇷 FR',
+      '🇪🇸 ES',
+      '🇩🇪 DE',
+      '🇮🇹 IT',
+      '🇯🇵 JP (★ Sakura)',
+    ],
     to: '/settings/providers/speech/pocket-tts-local',
   },
   {
@@ -230,7 +237,10 @@ function navigate(target: string | QuickAccessItem) {
   if (typeof target === 'object') {
     if (target.id === 'character-config') {
       const targetId = activeCardId.value || 'default'
-      router.push({ path: '/settings/airi-card/edit', query: { id: targetId } })
+      router.push({
+        path: '/settings/airi-card/edit',
+        query: { id: targetId },
+      })
       return
     }
     if (target.id === 'character-wizard') {

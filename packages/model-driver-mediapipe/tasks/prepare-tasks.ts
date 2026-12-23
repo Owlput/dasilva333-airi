@@ -1,7 +1,6 @@
+import type { VisionTaskAssets } from './tasks'
 /* eslint-disable antfu/no-top-level-await */
 /* eslint-disable no-console */
-
-import type { VisionTaskAssets } from './tasks'
 
 import fs from 'node:fs/promises'
 
@@ -10,7 +9,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { withRetry } from '@moeru/std'
+import { errorMessageFrom, withRetry } from '@moeru/std'
 import { attemptAsync } from 'es-toolkit'
 import { ofetch } from 'ofetch'
 
@@ -69,7 +68,7 @@ async function downloadAsset(key: string, url: string, outputPath: string) {
     }
   }, {
     onError: (error) => {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessageFrom(error) ?? (String(error))
       console.warn(`Failed to download MediaPipe vision task asset for ${key} (attempt ${attempt}): ${message}`)
     },
   })

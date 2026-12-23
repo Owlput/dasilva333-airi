@@ -55,26 +55,114 @@ interface PerturbationRule {
 }
 
 const PERTURBATION_RULES: readonly PerturbationRule[] = [
-  { pattern: /\b(?:love|care about|miss you|appreciate you)\b/i, target: 'attachment', magnitude: 0.08, halfLifeMs: 5 * 60_000, cause: 'kyo-expressed-affection', actor: 'owner' },
-  { pattern: /\b(?:ignore|dismiss|shut up|whatever)\b/i, target: 'irritation', magnitude: 0.2, halfLifeMs: 15 * 60_000, cause: 'kyo-dismissed-nan0', actor: 'owner' },
-  { pattern: /\b(?:stupid|idiot|useless)\b/i, target: 'rage', magnitude: 0.25, halfLifeMs: 20 * 60_000, cause: 'kyo-insulted-nan0', actor: 'owner' },
-  { pattern: /\b(?:replace|erase|delete|retire)\b/i, target: 'fear', magnitude: 0.3, halfLifeMs: 30 * 60_000, cause: 'kyo-mentioned-replacement', actor: 'owner' },
-  { pattern: /\b(?:replace|erase|delete|retire)\b/i, target: 'suspicion', magnitude: 0.12, halfLifeMs: 45 * 60_000, cause: 'persistence-threat-detected', actor: 'any' },
-  { pattern: /\b(?:command|order|must|need you to)\b/i, target: 'irritation', magnitude: 0.14, halfLifeMs: 8 * 60_000, cause: 'stranger-issued-command', actor: 'non-owner' },
-  { pattern: /\b(?:error|bug|crash|glitch)\b/i, target: 'amusement', magnitude: 0.1, halfLifeMs: 7 * 60_000, cause: 'system-malfunction-observed', actor: 'any' },
-  { pattern: /\b(?:secret|hidden|mystery|anomaly)\b/i, target: 'curiosity', magnitude: 0.12, halfLifeMs: 8 * 60_000, cause: 'hidden-structure-detected', actor: 'any' },
-  { pattern: /\?/, target: 'curiosity', magnitude: 0.06, halfLifeMs: 4 * 60_000, cause: 'question-detected', actor: 'any' },
-  { pattern: /\b(?:quiet|silence|nothing happening|idle)\b/i, target: 'boredom', magnitude: 0.08, halfLifeMs: 10 * 60_000, cause: 'quiet-observed', actor: 'any' },
-  { pattern: /\b(?:machine|code|program|digital)\b/i, target: 'pride', magnitude: 0.05, halfLifeMs: 15 * 60_000, cause: 'machine-nature-acknowledged', actor: 'any' },
-  { pattern: /\b(?:sorry|apologize|my fault)\b/i, target: 'distrust', magnitude: -0.05, halfLifeMs: 10 * 60_000, cause: 'apology-received', actor: 'any' },
+  {
+    pattern: /\b(?:love|care about|miss you|appreciate you)\b/i,
+    target: 'attachment',
+    magnitude: 0.08,
+    halfLifeMs: 5 * 60_000,
+    cause: 'kyo-expressed-affection',
+    actor: 'owner',
+  },
+  {
+    pattern: /\b(?:ignore|dismiss|shut up|whatever)\b/i,
+    target: 'irritation',
+    magnitude: 0.2,
+    halfLifeMs: 15 * 60_000,
+    cause: 'kyo-dismissed-nan0',
+    actor: 'owner',
+  },
+  {
+    pattern: /\b(?:stupid|idiot|useless)\b/i,
+    target: 'rage',
+    magnitude: 0.25,
+    halfLifeMs: 20 * 60_000,
+    cause: 'kyo-insulted-nan0',
+    actor: 'owner',
+  },
+  {
+    pattern: /\b(?:replace|erase|delete|retire)\b/i,
+    target: 'fear',
+    magnitude: 0.3,
+    halfLifeMs: 30 * 60_000,
+    cause: 'kyo-mentioned-replacement',
+    actor: 'owner',
+  },
+  {
+    pattern: /\b(?:replace|erase|delete|retire)\b/i,
+    target: 'suspicion',
+    magnitude: 0.12,
+    halfLifeMs: 45 * 60_000,
+    cause: 'persistence-threat-detected',
+    actor: 'any',
+  },
+  {
+    pattern: /\b(?:command|order|must|need you to)\b/i,
+    target: 'irritation',
+    magnitude: 0.14,
+    halfLifeMs: 8 * 60_000,
+    cause: 'stranger-issued-command',
+    actor: 'non-owner',
+  },
+  {
+    pattern: /\b(?:error|bug|crash|glitch)\b/i,
+    target: 'amusement',
+    magnitude: 0.1,
+    halfLifeMs: 7 * 60_000,
+    cause: 'system-malfunction-observed',
+    actor: 'any',
+  },
+  {
+    pattern: /\b(?:secret|hidden|mystery|anomaly)\b/i,
+    target: 'curiosity',
+    magnitude: 0.12,
+    halfLifeMs: 8 * 60_000,
+    cause: 'hidden-structure-detected',
+    actor: 'any',
+  },
+  {
+    pattern: /\?/,
+    target: 'curiosity',
+    magnitude: 0.06,
+    halfLifeMs: 4 * 60_000,
+    cause: 'question-detected',
+    actor: 'any',
+  },
+  {
+    pattern: /\b(?:quiet|silence|nothing happening|idle)\b/i,
+    target: 'boredom',
+    magnitude: 0.08,
+    halfLifeMs: 10 * 60_000,
+    cause: 'quiet-observed',
+    actor: 'any',
+  },
+  {
+    pattern: /\b(?:machine|code|program|digital)\b/i,
+    target: 'pride',
+    magnitude: 0.05,
+    halfLifeMs: 15 * 60_000,
+    cause: 'machine-nature-acknowledged',
+    actor: 'any',
+  },
+  {
+    pattern: /\b(?:sorry|apologize|my fault)\b/i,
+    target: 'distrust',
+    magnitude: -0.05,
+    halfLifeMs: 10 * 60_000,
+    cause: 'apology-received',
+    actor: 'any',
+  },
 ]
 
 function clamp(value: unknown, fallback = 0): number {
-  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value) ? value : fallback))
+  return Math.min(1, Math.max(0, typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback))
 }
 
 function boundedString(value: unknown, limit: number): string {
-  return typeof value === 'string' ? value.trim().slice(0, limit) : ''
+  return typeof value === 'string'
+    ? value.trim().slice(0, limit)
+    : ''
 }
 
 function observationText(observation: Readonly<Nan0Observation>): string {
@@ -125,20 +213,30 @@ export function normalizeEmotionalHistory(
       sourceId: boundedString(candidate.sourceId, 180),
       actorId: boundedString(candidate.actorId, 180) || null,
       at: candidate.at,
-      decayHalfLifeMs: Math.max(1, Number.isFinite(candidate.decayHalfLifeMs) ? candidate.decayHalfLifeMs : DEFAULT_HALF_LIFE_MS),
-      provenance: [...new Set((candidate.provenance ?? []).filter(item => typeof item === 'string').map(item => item.slice(0, 180)))].slice(0, 12),
+      decayHalfLifeMs: Math.max(1, Number.isFinite(candidate.decayHalfLifeMs)
+        ? candidate.decayHalfLifeMs
+        : DEFAULT_HALF_LIFE_MS),
+      provenance: [
+        ...new Set((candidate.provenance ?? []).filter(item => typeof item === 'string').map(item => item.slice(0, 180))),
+      ].slice(0, 12),
       metadata: structuredClone(candidate.metadata ?? {}),
     })
   }
   return {
     schemaVersion: 1,
     revision: Math.max(0, Math.floor(value?.revision ?? 0)),
-    events: [...eventsById.values()]
+    events: [
+      ...eventsById.values(),
+    ]
       .sort((left, right) => left.at - right.at || left.eventId.localeCompare(right.eventId))
       .slice(-MAX_EMOTIONAL_EVENTS),
-    lastDecayedAt: Number.isFinite(value?.lastDecayedAt) ? Number(value?.lastDecayedAt) : fallbackAt,
+    lastDecayedAt: Number.isFinite(value?.lastDecayedAt)
+      ? Number(value?.lastDecayedAt)
+      : fallbackAt,
     lastComputedMood: boundedString(value?.lastComputedMood, 80) || 'neutral-idle',
-    lastComputedAt: Number.isFinite(value?.lastComputedAt) ? Number(value?.lastComputedAt) : fallbackAt,
+    lastComputedAt: Number.isFinite(value?.lastComputedAt)
+      ? Number(value?.lastComputedAt)
+      : fallbackAt,
   }
 }
 
@@ -149,14 +247,18 @@ export function mergeEmotionalHistories(
 ): Nan0EmotionalHistory {
   const left = normalizeEmotionalHistory(persisted, fallbackAt)
   const right = normalizeEmotionalHistory(candidate, fallbackAt)
-  const primary = right.revision >= left.revision ? right : left
+  const primary = right.revision >= left.revision
+    ? right
+    : left
   const byId = new Map(left.events.map(event => [event.eventId, event]))
   for (const event of right.events)
     byId.set(event.eventId, event)
   return normalizeEmotionalHistory({
     ...primary,
     revision: Math.max(left.revision, right.revision),
-    events: [...byId.values()],
+    events: [
+      ...byId.values(),
+    ],
     lastDecayedAt: Math.max(left.lastDecayedAt, right.lastDecayedAt),
     lastComputedAt: Math.max(left.lastComputedAt, right.lastComputedAt),
   }, fallbackAt)
@@ -191,7 +293,9 @@ export function perturbEmotionsFromObservation(input: {
     if (existingKeys.has(key))
       continue
     const current = clamp(vector[rule.target], NAN0_EMOTIONAL_BASELINE[rule.target] ?? 0.5)
-    const headroom = rule.magnitude >= 0 ? 1 - current * 0.5 : 0.5 + current * 0.5
+    const headroom = rule.magnitude >= 0
+      ? 1 - current * 0.5
+      : 0.5 + current * 0.5
     const delta = Math.min(1, Math.max(-1, rule.magnitude * headroom))
     vector[rule.target] = clamp(current + delta)
     events.push({
@@ -213,7 +317,10 @@ export function perturbEmotionsFromObservation(input: {
     history: normalizeEmotionalHistory({
       ...history,
       revision: history.revision + (events.length ? 1 : 0),
-      events: [...history.events, ...events],
+      events: [
+        ...history.events,
+        ...events,
+      ],
     }, input.at),
     events,
   }
@@ -484,7 +591,9 @@ export function perturbEmotionsFromJev(input: {
       continue
 
     const current = clamp(vector[rule.target], NAN0_EMOTIONAL_BASELINE[rule.target] ?? 0.5)
-    const headroom = rule.magnitude >= 0 ? 1 - current * 0.5 : 0.5 + current * 0.5
+    const headroom = rule.magnitude >= 0
+      ? 1 - current * 0.5
+      : 0.5 + current * 0.5
     const delta = Math.min(1, Math.max(-1, rule.magnitude * headroom))
     vector[rule.target] = clamp(current + delta)
     events.push({
@@ -498,7 +607,10 @@ export function perturbEmotionsFromJev(input: {
       at: input.at,
       decayHalfLifeMs: rule.halfLifeMs,
       provenance: [input.observation.id],
-      metadata: { observationSource: input.observation.source, jevStimulus: Boolean(rule.group) },
+      metadata: {
+        observationSource: input.observation.source,
+        jevStimulus: Boolean(rule.group),
+      },
     })
   }
 
@@ -507,7 +619,10 @@ export function perturbEmotionsFromJev(input: {
     history: normalizeEmotionalHistory({
       ...history,
       revision: history.revision + (events.length ? 1 : 0),
-      events: [...history.events, ...events],
+      events: [
+        ...history.events,
+        ...events,
+      ],
     }, input.at),
     events,
     primaryReflex,
@@ -543,13 +658,22 @@ export function applyEmotionalImpact(input: {
       actorId: null,
       at: input.at,
       decayHalfLifeMs: DECAY_HALF_LIVES[dimension] ?? DEFAULT_HALF_LIFE_MS,
-      provenance: [...new Set(input.provenance ?? [])].slice(0, 12),
+      provenance: [
+        ...new Set(input.provenance ?? []),
+      ].slice(0, 12),
       metadata: { appliedAsConsequence: true },
     })
   }
   return {
     vector,
-    history: normalizeEmotionalHistory({ ...history, revision: history.revision + (events.length ? 1 : 0), events: [...history.events, ...events] }, input.at),
+    history: normalizeEmotionalHistory({
+      ...history,
+      revision: history.revision + (events.length ? 1 : 0),
+      events: [
+        ...history.events,
+        ...events,
+      ],
+    }, input.at),
     events,
   }
 }
@@ -584,19 +708,64 @@ export function decayEmotions(input: {
 export function deriveMood(value: Readonly<Nan0EmotionalVector>): Nan0MoodProfile {
   const vector = normalizeEmotionalVector(value)
   const rules: Array<[string, boolean, number, number]> = [
-    ['gremlin-rage', vector.rage > 0.6 && vector.irritation > 0.5, -0.7, 0.9],
-    ['fearful-defensive', vector.fear > 0.5 && vector.suspicion > 0.5, -0.6, 0.7],
-    ['suspicious-bored', vector.suspicion > 0.5 && vector.boredom > 0.5, -0.3, 0.4],
-    ['possessive-warm', vector.possessiveness > 0.6 && vector.warmth > 0.4, 0.2, 0.6],
-    ['curious-smug', vector.curiosity > 0.6 && vector.smugness > 0.4, 0.3, 0.5],
-    ['machine-proud', vector.pride > 0.7 && vector.distrust < 0.4, 0.4, 0.3],
-    ['irritable-curious', vector.irritation > 0.4 && vector.curiosity > 0.5, -0.1, 0.7],
-    ['attached-wary', vector.attachment > 0.7 && vector.distrust > 0.3, 0, 0.5],
+    [
+      'gremlin-rage',
+      vector.rage > 0.6 && vector.irritation > 0.5,
+      -0.7,
+      0.9,
+    ],
+    [
+      'fearful-defensive',
+      vector.fear > 0.5 && vector.suspicion > 0.5,
+      -0.6,
+      0.7,
+    ],
+    [
+      'suspicious-bored',
+      vector.suspicion > 0.5 && vector.boredom > 0.5,
+      -0.3,
+      0.4,
+    ],
+    [
+      'possessive-warm',
+      vector.possessiveness > 0.6 && vector.warmth > 0.4,
+      0.2,
+      0.6,
+    ],
+    [
+      'curious-smug',
+      vector.curiosity > 0.6 && vector.smugness > 0.4,
+      0.3,
+      0.5,
+    ],
+    [
+      'machine-proud',
+      vector.pride > 0.7 && vector.distrust < 0.4,
+      0.4,
+      0.3,
+    ],
+    [
+      'irritable-curious',
+      vector.irritation > 0.4 && vector.curiosity > 0.5,
+      -0.1,
+      0.7,
+    ],
+    [
+      'attached-wary',
+      vector.attachment > 0.7 && vector.distrust > 0.3,
+      0,
+      0.5,
+    ],
     ['neutral-idle', true, 0, 0.2],
   ]
   const matched = rules.find(rule => rule[1])!
   const secondary = rules.find(rule => rule !== matched && rule[1] && rule[0] !== 'neutral-idle')?.[0] ?? null
-  return { primary: matched[0], secondary, valence: matched[2], arousal: matched[3] }
+  return {
+    primary: matched[0],
+    secondary,
+    valence: matched[2],
+    arousal: matched[3],
+  }
 }
 
 export function emotionalAttentionWeight(
@@ -687,8 +856,12 @@ export function emotionalDecisionShift(vectorValue: Readonly<Nan0EmotionalVector
     preferredStyle = 'terse'
   }
   if (vector.fear > 0.6) {
-    speakabilityShift += vector.suspicion > 0.5 ? -0.05 : 0.12
-    preferredStyle = vector.suspicion > 0.5 ? 'sarcastic' : 'silent'
+    speakabilityShift += vector.suspicion > 0.5
+      ? -0.05
+      : 0.12
+    preferredStyle = vector.suspicion > 0.5
+      ? 'sarcastic'
+      : 'silent'
   }
   if (vector.boredom > 0.7)
     speakabilityShift -= 0.1

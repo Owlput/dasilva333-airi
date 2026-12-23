@@ -60,8 +60,19 @@ if (uNprEnvMode == 2) {
 // ===== Utility tools =====
 export type EnvMode = 'off' | 'skyBox' | 'hemisphere'
 
-export const isShaderMat = (m: any): m is THREE.ShaderMaterial => !!m?.isShaderMaterial
-export const isRawShader = (m: any): m is THREE.RawShaderMaterial => !!m?.isRawShaderMaterial
+interface IblUniforms {
+  uNprEnvMode: THREE.IUniform<number>
+  uEnvIntensity: THREE.IUniform<number>
+  uSHCoeffs: THREE.IUniform<THREE.Vector3[]>
+}
+
+export function isShaderMat(m: unknown): m is THREE.ShaderMaterial {
+  return typeof m === 'object' && m !== null && 'isShaderMaterial' in m && m.isShaderMaterial === true
+}
+
+export function isRawShader(m: unknown): m is THREE.RawShaderMaterial {
+  return typeof m === 'object' && m !== null && 'isRawShaderMaterial' in m && m.isRawShaderMaterial === true
+}
 
 export function normalizeEnvMode(v?: string | null): EnvMode {
   if (v === 'skyBox')
@@ -72,8 +83,8 @@ export function normalizeEnvMode(v?: string | null): EnvMode {
 }
 
 // Turn SphericalHarmonics3 to vec3[9] uniforms
-function assignSHUniform(u: any, sh: THREE.SphericalHarmonics3 | null | undefined) {
-  if (!u?.uSHCoeffs || !u.uSHCoeffs.value || !Array.isArray(u.uSHCoeffs.value))
+function assignSHUniform(u: IblUniforms | undefined, sh: THREE.SphericalHarmonics3 | null | undefined) {
+  if (!u?.uSHCoeffs || !Array.isArray(u.uSHCoeffs.value))
     return
   if (!sh)
     return
@@ -89,7 +100,7 @@ export function injectDiffuseIBL(mat: THREE.ShaderMaterial) {
   mat.customProgramCacheKey = () => `${baseKey}|airi-diffuse-ibl`
 
   const prev = mat.onBeforeCompile
-  mat.onBeforeCompile = (shader: any, renderer: any) => {
+  mat.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => {
     prev?.(shader, renderer)
 
     // vertex shader declare & apply
@@ -121,15 +132,14 @@ export function injectDiffuseIBL(mat: THREE.ShaderMaterial) {
     }
 
     // uniforms
-    const emptySH = Array.from({ length: 9 }).fill(new THREE.Vector3())
+    const emptySH = Array.from({ length: 9 }, () => new THREE.Vector3())
     shader.uniforms.uNprEnvMode ||= { value: 0 }
     shader.uniforms.uEnvIntensity ||= { value: 0.0 }
     shader.uniforms.uSHCoeffs ||= { value: emptySH };
     (mat.userData ||= {}).__airiIbl = shader.uniforms
   }
 
-  if ('toneMapped' in mat)
-    (mat as any).toneMapped = false
+  mat.toneMapped = false
   mat.needsUpdate = true
 }
 
@@ -138,19 +148,26 @@ export function updateNprShaderSetting(
   root: THREE.Object3D,
   opts: { mode: EnvMode, intensity: number, sh?: THREE.SphericalHarmonics3 | null },
 ) {
-  const shaderMode = opts.mode === 'skyBox' ? 2 : 0
+  const shaderMode = opts.mode === 'skyBox'
+    ? 2
+    : 0
   root.traverse((o) => {
-    const mesh = o as THREE.Mesh
-    const raw = (mesh as any).material
-    const mats: any[] = raw ? (Array.isArray(raw) ? raw : [raw]) : []
-    mats.forEach((m) => {
-      const u = m?.userData?.__airiIbl
+    if (!('material' in o))
+      return
+
+    const rawMaterial: unknown = o.material
+    const materials: unknown[] = Array.isArray(rawMaterial) ? rawMaterial : [rawMaterial]
+    for (const candidate of materials) {
+      if (!(candidate instanceof THREE.Material))
+        continue
+      const material = candidate
+      const u = material.userData.__airiIbl as IblUniforms | undefined
       if (!u)
-        return
+        continue
       u.uNprEnvMode.value = shaderMode
       u.uEnvIntensity.value = opts.intensity
       assignSHUniform(u, opts.sh ?? null)
-    })
+    }
   })
 }
 
@@ -161,7 +178,9 @@ export function createIblProbeController(scene: THREE.Scene) {
   scene.add(probe)
 
   function update(mode: EnvMode, intensity: number, sh?: THREE.SphericalHarmonics3 | null) {
-    probe.intensity = (mode === 'skyBox') ? intensity : 0
+    probe.intensity = (mode === 'skyBox')
+      ? intensity
+      : 0
     if (sh)
       probe.sh.copy(sh)
   }

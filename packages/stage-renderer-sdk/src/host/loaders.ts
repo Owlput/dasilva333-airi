@@ -52,7 +52,11 @@ export function providerOnlyLoaderTable(
   providers: string[],
 ): DriverLoaderTable {
   return {
-    resolve: (kind, specifier) => (kind === EntryKind.PROVIDER ? resolveProvider(specifier) : undefined),
-    specifiers: kind => (kind === EntryKind.PROVIDER ? providers : []),
+    resolve: (kind, specifier) => (kind === EntryKind.PROVIDER
+      ? resolveProvider(specifier)
+      : undefined),
+    specifiers: kind => (kind === EntryKind.PROVIDER
+      ? providers
+      : []),
   }
 }

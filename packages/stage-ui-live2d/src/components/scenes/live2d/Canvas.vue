@@ -78,7 +78,10 @@ async function initLive2DPixiStage(parent: HTMLDivElement) {
   installRenderGuard(pixiApp.value)
   pixiApp.value.stage.scale.set(props.resolution)
 
-  const canvas = pixiApp.value.view as unknown as HTMLCanvasElement
+  const view = pixiApp.value.view
+  if (!(view instanceof HTMLCanvasElement))
+    throw new Error('[Live2D] PIXI application view is not an HTMLCanvasElement')
+  const canvas = view
   pixiAppCanvas.value = canvas
 
   // Set CSS styles to make canvas responsive to container

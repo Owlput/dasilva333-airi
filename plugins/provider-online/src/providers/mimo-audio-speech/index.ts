@@ -21,8 +21,12 @@ const mimoSpeechFields = {
 } satisfies ProviderFormFields<MimoSpeechConfig>
 
 function resolveBaseUrl(config: MimoSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
-  return raw.endsWith('/') ? raw : `${raw}/`
+  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
+  return raw.endsWith('/')
+    ? raw
+    : `${raw}/`
 }
 
 // MiMo's TTS is a chat completion whose assistant message carries the audio: the
@@ -43,7 +47,9 @@ export const providerMimoAudioSpeech = defineProvider<MimoSpeechConfig>({
   fields: mimoSpeechFields,
 
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     const baseUrl = resolveBaseUrl(config)
 
     const provider: SpeechProviderWithExtraOptions<string, Record<string, unknown>> = {
@@ -74,7 +80,9 @@ export const providerMimoAudioSpeech = defineProvider<MimoSpeechConfig>({
 
             if (!response.ok) {
               const errorText = await response.text().catch(() => '')
-              throw new Error(`MiMo TTS request failed: ${response.status} ${response.statusText}${errorText ? ` — ${errorText}` : ''}`)
+              throw new Error(`MiMo TTS request failed: ${response.status} ${response.statusText}${errorText
+                ? ` — ${errorText}`
+                : ''}`)
             }
 
             const data = await response.json() as { choices?: Array<{ message?: { audio?: { data?: string } } }> }
@@ -101,43 +109,138 @@ export const providerMimoAudioSpeech = defineProvider<MimoSpeechConfig>({
 
   extraMethods: {
     listModels: async (): Promise<ModelInfo[]> => [
-      { id: 'mimo-v2.5-tts', name: 'MiMo v2.5 TTS', provider: 'mimo-audio-speech', description: 'Preset voice synthesis with the built-in MiMo voice list' },
-      { id: 'mimo-v2.5-tts-voicedesign', name: 'MiMo v2.5 TTS Voice Design', provider: 'mimo-audio-speech', description: 'Design a new voice from a natural language description' },
-      { id: 'mimo-v2.5-tts-voiceclone', name: 'MiMo v2.5 TTS Voice Clone', provider: 'mimo-audio-speech', description: 'Clone a voice from a base64-encoded audio sample' },
+      {
+        id: 'mimo-v2.5-tts',
+        name: 'MiMo v2.5 TTS',
+        provider: 'mimo-audio-speech',
+        description: 'Preset voice synthesis with the built-in MiMo voice list',
+      },
+      {
+        id: 'mimo-v2.5-tts-voicedesign',
+        name: 'MiMo v2.5 TTS Voice Design',
+        provider: 'mimo-audio-speech',
+        description: 'Design a new voice from a natural language description',
+      },
+      {
+        id: 'mimo-v2.5-tts-voiceclone',
+        name: 'MiMo v2.5 TTS Voice Clone',
+        provider: 'mimo-audio-speech',
+        description: 'Clone a voice from a base64-encoded audio sample',
+      },
     ],
     listVoices: async (): Promise<VoiceInfo[]> => [
-      { id: 'mimo_default', name: 'MiMo-默认', provider: 'mimo-audio-speech', gender: 'female', languages: [{ code: 'en', title: 'English' }, { code: 'zh', title: 'Chinese' }] },
-      { id: '冰糖', name: '冰糖', provider: 'mimo-audio-speech', gender: 'female', languages: [{ code: 'zh', title: 'Chinese' }] },
-      { id: '茉莉', name: '茉莉', provider: 'mimo-audio-speech', gender: 'female', languages: [{ code: 'zh', title: 'Chinese' }] },
-      { id: '苏打', name: '苏打', provider: 'mimo-audio-speech', gender: 'male', languages: [{ code: 'zh', title: 'Chinese' }] },
-      { id: '白桦', name: '白桦', provider: 'mimo-audio-speech', gender: 'male', languages: [{ code: 'zh', title: 'Chinese' }] },
-      { id: 'Mia', name: 'Mia', provider: 'mimo-audio-speech', gender: 'female', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'Chloe', name: 'Chloe', provider: 'mimo-audio-speech', gender: 'female', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'Milo', name: 'Milo', provider: 'mimo-audio-speech', gender: 'male', languages: [{ code: 'en', title: 'English' }] },
-      { id: 'Dean', name: 'Dean', provider: 'mimo-audio-speech', gender: 'male', languages: [{ code: 'en', title: 'English' }] },
+      {
+        id: 'mimo_default',
+        name: 'MiMo-默认',
+        provider: 'mimo-audio-speech',
+        gender: 'female',
+        languages: [
+          { code: 'en', title: 'English' },
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: '冰糖',
+        name: '冰糖',
+        provider: 'mimo-audio-speech',
+        gender: 'female',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: '茉莉',
+        name: '茉莉',
+        provider: 'mimo-audio-speech',
+        gender: 'female',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: '苏打',
+        name: '苏打',
+        provider: 'mimo-audio-speech',
+        gender: 'male',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: '白桦',
+        name: '白桦',
+        provider: 'mimo-audio-speech',
+        gender: 'male',
+        languages: [
+          { code: 'zh', title: 'Chinese' },
+        ],
+      },
+      {
+        id: 'Mia',
+        name: 'Mia',
+        provider: 'mimo-audio-speech',
+        gender: 'female',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'Chloe',
+        name: 'Chloe',
+        provider: 'mimo-audio-speech',
+        gender: 'female',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'Milo',
+        name: 'Milo',
+        provider: 'mimo-audio-speech',
+        gender: 'male',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
+      {
+        id: 'Dean',
+        name: 'Dean',
+        provider: 'mimo-audio-speech',
+        gender: 'male',
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
+      },
     ],
   },
 
   validationRequiredWhen: config => !!config.apiKey?.trim(),
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'mimo-audio-speech:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: (config) => {
-        const resolved = config as MimoSpeechConfig
-        const errors: Array<{ error: unknown }> = []
+    validateConfig: [
+      ({ t }) => ({
+        id: 'mimo-audio-speech:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: (config) => {
+          const resolved = config as MimoSpeechConfig
+          const errors: Array<{ error: unknown }> = []
 
-        if (typeof resolved.apiKey !== 'string' || !resolved.apiKey.trim())
-          errors.push({ error: new Error('API Key is required.') })
+          if (typeof resolved.apiKey !== 'string' || !resolved.apiKey.trim()) {
+            errors.push({
+              error: new Error('API Key is required.'),
+            })
+          }
 
-        return {
-          errors,
-          reason: errors.length > 0 ? errors.map(item => (item.error as Error).message).join(', ') : '',
-          reasonKey: '',
-          valid: errors.length === 0,
-        }
-      },
-    })],
+          return {
+            errors,
+            reason: errors.length > 0
+              ? errors.map(item => (item.error as Error).message).join(', ')
+              : '',
+            reasonKey: '',
+            valid: errors.length === 0,
+          }
+        },
+      }),
+    ],
   },
   capabilities: {
     speech: {

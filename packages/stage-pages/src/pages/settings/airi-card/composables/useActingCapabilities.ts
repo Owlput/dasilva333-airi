@@ -50,12 +50,10 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
 
   const { stageModelSelected: defaultDisplayModelId } = storeToRefs(stageModelStore)
   const { activeSpeechProvider: defaultSpeechProvider, activeSpeechModel: defaultSpeechModel, activeSpeechVoiceId: defaultSpeechVoiceId } = storeToRefs(speechStore)
-  // NOTICE (redesign v24): the live-store fallback branches are gone with the detached renderers. The
-  // capability records stamped on the DisplayModel row (`expressionCapabilities` / `motionCapabilities`,
-  // refreshed from driver rows by display-models.ts) are now the only source — they are exactly what the
-  // bound drivers can perform. A model with no records yet lists nothing until its driver first serves it
-  // (Settings → Model); `isVrmaExpression` rode the frozen factory-animation constant and is gone too,
-  // with no consumer left in the card editor.
+  // NOTICE (redesign v24): live-store fallbacks are gone with the detached
+  // renderers. `expressionCapabilities` and `motionCapabilities` on the
+  // DisplayModel row are the only source; they reflect what bound drivers can
+  // perform. A model with no records lists nothing until its driver serves it.
 
   const activeModelId = computed(() => {
     const selected = toValue(options.selectedDisplayModelId)
@@ -64,7 +62,9 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
 
   const activeCardModel = computed(() => {
     const modelId = activeModelId.value
-    return modelId ? displayModelsStore.displayModels.find(m => m.id === modelId) : null
+    return modelId
+      ? displayModelsStore.displayModels.find(m => m.id === modelId)
+      : null
   })
 
   const isLive2d = computed(() => {
@@ -93,7 +93,9 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
     const mapped = (activeModel?.expressionCapabilities ?? [])
       .filter(c => c.usable)
       .map(c => c.label || c.rawKey)
-    return [...new Set(mapped)].sort((a, b) => a.localeCompare(b))
+    return [
+      ...new Set(mapped),
+    ].sort((a, b) => a.localeCompare(b))
   })
 
   const actingIdleAnimationOptions = computed(() => {
@@ -147,7 +149,9 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
       groups.get(key)!.push({ tag: tag.tag, description: tag.description })
     }
 
-    return [...groups.entries()]
+    return [
+      ...groups.entries(),
+    ]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([category, tags]) => ({
         category,
@@ -161,7 +165,9 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
     if (target.value.includes(line))
       return
 
-    const suffix = target.value.endsWith('\n') || !target.value ? '' : '\n'
+    const suffix = target.value.endsWith('\n') || !target.value
+      ? ''
+      : '\n'
     target.value = `${target.value}${suffix}${line}\n`
   }
 
@@ -189,7 +195,9 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
     if (!snippet || target.value.includes(snippet.trim()))
       return
 
-    const suffix = target.value.endsWith('\n') || !target.value ? '' : '\n\n'
+    const suffix = target.value.endsWith('\n') || !target.value
+      ? ''
+      : '\n\n'
     target.value = `${target.value}${suffix}${snippet}`
   }
 

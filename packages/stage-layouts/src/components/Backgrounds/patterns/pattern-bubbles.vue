@@ -66,8 +66,12 @@ onMounted(() => {
 
   function getDims() {
     const parent = canvas?.parentElement
-    const w = (parent && parent.clientWidth > 0) ? parent.clientWidth : window.innerWidth
-    const h = (parent && parent.clientHeight > 0) ? parent.clientHeight : window.innerHeight
+    const w = (parent && parent.clientWidth > 0)
+      ? parent.clientWidth
+      : window.innerWidth
+    const h = (parent && parent.clientHeight > 0)
+      ? parent.clientHeight
+      : window.innerHeight
     return { w, h }
   }
 
@@ -84,8 +88,22 @@ onMounted(() => {
   }
   window.addEventListener('resize', handleResize)
 
-  const lightColors = ['#38bdf8', '#818cf8', '#2dd4bf', '#f472b6', '#c084fc', '#67e8f9']
-  const darkColors = ['#38bdf8', '#818cf8', '#2dd4bf', '#f472b6', '#a78bfa', '#67e8f9']
+  const lightColors = [
+    '#38bdf8',
+    '#818cf8',
+    '#2dd4bf',
+    '#f472b6',
+    '#c084fc',
+    '#67e8f9',
+  ]
+  const darkColors = [
+    '#38bdf8',
+    '#818cf8',
+    '#2dd4bf',
+    '#f472b6',
+    '#a78bfa',
+    '#67e8f9',
+  ]
 
   function getColors() {
     return isDark.value ? darkColors : lightColors
@@ -136,9 +154,7 @@ onMounted(() => {
         b.y = height + 30
         b.x = Math.random() * width
         const colors = getColors()
-        {
-          b.color = colors[Math.floor(Math.random() * colors.length)]
-        }
+        b.color = colors[Math.floor(Math.random() * colors.length)]
       }
 
       drawBubble(ctx, b.x, b.y, b.size, b.color, b.opacity)

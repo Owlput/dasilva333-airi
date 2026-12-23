@@ -40,9 +40,9 @@ const googleFetch: typeof fetch = async (input, init) => {
   // Only intercept chat completion streams
   const url = typeof input === 'string'
     ? input
-    : (input && typeof (input as any).url === 'string')
-        ? (input as any).url
-        : (input instanceof URL ? input.toString() : String(input || ''))
+    : input instanceof URL
+      ? input.toString()
+      : input.url
 
   let isStream = false
   if (init?.body && typeof init.body === 'string') {

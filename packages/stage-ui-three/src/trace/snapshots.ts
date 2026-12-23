@@ -60,7 +60,9 @@ export function createVrmSceneSummarySnapshot(input?: VrmSceneSnapshotInput | VR
   const activeVrm = params.vrm
   if (!activeVrm) {
     return {
-      animationActionCount: params.mixer ? ((params.mixer as AnimationMixer & { _actions?: unknown[] })._actions?.length ?? 0) : 0,
+      animationActionCount: params.mixer
+        ? ((params.mixer as AnimationMixer & { _actions?: unknown[] })._actions?.length ?? 0)
+        : 0,
       materialCount: 0,
       meshCount: 0,
       sceneChildCount: 0,
@@ -85,7 +87,9 @@ export function createVrmSceneSummarySnapshot(input?: VrmSceneSnapshotInput | VR
     if (!maybeMaterial)
       return
 
-    const materialList = Array.isArray(maybeMaterial) ? maybeMaterial : [maybeMaterial]
+    const materialList = Array.isArray(maybeMaterial)
+      ? maybeMaterial
+      : [maybeMaterial]
     for (const material of materialList) {
       if (!material || materials.has(material))
         continue
@@ -95,7 +99,9 @@ export function createVrmSceneSummarySnapshot(input?: VrmSceneSnapshotInput | VR
   })
 
   return {
-    animationActionCount: params.mixer ? ((params.mixer as AnimationMixer & { _actions?: unknown[] })._actions?.length ?? 0) : 0,
+    animationActionCount: params.mixer
+      ? ((params.mixer as AnimationMixer & { _actions?: unknown[] })._actions?.length ?? 0)
+      : 0,
     materialCount: materials.size,
     meshCount,
     sceneChildCount: activeVrm.scene.children.length,

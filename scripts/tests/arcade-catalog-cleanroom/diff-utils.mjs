@@ -11,7 +11,7 @@
  *
  * @param {Array<[number, number]>} points - Array of [col, row] or [x, y] coordinates
  * @param {number} [distanceThreshold=2.5] - Max Euclidean distance to belong to same cluster
- * @returns {Array<{ x: number, y: number, size: number, bbox: [number, number, number, number], pixels: Array<[number, number]> }>}
+ * @returns {Array<{ x: number, y: number, size: number, bbox: [number, number, number, number], pixels: Array<[number, number]> }>} Connected pixel clusters with bounding boxes and pixel lists.
  */
 export function getClusters(points, distanceThreshold = 2.5) {
   if (!points || points.length === 0)
@@ -119,8 +119,16 @@ export function getClusters(points, distanceThreshold = 2.5) {
 export function euclidean(p1, p2) {
   if (!p1 || !p2)
     return Infinity
-  const dx = (p1.x !== undefined ? p1.x : p1[0]) - (p2.x !== undefined ? p2.x : p2[0])
-  const dy = (p1.y !== undefined ? p1.y : p1[1]) - (p2.y !== undefined ? p2.y : p2[1])
+  const dx = (p1.x !== undefined
+    ? p1.x
+    : p1[0]) - (p2.x !== undefined
+    ? p2.x
+    : p2[0])
+  const dy = (p1.y !== undefined
+    ? p1.y
+    : p1[1]) - (p2.y !== undefined
+    ? p2.y
+    : p2[1])
   return Math.sqrt(dx * dx + dy * dy)
 }
 
@@ -137,7 +145,12 @@ export function trackTrajectories(prevClusters, currClusters, maxMatchDistance =
   if (!currClusters || currClusters.length === 0)
     return []
   if (!prevClusters || prevClusters.length === 0) {
-    return currClusters.map(c => ({ ...c, dx: 0, dy: 0, heading: 'STATIONARY' }))
+    return currClusters.map(c => ({
+      ...c,
+      dx: 0,
+      dy: 0,
+      heading: 'STATIONARY',
+    }))
   }
 
   const prevAvailable = new Set(prevClusters.map((_, i) => i))
@@ -209,7 +222,9 @@ export function correlateInput(clusters, keys) {
   if (!keys || keys.length === 0) {
     // If no keys pressed, return moving cluster with highest displacement or largest cluster
     const moving = clusters.filter(c => c.heading !== 'STATIONARY')
-    return moving.length > 0 ? moving[0] : clusters[0]
+    return moving.length > 0
+      ? moving[0]
+      : clusters[0]
   }
 
   const hasUp = keys.includes('ArrowUp') || keys.includes('w') || keys.includes('W')
@@ -247,7 +262,9 @@ export function correlateInput(clusters, keys) {
     }
   }
 
-  return bestScore > 0 ? bestCluster : clusters[0]
+  return bestScore > 0
+    ? bestCluster
+    : clusters[0]
 }
 
 /**

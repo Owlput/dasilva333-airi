@@ -109,7 +109,7 @@ function resetToDefault() {
           class="shadow-size-select"
           w-full
           rounded-lg
-          border="1 solid neutral-300 dark:neutral-700"
+          border="1 neutral-300 solid dark:neutral-700"
           p-2
           bg="white dark:neutral-800"
           text="neutral-800 dark:neutral-200"

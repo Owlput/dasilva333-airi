@@ -49,13 +49,24 @@ function stubProvider(overrides: Partial<ConvertManifest> = {}): InferenceProvid
   return {
     manifest: stubManifest(overrides),
     activate: async (options) => {
-      if (options?.model === 'missing')
-        return { ok: false, error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' } }
-      return { ok: true, value: { model: options?.model ?? 'stub-default' } }
+      if (options?.model === 'missing') {
+        return {
+          ok: false,
+          error: { behavior: 'stop', code: 'LOAD_FAILED', message: 'no such model' },
+        }
+      }
+      return {
+        ok: true,
+        value: { model: options?.model ?? 'stub-default' },
+      }
     },
     invoke: unary<'audio', string, AudioClip>(async input => ({
       ok: true,
-      value: { samples: new Float32Array([input.length]), sampleRate: 24000, channels: 1 },
+      value: {
+        samples: new Float32Array([input.length]),
+        sampleRate: 24000,
+        channels: 1,
+      },
     })),
     terminate: () => {},
   }
@@ -66,15 +77,24 @@ describe('provider contract', () => {
     const manifest = stubManifest()
 
     expect(isCompatibleProviderManifest(manifest)).toBe(true)
-    expect(isCompatibleProviderManifest({ ...manifest, contractVersion: { major: 0, minor: 2, patch: 0 } })).toBe(false)
-    expect(isCompatibleProviderManifest({ ...manifest, contractVersion: { major: 1, minor: 0, patch: 0 } })).toBe(false)
+    expect(isCompatibleProviderManifest({
+      ...manifest,
+      contractVersion: { major: 0, minor: 2, patch: 0 },
+    })).toBe(false)
+    expect(isCompatibleProviderManifest({
+      ...manifest,
+      contractVersion: { major: 1, minor: 0, patch: 0 },
+    })).toBe(false)
   })
 
   it('activates against a catalog model id and reports what is resident', async () => {
     const activated = await stubProvider().activate!({ profileId: 'profile_stub', model: 'fp16-webgpu' })
     const refused = await stubProvider().activate!({ profileId: 'profile_stub', model: 'missing' })
 
-    expect(activated).toEqual({ ok: true, value: { model: 'fp16-webgpu' } })
+    expect(activated).toEqual({
+      ok: true,
+      value: { model: 'fp16-webgpu' },
+    })
     expect(refused.ok).toBe(false)
     expect(refused.ok === false && refused.error.code).toBe('LOAD_FAILED')
   })
@@ -100,12 +120,18 @@ describe('provider contract', () => {
   it('unwraps a result at a boundary that cannot return one, keeping cancellation recognizable', () => {
     expect(unwrapContractResult({ ok: true, value: 7 })).toBe(7)
 
-    const oom = () => unwrapContractResult({ ok: false, error: { behavior: 'fallback', code: 'OOM', message: 'vram' } })
+    const oom = () => unwrapContractResult({
+      ok: false,
+      error: { behavior: 'fallback', code: 'OOM', message: 'vram' },
+    })
     expect(oom).toThrow(InferenceContractError)
 
     // Downstream cancellation checks match on name === 'AbortError', so unwrapping
     // must re-raise the canonical error rather than a generic contract failure.
-    const cancelled = () => unwrapContractResult({ ok: false, error: { behavior: 'cancel', code: 'CANCELLED', message: 'stop' } })
+    const cancelled = () => unwrapContractResult({
+      ok: false,
+      error: { behavior: 'cancel', code: 'CANCELLED', message: 'stop' },
+    })
     expect(cancelled).toThrow(InferenceAbortError)
   })
 
@@ -130,7 +156,10 @@ describe('provider contract', () => {
   it('bridges a push producer into a stream, ending on its terminal artifact', async () => {
     const events: string[] = []
     const stream = streamFromProducer<string>(async (emit) => {
-      emit({ type: 'progress', progress: { phase: 'inference', percent: 0 } })
+      emit({
+        type: 'progress',
+        progress: { phase: 'inference', percent: 0 },
+      })
       await Promise.resolve()
       emit({ type: 'delta', text: 'ab' })
       emit({ type: 'delta', text: 'cd' })
@@ -138,7 +167,9 @@ describe('provider contract', () => {
     })
 
     for await (const event of stream) {
-      events.push(event.type === 'delta' ? event.text : event.type)
+      events.push(event.type === 'delta'
+        ? event.text
+        : event.type)
     }
 
     expect(events).toEqual(['progress', 'ab', 'cd', 'result'])
@@ -162,12 +193,33 @@ describe('provider profiles', () => {
   /** A declaration with a rule the fields cannot express, the way a credential check is. */
   const declaration: ProviderSettingsDeclaration = {
     fields: [
-      { id: 'baseUrl', label: 'Base URL', kind: 'string', required: true, pattern: '^https://' },
-      { id: 'apiKey', label: 'API key', kind: 'string', required: true, secret: true },
-      { id: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 2, default: 1 },
+      {
+        id: 'baseUrl',
+        label: 'Base URL',
+        kind: 'string',
+        required: true,
+        pattern: '^https://',
+      },
+      {
+        id: 'apiKey',
+        label: 'API key',
+        kind: 'string',
+        required: true,
+        secret: true,
+      },
+      {
+        id: 'temperature',
+        label: 'Temperature',
+        kind: 'number',
+        min: 0,
+        max: 2,
+        default: 1,
+      },
     ],
     validate: values => values.apiKey === 'expired'
-      ? [{ field: 'apiKey', code: 'AUTH', message: 'the key is no longer accepted' }]
+      ? [
+          { field: 'apiKey', code: 'AUTH', message: 'the key is no longer accepted' },
+        ]
       : [],
   }
 
@@ -180,15 +232,24 @@ describe('provider profiles', () => {
       terminate: () => {},
       invoke: unary<'audio', string, AudioClip>(async () => ({
         ok: true,
-        value: { samples: new Float32Array(1), sampleRate: 24000, channels: 1 },
+        value: {
+          samples: new Float32Array(1),
+          sampleRate: 24000,
+          channels: 1,
+        },
       })),
       listProfiles: async () => ({
         ok: true,
-        value: [...stored.keys()].map(id => ({ id })),
+        value: [
+          ...stored.keys(),
+        ].map(id => ({ id })),
       }),
       saveProfile: async (id, values) => {
         const { values: read, issues } = readConfigValues(declaration, values)
-        const rejected = [...issues, ...await (declaration.validate?.(read) ?? [])]
+        const rejected = [
+          ...issues,
+          ...await (declaration.validate?.(read) ?? []),
+        ]
         if (rejected.length > 0) {
           return {
             ok: false,
@@ -202,7 +263,15 @@ describe('provider profiles', () => {
         }
         stored.set(id, read)
         // A descriptor never echoes a secret: the form re-reads it from the store.
-        return { ok: true, value: { id, displayName: typeof read.baseUrl === 'string' ? read.baseUrl : undefined } }
+        return {
+          ok: true,
+          value: {
+            id,
+            displayName: typeof read.baseUrl === 'string'
+              ? read.baseUrl
+              : undefined,
+          },
+        }
       },
       removeProfile: async (id) => {
         stored.delete(id)
@@ -237,7 +306,9 @@ describe('provider profiles', () => {
     const saved = await provider.saveProfile!('profile_bad', { baseUrl: 'http://insecure', apiKey: '' })
 
     expect(saved.ok).toBe(false)
-    const issues = saved.ok === false ? saved.error.details?.issues : undefined
+    const issues = saved.ok === false
+      ? saved.error.details?.issues
+      : undefined
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ field: 'baseUrl', code: 'INVALID_PATTERN' }),
       expect.objectContaining({ field: 'apiKey', code: 'REQUIRED' }),
@@ -263,7 +334,12 @@ describe('provider profiles', () => {
     const { provider } = profileProvider()
     await provider.saveProfile!('profile_one', { baseUrl: 'https://a.example', apiKey: 'k' })
 
-    expect(await provider.listProfiles!()).toEqual({ ok: true, value: [{ id: 'profile_one' }] })
+    expect(await provider.listProfiles!()).toEqual({
+      ok: true,
+      value: [
+        { id: 'profile_one' },
+      ],
+    })
 
     await provider.removeProfile!('profile_one')
     expect(await provider.listProfiles!()).toEqual({ ok: true, value: [] })
@@ -283,7 +359,11 @@ function providerWithNothingToConfigure(): InferenceProvider<'audio', string> {
     manifest: stubManifest(),
     invoke: unary<'audio', string, AudioClip>(async () => ({
       ok: true,
-      value: { samples: new Float32Array(0), sampleRate: 24000, channels: 1 },
+      value: {
+        samples: new Float32Array(0),
+        sampleRate: 24000,
+        channels: 1,
+      },
     })),
     terminate: () => {},
   }

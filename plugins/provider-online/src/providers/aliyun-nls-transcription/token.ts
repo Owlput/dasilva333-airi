@@ -72,7 +72,9 @@ export async function signStringToBase64(stringToSign: string, accessKeySecret: 
 }
 
 export async function buildCreateTokenRequest(accessKeyId: string, accessKeySecret: string, options?: CreateTokenOptions): Promise<CreateTokenRequest> {
-  const mergedOptions = merge({ timestamp: new Date() }, options)
+  const mergedOptions = merge({
+    timestamp: new Date(),
+  }, options)
 
   // ISO 8601 format: YYYY-MM-DDThh:mm:ssZ
   const timestamp = format(utc(mergedOptions.timestamp), 'yyyy-MM-dd\'T\'HH:mm:ssXX')

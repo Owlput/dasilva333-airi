@@ -169,7 +169,9 @@ export function formatSensorPayload(input: SensorPayloadInput): string {
 
   let payload = '[Sensor Data]\n'
 
-  payload += `User Idle: ${idleTimeSec !== undefined ? `${idleTimeSec}s` : 'unknown'}\n`
+  payload += `User Idle: ${idleTimeSec !== undefined
+    ? `${idleTimeSec}s`
+    : 'unknown'}\n`
 
   if (contextOptions?.windowHistory !== false) {
     if (winHistory.length > 0) {
@@ -189,7 +191,9 @@ export function formatSensorPayload(input: SensorPayloadInput): string {
           const start = new Date(entry.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
           const end = new Date(entry.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
           const durationSec = Math.floor(entry.durationMs / 1000)
-          const durationStr = durationSec < 60 ? `${durationSec}s` : `${Math.floor(durationSec / 60)}m`
+          const durationStr = durationSec < 60
+            ? `${durationSec}s`
+            : `${Math.floor(durationSec / 60)}m`
 
           const name = (entry.window.processName && entry.window.processName !== 'Unknown')
             ? `${entry.window.processName} | `
@@ -213,7 +217,9 @@ export function formatSensorPayload(input: SensorPayloadInput): string {
     payload += 'System Load: [DISABLED]\n'
   }
 
-  const volStr = volLevel !== undefined ? `${volLevel}%` : 'unknown'
+  const volStr = volLevel !== undefined
+    ? `${volLevel}%`
+    : 'unknown'
   payload += `Volume Level: ${volStr}\n`
   payload += `Current Local Time: ${locTime || 'unknown'}\n`
   payload += `Active Character Default Background: ${resolvedDefaultBackgroundName}\n`

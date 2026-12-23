@@ -1,8 +1,13 @@
+import process from 'node:process'
+
 import WebSocket from 'ws'
 
-import * as dotenv from 'dotenv'
-
-dotenv.config()
+try {
+  process.loadEnvFile()
+}
+catch {
+  // .env is optional.
+}
 
 // Fix Variable Name to match .env
 const PRIMARY_API_KEY = process.env.GEMINI_API_KEY
@@ -12,7 +17,7 @@ const URI = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelang
 const ws = new WebSocket(URI)
 
 ws.on('open', () => {
-  console.log('Connected to Gemini 3.1 Live (Advanced PoC)')
+  console.info('Connected to Gemini 3.1 Live (Advanced PoC)')
 
   const setupMessage = {
     setup: {
@@ -28,12 +33,14 @@ ws.on('open', () => {
         },
       },
       systemInstruction: {
-        parts: [{ text: 'You are Rick Sanchez. Analyze the provided image. Be cynical, scientific, and track your token usage.' }],
+        parts: [
+          { text: 'You are Rick Sanchez. Analyze the provided image. Be cynical, scientific, and track your token usage.' },
+        ],
       },
     },
   }
 
-  console.log('Sending Setup Message (Baseline with Vision)...')
+  console.info('Sending Setup Message (Baseline with Vision)...')
   ws.send(JSON.stringify(setupMessage))
 })
 
@@ -42,19 +49,19 @@ ws.on('message', (data) => {
     const response = JSON.parse(data.toString())
 
     if (response.usageMetadata) {
-      console.log('\n===== METRICS REPORT =====')
-      console.log(`Total Tokens: ${response.usageMetadata.totalTokenCount}`)
+      console.info('\n===== METRICS REPORT =====')
+      console.info(`Total Tokens: ${response.usageMetadata.totalTokenCount}`)
       if (response.usageMetadata.promptTokensDetails) {
-        response.usageMetadata.promptTokensDetails.forEach((d: any) => console.log(`  Input ${d.modality}: ${d.tokenCount}`))
+        response.usageMetadata.promptTokensDetails.forEach((d: unknown) => console.info(`  Input ${d.modality}: ${d.tokenCount}`))
       }
       if (response.usageMetadata.responseTokensDetails) {
-        response.usageMetadata.responseTokensDetails.forEach((d: any) => console.log(`  Output ${d.modality}: ${d.tokenCount}`))
+        response.usageMetadata.responseTokensDetails.forEach((d: unknown) => console.info(`  Output ${d.modality}: ${d.tokenCount}`))
       }
-      console.log('==========================\n')
+      console.info('==========================\n')
     }
 
     if (response.setupComplete) {
-      console.log('Setup Complete. Sending Grounding query...')
+      console.info('Setup Complete. Sending Grounding query...')
 
       // Sending text asking about the game (Grounding test)
       ws.send(JSON.stringify({
@@ -70,7 +77,7 @@ ws.on('message', (data) => {
         process.stdout.write(`\nRICK (Audio Transcript): ${content.outputTranscription.text}`)
       }
       if (content.modelTurn?.parts) {
-        content.modelTurn.parts.forEach((p: any) => {
+        content.modelTurn.parts.forEach((p: unknown) => {
           if (p.text)
             process.stdout.write(p.text)
         })
@@ -82,5 +89,5 @@ ws.on('message', (data) => {
   }
 })
 
-ws.on('close', (code, reason) => console.log(`Connection closed [${code}]:`, reason.toString()))
+ws.on('close', (code, reason) => console.info(`Connection closed [${code}]:`, reason.toString()))
 setTimeout(() => ws.close(), 40000)

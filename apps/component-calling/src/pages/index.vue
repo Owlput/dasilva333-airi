@@ -13,7 +13,7 @@ import { registerWidgets } from '../plugins/plugin-component-calling-weather'
 interface ComponentCall {
   component: {
     name: string
-    props: Record<string, any>
+    props: Record<string, unknown>
     propsLoading: boolean
   }
   index: number
@@ -152,7 +152,7 @@ function createParser(events?: ParserEvents): XMLParser {
           currentNode.children.push({
             type: 'text',
             value: readBuffer,
-          } as any)
+          } as unknown)
         }
 
         // If we're collecting component props, try to parse as JSON
@@ -292,7 +292,7 @@ function createParser(events?: ParserEvents): XMLParser {
       currentNode.children.push({
         type: 'text',
         value: readBuffer,
-      } as any)
+      } as unknown)
 
       // Try to parse any remaining props
       if (parserSeekTag === 'props' && inCodeBlock && currentComponentIndex >= 0) {

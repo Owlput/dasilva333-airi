@@ -21,7 +21,12 @@ const searchContract = defineWorkerContract({
 
 describe('worker contract', () => {
   it('is the declaration it was given, not a copy', () => {
-    const declared = { kind: 'search', ops: { ping: unaryOp<void, boolean>() } }
+    const declared = {
+      kind: 'search',
+      ops: {
+        ping: unaryOp<void, boolean>(),
+      },
+    }
     expect(defineWorkerContract(declared)).toBe(declared)
   })
 
@@ -62,11 +67,19 @@ describe('worker contract', () => {
     })
 
     it.each(['has:colon', '', 'with space'])('rejects operation name %j', (name) => {
-      expect(() => defineWorkerContract({ kind: 'search', ops: { [name]: unaryOp() } })).toThrow(/must match/)
+      expect(() => defineWorkerContract({
+        kind: 'search',
+        ops: {
+          [name]: unaryOp(),
+        },
+      })).toThrow(/must match/)
     })
 
     it('rejects an operation that is not an op declaration', () => {
-      expect(() => defineWorkerContract({ kind: 'search', ops: { broken: null as never } }))
+      expect(() => defineWorkerContract({
+        kind: 'search',
+        ops: { broken: null as never },
+      }))
         .toThrow(/must be a unaryOp\(\) or streamOp\(\)/)
     })
 

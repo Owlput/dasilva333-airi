@@ -8,9 +8,9 @@ import type { ModelInfo, VoiceInfo } from '../../types'
 import { getKokoroProvider } from '@proj-airi/inference-kokoro'
 import { getDefaultKokoroModel, getKokoroVoiceList, KOKORO_MODELS, kokoroModelsToModelInfo } from '@proj-airi/inference-kokoro/models'
 import { MODEL_IDS } from '@proj-airi/inference-sdk/constants'
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, encodeWav, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
+import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { getCachedWebGPUCapabilities } from '@proj-airi/stage-shared/webgpu'
 
 import { defineProvider } from '../registry'
@@ -229,38 +229,48 @@ export const providerKokoroLocal = defineProvider<KokoroLocalConfig>({
   },
 
   validators: {
-    validateConfig: [({ t }) => ({
-      id: 'kokoro-local:check-config',
-      name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
-      validator: (config) => {
-        const model = config.model
+    validateConfig: [
+      ({ t }) => ({
+        id: 'kokoro-local:check-config',
+        name: t('settings.pages.providers.catalog.edit.validators.openai-compatible.check-config.title'),
+        validator: (config) => {
+          const model = config.model
 
-        if (!model) {
-          return {
-            errors: [{ error: new Error('No model selected') }],
-            reason: 'Please select a model from the dropdown menu',
-            reasonKey: '',
-            valid: false,
+          if (!model) {
+            return {
+              errors: [
+                {
+                  error: new Error('No model selected'),
+                },
+              ],
+              reason: 'Please select a model from the dropdown menu',
+              reasonKey: '',
+              valid: false,
+            }
           }
-        }
 
-        if (!KOKORO_MODELS.some(m => m.id === model)) {
-          return {
-            errors: [{ error: new Error(`Invalid model: ${model}`) }],
-            reason: `Invalid model. Must be one of: ${KOKORO_MODELS.map(m => m.id).join(', ')}`,
-            reasonKey: '',
-            valid: false,
+          if (!KOKORO_MODELS.some(m => m.id === model)) {
+            return {
+              errors: [
+                {
+                  error: new Error(`Invalid model: ${model}`),
+                },
+              ],
+              reason: `Invalid model. Must be one of: ${KOKORO_MODELS.map(m => m.id).join(', ')}`,
+              reasonKey: '',
+              valid: false,
+            }
           }
-        }
 
-        return {
-          errors: [],
-          reason: '',
-          reasonKey: '',
-          valid: true,
-        }
-      },
-    })],
+          return {
+            errors: [],
+            reason: '',
+            reasonKey: '',
+            valid: true,
+          }
+        },
+      }),
+    ],
   },
 
   capabilities: {

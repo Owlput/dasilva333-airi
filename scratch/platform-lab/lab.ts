@@ -1,21 +1,15 @@
-// PROTOTYPE 鈥?standalone platform lab. Not imported by the application.
-//
-// The task runs across two memory-isolated platform instances:
-//   window (this thread)  -> multimodal MediaHost + inference provider interface
-//   main   (worker thread) -> inference provider + StorageHandle weights
-//
-// The platform hides its transport. The consumer sees an inference provider
-// discovered through platform enumeration; its `invoke` input and result are
-// owned by the inference SDK, not by the platform.
-//
-// Run with:
-//   pnpm harness:platform
-
 import type { AudioMediaAsset, Transcript } from '../../packages/multimodal/multimodal-sdk/src/types'
+// PROTOTYPE — standalone platform lab, not imported by the app.
+// Window: MediaHost + inference interface. Worker: provider + read-only
+// StorageHandle weights. Consumers see a provider via platform enumeration;
+// the inference SDK owns invoke input and result.
+// Run: pnpm harness:platform
 
 import process from 'node:process'
 
 import { performance } from 'node:perf_hooks'
+
+import { errorMessageFrom } from '@moeru/std'
 
 import { settle } from '../../packages/inference-sdk/src/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, findProviders, registerProvider } from '../../packages/inference-sdk/src/provider-contract/index'
@@ -44,9 +38,7 @@ async function failureOf(operation: () => Promise<unknown>): Promise<string | un
     return undefined
   }
   catch (error) {
-    return error instanceof Error
-      ? error.message
-      : String(error)
+    return errorMessageFrom(error) ?? (String(error))
   }
 }
 
@@ -152,7 +144,7 @@ async function main() {
   }))
     .find(candidate => candidate.manifest.id === provider.manifest.id)
   expect(resolved, 'the inference SDK resolves the remote provider by capability')
-  const registryProvider = resolved as unknown as typeof provider
+  const registryProvider = resolved as typeof resolved & typeof provider
   log('5. the consumer registry resolves the remote provider through the ordinary inference interface', {
     provider: provider.manifest.id,
     consumerInterface: 'InferenceProvider.invoke -> ProviderStream',

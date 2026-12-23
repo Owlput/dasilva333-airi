@@ -72,7 +72,9 @@ const RECORD_ADDRESSES = RENDERER_PLUGIN_RECORDS.map(({ manifest }) => {
 const CATALOGUE_ADDRESSES = RECORD_ADDRESSES.filter(address => address !== ENGINE_ADDRESS_ID)
 
 function createConsoleLogger(): Logger {
-  const line = (message: string, fields?: Record<string, unknown>) => fields ? `${message} ${JSON.stringify(fields)}` : message
+  const line = (message: string, fields?: Record<string, unknown>) => fields
+    ? `${message} ${JSON.stringify(fields)}`
+    : message
   return {
     // no-console bans console.debug; platform debug chatter is not worth a shim.
     debug: () => {},
@@ -115,11 +117,15 @@ function attachRelayLane(platform: PluginPlatform, log: Logger): RelaySource | n
     return null
   }
   const list = defineInvoke(ctx, electronPluginRelayList)
-  const source = createRelaySource({ list: async () => list() })
+  const source = createRelaySource({
+    list: async () => list(),
+  })
   platform.addSource(source)
   ctx.on(electronPluginRelayChangedEvent, () => {
     refreshRelay(platform, source, log).catch((error: unknown) => {
-      log.warn('relay refresh failed', { error: String((error as Error)?.message ?? error) })
+      log.warn('relay refresh failed', {
+        error: String((error as Error)?.message ?? error),
+      })
     })
   })
   return source
@@ -146,8 +152,12 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
   const relay = attachRelayLane(platform, log)
 
   // The stage-ui seams keep their timing contract; the install route is the platform's.
-  registerProviderCatalogueAcquisition({ ensure: async () => ({ failed: await ensureRecords(platform, CATALOGUE_ADDRESSES) }) })
-  registerEngineCatalogueAcquisition({ ensure: async () => ({ failed: await ensureRecords(platform, [ENGINE_ADDRESS_ID]) }) })
+  registerProviderCatalogueAcquisition({
+    ensure: async () => ({ failed: await ensureRecords(platform, CATALOGUE_ADDRESSES) }),
+  })
+  registerEngineCatalogueAcquisition({
+    ensure: async () => ({ failed: await ensureRecords(platform, [ENGINE_ADDRESS_ID]) }),
+  })
 
   const { loadedAtBoot } = await platform.start()
   if (relay) {

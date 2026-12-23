@@ -188,15 +188,19 @@ describe('conversationTurn and session timeline', () => {
       metadata: { expressionOutcome: 'provider-silence' },
     })
 
-    expect(kernel.getDecisions()).toMatchObject([{
-      decisionId: prepared.decision.decisionId,
-      finalDecision: 'SPEAK',
-    }])
-    expect(kernel.getConversationTurns()).toMatchObject([{
-      status: 'silent',
-      decision: 'SILENCE',
-      outputContentReference: null,
-    }])
+    expect(kernel.getDecisions()).toMatchObject([
+      {
+        decisionId: prepared.decision.decisionId,
+        finalDecision: 'SPEAK',
+      },
+    ])
+    expect(kernel.getConversationTurns()).toMatchObject([
+      {
+        status: 'silent',
+        decision: 'SILENCE',
+        outputContentReference: null,
+      },
+    ])
     expect(kernel.getStateSnapshot().memories.filter(memory => memory.actorId === 'nan0')).toHaveLength(0)
   })
 
@@ -306,15 +310,17 @@ describe('conversationTurn and session timeline', () => {
 
   it('preserves an unmatched external legacy event without fabricating a turn or owner', async () => {
     const store = new InMemoryStateStore()
-    await store.save(legacyState([{
-      id: 'external-event',
-      kind: 'event',
-      actorId: 'visitor-42',
-      content: 'External event',
-      tags: ['discord'],
-      createdAt: 10,
-      metadata: {},
-    }]))
+    await store.save(legacyState([
+      {
+        id: 'external-event',
+        kind: 'event',
+        actorId: 'visitor-42',
+        content: 'External event',
+        tags: ['discord'],
+        createdAt: 10,
+        metadata: {},
+      },
+    ]))
 
     const kernel = createKernel(store).kernel
     await kernel.boot()

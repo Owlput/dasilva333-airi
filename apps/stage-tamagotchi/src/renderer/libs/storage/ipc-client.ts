@@ -29,7 +29,7 @@ import {
   electronStorageSnapshot,
 } from '../../../shared/storage-eventa'
 
-export type StorageIpcContext = EventContext<any, any>
+export type StorageIpcContext = EventContext<unknown, unknown>
 
 /** A StorageHandle whose calls go to the main-process host. */
 export interface RendererStorageHandle extends StorageHandle {

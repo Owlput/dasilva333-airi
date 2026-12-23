@@ -33,7 +33,10 @@ describe('interpolate — template tags', () => {
   })
 
   it('{$timenow} renders empty when no clock provided', () => {
-    const ctx = { vars: new ReactiveVarStore(), intimacy: 0 } // no `now`
+    const ctx = {
+      vars: new ReactiveVarStore(),
+      intimacy: 0,
+    } // no `now`
     expect(interpolate('[{$timenow}]', ctx)).toBe('[]')
   })
 

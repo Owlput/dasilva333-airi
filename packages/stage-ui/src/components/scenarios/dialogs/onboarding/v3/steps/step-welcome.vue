@@ -14,9 +14,21 @@ const { t } = useI18n()
 const showSkipConfirmation = ref(false)
 
 const featurePills = computed(() => [
-  { icon: 'i-solar:cpu-bolt-bold-duotone', label: t('onboarding.steps.welcome.pills.webgpu'), color: 'text-cyan-400' },
-  { icon: 'i-solar:shield-check-bold-duotone', label: t('onboarding.steps.welcome.pills.offline'), color: 'text-emerald-400' },
-  { icon: 'i-solar:magic-stick-3-bold-duotone', label: t('onboarding.steps.welcome.pills.souls'), color: 'text-purple-400' },
+  {
+    icon: 'i-solar:cpu-bolt-bold-duotone',
+    label: t('onboarding.steps.welcome.pills.webgpu'),
+    color: 'text-cyan-400',
+  },
+  {
+    icon: 'i-solar:shield-check-bold-duotone',
+    label: t('onboarding.steps.welcome.pills.offline'),
+    color: 'text-emerald-400',
+  },
+  {
+    icon: 'i-solar:magic-stick-3-bold-duotone',
+    label: t('onboarding.steps.welcome.pills.souls'),
+    color: 'text-purple-400',
+  },
 ])
 
 function confirmCloseToTray() {

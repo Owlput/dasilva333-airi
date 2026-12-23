@@ -140,7 +140,9 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
   let lastActivation: LayaActivationOptions | null = null
 
   const host = createGpuWorkerHost<LayaRpc>({
-    modelId: () => loaded ? `laya-${loaded.precision}` : MODEL_NAMES.LAYA,
+    modelId: () => loaded
+      ? `laya-${loaded.precision}`
+      : MODEL_NAMES.LAYA,
     createWorker: () => workerUrl != null
       ? new Worker(workerUrl, { type: 'module' })
       : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
@@ -166,42 +168,74 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
 
     // Same precision already resident: activation is a no-op unless forced, and
     // the report names what is actually loaded rather than what was asked for.
-    if (loaded && loaded.precision === precision && !options?.force)
-      return { model: loaded.model, details: { precision, device: loaded.device } }
+    if (loaded && loaded.precision === precision && !options?.force) {
+      return {
+        model: loaded.model,
+        details: { precision, device: loaded.device },
+      }
+    }
 
     throwIfAborted(options?.signal)
 
     return host.runExclusive(async () => {
       throwIfAborted(options?.signal)
       host.setPhase('loading')
-      updateInferenceStatus(MODEL_NAMES.LAYA, { state: 'downloading', device: (useWebGpu ? 'webgpu' : 'wasm') as any })
-      const rpc = options?.force ? host.reset() : host.ensure()
+      updateInferenceStatus(MODEL_NAMES.LAYA, {
+        state: 'downloading',
+        device: useWebGpu ? 'webgpu' : 'wasm',
+      })
+      const rpc = options?.force
+        ? host.reset()
+        : host.ensure()
 
       return host.runOnGpu(MODEL_NAMES.LAYA, GPU_PRIORITY.LAYA_LOAD, options?.signal, async ({ crashSignal }) => {
         throwIfAborted(options?.signal)
         const stream = rpc.load(
-          { device: useWebGpu ? 'webgpu' : 'wasm', dtype: precision, model: precision === 'fp16' ? LAYA_FP16_MODEL : LAYA_INT8_MODEL },
-          { signal: AbortSignal.any([signalWithTimeout(options?.signal, TIMEOUTS.LAYA_LOAD), crashSignal]) },
+          {
+            device: useWebGpu ? 'webgpu' : 'wasm',
+            dtype: precision,
+            model: precision === 'fp16'
+              ? LAYA_FP16_MODEL
+              : LAYA_INT8_MODEL,
+          },
+          {
+            signal: AbortSignal.any([
+              signalWithTimeout(options?.signal, TIMEOUTS.LAYA_LOAD),
+              crashSignal,
+            ]),
+          },
         )
         try {
           const info = await consumeLoadStream(stream, (p) => {
             updateInferenceStatus(MODEL_NAMES.LAYA, { progress: p })
             options?.onProgress?.(p)
           }).catch((error) => {
-            if (options?.signal?.aborted)
-              throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            if (options?.signal?.aborted) {
+              throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                ? options.signal.reason
+                : undefined)
+            }
             throw error
           })
           host.allocate(MODEL_NAMES.LAYA, estimateFor(precision))
-          loaded = { model: precision === 'fp16' ? LAYA_FP16_MODEL : LAYA_INT8_MODEL, precision, device: info.device }
+          loaded = {
+            model: precision === 'fp16'
+              ? LAYA_FP16_MODEL
+              : LAYA_INT8_MODEL,
+            precision,
+            device: info.device,
+          }
           // Replay needs only the two choices, not the abort signal or `force`
           // that this particular call happened to carry.
           lastActivation = { profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: loaded.model, useWebGpu }
           host.setPhase('ready')
-          updateInferenceStatus(MODEL_NAMES.LAYA, { state: 'ready', device: info.device as any })
+          updateInferenceStatus(MODEL_NAMES.LAYA, { state: 'ready', device: info.device })
           host.recordSuccess()
 
-          return { model: loaded.model, details: { precision, device: info.device } }
+          return {
+            model: loaded.model,
+            details: { precision, device: info.device },
+          }
         }
         catch (error) {
           host.setPhase('error')
@@ -218,9 +252,15 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
     }
     catch (error) {
       // Cancellation is not a worker failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -236,13 +276,24 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
       if (host.phase === 'idle') {
         const replayed = await activate(lastActivation
           ? { ...lastActivation, signal: options?.signal }
-          : { profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: options?.model, useWebGpu: options?.useWebGpu, signal: options?.signal })
+          : {
+              profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID,
+              model: options?.model,
+              useWebGpu: options?.useWebGpu,
+              signal: options?.signal,
+            })
         if (!replayed.ok)
           return replayed
       }
       else if (options?.model && loaded && loaded.model !== options.model) {
         // Asking for another checkpoint is a reload, not a silent no-op.
-        const reloaded = await activate({ profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: options.model, useWebGpu: options?.useWebGpu, force: true, signal: options?.signal })
+        const reloaded = await activate({
+          profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID,
+          model: options.model,
+          useWebGpu: options?.useWebGpu,
+          force: true,
+          signal: options?.signal,
+        })
         if (!reloaded.ok)
           return reloaded
       }
@@ -255,27 +306,38 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
         host.setPhase('busy')
         try {
           const result = await host.runOnGpu(MODEL_NAMES.LAYA, GPU_PRIORITY.LAYA_DECIDE, options?.signal, async ({ crashSignal }) => {
-            const signals = [signalWithTimeout(options?.signal, TIMEOUTS.LAYA_DECIDE), crashSignal]
+            const signals = [
+              signalWithTimeout(options?.signal, TIMEOUTS.LAYA_DECIDE),
+              crashSignal,
+            ]
             if (options?.signal)
               signals.push(options.signal)
             return await host.rpc!.decide(
               {
-                state: input.state as any,
+                state: input.state,
                 questions: input.questions,
                 precision: loaded?.precision ?? 'int8',
                 useWebGpu: lastActivation?.useWebGpu ?? options?.useWebGpu,
               },
-              { signal: AbortSignal.any(signals) },
+              {
+                signal: AbortSignal.any(signals),
+              },
             )
           })
           host.setPhase('ready')
           host.recordSuccess()
-          return { answers: result.answers, usage: result.usage, latency_ms: result.latency_ms }
+          return {
+            answers: result.answers as Record<string, LayaAnswer>,
+            usage: result.usage,
+            latency_ms: result.latency_ms,
+          }
         }
         catch (error) {
           if (options?.signal?.aborted) {
             host.setPhase('ready')
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
           }
           host.setPhase('error')
           throw error
@@ -289,9 +351,14 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
       // and a refusal are request-level.
       if ((error as Error)?.name !== 'AbortError'
         && (errorMessageFrom(error)?.includes('timed out') || (error as Error)?.name === 'TimeoutError')) {
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
       }
-      return { ok: false, error: toContractFailure(error) }
+      return {
+        ok: false,
+        error: toContractFailure(error),
+      }
     }
   }
 
@@ -299,7 +366,7 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
     // Best-effort by design: the worker may already be gone, and a session that
     // cannot answer `unload` is still released by `unloadWorker` below.
     try {
-      await host.rpc?.unload(undefined as any).catch(() => {})
+      await host.rpc?.unload(undefined).catch(() => {})
     }
     finally {
       await host.unloadWorker().catch(() => {})
@@ -315,7 +382,11 @@ export function createLayaProvider(workerUrl?: string | URL): LayaProvider {
     unload,
     terminate: host.terminate,
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'running' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'running'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

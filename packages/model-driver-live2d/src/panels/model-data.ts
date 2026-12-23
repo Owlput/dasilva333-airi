@@ -29,8 +29,14 @@ export async function loadPanelData(
   profileId?: ModelProfileId,
 ): Promise<Live2DPanelData> {
   const record = await readModelRecord(services.storage, modelId)
-  const profile = profileId ? await readProfile(services.storage, modelId, profileId) : undefined
-  const live = profileId ? services.sharedValue.get<unknown>(profileBodyLiveKey(modelId, profileId)) : undefined
-  const body = live !== undefined ? normalizeProfileBody(live) : normalizeProfileBody(profile?.body)
+  const profile = profileId
+    ? await readProfile(services.storage, modelId, profileId)
+    : undefined
+  const live = profileId
+    ? services.sharedValue.get<unknown>(profileBodyLiveKey(modelId, profileId))
+    : undefined
+  const body = live !== undefined
+    ? normalizeProfileBody(live)
+    : normalizeProfileBody(profile?.body)
   return { record, profile, body }
 }

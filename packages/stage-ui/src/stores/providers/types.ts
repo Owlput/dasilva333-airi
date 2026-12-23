@@ -96,7 +96,7 @@ export interface ModelInfo {
   capabilities?: string[]
   contextLength?: number
   deprecated?: boolean
-  [key: string]: any
+  [key: string]: unknown
 }
 
 export interface VoiceInfo {

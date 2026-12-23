@@ -30,6 +30,7 @@ import type {
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Button, Callout } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -153,9 +154,7 @@ async function loadPanel(id: string | undefined) {
   catch (cause) {
     error.value = t('settings.pages.models.model-drivers.panel.error.panel-failed', {
       id: declaration.id,
-      message: cause instanceof Error
-        ? cause.message
-        : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
     body.value = undefined
   }

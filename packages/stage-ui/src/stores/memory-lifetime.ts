@@ -3,6 +3,7 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { ProvisioningSession } from '../database/repos/provisioning-session.repo'
 import type { LifetimeMemoryArtifact } from '../types/lifetime-memory'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useBroadcastChannel } from '@vueuse/core'
 import { nanoid } from 'nanoid'
 import { defineStore, storeToRefs } from 'pinia'
@@ -33,13 +34,34 @@ interface ProvisioningProgress {
 const ChunkArchiveJsonSchema = {
   type: 'object',
   properties: {
-    durable_facts: { type: 'array', items: { type: 'string' } },
-    recurring_preferences: { type: 'array', items: { type: 'string' } },
-    recurring_topics: { type: 'array', items: { type: 'string' } },
-    relationship_dynamics: { type: 'array', items: { type: 'string' } },
-    user_mannerisms: { type: 'array', items: { type: 'string' } },
-    meaningful_moments: { type: 'array', items: { type: 'string' } },
-    inside_jokes_or_motifs: { type: 'array', items: { type: 'string' } },
+    durable_facts: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    recurring_preferences: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    recurring_topics: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    relationship_dynamics: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    user_mannerisms: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    meaningful_moments: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    inside_jokes_or_motifs: {
+      type: 'array',
+      items: { type: 'string' },
+    },
   },
   required: [
     'durable_facts',
@@ -56,13 +78,34 @@ const LifetimeArchiveJsonSchema = {
   type: 'object',
   properties: {
     relationship_summary: { type: 'string' },
-    recurring_preferences: { type: 'array', items: { type: 'string' } },
-    recurring_topics: { type: 'array', items: { type: 'string' } },
-    relationship_dynamics: { type: 'array', items: { type: 'string' } },
-    user_mannerisms: { type: 'array', items: { type: 'string' } },
-    meaningful_old_moments: { type: 'array', items: { type: 'string' } },
-    inside_jokes_or_motifs: { type: 'array', items: { type: 'string' } },
-    archive_notes: { type: 'array', items: { type: 'string' } },
+    recurring_preferences: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    recurring_topics: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    relationship_dynamics: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    user_mannerisms: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    meaningful_old_moments: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    inside_jokes_or_motifs: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    archive_notes: {
+      type: 'array',
+      items: { type: 'string' },
+    },
   },
   required: [
     'relationship_summary',
@@ -79,13 +122,34 @@ const LifetimeArchiveJsonSchema = {
 const DistillPass1Schema = {
   type: 'object',
   properties: {
-    relationship_core: { type: 'array', items: { type: 'string' } },
-    user_patterns: { type: 'array', items: { type: 'string' } },
-    shared_rituals: { type: 'array', items: { type: 'string' } },
-    stable_topics: { type: 'array', items: { type: 'string' } },
-    meaningful_old_moments: { type: 'array', items: { type: 'string' } },
-    inside_jokes_or_motifs: { type: 'array', items: { type: 'string' } },
-    compression_notes: { type: 'array', items: { type: 'string' } },
+    relationship_core: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    user_patterns: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    shared_rituals: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    stable_topics: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    meaningful_old_moments: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    inside_jokes_or_motifs: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    compression_notes: {
+      type: 'array',
+      items: { type: 'string' },
+    },
   },
   required: [
     'relationship_core',
@@ -102,13 +166,34 @@ const IncrementalMergeSchema = {
   type: 'object',
   properties: {
     changed: { type: 'boolean' },
-    relationship_core: { type: 'array', items: { type: 'string' } },
-    user_patterns: { type: 'array', items: { type: 'string' } },
-    shared_rituals: { type: 'array', items: { type: 'string' } },
-    stable_topics: { type: 'array', items: { type: 'string' } },
-    meaningful_old_moments: { type: 'array', items: { type: 'string' } },
-    inside_jokes_or_motifs: { type: 'array', items: { type: 'string' } },
-    change_notes: { type: 'array', items: { type: 'string' } },
+    relationship_core: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    user_patterns: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    shared_rituals: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    stable_topics: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    meaningful_old_moments: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    inside_jokes_or_motifs: {
+      type: 'array',
+      items: { type: 'string' },
+    },
+    change_notes: {
+      type: 'array',
+      items: { type: 'string' },
+    },
   },
   required: [
     'changed',
@@ -179,7 +264,9 @@ const MAX_CATCHUP_DAYS_PER_RUN = 14
 const MAX_UPDATE_HISTORY_ENTRIES = 30
 
 function normalizeDistilledPack(value: unknown): DistilledPack {
-  const pack = (value && typeof value === 'object') ? value as Record<string, unknown> : {}
+  const pack = (value && typeof value === 'object')
+    ? value as Record<string, unknown>
+    : {}
   return {
     relationship_core: asStringArray(pack.relationship_core),
     user_patterns: asStringArray(pack.user_patterns),
@@ -192,9 +279,13 @@ function normalizeDistilledPack(value: unknown): DistilledPack {
 }
 
 function normalizeLifetimeArchive(value: unknown): LifetimeArchive {
-  const archive = (value && typeof value === 'object') ? value as Record<string, unknown> : {}
+  const archive = (value && typeof value === 'object')
+    ? value as Record<string, unknown>
+    : {}
   return {
-    relationship_summary: typeof archive.relationship_summary === 'string' ? archive.relationship_summary : 'No summary generated.',
+    relationship_summary: typeof archive.relationship_summary === 'string'
+      ? archive.relationship_summary
+      : 'No summary generated.',
     recurring_preferences: asStringArray(archive.recurring_preferences),
     recurring_topics: asStringArray(archive.recurring_topics),
     relationship_dynamics: asStringArray(archive.relationship_dynamics),
@@ -205,15 +296,29 @@ function normalizeLifetimeArchive(value: unknown): LifetimeArchive {
   }
 }
 
-function buildBaseArchivePrompt(characterName: string, docs: SourceDoc[], chunkSummaries: any[]) {
+function buildBaseArchivePrompt(characterName: string, docs: SourceDoc[], chunkSummaries: unknown[]) {
   const flattened = {
-    durableFacts: [...new Set(chunkSummaries.flatMap((c: any) => c.durable_facts || []))],
-    recurringPreferences: [...new Set(chunkSummaries.flatMap((c: any) => c.recurring_preferences || []))],
-    recurringTopics: [...new Set(chunkSummaries.flatMap((c: any) => c.recurring_topics || []))],
-    relationshipDynamics: [...new Set(chunkSummaries.flatMap((c: any) => c.relationship_dynamics || []))],
-    userMannerisms: [...new Set(chunkSummaries.flatMap((c: any) => c.user_mannerisms || []))],
-    meaningfulMoments: [...new Set(chunkSummaries.flatMap((c: any) => c.meaningful_moments || []))],
-    insideJokes: [...new Set(chunkSummaries.flatMap((c: any) => c.inside_jokes_or_motifs || []))],
+    durableFacts: [
+      ...new Set(chunkSummaries.flatMap((c: unknown) => c.durable_facts || [])),
+    ],
+    recurringPreferences: [
+      ...new Set(chunkSummaries.flatMap((c: unknown) => c.recurring_preferences || [])),
+    ],
+    recurringTopics: [
+      ...new Set(chunkSummaries.flatMap((c: unknown) => c.recurring_topics || [])),
+    ],
+    relationshipDynamics: [
+      ...new Set(chunkSummaries.flatMap((c: unknown) => c.relationship_dynamics || [])),
+    ],
+    userMannerisms: [
+      ...new Set(chunkSummaries.flatMap((c: unknown) => c.user_mannerisms || [])),
+    ],
+    meaningfulMoments: [
+      ...new Set(chunkSummaries.flatMap((c: unknown) => c.meaningful_moments || [])),
+    ],
+    insideJokes: [
+      ...new Set(chunkSummaries.flatMap((c: unknown) => c.inside_jokes_or_motifs || [])),
+    ],
   }
 
   return [
@@ -256,7 +361,7 @@ function buildBaseArchivePrompt(characterName: string, docs: SourceDoc[], chunkS
 }
 
 function renderLifetimeArchiveMd(characterName: string, rawArchive: LifetimeArchive | Record<string, unknown> | undefined, docCount: number, chunkCount: number) {
-  console.log('[memory-lifetime] Rendering Lifetime Archive with raw data:', rawArchive)
+  console.info('[memory-lifetime] Rendering Lifetime Archive with raw data:', rawArchive)
   const archive = normalizeLifetimeArchive(rawArchive)
   return [
     `# Lifetime Archive: ${characterName}`,
@@ -325,7 +430,9 @@ function renderPackForReview(rawPack: DistilledPack | Record<string, unknown> | 
 
 function formatDayWindowDoc(doc: SourceDoc) {
   const time = new Date(doc.timestamp).toISOString().slice(11, 16)
-  const layer = doc.layer === 'raw' ? 'RAW' : doc.layer.toUpperCase()
+  const layer = doc.layer === 'raw'
+    ? 'RAW'
+    : doc.layer.toUpperCase()
   return `[${time}] [${layer}] ${doc.text}`
 }
 
@@ -416,7 +523,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
 
   watch(lifetimeSyncSignal, (val) => {
     if (val?.characterId) {
-      console.log(`[MemoryLifetime] Received lifetime sync signal for character: ${val.characterId} (universe: ${val.universeId}), reloading...`)
+      console.info(`[MemoryLifetime] Received lifetime sync signal for character: ${val.characterId} (universe: ${val.universeId}), reloading...`)
       void loadForCharacter(val.characterId, val.universeId || 'global')
     }
   })
@@ -509,7 +616,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
             // Extract ONLY text parts, ignoring images, tool calls, and binary blobs
             text = msg.content
               .filter(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && 'text' in part)
-              .map(part => (part as any).text)
+              .map(part => (part as unknown).text)
               .join('\n')
           }
 
@@ -574,7 +681,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     return docs.sort((a, b) => a.timestamp.localeCompare(b.timestamp))
   }
 
-  function validateJsonSchema(data: any, schema: any) {
+  function validateJsonSchema(data: unknown, schema: unknown) {
     if (!data || typeof data !== 'object')
       throw new Error('Parsed data is not a valid JSON object.')
     if (Object.keys(data).length === 0)
@@ -604,7 +711,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
       ...systemExtras,
     ].join('\n')
 
-    const messages: any[] = [
+    const messages: unknown[] = [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: prompt },
     ]
@@ -614,15 +721,17 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     // 1. Try original json_object mode
     try {
       const response = await llmStore.generate(modelId, provider, messages, {
-        requestOverrides: { response_format: { type: 'json_object' } },
+        requestOverrides: {
+          response_format: { type: 'json_object' },
+        },
       })
       useLiveSessionStore().recordInferenceUsage(response.usage)
-      const text = response.text || (response as any).reasoning || (response as any).reasoning_content || '{}'
-      console.log(`[memory-lifetime] [json_object] Response text length: ${text.length}`)
+      const text = response.text || (response as unknown).reasoning || (response as unknown).reasoning_content || '{}'
+      console.info(`[memory-lifetime] [json_object] Response text length: ${text.length}`)
       const parsed = JSON.parse(text)
       return validateJsonSchema(parsed, schema) as T
     }
-    catch (err: any) {
+    catch (err: unknown) {
       lastError = err
       console.warn('[memory-lifetime] json_object format failed, falling back to json_schema:', err?.message || err)
     }
@@ -638,12 +747,12 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
         },
       })
       useLiveSessionStore().recordInferenceUsage(response.usage)
-      const text = response.text || (response as any).reasoning || (response as any).reasoning_content || '{}'
-      console.log(`[memory-lifetime] [json_schema] Response text length: ${text.length}`)
+      const text = response.text || (response as unknown).reasoning || (response as unknown).reasoning_content || '{}'
+      console.info(`[memory-lifetime] [json_schema] Response text length: ${text.length}`)
       const parsed = JSON.parse(text)
       return validateJsonSchema(parsed, schema) as T
     }
-    catch (err: any) {
+    catch (err: unknown) {
       lastError = err
       console.warn('[memory-lifetime] json_schema format failed, falling back to system prompt enforcement:', err?.message || err)
     }
@@ -652,14 +761,14 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     try {
       const response = await llmStore.generate(modelId, provider, messages, {})
       useLiveSessionStore().recordInferenceUsage(response.usage)
-      let text = response.text || (response as any).reasoning || (response as any).reasoning_content || '{}'
+      let text = response.text || (response as unknown).reasoning || (response as unknown).reasoning_content || '{}'
 
       // Clean potential markdown fences
       if (text.startsWith('```')) {
         text = text.replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/, '').trim()
       }
 
-      console.log(`[memory-lifetime] [fallback] Response text length: ${text.length}`)
+      console.info(`[memory-lifetime] [fallback] Response text length: ${text.length}`)
       const parsed = JSON.parse(text)
       return validateJsonSchema(parsed, schema) as T
     }
@@ -671,7 +780,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
   }
 
   async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3, backoffBase = 2000): Promise<T> {
-    let lastError: any
+    let lastError: unknown
     for (let i = 0; i <= maxRetries; i++) {
       try {
         return await fn()
@@ -774,8 +883,8 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
 
       // EXPOSE FOR DEBUGGING
       if (typeof window !== 'undefined') {
-        (window as any).__LIFETIME_DEBUG_CHUNKS = chunks
-        console.log('[memory-lifetime] Chunks prepared for inspection:', chunks)
+        (window as unknown).__LIFETIME_DEBUG_CHUNKS = chunks
+        console.info('[memory-lifetime] Chunks prepared for inspection:', chunks)
       }
 
       // N chunks + 1 base synthesis + 2 distillation passes = N + 3
@@ -794,7 +903,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
           const currentChunkData = chunks[i]
           const chunkPromptBody = currentChunkData.map((doc, index) => `${index + 1}. [${doc.layer.toUpperCase()}] [${doc.timestamp || 'undated'}] ${doc.text}`).join('\n')
 
-          console.log(`[memory-lifetime] Processing Chunk ${i + 1}/${chunks.length}`, {
+          console.info(`[memory-lifetime] Processing Chunk ${i + 1}/${chunks.length}`, {
             docCount: currentChunkData.length,
             charCount: chunkPromptBody.length,
             estimatedTokens: Math.round(chunkPromptBody.length / 4),
@@ -822,7 +931,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
             chunkPromptBody,
           ].join('\n')
 
-          const summary = await withRetry(() => callJsonMode<any>(chunkPrompt, ChunkArchiveJsonSchema, provider, modelId))
+          const summary = await withRetry(() => callJsonMode<unknown>(chunkPrompt, ChunkArchiveJsonSchema, provider, modelId))
           session.chunkSummaries.push(summary)
           session.completedChunks = i + 1
           session.updatedAt = Date.now()
@@ -980,7 +1089,9 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
 
         // Final Persistence
         const lastDoc = docs[docs.length - 1]
-        const lastConsumedDay = lastDoc ? formatLocalDayKey(new Date(lastDoc.timestamp).getTime()) : formatLocalDayKey(Date.now())
+        const lastConsumedDay = lastDoc
+          ? formatLocalDayKey(new Date(lastDoc.timestamp).getTime())
+          : formatLocalDayKey(Date.now())
 
         const artifact: LifetimeMemoryArtifact = {
           id: nanoid(),
@@ -1022,7 +1133,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     }
     catch (err) {
       console.error('[memory-lifetime] Provisioning failed:', err)
-      error.value = err instanceof Error ? err.message : String(err)
+      error.value = errorMessageFrom(err) ?? (String(err))
       progress.value.phase = 'error'
       progress.value.message = 'Failed to provision lifetime history.'
     }
@@ -1064,7 +1175,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
           else if (Array.isArray(msg.content)) {
             text = msg.content
               .filter(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && 'text' in part)
-              .map(part => (part as any).text)
+              .map(part => (part as unknown).text)
               .join('\n')
           }
 
@@ -1081,7 +1192,9 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
             id: `raw:${sessionId}:${idx}`,
             layer: 'raw',
             timestamp: new Date(msg.createdAt).toISOString(),
-            text: `${msg.role === 'user' ? 'User' : 'Assistant'}: ${trimmed}`,
+            text: `${msg.role === 'user'
+              ? 'User'
+              : 'Assistant'}: ${trimmed}`,
           })
         })
       }
@@ -1113,7 +1226,9 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
       group.push(doc)
       groups.set(day, group)
     }
-    return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    return [
+      ...groups.entries(),
+    ].sort((a, b) => a[0].localeCompare(b[0]))
   }
 
   const runningUpdates = new Map<string, Promise<void>>()
@@ -1179,7 +1294,9 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
       if (!Object.values(currentPack).some(section => section.length > 0))
         throw new Error('Lifetime artifact has no structured package to merge from. Re-run provisioning to rebuild the foundation.')
 
-      const updateHistory = Array.isArray(artifact.metadata?.updateHistory) ? [...artifact.metadata.updateHistory!] : []
+      const updateHistory = Array.isArray(artifact.metadata?.updateHistory)
+        ? [...artifact.metadata.updateHistory!]
+        : []
       const perDayQueue = missedDays.slice(0, MAX_CATCHUP_DAYS_PER_RUN)
 
       error.value = null
@@ -1269,7 +1386,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
       }
       catch (err) {
         console.error('[memory-lifetime] Incremental update failed:', err)
-        error.value = err instanceof Error ? err.message : String(err)
+        error.value = errorMessageFrom(err) ?? (String(err))
         progress.value.phase = 'error'
         progress.value.message = 'Incremental lifetime merge failed.'
       }

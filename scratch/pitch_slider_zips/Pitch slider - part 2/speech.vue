@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   Alert,
   ErrorContainer,
@@ -129,7 +130,7 @@ async function generateTestSpeech() {
   if (useSSML.value && !ssmlText.value.trim())
     return
 
-  const provider = await providersStore.getProviderInstance(activeSpeechProvider.value) as SpeechProviderWithExtraOptions<string, any>
+  const provider = await providersStore.getProviderInstance(activeSpeechProvider.value) as SpeechProviderWithExtraOptions<string, unknown>
   if (!provider) {
     console.error('Failed to initialize speech provider')
     return
@@ -151,7 +152,9 @@ async function generateTestSpeech() {
         name: providerConfig.voice as string,
         description: providerConfig.voice as string,
         previewURL: '',
-        languages: [{ code: 'en', title: 'English' }],
+        languages: [
+          { code: 'en', title: 'English' },
+        ],
         provider: activeSpeechProvider.value,
         gender: 'neutral',
       }
@@ -201,7 +204,7 @@ async function generateTestSpeech() {
   }
   catch (error) {
     console.error('Error generating speech:', error)
-    errorMessage.value = error instanceof Error ? error.message : 'An unknown error occurred'
+    errorMessage.value = errorMessageFrom(error) ?? ('An unknown error occurred')
   }
   finally {
     isGenerating.value = false
@@ -240,7 +243,9 @@ function updateCustomVoiceName(value: string | undefined) {
     name: value,
     description: value,
     previewURL: value,
-    languages: [{ code: 'en', title: 'English' }],
+    languages: [
+      { code: 'en', title: 'English' },
+    ],
     provider: activeSpeechProvider.value,
     gender: 'male',
   }
@@ -267,7 +272,7 @@ function handleDeleteProvider(providerId: string) {
 </script>
 
 <template>
-  <div flex="~ col md:row gap-6">
+  <div flex="~ col gap-6 md:row">
     <div bg="neutral-100 dark:[rgba(0,0,0,0.3)]" rounded-xl p-4 flex="~ col gap-4" class="h-fit w-full md:w-[40%]">
       <div>
         <div flex="~ col gap-4">
@@ -310,7 +315,7 @@ function handleDeleteProvider(providerId: string) {
                 to="/settings/providers#speech"
                 border="2px dashed"
                 class="border-neutral-200 bg-transparent text-neutral-400 dark:border-neutral-800 hover:border-primary-500/50 hover:bg-neutral-50 hover:text-primary-500 dark:hover:border-primary-400/50 dark:hover:bg-neutral-900/50 dark:hover:text-primary-400"
-                flex="~ row items-center justify-center gap-2"
+                flex="~ row gap-2 justify-center items-center"
                 transition="all duration-200 ease-in-out"
                 relative w-full shrink-0 rounded-xl p-3
               >
@@ -320,7 +325,7 @@ function handleDeleteProvider(providerId: string) {
             </fieldset>
             <div v-else>
               <RouterLink
-                class="flex items-center gap-3 rounded-lg p-4" border="2 dashed neutral-200 dark:neutral-800"
+                class="flex items-center gap-3 rounded-lg p-4" border="2 neutral-200 dashed dark:neutral-800"
                 bg="neutral-50 dark:neutral-800" transition="colors duration-200 ease-in-out" to="/settings/providers"
               >
                 <div i-solar:warning-circle-line-duotone class="text-2xl text-amber-500 dark:text-amber-400" />
@@ -705,7 +710,7 @@ function handleDeleteProvider(providerId: string) {
             <textarea
               v-model="ssmlText"
               placeholder="Enter SSML text..."
-              border="neutral-100 dark:neutral-800 solid 2 focus:neutral-200 dark:focus:neutral-700"
+              border="2 neutral-100 solid dark:neutral-800 focus:neutral-200 dark:focus:neutral-700"
               transition="all duration-250 ease-in-out"
               bg="neutral-100 dark:neutral-800 focus:neutral-50 dark:focus:neutral-900"
               h-48 w-full rounded-lg px-3 py-2 text-sm font-mono outline-none
@@ -714,7 +719,7 @@ function handleDeleteProvider(providerId: string) {
 
           <div flex="~ row" gap-4>
             <button
-              border="neutral-800 dark:neutral-200 solid 2" transition="border duration-250 ease-in-out"
+              border="2 neutral-800 solid dark:neutral-200" transition="border duration-250 ease-in-out"
               rounded-lg px-4 text="neutral-100 dark:neutral-900" py-2 text-sm
               :disabled="isGenerating || (!testText.trim() && !useSSML) || (useSSML && !ssmlText.trim()) || !activeSpeechVoice"
               :class="{ 'opacity-50 cursor-not-allowed': isGenerating || (!testText.trim() && !useSSML) || (useSSML && !ssmlText.trim()) || !activeSpeechVoice }"
@@ -726,7 +731,7 @@ function handleDeleteProvider(providerId: string) {
               </div>
             </button>
             <button
-              v-if="audioUrl" border="primary-300 dark:primary-800 solid 2"
+              v-if="audioUrl" border="2 primary-300 solid dark:primary-800"
               transition="border duration-250 ease-in-out" rounded-lg px-4 py-2 text-sm @click="stopTestAudio"
             >
               <div flex="~ row" items-center gap-2>

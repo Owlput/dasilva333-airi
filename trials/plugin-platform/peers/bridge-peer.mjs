@@ -16,7 +16,7 @@ import { dirname } from 'node:path'
 
 import { WebSocket } from 'ws'
 
-import { createBackoffSchedule } from '../src/backoff.mjs'
+import { createBackoffSchedule } from '../src/backoff'
 
 const args = parseArgs(process.argv.slice(2))
 const url = args.url
@@ -50,7 +50,9 @@ const announce = {
   kind: args.kind ?? MANIFEST_KIND,
   name: args.name ?? 'home-automation',
   version: args.version ?? '1.2.3',
-  sdkKeys: args.empty ? [] : sdkKeys,
+  sdkKeys: args.empty
+    ? []
+    : sdkKeys,
 }
 
 log(`PEER start pid=${process.pid} url=${url}`)
@@ -138,7 +140,11 @@ function emitSparks() {
       return
     }
     sent += 1
-    socket.send(JSON.stringify({ t: 'sdk', key: 'telemetry', msg: { topic: 'spark', seq: sent } }))
+    socket.send(JSON.stringify({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: { topic: 'spark', seq: sent },
+    }))
     log(`PEER sent spark ${sent}`)
   }, sparkDelay)
   if (timer.unref) {
@@ -156,7 +162,14 @@ function emitSparks() {
 
 function handleSdk(key, msg) {
   if (key === 'telemetry' && msg?.t === 'hello') {
-    socket.send(JSON.stringify({ t: 'sdk', key: 'telemetry', msg: { t: 'cap', capabilities: ['spark', 'context'] } }))
+    socket.send(JSON.stringify({
+      t: 'sdk',
+      key: 'telemetry',
+      msg: {
+        t: 'cap',
+        capabilities: ['spark', 'context'],
+      },
+    }))
     log('PEER replied telemetry cap')
   }
   if (key === 'chat') {

@@ -45,24 +45,52 @@ describe('pickServerUrl', () => {
 describe('resolveCapRunArgs', () => {
   it('keeps an explicit --target argument untouched', () => {
     expect(resolveCapRunArgs(
-      ['ios', '--target', 'iPhone 16 Pro', '--scheme', 'AIRI'],
+      [
+        'ios',
+        '--target',
+        'iPhone 16 Pro',
+        '--scheme',
+        'AIRI',
+      ],
       { CAPACITOR_DEVICE_ID: 'ignored-device' },
-    )).toEqual(['ios', '--target', 'iPhone 16 Pro', '--scheme', 'AIRI'])
+    )).toEqual([
+      'ios',
+      '--target',
+      'iPhone 16 Pro',
+      '--scheme',
+      'AIRI',
+    ])
   })
 
   it('injects --target from CAPACITOR_DEVICE_ID when it is missing', () => {
     expect(resolveCapRunArgs(
       ['android', '--flavor', 'release'],
       { CAPACITOR_DEVICE_ID: 'emulator-5554' },
-    )).toEqual(['android', '--target', 'emulator-5554', '--flavor', 'release'])
+    )).toEqual([
+      'android',
+      '--target',
+      'emulator-5554',
+      '--flavor',
+      'release',
+    ])
   })
 
   it('supports the --target=value form when checking existing args', () => {
     expect(hasCapacitorTargetArg(['android', '--target=emulator-5554'])).toBe(true)
     expect(resolveCapRunArgs(
-      ['android', '--target=emulator-5554', '--flavor', 'release'],
+      [
+        'android',
+        '--target=emulator-5554',
+        '--flavor',
+        'release',
+      ],
       { CAPACITOR_DEVICE_ID: 'ignored-device' },
-    )).toEqual(['android', '--target=emulator-5554', '--flavor', 'release'])
+    )).toEqual([
+      'android',
+      '--target=emulator-5554',
+      '--flavor',
+      'release',
+    ])
   })
 })
 

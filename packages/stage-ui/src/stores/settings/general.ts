@@ -6,7 +6,20 @@ import { onMounted } from 'vue'
 // aggregate locale module — which imported all ten language subtrees into every
 // consumer of the settings stores (the app shells included) for a string list.
 // Keep in sync with packages/i18n/src/locales/index.ts.
-const SUPPORTED_LOCALES = ['en', 'es', 'fr', 'id', 'ja', 'ko', 'ru', 'vi', 'zh-Hans', 'zh-CN', 'zh-Hant', 'zh-TW']
+const SUPPORTED_LOCALES = [
+  'en',
+  'es',
+  'fr',
+  'id',
+  'ja',
+  'ko',
+  'ru',
+  'vi',
+  'zh-Hans',
+  'zh-CN',
+  'zh-Hant',
+  'zh-TW',
+]
 
 const languageRemap: Record<string, string> = {
   'zh-CN': 'zh-Hans',

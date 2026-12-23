@@ -388,7 +388,11 @@ describe('prompt conflict resolution', () => {
 
     expect(resolved.version).toBe(9)
     expect(resolved.tokens).toEqual(['card token'])
-    expect(published.at(-1)).toMatchObject({ text: 'card copy', tokens: ['card token'], version: 9 })
+    expect(published.at(-1)).toMatchObject({
+      text: 'card copy',
+      tokens: ['card token'],
+      version: 9,
+    })
     expect((await readStoredPrompt(services.storage, 'model_1', 'profile_1'))?.version).toBe(9)
   })
 })

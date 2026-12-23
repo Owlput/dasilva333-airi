@@ -114,7 +114,9 @@ export function toContractFailure(
       behavior: error.behavior,
       code: error.code,
       message: error.message,
-      ...(error.details ? { details: error.details } : {}),
+      ...(error.details
+        ? { details: error.details }
+        : {}),
     }
   }
 
@@ -380,8 +382,12 @@ export function streamFromProducer<TOut>(
       })
     }
     await task
-    if (failure)
-      yield { type: 'error', error: toContractFailure(failure) }
+    if (failure) {
+      yield {
+        type: 'error',
+        error: toContractFailure(failure),
+      }
+    }
   }
 
   return events()

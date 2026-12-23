@@ -37,33 +37,41 @@ export interface GpuFacts {
   shaderF16: boolean
 }
 
-declare global {
-  interface GlobalThis {
-    __airiE2eGpuFacts?: GpuFacts
-  }
-}
+const GPU_FACTS_KEY = Symbol.for('airi.inference-e2e.gpuFacts')
 
 /** Called once per file by the setup module, after the adapter is probed. */
 export function publishGpuFacts(facts: GpuFacts): void {
-  (globalThis as unknown as Record<string, unknown>).__airiE2eGpuFacts = facts
+  Reflect.set(globalThis, GPU_FACTS_KEY, facts)
 }
 
 /** The facts the setup module measured; synchronous so `describe.skipIf` can use it. */
 export function gpuFacts(): GpuFacts {
-  const facts = (globalThis as unknown as Record<string, unknown>).__airiE2eGpuFacts as GpuFacts | undefined
+  const facts = Reflect.get(globalThis, GPU_FACTS_KEY) as GpuFacts | undefined
   if (!facts)
     throw new Error('gpu facts are not ready: src/support/browser-setup.ts must run before a test module')
   return facts
 }
 
 export async function probeGpu(): Promise<GpuFacts> {
-  const gpu = (navigator as unknown as { gpu?: GpuLike }).gpu
-  if (!gpu)
-    return { available: false, vendor: 'none', architecture: 'none', shaderF16: false }
+  const gpu = (navigator as Navigator & { gpu?: GpuLike }).gpu
+  if (!gpu) {
+    return {
+      available: false,
+      vendor: 'none',
+      architecture: 'none',
+      shaderF16: false,
+    }
+  }
 
   const adapter = await gpu.requestAdapter().catch(() => null)
-  if (!adapter)
-    return { available: false, vendor: 'none', architecture: 'none', shaderF16: false }
+  if (!adapter) {
+    return {
+      available: false,
+      vendor: 'none',
+      architecture: 'none',
+      shaderF16: false,
+    }
+  }
 
   return {
     available: true,

@@ -1,18 +1,17 @@
-// PROTOTYPE — standalone platform lab. Not imported by the application.
-//
-// This worker is the remote platform instance: it owns a storage host and the
-// inference provider. The provider's only host capability is a read-only
-// StorageHandle. The platform publishes the SDK declaration, issues
-// communication grants and relays opaque messages; the inference SDK owns the
-// message shape and decides whether to communicate at all.
-
 import type { StorageHandle } from '../../packages/storage-sdk/src/types'
+// PROTOTYPE — standalone platform lab, not imported by the app.
+// Worker owns the storage host and inference provider; its only host capability
+// is a read-only StorageHandle. The platform publishes the declaration, issues
+// communication grants, and relays opaque messages; the inference SDK owns the
+// message shape.
 import type { RelayReply, RelayServer } from './grpc-relay'
 import type { ToneAsrRelayHandler } from './inference-remote'
 import type { ToneAsrProvider } from './tone-asr'
 
 import { randomUUID } from 'node:crypto'
 import { parentPort } from 'node:worker_threads'
+
+import { errorMessageFrom } from '@moeru/std'
 
 import {
   DEFAULT_PROVIDER_PROFILE_ID,
@@ -178,9 +177,7 @@ async function relayMessage(grantHandle: string, payload: Uint8Array): Promise<R
   catch (error) {
     return {
       payload: new Uint8Array(),
-      error: error instanceof Error
-        ? error.message
-        : String(error),
+      error: errorMessageFrom(error) ?? (String(error)),
     }
   }
 }
@@ -232,7 +229,7 @@ async function boot() {
   const resolved = matches.find(match => match.manifest.id === toneProvider.manifest.id)
   if (!resolved)
     throw new Error('The inference registry did not resolve the tone provider.')
-  provider = resolved as unknown as ToneAsrProvider
+  provider = resolved as typeof resolved & ToneAsrProvider
   toneRelay = createToneAsrRelayHandler(provider)
 
   relayServer = await startRelayServer(async (call, callback) => {
@@ -336,9 +333,7 @@ port.on('message', async (request: WorkerRequest) => {
   catch (error) {
     response = {
       ok: false,
-      error: error instanceof Error
-        ? error.message
-        : String(error),
+      error: errorMessageFrom(error) ?? (String(error)),
     }
   }
 

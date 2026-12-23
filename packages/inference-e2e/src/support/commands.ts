@@ -1,3 +1,4 @@
+import type { BrowserCommandContext } from 'vitest/node'
 /**
  * The disk cache, installed into the browser's network stack.
  *
@@ -28,14 +29,13 @@
  * which `page.route` alone does not guarantee for every request type.
  */
 
-import type { BrowserCommandContext } from 'vitest/node'
-
 import { Buffer } from 'node:buffer'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { env } from 'node:process'
 
+import { errorMessageFrom } from '@moeru/std'
 import { defineBrowserCommand } from '@vitest/browser-playwright'
 
 import { describeDownloadTransport, downloadModelFile } from './disk-model-cache'
@@ -77,7 +77,9 @@ function downloadOnce(url: string, path: string): Promise<{ bytes: number }> {
   const existing = inFlight.get(path)
   if (existing)
     return existing
-  const task = downloadModelFile(url, path, { proxy: modelProxy() }).finally(() => inFlight.delete(path))
+  const task = downloadModelFile(url, path, {
+    proxy: modelProxy(),
+  }).finally(() => inFlight.delete(path))
   inFlight.set(path, task)
   return task
 }
@@ -106,7 +108,10 @@ export const installModelCache = defineBrowserCommand(async (context: BrowserCom
    */
   const redirectToCache = (url: URL) => ({
     status: 302,
-    headers: { 'location': localUrlFor(url), 'access-control-allow-origin': '*' },
+    headers: {
+      'location': localUrlFor(url),
+      'access-control-allow-origin': '*',
+    },
     body: '',
   })
 
@@ -133,7 +138,7 @@ export const installModelCache = defineBrowserCommand(async (context: BrowserCom
         return route.fulfill(redirectToCache(url))
       }
       catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessageFrom(error) ?? (String(error))
         console.warn(`[inference-e2e] could not fetch or cache ${label}: ${message}`)
         return route.abort('failed')
       }

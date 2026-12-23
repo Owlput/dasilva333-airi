@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 /**
  * Pure functional seams for Cloudflare OAuth 2.0 PKCE authentication,
  * Edge Vault credential sync, and workers.dev subdomain management.
@@ -31,7 +32,9 @@ export function base64UrlEncode(buffer: Uint8Array): string {
  */
 export async function deriveCodeChallenge(codeVerifier: string, subtleCrypto?: SubtleCrypto): Promise<string> {
   const cryptoSubtle = subtleCrypto
-    || (typeof window !== 'undefined' && window.crypto?.subtle ? window.crypto.subtle : undefined)
+    || (typeof window !== 'undefined' && window.crypto?.subtle
+      ? window.crypto.subtle
+      : undefined)
 
   if (cryptoSubtle) {
     const encoder = new TextEncoder()
@@ -83,14 +86,18 @@ export function parseOAuthCallbackInput(input: string): string {
   // 1. Check if the string contains a code query parameter
   if (raw.includes('code=')) {
     try {
-      const url = new URL(raw.startsWith('http') ? raw : `http://${raw}`)
+      const url = new URL(raw.startsWith('http')
+        ? raw
+        : `http://${raw}`)
       const code = url.searchParams.get('code')
       if (code) {
         return code
       }
       // Check hash params if search params had none (e.g. #/?code=...)
       if (url.hash && url.hash.includes('code=')) {
-        const hashQuery = url.hash.includes('?') ? url.hash.split('?')[1] : url.hash.slice(1)
+        const hashQuery = url.hash.includes('?')
+          ? url.hash.split('?')[1]
+          : url.hash.slice(1)
         const hashParams = new URLSearchParams(hashQuery)
         const hashCode = hashParams.get('code')
         if (hashCode) {
@@ -142,7 +149,7 @@ export interface EdgeVaultCredentials {
   s3Region?: string
   s3AccessKeyId?: string
   s3SecretAccessKey?: string
-  [key: string]: any
+  [key: string]: unknown
 }
 
 /**

@@ -63,7 +63,15 @@ function createKernel(
     permissionRequirements: [],
     canRunDuringSpeak: false,
     requiresAct: true,
-    defaultTimeoutPolicy: { schemaVersion: 1, policyId: 'test.immediate', kind: 'action-specific-timeout', durationMs: 1_000, deadline: null, condition: null, metadata: {} },
+    defaultTimeoutPolicy: {
+      schemaVersion: 1,
+      policyId: 'test.immediate',
+      kind: 'action-specific-timeout',
+      durationMs: 1_000,
+      deadline: null,
+      condition: null,
+      metadata: {},
+    },
     maximumActiveDurationMs: 1_000,
     supportsResume: false,
     supportsCancellation: true,
@@ -126,7 +134,10 @@ describe('nan0ThoughtEngine thought-first contract', () => {
       async generate(request) {
         calls++
         requestSystem = request.system
-        return { text: thoughtEnvelope({}, narrative), finishReason: 'stop' }
+        return {
+          text: thoughtEnvelope({}, narrative),
+          finishReason: 'stop',
+        }
       },
     })
 
@@ -158,8 +169,14 @@ describe('nan0ThoughtEngine thought-first contract', () => {
     const envelope = thoughtEnvelope()
     const generate = vi.fn(async () => ({ text: envelope }))
     const stream: NonNullable<Nan0ReasoningClient['stream']> = vi.fn(async (_request, onEvent) => {
-      await onEvent({ type: 'text-delta', text: envelope.slice(0, 150) })
-      await onEvent({ type: 'text-delta', text: envelope.slice(150) })
+      await onEvent({
+        type: 'text-delta',
+        text: envelope.slice(0, 150),
+      })
+      await onEvent({
+        type: 'text-delta',
+        text: envelope.slice(150),
+      })
       return { text: envelope, finishReason: 'stop' }
     })
     const { kernel, prepared } = await preparedKernel({ generate, stream })
@@ -254,11 +271,13 @@ describe('nan0ThoughtEngine thought-first contract', () => {
   it('persists a private thought before an outward response can be recorded', async () => {
     const { kernel, prepared } = await preparedKernel()
     expect(kernel.getThoughts().map(thought => thought.thoughtId)).toEqual([prepared.thoughtId])
-    expect(kernel.getDecisions()).toMatchObject([{
-      decisionId: prepared.decision.decisionId,
-      thoughtId: prepared.thoughtId,
-      finalDecision: 'SPEAK',
-    }])
+    expect(kernel.getDecisions()).toMatchObject([
+      {
+        decisionId: prepared.decision.decisionId,
+        thoughtId: prepared.thoughtId,
+        finalDecision: 'SPEAK',
+      },
+    ])
     await kernel.recordAssistantTurn({ turnId: prepared.turnId, thoughtId: prepared.thoughtId, content: 'Still here.' })
     expect(kernel.getStateSnapshot().memories.at(-1)?.metadata.thoughtId).toBe(prepared.thoughtId)
   })
@@ -279,14 +298,16 @@ describe('nan0ThoughtEngine thought-first contract', () => {
       { content: 'Please remember to revisit the copper lighthouse later.' },
     )
 
-    expect(kernel.getGoals()).toMatchObject([{
-      origin: 'kyo-requested',
-      originActorId: 'kyo',
-      status: 'active',
-      supportingThoughtIds: [prepared.thoughtId],
-      supportingDecisionIds: [prepared.decision.decisionId],
-      supportingTurnIds: [prepared.turnId],
-    }])
+    expect(kernel.getGoals()).toMatchObject([
+      {
+        origin: 'kyo-requested',
+        originActorId: 'kyo',
+        status: 'active',
+        supportingThoughtIds: [prepared.thoughtId],
+        supportingDecisionIds: [prepared.decision.decisionId],
+        supportingTurnIds: [prepared.turnId],
+      },
+    ])
     expect(prepared.systemContext).toContain('CURRENT GOALS')
     expect(prepared.systemContext).toContain('Revisit the copper lighthouse')
     expect(prepared.systemContext).not.toContain(prepared.thought.privateText)
@@ -318,7 +339,10 @@ describe('nan0ThoughtEngine thought-first contract', () => {
     let calls = 0
     const envelope = thoughtEnvelope({
       decision: 'BODY_EXPRESSION',
-      bodyExpression: { kind: 'eyes-narrow', parameters: { intensity: 0.7 } },
+      bodyExpression: {
+        kind: 'eyes-narrow',
+        parameters: { intensity: 0.7 },
+      },
     })
     const setup = createKernel({
       async generate() {
@@ -348,7 +372,14 @@ describe('nan0ThoughtEngine thought-first contract', () => {
 
   it('turns an empty observation into durable silence without invoking the provider', async () => {
     let calls = 0
-    const { kernel } = createKernel({ async generate() { calls++; return { text: thoughtEnvelope() } } })
+    const { kernel } = createKernel({
+      async generate() {
+        calls++
+        return {
+          text: thoughtEnvelope(),
+        }
+      },
+    })
     await kernel.boot()
     const prepared = await kernel.prepareTurn(observation({ content: '' }))
     expect(calls).toBe(0)
@@ -420,12 +451,14 @@ describe('nan0ThoughtEngine thought-first contract', () => {
       finalDecision: 'SILENCE',
       interpretationStatus: 'unrecognized',
     })
-    expect(kernel.getPendingIntentions()).toMatchObject([{
-      kind: 'listen-for-return',
-      status: 'blocked',
-      trigger: { type: 'on-machine-song', interpretationStatus: 'unsupported' },
-      blockedReason: 'intention.unsupported-trigger:on-machine-song',
-    }])
+    expect(kernel.getPendingIntentions()).toMatchObject([
+      {
+        kind: 'listen-for-return',
+        status: 'blocked',
+        trigger: { type: 'on-machine-song', interpretationStatus: 'unsupported' },
+        blockedReason: 'intention.unsupported-trigger:on-machine-song',
+      },
+    ])
   })
 
   it('preserves narrative but rejects JSON-like extracted private text from the outward directive', async () => {
@@ -516,7 +549,10 @@ describe('nan0ThoughtEngine thought-first contract', () => {
     const result = thoughtEnvelope({
       decision: 'ACT',
       speakability: 0.2,
-      actionIntent: { type: 'test.noop', parameters: { safe: true } },
+      actionIntent: {
+        type: 'test.noop',
+        parameters: { safe: true },
+      },
     })
     const setup = createKernel(clientWith(result), new InMemoryStateStore(), 'id', ['test.noop'])
     await setup.kernel.boot()
@@ -573,7 +609,10 @@ describe('nan0ThoughtEngine thought-first contract', () => {
   it('prevents a stale state from deleting a newer thought', async () => {
     const { kernel } = await preparedKernel()
     const newer = kernel.getStateSnapshot() as ReturnType<Nan0Kernel['getStateSnapshot']> as any
-    const stale = { ...structuredClone(newer), thoughts: [] }
+    const stale = {
+      ...structuredClone(newer),
+      thoughts: [],
+    }
     const merged = mergeNan0States(newer, stale)
     expect(merged.thoughts).toHaveLength(1)
   })
@@ -598,26 +637,36 @@ describe('nan0ThoughtEngine thought-first contract', () => {
 
 describe('nan0ThoughtEngine domain 4 epistemic grounding', () => {
   const groundingContext: Nan0EpistemicGroundingContext = {
-    journalEntries: [{
-      date: '2026-09-20',
-      title: 'Late Night Coding',
-      content: 'Kyo stayed up until 3am refactoring the memory pipeline.',
-      tags: ['memory', 'kyo'],
-    }],
-    stmmRecaps: [{
-      date: '2026-09-22',
-      summary: 'Discussed architectural boundaries and PCL grievance tracking.',
-    }],
-    entityDossiers: [{
-      label: 'Airi',
-      type: 'character',
-      claims: [{ subject: 'Airi', predicate: 'created_by', object: 'Kyo' }],
-    }],
-    facts: [{
-      source: 'journal',
-      title: 'Fact 1',
-      content: 'Nan0 was initialized with Pass 11 layered memory architecture.',
-    }],
+    journalEntries: [
+      {
+        date: '2026-09-20',
+        title: 'Late Night Coding',
+        content: 'Kyo stayed up until 3am refactoring the memory pipeline.',
+        tags: ['memory', 'kyo'],
+      },
+    ],
+    stmmRecaps: [
+      {
+        date: '2026-09-22',
+        summary: 'Discussed architectural boundaries and PCL grievance tracking.',
+      },
+    ],
+    entityDossiers: [
+      {
+        label: 'Airi',
+        type: 'character',
+        claims: [
+          { subject: 'Airi', predicate: 'created_by', object: 'Kyo' },
+        ],
+      },
+    ],
+    facts: [
+      {
+        source: 'journal',
+        title: 'Fact 1',
+        content: 'Nan0 was initialized with Pass 11 layered memory architecture.',
+      },
+    ],
   }
 
   it('injects structured epistemic grounding into factual prompt payload and grounds system prompt', async () => {
@@ -628,7 +677,10 @@ describe('nan0ThoughtEngine domain 4 epistemic grounding', () => {
         async generate(request) {
           capturedSystem = request.system
           capturedPrompt = request.messages[0].content
-          return { text: thoughtEnvelope(), finishReason: 'stop' }
+          return {
+            text: thoughtEnvelope(),
+            finishReason: 'stop',
+          }
         },
       },
       {},

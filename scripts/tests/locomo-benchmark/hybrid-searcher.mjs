@@ -119,7 +119,9 @@ export class HybridSearcher {
     })
 
     // Calculate final fused score
-    const fusedList = [...candidateMap.values()].map((entry) => {
+    const fusedList = [
+      ...candidateMap.values(),
+    ].map((entry) => {
       const fusedScore = (weightVector * entry.rrfVectorScore) + (weightKeyword * entry.rrfKeywordScore)
       return {
         ...entry,

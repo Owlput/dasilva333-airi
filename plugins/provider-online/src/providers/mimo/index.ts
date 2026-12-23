@@ -1,5 +1,6 @@
 import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 
+import { errorMessageFrom } from '@moeru/std'
 import { createOpenAI } from '@xsai-ext/providers/create'
 
 import { baseUrlField } from '../../fields'
@@ -86,7 +87,7 @@ export const providerMimo = defineProvider<MimoConfig>({
   },
 
   createProvider(config) {
-    const provider = createOpenAI('none', config.baseUrl || 'https://api.xiaomimimo.com') as any
+    const provider = createOpenAI('none', config.baseUrl || 'https://api.xiaomimimo.com')
 
     const customFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init)
@@ -99,8 +100,10 @@ export const providerMimo = defineProvider<MimoConfig>({
       try {
         jwt = await getJwt(config.baseUrl || 'https://api.xiaomimimo.com')
       }
-      catch (err: any) {
-        return new Response(JSON.stringify({ error: { message: `JWT bootstrap failed: ${err.message}` } }), { status: 401 })
+      catch (err: unknown) {
+        return new Response(JSON.stringify({
+          error: { message: `JWT bootstrap failed: ${errorMessageFrom(err) ?? String(err)}` },
+        }), { status: 401 })
       }
 
       requestBody.model = 'mimo-auto'
@@ -109,7 +112,7 @@ export const providerMimo = defineProvider<MimoConfig>({
       if (!requestBody.messages) {
         requestBody.messages = []
       }
-      const hasSystemMarker = requestBody.messages.some((m: any) => m.role === 'system' && m.content === MIMO_SYSTEM_MARKER)
+      const hasSystemMarker = requestBody.messages.some((m: { role?: string, content?: unknown }) => m.role === 'system' && m.content === MIMO_SYSTEM_MARKER)
       if (!hasSystemMarker) {
         requestBody.messages.unshift({ role: 'system', content: MIMO_SYSTEM_MARKER })
       }
@@ -132,7 +135,7 @@ export const providerMimo = defineProvider<MimoConfig>({
 
     return {
       ...provider,
-      chat: (...args: any[]) => ({
+      chat: (...args: Parameters<typeof provider.chat>) => ({
         ...provider.chat(...args),
         fetch: customFetch,
       }),

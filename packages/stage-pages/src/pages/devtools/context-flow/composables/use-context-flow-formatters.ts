@@ -26,14 +26,14 @@ function formatDestinations(destinations: unknown) {
 }
 
 function getPayloadData(entry: FlowEntry) {
-  const payload = entry.payload as Record<string, any> | undefined
+  const payload = entry.payload as Record<string, unknown> | undefined
   if (!payload)
     return undefined
   return payload.data ?? payload
 }
 
 function getEventSource(entry: FlowEntry) {
-  const payload = entry.payload as Record<string, any> | undefined
+  const payload = entry.payload as Record<string, unknown> | undefined
   if (!payload)
     return undefined
   return payload.source as string | undefined
@@ -84,7 +84,7 @@ function formatPreviewValue(value: unknown) {
 }
 
 function getContextUpdatePreview(entry: FlowEntry) {
-  const candidate = getPayloadData(entry) as Record<string, any> | undefined
+  const candidate = getPayloadData(entry) as Record<string, unknown> | undefined
   if (!candidate || (candidate.text === undefined && candidate.content === undefined && candidate.destinations === undefined))
     return null
   return {
@@ -99,52 +99,100 @@ function buildPreviewItems(entry: FlowEntry): PreviewItem[] {
   const contextPreview = getContextUpdatePreview(entry)
   if (contextPreview) {
     if (contextPreview.text) {
-      items.push({ label: 'Text', value: formatPreviewValue(contextPreview.text) })
+      items.push({
+        label: 'Text',
+        value: formatPreviewValue(contextPreview.text),
+      })
     }
     if (contextPreview.content !== undefined) {
-      items.push({ label: 'Content', value: formatPreviewValue(contextPreview.content) })
+      items.push({
+        label: 'Content',
+        value: formatPreviewValue(contextPreview.content),
+      })
     }
     if (contextPreview.destinations !== undefined) {
-      items.push({ label: 'Destinations', value: formatPreviewValue(formatDestinations(contextPreview.destinations)) })
+      items.push({
+        label: 'Destinations',
+        value: formatPreviewValue(formatDestinations(contextPreview.destinations)),
+      })
     }
     return items
   }
 
-  const payload = getPayloadData(entry) as Record<string, any> | undefined
+  const payload = getPayloadData(entry) as Record<string, unknown> | undefined
   if (payload?.destinations !== undefined) {
-    items.push({ label: 'Destinations', value: formatPreviewValue(formatDestinations(payload.destinations)) })
+    items.push({
+      label: 'Destinations',
+      value: formatPreviewValue(formatDestinations(payload.destinations)),
+    })
   }
   if (entry.type.startsWith('spark:')) {
-    if (payload?.headline)
-      items.push({ label: 'Headline', value: formatPreviewValue(payload.headline) })
-    if (payload?.state)
-      items.push({ label: 'State', value: formatPreviewValue(payload.state) })
-    if (payload?.intent)
-      items.push({ label: 'Intent', value: formatPreviewValue(payload.intent) })
+    if (payload?.headline) {
+      items.push({
+        label: 'Headline',
+        value: formatPreviewValue(payload.headline),
+      })
+    }
+    if (payload?.state) {
+      items.push({
+        label: 'State',
+        value: formatPreviewValue(payload.state),
+      })
+    }
+    if (payload?.intent) {
+      items.push({
+        label: 'Intent',
+        value: formatPreviewValue(payload.intent),
+      })
+    }
   }
   if (payload?.messageText) {
-    items.push({ label: 'Message', value: formatPreviewValue(payload.messageText) })
+    items.push({
+      label: 'Message',
+      value: formatPreviewValue(payload.messageText),
+    })
   }
   else if (payload?.literal) {
-    items.push({ label: 'Token', value: formatPreviewValue(payload.literal) })
+    items.push({
+      label: 'Token',
+      value: formatPreviewValue(payload.literal),
+    })
   }
   else if (payload?.special) {
-    items.push({ label: 'Token', value: formatPreviewValue(payload.special) })
+    items.push({
+      label: 'Token',
+      value: formatPreviewValue(payload.special),
+    })
   }
   else if (payload?.message) {
-    items.push({ label: 'Message', value: formatPreviewValue(payload.message) })
+    items.push({
+      label: 'Message',
+      value: formatPreviewValue(payload.message),
+    })
   }
   else if (payload?.name && entry.type === 'module:announce') {
-    items.push({ label: 'Module', value: formatPreviewValue(payload.name) })
+    items.push({
+      label: 'Module',
+      value: formatPreviewValue(payload.name),
+    })
   }
   else if (payload?.text) {
-    items.push({ label: 'Text', value: formatPreviewValue(payload.text) })
+    items.push({
+      label: 'Text',
+      value: formatPreviewValue(payload.text),
+    })
   }
   else if (payload?.transcription) {
-    items.push({ label: 'Transcription', value: formatPreviewValue(payload.transcription) })
+    items.push({
+      label: 'Transcription',
+      value: formatPreviewValue(payload.transcription),
+    })
   }
   else if (entry.summary) {
-    items.push({ label: 'Summary', value: formatPreviewValue(entry.summary) })
+    items.push({
+      label: 'Summary',
+      value: formatPreviewValue(entry.summary),
+    })
   }
 
   return items
@@ -152,20 +200,48 @@ function buildPreviewItems(entry: FlowEntry): PreviewItem[] {
 
 function buildSparkCommandPreview(command: WebSocketEvents['spark:command']): PreviewItem[] {
   const items: PreviewItem[] = []
-  if (command.intent)
-    items.push({ label: 'Intent', value: formatPreviewValue(command.intent) })
-  if (command.priority)
-    items.push({ label: 'Priority', value: formatPreviewValue(command.priority) })
-  if (command.interrupt !== undefined)
-    items.push({ label: 'Interrupt', value: formatPreviewValue(command.interrupt) })
-  if (command.destinations?.length)
-    items.push({ label: 'Destinations', value: formatPreviewValue(formatDestinations(command.destinations)) })
-  if (command.ack)
-    items.push({ label: 'Ack', value: formatPreviewValue(command.ack) })
-  if (command.guidance !== undefined)
-    items.push({ label: 'Guidance', value: formatPreviewValue(command.guidance) })
-  if (command.contexts !== undefined)
-    items.push({ label: 'Contexts', value: formatPreviewValue(command.contexts) })
+  if (command.intent) {
+    items.push({
+      label: 'Intent',
+      value: formatPreviewValue(command.intent),
+    })
+  }
+  if (command.priority) {
+    items.push({
+      label: 'Priority',
+      value: formatPreviewValue(command.priority),
+    })
+  }
+  if (command.interrupt !== undefined) {
+    items.push({
+      label: 'Interrupt',
+      value: formatPreviewValue(command.interrupt),
+    })
+  }
+  if (command.destinations?.length) {
+    items.push({
+      label: 'Destinations',
+      value: formatPreviewValue(formatDestinations(command.destinations)),
+    })
+  }
+  if (command.ack) {
+    items.push({
+      label: 'Ack',
+      value: formatPreviewValue(command.ack),
+    })
+  }
+  if (command.guidance !== undefined) {
+    items.push({
+      label: 'Guidance',
+      value: formatPreviewValue(command.guidance),
+    })
+  }
+  if (command.contexts !== undefined) {
+    items.push({
+      label: 'Contexts',
+      value: formatPreviewValue(command.contexts),
+    })
+  }
   return items
 }
 

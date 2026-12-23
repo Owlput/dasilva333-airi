@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ModelStore } from '@proj-airi/inference-sdk/cache-contract'
 
+import { errorMessageFrom } from '@moeru/std'
 import { listModelStores } from '@proj-airi/inference-sdk/cache-registry'
 import { formatBytes } from '@proj-airi/inference-sdk/cache-utils'
 import { Button } from '@proj-airi/ui'
@@ -82,7 +83,10 @@ async function refresh(): Promise<void> {
       const storeId = definition.cache?.store
       if (!storeId)
         continue
-      declaredByStore.set(storeId, [...(declaredByStore.get(storeId) ?? []), definition.id])
+      declaredByStore.set(storeId, [
+        ...(declaredByStore.get(storeId) ?? []),
+        definition.id,
+      ])
     }
 
     rows.value = listModelStores().map(store => ({
@@ -111,7 +115,7 @@ async function deleteOrphan(row: CacheRow): Promise<void> {
   catch (cause) {
     error.value = t('settings.pages.providers.common.modelCache.errors.delete', {
       store: row.store.id,
-      message: cause instanceof Error ? cause.message : String(cause),
+      message: errorMessageFrom(cause) ?? (String(cause)),
     })
   }
   finally {

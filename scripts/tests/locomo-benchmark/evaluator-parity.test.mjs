@@ -11,11 +11,11 @@ import assert from 'node:assert/strict'
 
 import { describe, it } from 'vitest'
 
-import { EntityLedger } from './entity-ledger.mjs'
+import { EntityLedger } from './entity-ledger'
 import {
   computeUpstreamLoCoMoF1,
-} from './locomo-metrics.mjs'
-import { stemWord } from './porter-stemmer.mjs'
+} from './locomo-metrics'
+import { stemWord } from './porter-stemmer'
 
 describe('nLTK Porter Stemmer Parity', () => {
   it('correctly handles NLTK extension words', () => {
@@ -84,8 +84,18 @@ describe('entityLedger Fresh Ingestion & Indexing Integrity', () => {
   it('correctly populates secondary indexes with generated IDs when claimId is null', () => {
     const ledger = new EntityLedger()
     ledger.getOrCreateEntity('Mira', 'person')
-    const c1 = ledger.addClaim({ subject: 'Mira', predicate: 'owns_pet', object: 'Luna', evidence: ['D1:1'] })
-    const c2 = ledger.addClaim({ subject: 'Mira', predicate: 'owns_pet', object: 'Buster', evidence: ['D1:2'] })
+    const c1 = ledger.addClaim({
+      subject: 'Mira',
+      predicate: 'owns_pet',
+      object: 'Luna',
+      evidence: ['D1:1'],
+    })
+    const c2 = ledger.addClaim({
+      subject: 'Mira',
+      predicate: 'owns_pet',
+      object: 'Buster',
+      evidence: ['D1:2'],
+    })
 
     // Verify claims are keyed by generated ID
     assert.ok(ledger.claims.has(c1.claimId))
@@ -114,7 +124,7 @@ describe('entityLedger Fresh Ingestion & Indexing Integrity', () => {
 
 describe('temporal Arithmetic: "last year" Resolution', () => {
   it('resolves "last year" anchored to 20 April, 2022 to "In 2021"', async () => {
-    const { resolveTemporalExpression } = await import('./temporal-resolver.mjs')
+    const { resolveTemporalExpression } = await import('./temporal-resolver')
     const res = resolveTemporalExpression('last year', '9:32 pm on 20 April, 2022', 'D6:12')
     assert.ok(res)
     assert.equal(res.formatted_label, 'In 2021')
@@ -125,7 +135,7 @@ describe('temporal Arithmetic: "last year" Resolution', () => {
 
 describe('span Reader Sentence Isolation & Verbatim Validation', () => {
   it('does not generate cross-sentence n-grams like "York Boston"', async () => {
-    const { extractCandidateSpans } = await import('./span-reader.mjs')
+    const { extractCandidateSpans } = await import('./span-reader')
     const passage = 'Mira visited York. Boston was crowded.'
     const spans = extractCandidateSpans(passage, 'Which city did Mira visit?')
     assert.equal(spans.includes('York Boston'), false, 'Should not bridge across sentence boundaries')
@@ -139,7 +149,7 @@ describe('span Reader Sentence Isolation & Verbatim Validation', () => {
 
 describe('label-Blind Routing Invariance', () => {
   it('production routing decision is completely invariant to goldCategory', async () => {
-    const { shouldEscalateToSystem2 } = await import('./answer-head-pass3.mjs')
+    const { shouldEscalateToSystem2 } = await import('./answer-head-pass3')
 
     const triageLiteral = { category: 4, choice: 'c4_literal' }
     const triageDetective = { category: 3, choice: 'c3_detective' }
@@ -160,7 +170,7 @@ describe('label-Blind Routing Invariance', () => {
 
 describe('pass 7: Jev Multi-Field Triage, Greeting Filtering & Count Normalization', () => {
   it('prevents subordinate "when" from hijacking literal queries to session dates', async () => {
-    const { AnswerHeadPass3 } = await import('./answer-head-pass3.mjs')
+    const { AnswerHeadPass3 } = await import('./answer-head-pass3')
     const head = new AnswerHeadPass3()
 
     const q = 'What instrument did James used to play when he was younger?'
@@ -188,7 +198,7 @@ describe('pass 7: Jev Multi-Field Triage, Greeting Filtering & Count Normalizati
   })
 
   it('temporalSubtype: "none" strictly bypasses calendar date fallback even with category: 2', async () => {
-    const { AnswerHeadPass3 } = await import('./answer-head-pass3.mjs')
+    const { AnswerHeadPass3 } = await import('./answer-head-pass3')
     const head = new AnswerHeadPass3()
 
     // Query categorized as 2, but Jev explicitly diagnosed temporalSubtype as 'none'
@@ -216,7 +226,7 @@ describe('pass 7: Jev Multi-Field Triage, Greeting Filtering & Count Normalizati
   })
 
   it('filters conversational greeting recency phrases from duration extraction', async () => {
-    const { AnswerHeadPass3 } = await import('./answer-head-pass3.mjs')
+    const { AnswerHeadPass3 } = await import('./answer-head-pass3')
     const head = new AnswerHeadPass3()
 
     // Q62 scenario: candidate has conversational greeting "it's been a few days since we talked"
@@ -245,7 +255,7 @@ describe('pass 7: Jev Multi-Field Triage, Greeting Filtering & Count Normalizati
   })
 
   it('normalizes count answers from digits to English words for count queries', async () => {
-    const { normalizeCountAnswer } = await import('./answer-head-pass3.mjs')
+    const { normalizeCountAnswer } = await import('./answer-head-pass3')
 
     // Standalone digits for count questions
     assert.equal(normalizeCountAnswer('2', 'How many pets does James have?'), 'two')
@@ -264,7 +274,6 @@ describe('pass 7: Jev Multi-Field Triage, Greeting Filtering & Count Normalizati
     // D16:9: "leaving the day after tomorrow evening" -> July 11
     // D16:13: "I plan to return on July 20"
     // True elapsed duration = 9 days (or 10 inclusive days). The reference "19 days" is unmentioned in dialogue.
-    const s16_date = '5:13 pm on 9 July, 2022'
     const departure = new Date('2022-07-11T18:00:00')
     const returnDate = new Date('2022-07-20T18:00:00')
     const elapsedDays = Math.round((returnDate - departure) / (1000 * 60 * 60 * 24))
@@ -274,7 +283,7 @@ describe('pass 7: Jev Multi-Field Triage, Greeting Filtering & Count Normalizati
 
 describe('pass 8: Clean Dual-Process Routing & Category 1 List Escalation', () => {
   it('auto-escalates Category 1 multi-hop and multi_session list queries directly to System-2', async () => {
-    const { shouldEscalateToSystem2 } = await import('./answer-head-pass3.mjs')
+    const { shouldEscalateToSystem2 } = await import('./answer-head-pass3')
 
     const triageC1 = { category: 1, choice: 'c1_multihop', searchScope: 'single_session' }
     const triageMultiSession = { category: 4, choice: 'c4_literal', searchScope: 'multi_session' }
@@ -288,7 +297,7 @@ describe('pass 8: Clean Dual-Process Routing & Category 1 List Escalation', () =
   })
 
   it('cleanly abstains with UNKNOWN for non-graph, non-temporal conversational queries', async () => {
-    const { AnswerHeadPass3 } = await import('./answer-head-pass3.mjs')
+    const { AnswerHeadPass3 } = await import('./answer-head-pass3')
     const head = new AnswerHeadPass3()
 
     const q = 'How does James communicate with his gaming team?'
@@ -316,7 +325,7 @@ describe('pass 8: Clean Dual-Process Routing & Category 1 List Escalation', () =
 
 describe('pass 9: Polar Query Guard, Temporal Date Hook & Distillation Abstention', () => {
   it('strictly prevents polar queries from returning calendar dates', async () => {
-    const { AnswerHeadPass3 } = await import('./answer-head-pass3.mjs')
+    const { AnswerHeadPass3 } = await import('./answer-head-pass3')
     const head = new AnswerHeadPass3()
 
     const q = 'Did James have a girlfriend during April 2022?'
@@ -342,7 +351,7 @@ describe('pass 9: Polar Query Guard, Temporal Date Hook & Distillation Abstentio
   })
 
   it('correctly extracts dates for Anima temporal date hook', async () => {
-    const { extractQuestionDates } = await import('./temporal-date-hook.mjs')
+    const { extractQuestionDates } = await import('./temporal-date-hook')
 
     const q1 = 'Did James have a girlfriend during April 2022?'
     const dates1 = extractQuestionDates(q1)
@@ -359,7 +368,7 @@ describe('pass 9: Polar Query Guard, Temporal Date Hook & Distillation Abstentio
   })
 
   it('escalates unverified graph results to System-2', async () => {
-    const { shouldEscalateToSystem2 } = await import('./answer-head-pass3.mjs')
+    const { shouldEscalateToSystem2 } = await import('./answer-head-pass3')
 
     const unverifiedLedger = { type: 'pet_list', verified: false }
     const triage = { category: 4, choice: 'c4_literal' }
@@ -370,7 +379,7 @@ describe('pass 9: Polar Query Guard, Temporal Date Hook & Distillation Abstentio
 
 describe('pass 11: Fixes A, B, C, D & Response Validation Regression Suite', () => {
   it('resolves "day after tomorrow" and "tomorrow" offsets correctly', async () => {
-    const { resolveTemporalExpression } = await import('./temporal-resolver.mjs')
+    const { resolveTemporalExpression } = await import('./temporal-resolver')
     const anchor = '5:13 pm on 9 July, 2022'
 
     const resAfter = resolveTemporalExpression('day after tomorrow', anchor, 'D16:9')
@@ -385,13 +394,23 @@ describe('pass 11: Fixes A, B, C, D & Response Validation Regression Suite', () 
   })
 
   it('fails closed on unbound third-party adoption queries (Mira)', async () => {
-    const { DualSearcherPass3 } = await import('./dual-searcher-pass3.mjs')
-    const { EntityLedger } = await import('./entity-ledger.mjs')
+    const { DualSearcherPass3 } = await import('./dual-searcher-pass3')
+    const { EntityLedger } = await import('./entity-ledger')
 
     const ledger = new EntityLedger()
-    ledger.addClaim({ subject: 'James', predicate: 'adopted', object: 'Ned', evidence: ['D1:1'] })
+    ledger.addClaim({
+      subject: 'James',
+      predicate: 'adopted',
+      object: 'Ned',
+      evidence: ['D1:1'],
+    })
 
-    const mockHybrid = { searchHybrid: () => [], index: { documents: new Map() } }
+    const mockHybrid = {
+      searchHybrid: () => [],
+      index: {
+        documents: new Map(),
+      },
+    }
     const searcher = new DualSearcherPass3(ledger, mockHybrid, null)
     // Querying for Mira should fail closed (return null for ledgerResult)
     const miraResult = await searcher.search('What is the name of the puppy adopted by Mira?')
@@ -421,7 +440,10 @@ describe('pass 11: Fixes A, B, C, D & Response Validation Regression Suite', () 
       { id: 'D1', injectedViaDateHook: true, score: 0.8 },
       { id: 'D2', injectedViaDateHook: true, score: 0.7 },
     ]
-    const deduplicatedHits = [...normalHits, ...dateInjectedHits]
+    const deduplicatedHits = [
+      ...normalHits,
+      ...dateInjectedHits,
+    ]
 
     const maxRerank = 10
     const dHits = deduplicatedHits.filter(c => c.injectedViaDateHook)

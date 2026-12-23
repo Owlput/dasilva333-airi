@@ -40,13 +40,17 @@ function fakeStore(): FakeStore {
     },
     async getBytes(key: string) {
       const value = rows.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, value: Uint8Array) {
       rows.set(key, value)
     },
     async keys() {
-      return [...rows.keys()]
+      return [
+        ...rows.keys(),
+      ]
     },
     watch<T>(_key: string, _handler: (value: T | undefined) => void) {
       // Live edits ride `sharedValue` in these suites; the storage-event channel is never what they assert.
@@ -98,7 +102,13 @@ describe('normalizeViewSettings', () => {
   })
 
   it('clamps the numeric knobs into the ranges the view needs', () => {
-    const clamped = normalizeViewSettings({ physicsGravity: 5000, albedoGlow: -2, renderScale: 9, cameraFov: 400, maxFps: 1000 })
+    const clamped = normalizeViewSettings({
+      physicsGravity: 5000,
+      albedoGlow: -2,
+      renderScale: 9,
+      cameraFov: 400,
+      maxFps: 1000,
+    })
     expect(clamped.physicsGravity).toBe(980)
     expect(clamped.albedoGlow).toBe(0)
     expect(clamped.renderScale).toBe(2)

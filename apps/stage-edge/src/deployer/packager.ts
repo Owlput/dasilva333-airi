@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { errorMessageFrom } from '@moeru/std'
 import { build } from 'esbuild'
 
 import { BUNDLED_WORKER_SCRIPT } from '../bundle-code'
@@ -42,8 +43,8 @@ export async function packageWorkerScript(): Promise<string> {
       }
     }
   }
-  catch (err: any) {
-    console.warn(`[Packager] Dynamic bundle attempt failed, using pre-bundled fallback script: ${err.message}`)
+  catch (err: unknown) {
+    console.warn(`[Packager] Dynamic bundle attempt failed, using pre-bundled fallback script: ${errorMessageFrom(err) ?? String(err)}`)
   }
 
   // Guaranteed zero-fail fallback: pre-compiled full worker bundle code!

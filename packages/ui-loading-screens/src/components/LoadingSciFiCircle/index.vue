@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Ref } from 'vue'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Rive } from '@rive-app/canvas-lite'
 import { breakpointsTailwind, useBreakpoints, useDark } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -303,7 +304,7 @@ async function typeCharacters(entry: Ref<ConsoleEntry>, text: string, speed: num
   entry.value.content = text // Ensure final state is complete
 }
 
-async function writeLine<T extends any[]>(
+async function writeLine<T extends unknown[]>(
   format: string,
   ...args: [...T, WriteLineOptions?]
 ): Promise<void> {
@@ -364,9 +365,7 @@ async function writeLine<T extends any[]>(
       }
       catch (error) {
         currentEntry.status = 'error'
-        currentEntry.error = error instanceof Error
-          ? error.message
-          : String(error)
+        currentEntry.error = errorMessageFrom(error) ?? (String(error))
         currentEntry.content = `${fullLine} [ ERROR ]`
       }
     }

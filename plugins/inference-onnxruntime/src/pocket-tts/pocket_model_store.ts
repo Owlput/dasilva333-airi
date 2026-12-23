@@ -195,7 +195,9 @@ export async function ensureExternalBrowserOnnxModels(options: {
     throw new Error('OPFS storage (navigator.storage.getDirectory) is not supported in this browser environment.')
   }
 
-  const onProgress = typeof options.onProgress === 'function' ? options.onProgress : () => {}
+  const onProgress = typeof options.onProgress === 'function'
+    ? options.onProgress
+    : () => {}
   const langMap: Record<string, string> = {
     english: 'english_2026-04',
     french: 'french_24l',

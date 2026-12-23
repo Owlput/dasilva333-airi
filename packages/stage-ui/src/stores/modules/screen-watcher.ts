@@ -21,7 +21,7 @@ import { useSpeechStore } from './speech'
 import { useVisionStore } from './vision'
 import { ATTENTION_GUARD_WORKLOAD_ID, useVisionOrchestratorStore } from './vision/orchestrator'
 
-let cachedStageMateSendCaption: ((payload: any) => Promise<any>) | null = null
+let cachedStageMateSendCaption: ((payload: unknown) => Promise<unknown>) | null = null
 async function getStageMateSendCaption() {
   if (!cachedStageMateSendCaption) {
     try {
@@ -43,12 +43,10 @@ export interface VisualObservationItem {
   matchedInterests?: string[]
 }
 
-// Strategy C (HMR Async Epoch Guard): module-scope epoch bumped by the dispose
-// handler below. Orphaned in-flight ticks from a superseded HMR generation see
-// the mismatch after their awaits and abort before dispatching observations.
-// NOTE: on HMR re-evaluation this binding resets for the NEW generation while
-// old tick closures keep referencing the OLD binding — which is exactly what
-// makes the stale check work.
+// Strategy C (HMR Async Epoch Guard): this module-scope epoch is bumped by the
+// dispose handler below. Stale ticks from a superseded generation see the mismatch
+// after their awaits and abort before dispatching observations. On HMR,
+// old closures keep the old binding, which makes the check work.
 let watcherEpoch = 0
 
 export const useScreenWatcherStore = defineStore('screen-watcher', () => {
@@ -97,7 +95,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
     return active[0] + 60 * 60 * 1000
   })
 
-  let timerHandle: any = null
+  let timerHandle: unknown = null
 
   const activeConfig = computed<ScreenWatchingConfig | undefined>(() => {
     return activeCard.value?.extensions?.airi?.screenWatching
@@ -110,7 +108,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
   function rateLimitAllowsPromotion(config: ScreenWatchingConfig, now = Date.now()): boolean {
     const cooldownMs = (config.hysteresisMinutes || 1) * 60 * 1000
     if (now - lastPromotionAt.value < cooldownMs) {
-      console.log(`[ScreenWatcher:RateLimit] ⏳ Promotion throttled by hysteresis cooldown (${Math.round((cooldownMs - (now - lastPromotionAt.value)) / 1000)}s remaining).`)
+      console.info(`[ScreenWatcher:RateLimit] ⏳ Promotion throttled by hysteresis cooldown (${Math.round((cooldownMs - (now - lastPromotionAt.value)) / 1000)}s remaining).`)
       return false
     }
 
@@ -121,7 +119,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
 
     const maxPerHour = config.maxPerHour || 4
     if (recentPromotionTimestamps.value.length >= maxPerHour) {
-      console.log(`[ScreenWatcher:RateLimit] 🛑 Promotion throttled: Reached max ${maxPerHour} interventions per hour.`)
+      console.info(`[ScreenWatcher:RateLimit] 🛑 Promotion throttled: Reached max ${maxPerHour} interventions per hour.`)
       return false
     }
 
@@ -139,7 +137,9 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       if (!word)
         continue
 
-      const potential = currentChunk ? `${currentChunk} ${word}` : word
+      const potential = currentChunk
+        ? `${currentChunk} ${word}`
+        : word
 
       if (currentChunk && potential.length > maxChunkLength) {
         chunks.push(currentChunk.trim())
@@ -171,7 +171,9 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
   function dataUrlToBytes(dataUrl: string): ArrayBuffer | undefined {
     try {
       const comma = dataUrl.indexOf(',')
-      const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl
+      const base64 = comma >= 0
+        ? dataUrl.slice(comma + 1)
+        : dataUrl
       if (!base64)
         return undefined
       const binary = atob(base64)
@@ -200,7 +202,9 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
     const now = Date.now()
     return items.map((item, idx) => {
       const elapsedSec = Math.max(0, Math.round((now - item.timestamp) / 1000))
-      const timeStr = elapsedSec < 60 ? `${elapsedSec}s ago` : `${Math.round(elapsedSec / 60)}m ago`
+      const timeStr = elapsedSec < 60
+        ? `${elapsedSec}s ago`
+        : `${Math.round(elapsedSec / 60)}m ago`
       return `[Observation ${idx + 1} (${timeStr})]\n${item.summary}`
     }).join('\n\n')
   }
@@ -209,12 +213,17 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
     const deliveryMode = config.deliveryMode ?? 'both'
     logMemoryProbe('SCREEN_WATCHER:REACTION_START', {
       action: 'Dispatching promoted screen reaction',
-      extra: { deliveryMode, itemCount: typeof events === 'string' ? 1 : events.length },
+      extra: {
+        deliveryMode,
+        itemCount: typeof events === 'string'
+          ? 1
+          : events.length,
+      },
     })
-    console.log(`[ScreenWatcher:Reaction] 🎙️ Dispatching real-time reaction (deliveryMode="${deliveryMode}")...`)
+    console.info(`[ScreenWatcher:Reaction] 🎙️ Dispatching real-time reaction (deliveryMode="${deliveryMode}")...`)
 
     if (deliveryMode === 'off') {
-      console.log('[ScreenWatcher:Reaction] 🔇 Delivery mode is "off" — skipping dialogue dispatch.')
+      console.info('[ScreenWatcher:Reaction] 🔇 Delivery mode is "off" — skipping dialogue dispatch.')
       return
     }
 
@@ -237,7 +246,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       && !providerProvides(speechStore.activeSpeechProvider, PROVIDER_SERVICES.silentSpeech)
 
     if (deliveryMode === 'both' && hasActiveSpeech) {
-      console.log('[ScreenWatcher:Reaction] 🔊 Ingesting into Chat Orchestrator (Voice + Bubble)...')
+      console.info('[ScreenWatcher:Reaction] 🔊 Ingesting into Chat Orchestrator (Voice + Bubble)...')
       await chatOrchestrator.ingest(reactionPrompt, {
         metadata: {
           source: 'screen-watcher',
@@ -257,7 +266,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         return
       }
 
-      const activeProvider = (await providersStore.getProviderInstance(activeProviderId)) as any
+      const activeProvider = (await providersStore.getProviderInstance(activeProviderId)) as unknown
       if (!activeProvider) {
         console.warn('[ScreenWatcher:Reaction] Aborted: Failed to instantiate LLM provider.')
         return
@@ -271,12 +280,12 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         { role: 'user' as const, content: reactionPrompt },
       ]
 
-      console.log('[ScreenWatcher:Reaction] Generating bubble commentary turn from LLM...')
+      console.info('[ScreenWatcher:Reaction] Generating bubble commentary turn from LLM...')
       const response = await llmStore.generate(activeModel, activeProvider, messages, {})
       const rawReply = (response.text || '').trim()
 
       if (!rawReply || rawReply === 'NO_REPLY') {
-        console.log('[ScreenWatcher:Reaction] Character decided to stay silent (NO_REPLY).')
+        console.info('[ScreenWatcher:Reaction] Character decided to stay silent (NO_REPLY).')
         return
       }
 
@@ -296,14 +305,16 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         id: nanoid(),
         role: 'assistant',
         content: cleanReply,
-        slices: [{ type: 'text', text: cleanReply }],
+        slices: [
+          { type: 'text', text: cleanReply },
+        ],
         tool_results: [],
         createdAt: Date.now(),
       })
 
       // Split into small, bite-sized reading chunks that comfortably fit the speech bubble (~32 chars)
       const chunks = splitIntoReadingChunks(cleanReply, 32)
-      console.log(`[ScreenWatcher:Reaction] 💬 Playing ${chunks.length} reading chunk(s) at reading speed...`, chunks)
+      console.info(`[ScreenWatcher:Reaction] 💬 Playing ${chunks.length} reading chunk(s) at reading speed...`, chunks)
 
       const thisToken = nanoid()
       currentBubblePlaybackToken = thisToken
@@ -339,7 +350,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
             segments: [
               {
                 text: chunkText,
-                color: (activeCard.value?.extensions?.airi as any)?.theme?.primaryColor || '#8B5CF6',
+                color: (activeCard.value?.extensions?.airi as unknown)?.theme?.primaryColor || '#8B5CF6',
                 actorId: activeCard.value?.name || 'assistant',
                 isActive: true,
               },
@@ -368,7 +379,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
   async function captureAndProcess(): Promise<void> {
     const tickEpoch = watcherEpoch
     if (isCapturing.value) {
-      console.log('[ScreenWatcher:Tick] ⏳ Previous capture still in progress, skipping overlapping tick.')
+      console.info('[ScreenWatcher:Tick] ⏳ Previous capture still in progress, skipping overlapping tick.')
       return
     }
 
@@ -387,7 +398,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         if (schedule?.start && schedule?.end) {
           const isAwake = isWithinSchedule(schedule.start, schedule.end)
           if (!isAwake) {
-            console.log(`[ScreenWatcher:Tick] ⏸️ Skipped: Outside operating schedule (${schedule.start} - ${schedule.end}) — character is asleep.`)
+            console.info(`[ScreenWatcher:Tick] ⏸️ Skipped: Outside operating schedule (${schedule.start} - ${schedule.end}) — character is asleep.`)
             return
           }
         }
@@ -403,7 +414,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         const afkLimitSec = afkLimitMinutes * 60
         const currentIdleSec = proactivityStore.idleTimeSec ?? 0
         if (currentIdleSec >= afkLimitSec) {
-          console.log(`[ScreenWatcher:Tick] ⏸️ Skipped: User is away / AFK (${Math.floor(currentIdleSec / 60)}m ${currentIdleSec % 60}s idle, limit ${afkLimitMinutes}m).`)
+          console.info(`[ScreenWatcher:Tick] ⏸️ Skipped: User is away / AFK (${Math.floor(currentIdleSec / 60)}m ${currentIdleSec % 60}s idle, limit ${afkLimitMinutes}m).`)
           return
         }
       }
@@ -414,7 +425,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         || Boolean(chatOrchestrator.isUserTyping)
         || liveSessionStore.isActive
       if (isSpeaking) {
-        console.log('[ScreenWatcher:Tick] ⏸️ Skipped: Busy Pipe (user or character is speaking/typing).')
+        console.info('[ScreenWatcher:Tick] ⏸️ Skipped: Busy Pipe (user or character is speaking/typing).')
         return
       }
 
@@ -426,8 +437,12 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       const downscale = config.downscalePercent || 100
       const useNative = downscale >= 100
       const displaySize = await visionStore.getPrimaryDisplaySize()
-      const width = displaySize ? Math.round(displaySize.width * (useNative ? 100 : downscale) / 100) : 0
-      const height = displaySize ? Math.round(displaySize.height * (useNative ? 100 : downscale) / 100) : 0
+      const width = displaySize
+        ? Math.round(displaySize.width * (useNative ? 100 : downscale) / 100)
+        : 0
+      const height = displaySize
+        ? Math.round(displaySize.height * (useNative ? 100 : downscale) / 100)
+        : 0
       const sourceId = config.sourceId || 'screen:primary'
       const workloadId = config.workload === 'screen:interpret'
         ? 'screen:interpret'
@@ -441,28 +456,32 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         try {
           const engine = await visionOrchestrator.ensureGuardLoaded({ enableVlm: isMoondream })
           if (engine.state !== 'ready' && engine.state !== 'running') {
-            console.log('[ScreenWatcher:Tick] ⏳ Attention Ecology Guard is loading/downloading models, waiting for ready...')
+            console.info('[ScreenWatcher:Tick] ⏳ Attention Ecology Guard is loading/downloading models, waiting for ready...')
             return
           }
         }
-        catch (err: any) {
-          console.log('[ScreenWatcher:Tick] ⏳ Attention Ecology Guard is loading/downloading models, waiting for ready...')
+        catch {
+          console.info('[ScreenWatcher:Tick] ⏳ Attention Ecology Guard is loading/downloading models, waiting for ready...')
           return
         }
       }
 
       const resLabel = useNative
-        ? (displaySize ? `native ${displaySize.width}×${displaySize.height}` : 'native')
+        ? (displaySize
+            ? `native ${displaySize.width}×${displaySize.height}`
+            : 'native')
         : `${width}×${height} (${downscale}% of native)`
-      console.log(`[ScreenWatcher:Tick] 📸 Capturing screen frame #${captureCount.value + 1} (${resLabel}, source="${sourceId}")...`)
+      console.info(`[ScreenWatcher:Tick] 📸 Capturing screen frame #${captureCount.value + 1} (${resLabel}, source="${sourceId}")...`)
 
-      let snapshot: any
+      let snapshot: unknown
       try {
         snapshot = await visionStore.captureSnapshot(
-          useNative ? { native: true } : { downscalePercent: downscale },
+          useNative
+            ? { native: true }
+            : { downscalePercent: downscale },
         )
       }
-      catch (captureErr: any) {
+      catch (captureErr: unknown) {
         lastError.value = captureErr?.message || String(captureErr)
         console.warn('[ScreenWatcher:Tick] ⚠️ Screen snapshot capture threw error:', lastError.value)
         return
@@ -478,7 +497,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
 
       // Strategy C: orphaned HMR-generation tick — drop the frame, act on nothing.
       if (tickEpoch !== watcherEpoch) {
-        console.log('[ScreenWatcher:Tick] 🛑 Aborting orphaned tick after HMR reload (post-capture).')
+        console.info('[ScreenWatcher:Tick] 🛑 Aborting orphaned tick after HMR reload (post-capture).')
         snapshot.dataUrl = ''
         return
       }
@@ -486,8 +505,12 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       captureCount.value++
       lastCaptureAt.value = Date.now()
 
-      const rawTags = config.interestTags ? toRaw(config.interestTags) : []
-      const cleanTags = Array.isArray(rawTags) ? Array.from(rawTags).map(t => String(t)) : []
+      const rawTags = config.interestTags
+        ? toRaw(config.interestTags)
+        : []
+      const cleanTags = Array.isArray(rawTags)
+        ? Array.from(rawTags).map(t => String(t))
+        : []
 
       let dataUrl: string | undefined = snapshot.dataUrl
       // NOTICE: decode once for the zero-copy worker handoff; the transfer
@@ -508,7 +531,9 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         gatingMode: config.gatingMode || 'trigger_tags',
         sentinelProvider: config.sentinelProvider,
         sentinelModel: config.sentinelModel,
-        sentinelQuestions: config.sentinelQuestions ? toRaw(config.sentinelQuestions) : undefined,
+        sentinelQuestions: config.sentinelQuestions
+          ? toRaw(config.sentinelQuestions)
+          : undefined,
         sentinelPolicy: config.sentinelPolicy || 'any',
         sentinelThreshold: config.sentinelThreshold ?? 0.75,
         sentinelEvidenceEnabled: config.sentinelEvidenceEnabled ?? true,
@@ -523,21 +548,25 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       // Strategy C: orphaned HMR-generation tick — release refs above, then
       // abort before promotions, buffer writes, or telemetry.
       if (tickEpoch !== watcherEpoch) {
-        console.log('[ScreenWatcher:Tick] 🛑 Aborting orphaned tick after HMR reload (post-process).')
+        console.info('[ScreenWatcher:Tick] 🛑 Aborting orphaned tick after HMR reload (post-process).')
         return
       }
 
       lastLatencyMs.value = Math.round(performance.now() - tickStart)
       lastDecision.value = processed?.decision || 'UNKNOWN'
-      const logSummary = processed?.summary ? ` | summary="${processed.summary.replace(/\n/g, ' ')}"` : ''
-      const matchedTagsStr = processed?.interestKeywords?.length ? ` ([${processed.interestKeywords.join(', ')}])` : ''
-      console.log(`[ScreenWatcher:Engine] 🔍 Result in ${lastLatencyMs.value}ms: decision=${processed?.decision || 'UNKNOWN'} | novelty=${processed?.novelty?.toFixed(4) ?? '0.0000'} | errorHits=${processed?.ocrErrorPatternHits ?? 0} | interestHits=${processed?.interestKeywordHits ?? 0}${matchedTagsStr} | targets=[${cleanTags.join(', ')}]${logSummary}`)
+      const logSummary = processed?.summary
+        ? ` | summary="${processed.summary.replace(/\n/g, ' ')}"`
+        : ''
+      const matchedTagsStr = processed?.interestKeywords?.length
+        ? ` ([${processed.interestKeywords.join(', ')}])`
+        : ''
+      console.info(`[ScreenWatcher:Engine] 🔍 Result in ${lastLatencyMs.value}ms: decision=${processed?.decision || 'UNKNOWN'} | novelty=${processed?.novelty?.toFixed(4) ?? '0.0000'} | errorHits=${processed?.ocrErrorPatternHits ?? 0} | interestHits=${processed?.interestKeywordHits ?? 0}${matchedTagsStr} | targets=[${cleanTags.join(', ')}]${logSummary}`)
 
       if (processed?.decision === 'PROMOTE') {
         const now = Date.now()
         promotionsCount.value++
 
-        console.log(`[ScreenWatcher:Promotion] 🚀 NOVELTY PROMOTED! Summary: "${processed.summary}"`)
+        console.info(`[ScreenWatcher:Promotion] 🚀 NOVELTY PROMOTED! Summary: "${processed.summary}"`)
 
         // 1. Record in Event Ledger
         await eventLogStore.appendEvent({
@@ -573,7 +602,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
               || liveSessionStore.isActive
 
             if (isSpeaking && config.deferWhileSpeaking) {
-              console.log('[ScreenWatcher:Promotion] ⏸️ Pipe is busy (user/assistant active). Preserved in observation buffer for next clear turn.')
+              console.info('[ScreenWatcher:Promotion] ⏸️ Pipe is busy (user/assistant active). Preserved in observation buffer for next clear turn.')
             }
             else {
               lastPromotionAt.value = now
@@ -584,11 +613,11 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
             }
           }
           else {
-            console.log(`[ScreenWatcher:Promotion] ⏳ Promotion throttled by rate limit/cooldown. Preserved in observation buffer (${observationBuffer.value.length}/${MAX_BUFFER_SIZE} items).`)
+            console.info(`[ScreenWatcher:Promotion] ⏳ Promotion throttled by rate limit/cooldown. Preserved in observation buffer (${observationBuffer.value.length}/${MAX_BUFFER_SIZE} items).`)
           }
         }
         else {
-          console.log('[ScreenWatcher:Promotion] 💤 Real-Time Push is OFF. Event logged silently to Unified Event Ledger for next Heartbeat.')
+          console.info('[ScreenWatcher:Promotion] 💤 Real-Time Push is OFF. Event logged silently to Unified Event Ledger for next Heartbeat.')
         }
       }
       else if (observationBuffer.value.length > 0 && config.publishToContext) {
@@ -601,7 +630,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
             || liveSessionStore.isActive
 
           if (!isSpeaking || !config.deferWhileSpeaking) {
-            console.log(`[ScreenWatcher:Promotion] 🚰 Draining ${observationBuffer.value.length} pending buffered observation(s) after pipe cleared...`)
+            console.info(`[ScreenWatcher:Promotion] 🚰 Draining ${observationBuffer.value.length} pending buffered observation(s) after pipe cleared...`)
             lastPromotionAt.value = now
             recentPromotionTimestamps.value.push(now)
             const eventsToDispatch = [...observationBuffer.value]
@@ -611,7 +640,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         }
       }
     }
-    catch (err: any) {
+    catch (err: unknown) {
       lastError.value = err?.message || String(err)
       console.error('[ScreenWatcher:Error] Tick failed:', err?.name || 'Error', err?.message || String(err), err)
     }
@@ -627,7 +656,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
     }
 
     const intervalMs = activeConfig.value?.captureIntervalMs || 2000
-    console.log(`[ScreenWatcher:Lifecycle] 🟢 Starting ambient screen watcher (interval=${intervalMs}ms)...`)
+    console.info(`[ScreenWatcher:Lifecycle] 🟢 Starting ambient screen watcher (interval=${intervalMs}ms)...`)
 
     // Warm guard worker before first tick if using attention guard and currently within schedule
     if (!activeConfig.value?.workload || activeConfig.value.workload === 'attention-guard') {
@@ -637,11 +666,11 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       if (isAwake) {
         const isMoondream = activeConfig.value?.vlmTier === 'moondream' || (Boolean(activeConfig.value?.enableVlm) && activeConfig.value?.vlmTier !== 'external')
         void visionOrchestrator.ensureGuardLoaded({ enableVlm: isMoondream })
-          .then(() => console.log('[ScreenWatcher:Init] 🚀 Attention Ecology Guard ready.'))
-          .catch((err: any) => console.warn('[ScreenWatcher:Init] Guard pre-warm in progress or failed:', err))
+          .then(() => console.info('[ScreenWatcher:Init] 🚀 Attention Ecology Guard ready.'))
+          .catch((err: unknown) => console.warn('[ScreenWatcher:Init] Guard pre-warm in progress or failed:', err))
       }
       else {
-        console.log('[ScreenWatcher:Init] 🌙 Character is currently asleep; deferring Attention Guard model pre-warm until awake.')
+        console.info('[ScreenWatcher:Init] 🌙 Character is currently asleep; deferring Attention Guard model pre-warm until awake.')
       }
     }
 
@@ -653,7 +682,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
 
   function pauseWatcher(): void {
     if (timerHandle) {
-      console.log('[ScreenWatcher:Lifecycle] ⏸️ Pausing ambient screen watcher timer.')
+      console.info('[ScreenWatcher:Lifecycle] ⏸️ Pausing ambient screen watcher timer.')
       clearInterval(timerHandle)
       timerHandle = null
     }
@@ -662,7 +691,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
 
   function stopWatcher(): void {
     pauseWatcher()
-    console.log('[ScreenWatcher:Lifecycle] 🔴 Teardown ambient screen watcher and vision worker.')
+    console.info('[ScreenWatcher:Lifecycle] 🔴 Teardown ambient screen watcher and vision worker.')
     visionOrchestrator.terminate()
   }
 
@@ -743,10 +772,21 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
       }
 
       const cardChanged = previousCardId !== null && previousCardId !== cardId
-      previousCardId = cardId ? String(cardId) : null
+      previousCardId = cardId
+        ? String(cardId)
+        : null
       previousWatcherConfigSignature = nextSignature
 
-      console.log('[ScreenWatcher:Watch] Screen watcher config changed:', { cardId, enabled, enableVlm, vlmTier, respectSchedule, start, end, cardChanged })
+      console.info('[ScreenWatcher:Watch] Screen watcher config changed:', {
+        cardId,
+        enabled,
+        enableVlm,
+        vlmTier,
+        respectSchedule,
+        start,
+        end,
+        cardChanged,
+      })
 
       scheduleRestart(cardChanged)
     },
@@ -785,11 +825,11 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
 
   // Diagnostic Hook for console inspection
   if (typeof window !== 'undefined') {
-    (window as any).triggerScreenCaptureTick = () => {
-      console.log('[ScreenWatcher:Diagnostic] Manual capture tick triggered via window.triggerScreenCaptureTick()')
+    (window as unknown).triggerScreenCaptureTick = () => {
+      console.info('[ScreenWatcher:Diagnostic] Manual capture tick triggered via window.triggerScreenCaptureTick()')
       return captureAndProcess()
     }
-    ;(window as any).screenWatcherStatus = () => {
+    ;(window as unknown).screenWatcherStatus = () => {
       return {
         isRunning: isRunning.value,
         isCapturing: isCapturing.value,
@@ -797,8 +837,12 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         promotionsCount: promotionsCount.value,
         observationBufferCount: observationBuffer.value.length,
         observationBuffer: observationBuffer.value,
-        lastCaptureAt: lastCaptureAt.value ? new Date(lastCaptureAt.value).toLocaleTimeString() : 'Never',
-        lastPromotionAt: lastPromotionAt.value ? new Date(lastPromotionAt.value).toLocaleTimeString() : 'Never',
+        lastCaptureAt: lastCaptureAt.value
+          ? new Date(lastCaptureAt.value).toLocaleTimeString()
+          : 'Never',
+        lastPromotionAt: lastPromotionAt.value
+          ? new Date(lastPromotionAt.value).toLocaleTimeString()
+          : 'Never',
         lastDecision: lastDecision.value,
         lastSummary: lastSummary.value,
         lastLatencyMs: lastLatencyMs.value,

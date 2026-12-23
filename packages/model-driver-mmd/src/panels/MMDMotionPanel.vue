@@ -20,6 +20,7 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { StoredMMD, StoredMMDMotionRecord } from '../storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
@@ -52,9 +53,7 @@ async function load() {
       error.value = t('model-drivers.mmd.error.model-missing', { modelId: props.modelId })
   }
   catch (cause) {
-    error.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    error.value = errorMessageFrom(cause) ?? (String(cause))
   }
 }
 
@@ -137,9 +136,7 @@ async function onFiles(event: Event) {
     notice.value = t('model-drivers.mmd.motion.imported', { count: files.length })
   }
   catch (cause) {
-    notice.value = cause instanceof Error
-      ? cause.message
-      : String(cause)
+    notice.value = errorMessageFrom(cause) ?? (String(cause))
   }
   finally {
     busy.value = false

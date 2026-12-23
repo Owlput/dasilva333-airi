@@ -61,7 +61,12 @@ describe('session helper', () => {
       { prompt: 'two', session: 'conversation-7' },
     ])
     expect(items).toEqual(['one:1', 'one:2', 'two:1', 'two:2'])
-    expect(sessions).toEqual(['conversation-7', 'conversation-7', 'conversation-7', 'conversation-7'])
+    expect(sessions).toEqual([
+      'conversation-7',
+      'conversation-7',
+      'conversation-7',
+      'conversation-7',
+    ])
   })
 
   it('hands the caller\'s other options to every call', async () => {

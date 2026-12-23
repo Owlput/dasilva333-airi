@@ -145,12 +145,14 @@ async function performSearch(query: string) {
     const data = await res.json()
     const docs = data?.response?.docs || []
 
-    searchResults.value = docs.map((doc: any) => ({
+    searchResults.value = docs.map((doc: unknown) => ({
       identifier: doc.identifier,
       title: doc.title || doc.identifier,
       year: doc.year,
       downloads: doc.downloads || 0,
-      description: doc.description ? `${doc.description.replace(/<[^>]*>/g, '').slice(0, 140)}...` : undefined,
+      description: doc.description
+        ? `${doc.description.replace(/<[^>]*>/g, '').slice(0, 140)}...`
+        : undefined,
       thumbnailUrl: `https://archive.org/services/img/${doc.identifier}`,
     }))
   }

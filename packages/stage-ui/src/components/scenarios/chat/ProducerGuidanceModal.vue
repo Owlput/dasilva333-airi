@@ -54,8 +54,12 @@ const boundaryMessage = computed(() => {
   if (index < 0)
     return ''
   const msg = messages[index]
-  const role = msg.role === 'user' ? 'You' : props.characterName || 'Assistant'
-  const text = (typeof msg.content === 'string' ? msg.content.slice(0, 300) : '') || ''
+  const role = msg.role === 'user'
+    ? 'You'
+    : props.characterName || 'Assistant'
+  const text = (typeof msg.content === 'string'
+    ? msg.content.slice(0, 300)
+    : '') || ''
   return `${role}: ${text}`
 })
 

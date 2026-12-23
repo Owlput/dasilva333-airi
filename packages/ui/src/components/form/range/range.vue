@@ -44,8 +44,12 @@ function updateTrackColor() {
   }
 
   sliderRef.value.style.setProperty('--value', sliderValue.value.toString())
-  sliderRef.value.style.setProperty('--min', !sliderRef.value.min ? props.min.toString() : sliderRef.value.min)
-  sliderRef.value.style.setProperty('--max', !sliderRef.value.max ? props.max.toString() : sliderRef.value.max)
+  sliderRef.value.style.setProperty('--min', !sliderRef.value.min
+    ? props.min.toString()
+    : sliderRef.value.min)
+  sliderRef.value.style.setProperty('--max', !sliderRef.value.max
+    ? props.max.toString()
+    : sliderRef.value.max)
 }
 
 function handleInput(e: Event) {

@@ -69,8 +69,12 @@ const providerTitle = computed(() => {
 // const activeSettingsTutorial = ref('default')
 const routeHeaderMetadata = computed(() => {
   const { titleKey, subtitleKey, title, subtitle } = routeMeta.value
-  const resolvedTitle = titleKey ? t(titleKey) : title
-  const resolvedSubtitle = subtitleKey ? t(subtitleKey) : subtitle
+  const resolvedTitle = titleKey
+    ? t(titleKey)
+    : title
+  const resolvedSubtitle = subtitleKey
+    ? t(subtitleKey)
+    : subtitle
 
   if (resolvedTitle || resolvedSubtitle) {
     return {
@@ -99,7 +103,7 @@ function updateSettingsWindowTitle() {
   const nextTitle = parts.join(' - ')
 
   if (document.title !== nextTitle) {
-    console.log('[SettingsTitle] Updating document.title', {
+    console.info('[SettingsTitle] Updating document.title', {
       from: document.title,
       to: nextTitle,
       route: route.path,

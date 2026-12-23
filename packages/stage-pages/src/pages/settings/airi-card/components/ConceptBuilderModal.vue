@@ -32,7 +32,7 @@ interface ConceptData {
   artistry?: {
     provider?: string
     model?: string
-    options?: any
+    options?: unknown
   }
   manifestation?: {
     modelId?: string
@@ -85,7 +85,13 @@ watch(selectedModelId, async (newId) => {
   const list: { key: string, name: string, type: 'live2d' | 'vrm' | 'spine' | 'mmd' }[] = []
 
   const modelType = model.format.toLowerCase()
-  const displayType = modelType.includes('live2d') ? 'live2d' : (modelType === 'vrm' ? 'vrm' : (modelType.includes('spine') ? 'spine' : 'mmd'))
+  const displayType = modelType.includes('live2d')
+    ? 'live2d'
+    : (modelType === 'vrm'
+        ? 'vrm'
+        : (modelType.includes('spine')
+            ? 'spine'
+            : 'mmd'))
 
   for (const item of (caps.expressionCapabilities || [])) {
     if (item.usable) {
@@ -190,7 +196,9 @@ const selectedArtistryDriver = computed(() => getArtistryDriver(selectedProvider
 /** The workflows this provider's own settings hold, if it keeps a library. */
 const selectableWorkflows = computed<Array<{ id: string, name?: string }>>(() => {
   const saved = artistrySettingsStore.get(selectedProvider.value).workflows
-  return Array.isArray(saved) ? saved as Array<{ id: string, name?: string }> : []
+  return Array.isArray(saved)
+    ? saved as Array<{ id: string, name?: string }>
+    : []
 })
 
 // Manifestation Overrides
@@ -210,6 +218,7 @@ const scenePickerOpen = ref(false)
 const isDirectorActive = computed(() => {
   return airiCardStore.activeCard?.extensions?.airi?.artistry?.autonomousEnabled ?? false
 })
+const selectedIdleAnimations = ref<string[]>([])
 
 // Initialize when modal opens or props change
 watch(() => [props.modelValue, props.conceptId, props.initialData], () => {
@@ -249,7 +258,6 @@ watch(() => [props.modelValue, props.conceptId, props.initialData], () => {
 const manifestationSearch = ref('')
 const manifestationFormatFilter = ref<'all' | 'live2d' | 'vrm' | 'spine' | 'mmd'>('all')
 
-const selectedIdleAnimations = ref<string[]>([])
 const newIdleAnimInput = ref('')
 const isAnimDropdownOpen = ref(false)
 const highlightedIndex = ref(0)
@@ -406,7 +414,9 @@ const speechProviderOptions = computed(() => [
 ])
 
 const speechModelOptions = computed(() => {
-  const provider = selectedSpeechProvider.value === 'inherit' ? activeSpeechProvider.value : selectedSpeechProvider.value
+  const provider = selectedSpeechProvider.value === 'inherit'
+    ? activeSpeechProvider.value
+    : selectedSpeechProvider.value
   if (!provider || provider === 'none')
     return []
   return providersStore.getModelsForProvider(provider).map(m => ({
@@ -416,7 +426,9 @@ const speechModelOptions = computed(() => {
 })
 
 const speechVoiceOptions = computed(() => {
-  const provider = selectedSpeechProvider.value === 'inherit' ? activeSpeechProvider.value : selectedSpeechProvider.value
+  const provider = selectedSpeechProvider.value === 'inherit'
+    ? activeSpeechProvider.value
+    : selectedSpeechProvider.value
   if (!provider || provider === 'none')
     return []
   return speechStore.getVoicesForProvider(provider).map(v => ({
@@ -438,7 +450,9 @@ const backgroundOptions = computed(() => {
 
 // Watchers for speech provider changes
 watch(selectedSpeechProvider, async (newProvider) => {
-  const provider = newProvider === 'inherit' ? activeSpeechProvider.value : newProvider
+  const provider = newProvider === 'inherit'
+    ? activeSpeechProvider.value
+    : newProvider
   if (provider && provider !== 'none') {
     await speechStore.loadVoicesForProvider(provider)
     const metadata = providersStore.getProviderMetadata(provider)
@@ -450,9 +464,11 @@ watch(selectedSpeechProvider, async (newProvider) => {
 function buildPayload(): { id: string, data: ConceptData } {
   let options
   try {
-    options = selectedOptionsStr.value.trim() ? JSON.parse(selectedOptionsStr.value) : undefined
+    options = selectedOptionsStr.value.trim()
+      ? JSON.parse(selectedOptionsStr.value)
+      : undefined
   }
-  catch (e) {
+  catch {
     // Ignore invalid JSON for now
   }
 
@@ -472,9 +488,13 @@ function buildPayload(): { id: string, data: ConceptData } {
           }
         : undefined,
       manifestation: {
-        modelId: selectedModelId.value !== 'inherit' ? selectedModelId.value : undefined,
+        modelId: selectedModelId.value !== 'inherit'
+          ? selectedModelId.value
+          : undefined,
         mood: selectedMood.value.trim() || undefined,
-        backgroundId: selectedBackgroundId.value !== 'inherit' ? selectedBackgroundId.value : undefined,
+        backgroundId: selectedBackgroundId.value !== 'inherit'
+          ? selectedBackgroundId.value
+          : undefined,
         active_expressions: Object.keys(selectedExpressions.value).length > 0
           ? { ...selectedExpressions.value }
           : undefined,
@@ -493,14 +513,20 @@ function buildPayload(): { id: string, data: ConceptData } {
 function handleSave() {
   if (!id.value.trim())
     return
-  emit('save', { ...buildPayload(), clone: false })
+  emit('save', {
+    ...buildPayload(),
+    clone: false,
+  })
   emit('update:modelValue', false)
 }
 
 function handleClone() {
   if (!id.value.trim())
     return
-  emit('save', { ...buildPayload(), clone: true })
+  emit('save', {
+    ...buildPayload(),
+    clone: true,
+  })
   emit('update:modelValue', false)
 }
 </script>

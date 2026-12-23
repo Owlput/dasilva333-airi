@@ -3,8 +3,7 @@
  * `avatar` absent ≡ `{}`, and legacy detection keys on the absence of `avatar.modelId`, never on
  * the object. The module reads no card, store or record; the embedder supplies the facts.
  */
-import type { CharacterModelBinding, DriverStatus } from '../../contract'
-import type { ModelPromptSnapshot } from '../../contract'
+import type { CharacterModelBinding, DriverStatus, ModelPromptSnapshot } from '../../contract'
 
 import { classifyBindingAvailability, DriverStatus as DriverState, UnavailableModelReason } from '../../contract'
 
@@ -66,7 +65,9 @@ export function parseAvatar(avatar: unknown): ParsedAvatar {
       driverId: record.driverId as string,
       modelId: record.modelId as string,
       profileId: record.profileId as string,
-      ...(record.prompt !== undefined ? { prompt: record.prompt as ModelPromptSnapshot } : {}),
+      ...(record.prompt !== undefined
+        ? { prompt: record.prompt as ModelPromptSnapshot }
+        : {}),
     },
   }
 }
@@ -140,23 +141,50 @@ export function resolveAvatarState(input: AvatarStateInput): AvatarStateResult {
   const parsed = parseAvatar(input.avatar)
 
   if (parsed.kind === 'invalid') {
-    return { state: AvatarState.INVALID, renders: false, error: true, action: AvatarAction.REBIND }
+    return {
+      state: AvatarState.INVALID,
+      renders: false,
+      error: true,
+      action: AvatarAction.REBIND,
+    }
   }
 
   if (parsed.kind === 'absent') {
-    if (!input.legacyDisplayModelId)
-      return { state: AvatarState.UNBOUND, renders: false, error: false, action: AvatarAction.CHOOSE_MODEL }
+    if (!input.legacyDisplayModelId) {
+      return {
+        state: AvatarState.UNBOUND,
+        renders: false,
+        error: false,
+        action: AvatarAction.CHOOSE_MODEL,
+      }
+    }
 
     return input.legacyRendererAvailable
-      ? { state: AvatarState.LEGACY, renders: true, error: false, action: AvatarAction.MIGRATE }
-      : { state: AvatarState.LEGACY_UNAVAILABLE, renders: false, error: false, action: AvatarAction.MIGRATE_NOW }
+      ? {
+          state: AvatarState.LEGACY,
+          renders: true,
+          error: false,
+          action: AvatarAction.MIGRATE,
+        }
+      : {
+          state: AvatarState.LEGACY_UNAVAILABLE,
+          renders: false,
+          error: false,
+          action: AvatarAction.MIGRATE_NOW,
+        }
   }
 
   const availability = classifyBindingAvailability({
     driver: input.driver,
-    ...(input.modelRecordPresent !== undefined ? { modelRecordPresent: input.modelRecordPresent } : {}),
-    ...(input.profileRecordPresent !== undefined ? { profileRecordPresent: input.profileRecordPresent } : {}),
-    ...(input.reportedFailure !== undefined ? { reportedFailure: input.reportedFailure } : {}),
+    ...(input.modelRecordPresent !== undefined
+      ? { modelRecordPresent: input.modelRecordPresent }
+      : {}),
+    ...(input.profileRecordPresent !== undefined
+      ? { profileRecordPresent: input.profileRecordPresent }
+      : {}),
+    ...(input.reportedFailure !== undefined
+      ? { reportedFailure: input.reportedFailure }
+      : {}),
   })
 
   if (availability.available) {
@@ -219,7 +247,9 @@ export function writeAvatarBinding(binding: AvatarBinding): AvatarBinding {
     driverId: binding.driverId,
     modelId: binding.modelId,
     profileId: binding.profileId,
-    ...(binding.prompt ? { prompt: binding.prompt } : {}),
+    ...(binding.prompt
+      ? { prompt: binding.prompt }
+      : {}),
   }
 }
 
@@ -246,5 +276,7 @@ export function driverStatusOf(
   const found = drivers.find(driver => driver.driverId === driverId)
   if (!found)
     return 'absent'
-  return found.status === DriverState.NOT_INSTALLED ? 'absent' : found.status
+  return found.status === DriverState.NOT_INSTALLED
+    ? 'absent'
+    : found.status
 }

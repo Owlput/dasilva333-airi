@@ -89,7 +89,11 @@ describe('prompt round trip through the host', () => {
     const published = await window.prompts.get(BINDING.modelDriverId, BINDING.modelId, BINDING.profileId)
     expect(published?.version).toBe(1)
 
-    const card = snapshot({ version: 5, text: 'Card wins.', tokens: ['wave'] })
+    const card = snapshot({
+      version: 5,
+      text: 'Card wins.',
+      tokens: ['wave'],
+    })
     const reconciled = await prompts.reconcile({ binding: BINDING, snapshot: card })
     expect(reconciled.outcome).toBe(PromptReconciliation.CONFLICT)
     expect(reconciled.raise).toBe(true)

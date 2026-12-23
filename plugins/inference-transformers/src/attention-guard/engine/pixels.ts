@@ -71,7 +71,9 @@ export function boxResizeGray(
   targetOut?: Uint8Array | null,
 ): Uint8Array {
   const total = targetWidth * targetHeight
-  const out = (targetOut && targetOut.length === total) ? targetOut : new Uint8Array(total)
+  const out = (targetOut && targetOut.length === total)
+    ? targetOut
+    : new Uint8Array(total)
   const xScale = src.width / targetWidth
   const yScale = src.height / targetHeight
   for (let ty = 0; ty < targetHeight; ty++) {
@@ -88,7 +90,9 @@ export function boxResizeGray(
           count++
         }
       }
-      out[ty * targetWidth + tx] = count > 0 ? (sum / count) | 0 : 0
+      out[ty * targetWidth + tx] = count > 0
+        ? (sum / count) | 0
+        : 0
     }
   }
   return out
@@ -100,11 +104,15 @@ export function computeAHash(gray32: Uint8Array, targetBits?: Uint8Array | null)
   for (let i = 0; i < gray32.length; i++) mean += gray32[i]
   mean /= gray32.length
 
-  const bits = (targetBits && targetBits.length === HASH_BITS) ? targetBits : new Uint8Array(HASH_BITS)
+  const bits = (targetBits && targetBits.length === HASH_BITS)
+    ? targetBits
+    : new Uint8Array(HASH_BITS)
   const hexBytes: number[] = []
   let byteAcc = 0
   for (let i = 0; i < HASH_BITS; i++) {
-    const bit = gray32[i] >= mean ? 1 : 0
+    const bit = gray32[i] >= mean
+      ? 1
+      : 0
     bits[i] = bit
     byteAcc = (byteAcc << 1) | bit
     if (i % 8 === 7) {
@@ -112,7 +120,10 @@ export function computeAHash(gray32: Uint8Array, targetBits?: Uint8Array | null)
       byteAcc = 0
     }
   }
-  return { bits, hex: hexBytes.map(b => b.toString(16).padStart(2, '0')).join('') }
+  return {
+    bits,
+    hex: hexBytes.map(b => b.toString(16).padStart(2, '0')).join(''),
+  }
 }
 
 export function hammingDistance(a: Uint8Array, b: Uint8Array): number {

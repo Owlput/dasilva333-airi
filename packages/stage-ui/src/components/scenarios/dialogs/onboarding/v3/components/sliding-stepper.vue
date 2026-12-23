@@ -24,12 +24,16 @@ const { t, te } = useI18n()
 
 function getStepLabel(step: OnboardingV3StepDef): string {
   const key = `onboarding.steps.${step.id}.label`
-  return te(key) ? t(key) : step.label
+  return te(key)
+    ? t(key)
+    : step.label
 }
 
 function getStepSubtitle(step: OnboardingV3StepDef): string | undefined {
   const key = `onboarding.steps.${step.id}.subtitle`
-  return te(key) ? t(key) : step.subtitle
+  return te(key)
+    ? t(key)
+    : step.subtitle
 }
 
 const isMenuOpen = ref(false)

@@ -1,6 +1,9 @@
+import type { ChatProvider } from '@xsai-ext/providers/utils'
 import type { Message } from '@xsai/shared-chat'
 
+import type { ChatHistoryItem } from '../../types/chat'
 import type { DirectorNote } from '../../types/director'
+import type { AiriExtension } from './airi-card'
 
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
@@ -27,7 +30,29 @@ import { useConsciousnessStore } from './consciousness'
 import { useLiveSessionStore } from './live-session'
 import { useSpeechStore } from './speech'
 
-function artistLog(..._args: any[]) {}
+function artistLog(..._args: unknown[]) {}
+
+type VisualAsset = NonNullable<AiriExtension['visual_assets']>[string]
+
+interface WidgetAddPayload {
+  componentName?: string
+  componentProps?: {
+    status?: string
+    entryId?: string
+    imageUrl?: string
+    prompt?: string
+    title?: string
+    _skipIngestion?: boolean
+  }
+  size?: string
+  ttlMs?: number
+}
+
+interface ToastPayload {
+  message: string
+  description?: string
+  duration?: number
+}
 
 export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () => {
   const llmStore = useLLM()
@@ -107,7 +132,11 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
     if (note.sessionId === chatSessionStore.activeSessionId) {
       directorNotes.value = notes
     }
-    broadcastDirectorEvent({ type: 'director-note-added', sessionId: note.sessionId, note: toRaw(note) })
+    broadcastDirectorEvent({
+      type: 'director-note-added',
+      sessionId: note.sessionId,
+      note: toRaw(note),
+    })
   }
 
   async function updateDirectorDecision(noteId: string, updates: Partial<DirectorNote>, targetSessionId?: string) {
@@ -123,7 +152,12 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
       if (resolvedSessionId === chatSessionStore.activeSessionId) {
         directorNotes.value = notes
       }
-      broadcastDirectorEvent({ type: 'director-note-updated', sessionId: resolvedSessionId, noteId, updates: toRaw(updates) })
+      broadcastDirectorEvent({
+        type: 'director-note-updated',
+        sessionId: resolvedSessionId,
+        noteId,
+        updates: toRaw(updates),
+      })
     }
   }
 
@@ -157,11 +191,11 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
    */
   function foldConceptStack(
     stack: string[],
-    visualAssets: Record<string, any>,
+    visualAssets: Record<string, VisualAsset>,
     defaults: {
       provider: string
       model: string
-      options: any
+      options: unknown
       speechProvider?: string
       speechModel?: string
       speechVoiceId?: string
@@ -181,8 +215,8 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
     let accumulatedPrompt = ''
 
     for (const conceptId of stack) {
-      let asset = visualAssets[conceptId]
-      const cardModules = (cardStore.activeCard?.extensions?.airi?.modules || {}) as Record<string, any>
+      let asset: Partial<VisualAsset> | undefined = visualAssets[conceptId]
+      const cardModules = cardStore.activeCard?.extensions?.airi?.modules as Record<string, Partial<VisualAsset>>
       if (!asset) {
         asset = cardModules[conceptId]
       }
@@ -263,7 +297,7 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
     prompt: string
     model?: string
     provider?: string
-    options?: Record<string, any>
+    options?: Record<string, unknown>
     settings?: Record<string, unknown>
     image?: string
   }): Promise<{ imageUrl?: string, base64?: string, error?: string }> {
@@ -271,8 +305,13 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
     // a settings surface already paid for it.
     await pullArtistryDriversIfRegistered()
     const driver = getArtistryDriver(payload.provider ?? '')
-    if (!driver)
-      return { error: payload.provider ? `No artistry provider named '${payload.provider}' is installed.` : 'No artistry provider is selected.' }
+    if (!driver) {
+      return {
+        error: payload.provider
+          ? `No artistry provider named '${payload.provider}' is installed.`
+          : 'No artistry provider is selected.',
+      }
+    }
 
     artistLog(`Running ${driver.name} in the browser...`)
     const result = await runArtistryJob(
@@ -295,13 +334,12 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
   /**
    * Safe IPC Invoker for headless generation
    */
-  const widgetsAdd = defineInvokeEventa<string | undefined, any>('eventa:invoke:electron:windows:widgets:add')
+  const widgetsAdd = defineInvokeEventa<string | undefined, WidgetAddPayload>('eventa:invoke:electron:windows:widgets:add')
   const electronShowToast = defineInvokeEventa<void, { message: string, description?: string, duration?: number }>('eventa:invoke:electron:show-toast')
 
   const getGenerateHeadless = () => {
-    const win = window as any
-    if (typeof window !== 'undefined' && win.electron?.ipcRenderer) {
-      const { context } = createContext(win.electron.ipcRenderer as any)
+    if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+      const { context } = createContext(window.electron.ipcRenderer)
       return {
         generate: defineInvoke(context, artistryGenerateHeadless),
         addWidget: defineInvoke(context, widgetsAdd),
@@ -312,7 +350,7 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
     // Web Fallback: the same driver declarations, executed in the browser.
     return {
       generate: generateInBrowser,
-      addWidget: async (payload: any) => {
+      addWidget: async (payload: WidgetAddPayload) => {
         artistLog('Spawning in-DOM Stage Widget in Web environment.', payload)
         stageWidgetsStore.spawnWidget({
           entryId: payload?.componentProps?.entryId,
@@ -321,7 +359,7 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
           title: payload?.componentProps?.title || 'Autonomous Scene',
         })
       },
-      showToast: async (payload: any) => {
+      showToast: async (payload: ToastPayload) => {
         toast(payload.message, {
           description: payload.description,
           duration: payload.duration || 4000,
@@ -333,7 +371,7 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
   /**
    * Analyzes the context in parallel and triggers a visual if threshold is met.
    */
-  async function runArtistTask(inputText: string, history: Message[] = [], targetOverride?: 'user' | 'assistant') {
+  async function runArtistTask(inputText: string, history: ChatHistoryItem[] = [], targetOverride?: 'user' | 'assistant') {
     const { activeCard } = cardStore
     const artistry = activeCard?.extensions?.airi?.artistry
     const autonomousEnabled = artistry?.autonomousEnabled ?? false
@@ -379,21 +417,21 @@ export const useAutonomousArtistryStore = defineStore('artistry-autonomous', () 
       }
 
       // 1. Compose the "Director" prompt based on target
-      const airiExt = activeCard.extensions?.airi as any
+      const airiExt = activeCard.extensions?.airi
       artistLog('DEBUG: Full airi extension:', JSON.stringify(airiExt, null, 2))
       const visualAssets = airiExt?.visual_assets || {}
-      const isVisual = (asset: any) => asset?.prompt?.trim() || (asset?.artistry?.provider && !['none', 'inherit'].includes(asset.artistry.provider))
+      const isVisual = (asset: VisualAsset | undefined) => asset?.prompt?.trim() || (asset?.artistry?.provider && !['none', 'inherit'].includes(asset.artistry.provider))
 
       // Heuristic: Director only sees/picks from concepts that have a visual prompt or a specific provider
       const filteredVisualAssets = Object.fromEntries(
-        Object.entries(visualAssets as Record<string, any>).filter(([_, asset]) => isVisual(asset)),
+        Object.entries(visualAssets).filter(([_, asset]) => isVisual(asset)),
       )
 
       artistLog('DEBUG: visual_assets filtered for Director:', Object.keys(filteredVisualAssets))
       const hasConcepts = Object.keys(filteredVisualAssets).length > 0
       const availableConceptsText = hasConcepts
         ? Object.entries(filteredVisualAssets)
-            .map(([id, asset]: [string, any]) => `- "${id}": ${asset.description}`)
+            .map(([id, asset]) => `- "${id}": ${asset.description}`)
             .join('\n')
         : ''
 
@@ -472,11 +510,15 @@ You should draw inspiration from the entire context history provided. If the lat
 ${commonInstructions}`
 
       // 2. Rollup history and text into a single prompt to help the LLM "see" the full context
-      const historyDepth = (artistry as any).autonomousHistoryDepth ?? 3
+      const historyDepth = artistry.autonomousHistoryDepth ?? 3
       const recentHistory = history.slice(-historyDepth)
-      const historyText = recentHistory.map(m => `[${m.role === 'assistant' ? 'Companion' : 'User'}]: ${m.content}`).join('\n\n')
+      const historyText = recentHistory.map(m => `[${m.role === 'assistant'
+        ? 'Companion'
+        : 'User'}]: ${m.content}`).join('\n\n')
 
-      const analysisPrompt = `Consider the recent history between the user and the character for context and inspiration, then analyze the latest ${target === 'assistant' ? 'response from the companion' : 'input from the user'} to decide if a visual manifestation is needed.
+      const analysisPrompt = `Consider the recent history between the user and the character for context and inspiration, then analyze the latest ${target === 'assistant'
+        ? 'response from the companion'
+        : 'input from the user'} to decide if a visual manifestation is needed.
 
 ---
 PREVIOUS VISUAL STATE (Director's Scratchpad):
@@ -487,7 +529,9 @@ CURRENTLY ACTIVE CONCEPTS:
 ${(() => {
   const active = airiExt?.active_concepts || []
   const filtered = active.filter((id: string) => isVisual(visualAssets[id]))
-  return filtered.length > 0 ? filtered.join(', ') : '(None)'
+  return filtered.length > 0
+    ? filtered.join(', ')
+    : '(None)'
 })()}
 
 The list above indicates the visual concepts that were active in the previous turn. 
@@ -502,7 +546,9 @@ CONTEXT HISTORY:
 ${historyText || '(No previous history)'}
 
 ---
-LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
+LATEST ${target === 'assistant'
+  ? 'COMPANION RESPONSE'
+  : 'USER INPUT'}:
 "${inputText}"`
 
       const messages: Message[] = [
@@ -516,10 +562,10 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
       let modelId = consciousnessStore.activeModel
       let providerId = consciousnessStore.activeProvider
 
-      const autonomousModelMode = (artistry as any).autonomousModelMode || 'inherit'
-      if (autonomousModelMode === 'custom' && (artistry as any).autonomousProvider && (artistry as any).autonomousModel) {
-        providerId = (artistry as any).autonomousProvider
-        modelId = (artistry as any).autonomousModel
+      const autonomousModelMode = artistry.autonomousModelMode || 'inherit'
+      if (autonomousModelMode === 'custom' && artistry.autonomousProvider && artistry.autonomousModel) {
+        providerId = artistry.autonomousProvider
+        modelId = artistry.autonomousModel
       }
 
       artistLog('Sending rolled-up prompt to Director LLM...', {
@@ -535,7 +581,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
         throw new Error(`Missing LLM configuration (Model: ${modelId}, Provider: ${providerId})`)
       }
 
-      const chatProvider = await providersStore.getProviderInstance(providerId) as any
+      const chatProvider = await providersStore.getProviderInstance<ChatProvider>(providerId)
       if (!chatProvider) {
         throw new Error(`Failed to resolve chat provider instance for: ${providerId}`)
       }
@@ -557,7 +603,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
       // 3. Parse and analyze
       // Handle potential markdown fences: ```json ... ```
       let jsonContent = rawContent
-      const fenceMatch = rawContent.match(/```(?:json)?\s*([\s\S]*?)\s*```/)
+      const fenceMatch = rawContent.match(/```(?:json)?([\s\S]*?)```/)
       if (fenceMatch) {
         jsonContent = fenceMatch[1].trim()
         artistLog('Extracted JSON from fences:', jsonContent)
@@ -571,8 +617,12 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
       if (datingSimStore.enabled && target === 'assistant' && Array.isArray(analysis.choices)) {
         datingSimStore.triggerTestSyncCustom(analysis.choices, analysis.subtitle || '')
       }
-      const selectedConcepts: string[] = Array.isArray(analysis.selected_concepts) ? analysis.selected_concepts : []
-      const scratchpadText: string = typeof analysis.scratchpad === 'string' ? analysis.scratchpad.substring(0, 1000) : ''
+      const selectedConcepts: string[] = Array.isArray(analysis.selected_concepts)
+        ? analysis.selected_concepts
+        : []
+      const scratchpadText: string = typeof analysis.scratchpad === 'string'
+        ? analysis.scratchpad.substring(0, 1000)
+        : ''
       artistLog('Parsed Analysis Result:', {
         intensity: analysis.intensity,
         reasoning: analysis.reasoning,
@@ -614,11 +664,6 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
 
       const thresholdMet = (analysis.intensity ?? 0) >= threshold
 
-      let notificationDescription = `${thresholdMet ? '✅' : '❌'} Grade: ${analysis.intensity}/${threshold}\nReason: ${analysis.reasoning?.substring(0, 130)}${analysis.reasoning?.length > 130 ? '...' : ''}`
-      if (selectedConcepts.length > 0) {
-        notificationDescription += `\n🎯 Concepts: ${selectedConcepts.join(', ')}`
-      }
-
       const targetCardId = cardId
       const sessionId = targetCardId
         ? (chatSessionStore.getCharacterIndex(targetCardId)?.activeSessionId || chatSessionStore.activeSessionId)
@@ -642,15 +687,14 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
       })
 
       // Immediately set the active concept stack, display model, and expressions resolved by the director
-      const immediateModuleUpdates: Record<string, any> = {
+      const immediateModuleUpdates: AiriExtension['modules'] = {
         ...activeCard.extensions.airi.modules,
         active_expressions: folded.activeExpressions,
       }
-      // NOTICE: Only apply the Director's resolved model when it came from a Base
-      // concept (exclusionary state change, e.g. outfit swap — Setup B). Layer-sourced
-      // modelIds (actor concepts coexisting in a multi-character scene) belong to the
-      // ACTOR-token pipeline; applying them here clobbers the currently-speaking
-      // actor's stage model. See docs/design-fix-actor-stage-desync.md (Rail 1 gate).
+      // NOTICE: apply the Director's resolved model only from a Base concept (e.g. an
+      // outfit swap). Layer-sourced modelIds belong to the ACTOR-token pipeline; applying
+      // them here would clobber the currently speaking actor's stage model.
+      // See docs/design-fix-actor-stage-desync.md (Rail 1 gate).
       if (folded.modelId && folded.modelIdFromBase) {
         immediateModuleUpdates.displayModelId = folded.modelId
       }
@@ -663,7 +707,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
             modules: immediateModuleUpdates,
           },
         },
-      } as any)
+      })
 
       // 3. Evaluate Threshold
       if (analysis.intensity >= threshold) {
@@ -686,7 +730,9 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
           ? useArtistryProviderSettingsStore().get(resolvedProvider)
           : {}
         const generationPayload = {
-          prompt: artistry.promptPrefix ? `${artistry.promptPrefix} ${finalPrompt}` : finalPrompt,
+          prompt: artistry.promptPrefix
+            ? `${artistry.promptPrefix} ${finalPrompt}`
+            : finalPrompt,
           model: resolvedModel,
           provider: resolvedProvider,
           options: resolvedOptions,
@@ -731,7 +777,9 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
               data = parts[1]
             }
             const byteCharacters = atob(data)
-            blob = new Blob([new Uint8Array(Array.from({ length: byteCharacters.length }, (_, j) => byteCharacters.charCodeAt(j)))], { type: contentType })
+            blob = new Blob([
+              new Uint8Array(Array.from({ length: byteCharacters.length }, (_, j) => byteCharacters.charCodeAt(j))),
+            ], { type: contentType })
           }
           else {
             const response = await fetch(result.imageUrl!)
@@ -756,7 +804,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
               const currentCard = cardStore.activeCard
               if (currentCard && currentCard.extensions?.airi) {
                 // Update character's active background only
-                const bgModuleUpdates: Record<string, any> = {
+                const bgModuleUpdates: AiriExtension['modules'] = {
                   ...currentCard.extensions.airi.modules,
                   activeBackgroundId: entryId,
                 }
@@ -768,7 +816,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
                       modules: bgModuleUpdates,
                     },
                   },
-                } as any)
+                })
               }
               backgroundStore.setActiveBackground(entryId)
               break
@@ -780,7 +828,9 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
               chatSessionStore.inscribeTurn({
                 role: 'assistant',
                 content,
-                slices: [{ type: 'text', text: content }],
+                slices: [
+                  { type: 'text', text: content },
+                ],
                 tool_results: [],
                 createdAt: Date.now(),
               })
@@ -829,7 +879,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
                 }
 
                 // 2. Build the surgical update payload containing ONLY the background update
-                const moduleUpdates: Record<string, any> = {
+                const moduleUpdates: AiriExtension['modules'] = {
                   ...currentCard.extensions.airi.modules,
                   activeBackgroundId: entryId,
                 }
@@ -843,7 +893,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
                       modules: moduleUpdates,
                     },
                   },
-                } as any)
+                })
 
                 backgroundStore.setActiveBackground(entryId)
                 artistLog('Director Bridge: Card background updated successfully')
@@ -902,7 +952,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
     if (!activeCard || !activeCard.extensions?.airi)
       return
 
-    const airiExt = activeCard.extensions.airi as any
+    const airiExt = activeCard.extensions.airi
     const visualAssets = airiExt.visual_assets || {}
     const currentStack = airiExt.active_concepts || []
     const artistry = airiExt.artistry || {}
@@ -919,12 +969,12 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
       },
     )
 
-    const moduleUpdates: Record<string, any> = {
+    const moduleUpdates: AiriExtension['modules'] = {
       ...activeCard.extensions.airi.modules,
     }
 
     if (folded.modelId) {
-      console.log(`[Artistry] Manual sync manifestation activated: modelId "${folded.modelId}"`)
+      console.info(`[Artistry] Manual sync manifestation activated: modelId "${folded.modelId}"`)
       artistLog(`Manual Sync: Applying displayModelId "${folded.modelId}"`)
       moduleUpdates.displayModelId = folded.modelId
     }
@@ -937,7 +987,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
           modules: moduleUpdates,
         },
       },
-    } as any)
+    })
   }
 
   async function activateConcept(conceptId: string) {
@@ -947,7 +997,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
       return
     }
 
-    const airiExt = activeCard.extensions.airi as any
+    const airiExt = activeCard.extensions.airi
     const visualAssets = airiExt.visual_assets || {}
     const currentStack = airiExt.active_concepts || []
     const artistry = airiExt.artistry || {}
@@ -972,12 +1022,12 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
     )
 
     // 3. Build the surgical update payload for the modules
-    const moduleUpdates: Record<string, any> = {
+    const moduleUpdates: AiriExtension['modules'] = {
       ...activeCard.extensions.airi.modules,
     }
 
     if (folded.modelId) {
-      console.log(`[Artistry] Actor token manifestation activated: modelId "${folded.modelId}"`)
+      console.info(`[Artistry] Actor token manifestation activated: modelId "${folded.modelId}"`)
       artistLog(`ActivateConcept: Applying manifestation modelId "${folded.modelId}"`)
       moduleUpdates.displayModelId = folded.modelId
     }
@@ -988,8 +1038,8 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
       moduleUpdates.speech = {
         ...moduleUpdates.speech,
         provider: folded.speechProvider,
-        model: folded.speechModel,
-        voice_id: folded.speechVoiceId,
+        model: folded.speechModel || moduleUpdates.speech.model,
+        voice_id: folded.speechVoiceId || moduleUpdates.speech.voice_id,
       }
     }
 
@@ -1001,16 +1051,10 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
     }
 
     // 4. Perform the update.
-    // NOTICE: activateConcept must apply the actor's model even when isModelSyncPrevented
-    // is true (it is, for the whole speech turn — set at compose, cleared at intentEnd).
-    // But it must NOT clobber the gate with a synchronous false→true pulse: with the old
-    // code the updateCard triggered airi-carts' activeCard watcher while the flag was
-    // momentarily false, letting un-gated syncCardState re-fire mid-speech, and restoring
-    // the flag afterwards closed the gate on any legitimate pending sync. Instead we
-    // keep the gate true, do the update, then run one explicit un-gated syncCardState on
-    // the next microtask — after Vue's flush has batched all watchers from updateCard —
-    // which applies the model via its (now change-only) path. See
-    // docs/design-fix-actor-stage-desync.md (v4, Leg 2b).
+    // NOTICE: activateConcept must apply a model while isModelSyncPrevented is true.
+    // Do not pulse the gate false→true: updateCard would let an activeCard watcher
+    // run syncCardState mid-speech. Keep the gate true, update, then run one un-gated
+    // syncCardState on the next microtask after Vue flushes updateCard's watchers.
     await cardStore.updateCard(activeCardId, {
       extensions: {
         ...activeCard.extensions,
@@ -1020,7 +1064,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
           modules: moduleUpdates,
         },
       },
-    } as any)
+    })
 
     await nextTick()
     if (cardStore.isModelSyncPrevented) {
@@ -1039,7 +1083,7 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
     if (!activeCard || !activeCard.extensions?.airi)
       return null
 
-    const airiExt = activeCard.extensions.airi as any
+    const airiExt = activeCard.extensions.airi
     const visualAssets = airiExt.visual_assets || {}
     const currentStack = airiExt.active_concepts || []
     const artistry = airiExt.artistry || {}
@@ -1062,9 +1106,15 @@ LATEST ${target === 'assistant' ? 'COMPANION RESPONSE' : 'USER INPUT'}:
     )
 
     return {
-      provider: (folded.speechProvider && folded.speechProvider !== 'inherit') ? folded.speechProvider : undefined,
-      model: (folded.speechProvider && folded.speechProvider !== 'inherit') ? folded.speechModel : undefined,
-      voiceId: (folded.speechProvider && folded.speechProvider !== 'inherit') ? folded.speechVoiceId : undefined,
+      provider: (folded.speechProvider && folded.speechProvider !== 'inherit')
+        ? folded.speechProvider
+        : undefined,
+      model: (folded.speechProvider && folded.speechProvider !== 'inherit')
+        ? folded.speechModel
+        : undefined,
+      voiceId: (folded.speechProvider && folded.speechProvider !== 'inherit')
+        ? folded.speechVoiceId
+        : undefined,
       modelId: folded.modelId || undefined,
     }
   }

@@ -16,10 +16,6 @@ function normalizeKey(value: unknown): string {
   return String(value ?? '').trim().toLowerCase()
 }
 
-function canonicalUnknownId(rawActorId: string): string {
-  return normalizeKey(rawActorId) || 'unknown'
-}
-
 function createActor(
   actorId: string,
   displayName: string,
@@ -60,9 +56,20 @@ export function createDefaultIdentityState(options?: string | DefaultIdentityOpt
   const ownerId = normalizeKey(opts?.ownerId || (opts?.ownerDisplayName ? opts.ownerDisplayName : 'kyo')) || 'kyo'
   const isKyo = ownerId === 'kyo'
   const ownerAliases = isKyo
-    ? Array.from(new Set([...KYO_ALIASES, ...(opts?.ownerAliases ?? [])]))
-    : Array.from(new Set([ownerId, normalizeKey(ownerDisplayName), 'owner', 'user', ...(opts?.ownerAliases?.map(normalizeKey) ?? [])]))
-  const ownerPronouns = opts?.ownerPronouns ?? (isKyo ? ['she', 'her'] : ['they', 'them'])
+    ? Array.from(new Set([
+        ...KYO_ALIASES,
+        ...(opts?.ownerAliases ?? []),
+      ]))
+    : Array.from(new Set([
+        ownerId,
+        normalizeKey(ownerDisplayName),
+        'owner',
+        'user',
+        ...(opts?.ownerAliases?.map(normalizeKey) ?? []),
+      ]))
+  const ownerPronouns = opts?.ownerPronouns ?? (isKyo
+    ? ['she', 'her']
+    : ['they', 'them'])
 
   const owner = createActor(ownerId, ownerDisplayName, 'owner', ownerAliases, ownerPronouns)
   const nan0 = createActor('nan0', 'Nan0', 'nan0', NAN0_ALIASES, ['she', 'her'])
@@ -103,12 +110,16 @@ export function hydrateIdentityState(
     : options
 
   const defaults = createDefaultIdentityState(
-    options ?? (state?.ownerId ? { ownerId: state.ownerId } : undefined),
+    options ?? (state?.ownerId
+      ? { ownerId: state.ownerId }
+      : undefined),
   )
   const actors = structuredClone(state?.actors ?? {})
   const ownerId: string = (opts?.ownerId
     ? normalizeKey(opts.ownerId)
-    : (opts?.ownerDisplayName ? defaults.ownerId : (state?.ownerId ?? defaults.ownerId ?? 'kyo'))) || 'kyo'
+    : (opts?.ownerDisplayName
+        ? defaults.ownerId
+        : (state?.ownerId ?? defaults.ownerId ?? 'kyo'))) || 'kyo'
 
   for (const [actorId, defaultActor] of Object.entries(defaults.actors)) {
     actors[actorId] = {
@@ -119,8 +130,14 @@ export function hydrateIdentityState(
         ? opts.ownerDisplayName.trim()
         : (actors[actorId]?.displayName || defaultActor.displayName),
       kind: actors[actorId]?.kind || defaultActor.kind,
-      aliases: Array.from(new Set([...defaultActor.aliases, ...(actors[actorId]?.aliases ?? [])])),
-      externalIdentities: { ...defaultActor.externalIdentities, ...actors[actorId]?.externalIdentities },
+      aliases: Array.from(new Set([
+        ...defaultActor.aliases,
+        ...(actors[actorId]?.aliases ?? []),
+      ])),
+      externalIdentities: {
+        ...defaultActor.externalIdentities,
+        ...actors[actorId]?.externalIdentities,
+      },
     }
   }
 
@@ -205,8 +222,15 @@ export function normalizeActorId(
   if (allowSourceInference && (sourceKey.startsWith('kyo') || sourceKey.startsWith('owner') || sourceKey.startsWith('user')))
     return ownerId
 
-  if (allowSourceInference && ['boot', 'monologue', 'proactive', 'social_pressure', 'vision_pressure'].includes(sourceKey))
+  if (allowSourceInference && [
+    'boot',
+    'monologue',
+    'proactive',
+    'social_pressure',
+    'vision_pressure',
+  ].includes(sourceKey)) {
     return 'nan0'
+  }
 
   return 'unknown'
 }
@@ -223,7 +247,9 @@ export function resolveObservationOwnership(
   const isOwner = isOwnerActor(actorId, identity)
   const knownActor = identity.actors[actorId]
   const kind: Nan0ActorKind = knownActor?.kind
-    ?? (actorId === 'unknown' ? 'unknown' : isOwner ? 'owner' : 'external')
+    ?? (actorId === 'unknown'
+      ? 'unknown'
+      : isOwner ? 'owner' : 'external')
   const displayName = knownActor?.displayName
     || suppliedDisplayName
     || rawActorId
@@ -238,7 +264,9 @@ export function resolveObservationOwnership(
     : undefined
 
   if (!knownActor) {
-    identity.actors[actorId] = createActor(actorId, displayName, kind, rawActorId ? [rawActorId] : [])
+    identity.actors[actorId] = createActor(actorId, displayName, kind, rawActorId
+      ? [rawActorId]
+      : [])
   }
 
   if (externalIdentity) {

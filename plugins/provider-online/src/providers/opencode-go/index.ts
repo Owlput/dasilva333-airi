@@ -52,7 +52,7 @@ export const providerOpenCodeGo = defineProvider<OpenCodeGoConfig>({
 
   fields: openCodeGoFields,
   createProvider(config) {
-    const provider = createOpenAI(config.apiKey ?? '', config.baseUrl) as any
+    const provider = createOpenAI(config.apiKey ?? '', config.baseUrl)
 
     const customFetch: typeof fetch = async (input, init) => {
       const headers = new Headers(init?.headers)
@@ -77,7 +77,7 @@ export const providerOpenCodeGo = defineProvider<OpenCodeGoConfig>({
 
     return {
       ...provider,
-      chat: (...args: any[]) => {
+      chat: (...args: Parameters<typeof provider.chat>) => {
         const chatObj = provider.chat(...args)
         return {
           ...chatObj,
@@ -88,7 +88,7 @@ export const providerOpenCodeGo = defineProvider<OpenCodeGoConfig>({
           fetch: customFetch,
         }
       },
-      model: (...args: any[]) => ({
+      model: (...args: Parameters<typeof provider.model>) => ({
         ...provider.model(...args),
         fetch: customFetch,
       }),

@@ -66,7 +66,7 @@ export async function executeSearchTextJournalEntries(params: { query?: string, 
 
   if (entries.length > 0) {
     const evidenceList: TextJournalEvidenceItem[] = entries.map((entry) => {
-      const isKg = (entry as any).isKgClaim || entry.kind === 'kg_claim'
+      const isKg = entry.isKgClaim || entry.kind === 'kg_claim'
       const layer: TextJournalEvidenceItem['layer'] = isKg
         ? 'knowledge-graph'
         : entry.kind === 'stmm'
@@ -76,17 +76,27 @@ export async function executeSearchTextJournalEntries(params: { query?: string, 
             : 'long-term'
 
       let date = ''
-      const entryAny = entry as any
-      if (entryAny.dateInfo?.timestamp)
-        date = new Date(entryAny.dateInfo.timestamp).toISOString().split('T')[0]
-      else if (entryAny.timestamp)
-        date = entryAny.timestamp.includes('T') ? entryAny.timestamp.split('T')[0] : entryAny.timestamp
-      else if (entry.createdAt)
+      const dateInfo = entry.dateInfo
+      const dateInfoTimestamp = dateInfo && typeof dateInfo === 'object' && 'timestamp' in dateInfo
+        ? dateInfo.timestamp
+        : undefined
+      if (typeof dateInfoTimestamp === 'number' || typeof dateInfoTimestamp === 'string') {
+        if (dateInfoTimestamp) {
+          date = new Date(dateInfoTimestamp).toISOString().split('T')[0]
+        }
+      }
+      else if (entry.timestamp) {
+        date = entry.timestamp.includes('T')
+          ? entry.timestamp.split('T')[0]
+          : entry.timestamp
+      }
+      else if (entry.createdAt) {
         date = new Date(entry.createdAt).toISOString().split('T')[0]
+      }
 
-      const rawSubject = (entry as any).subject || entry.title?.replace(/^\[.*?\]\s*/, '') || ''
+      const rawSubject = entry.subject || entry.title?.replace(/^\[.*?\]\s*/, '') || ''
       const fact = isKg
-        ? `${(entry as any).subject || ''} ${(entry as any).predicate || ''} ${(entry as any).object || ''}`.trim()
+        ? `${entry.subject || ''} ${entry.predicate || ''} ${entry.object || ''}`.trim()
         : (entry.title?.replace(/^\[.*?\]\s*/, '') || entry.content)
 
       return {
@@ -96,7 +106,9 @@ export async function executeSearchTextJournalEntries(params: { query?: string, 
         subject: rawSubject || undefined,
         fact: fact || entry.content,
         observed_text: entry.content,
-        relevanceScore: typeof entry.score === 'number' ? Number(entry.score.toFixed(3)) : undefined,
+        relevanceScore: typeof entry.score === 'number'
+          ? Number(entry.score.toFixed(3))
+          : undefined,
       }
     })
 
@@ -116,7 +128,9 @@ export async function executeSearchTextJournalEntries(params: { query?: string, 
   const fallbackList: TextJournalEvidenceItem[] = shortTermBlocks.map(block => ({
     id: block.id,
     layer: 'short-term',
-    date: block.date || (block.createdAt ? new Date(block.createdAt).toISOString().split('T')[0] : ''),
+    date: block.date || (block.createdAt
+      ? new Date(block.createdAt).toISOString().split('T')[0]
+      : ''),
     subject: `Recap: ${block.date}`,
     fact: block.summary,
     observed_text: block.summary,

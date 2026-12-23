@@ -1,16 +1,16 @@
+import fs from 'node:fs'
 /**
  * Render Gallery: Compiles and renders all successful model sketches into a single gallery folder.
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { CANVAS_SIZE } from '../engine/canvas-prompts.js'
-import { CanvasRenderer } from '../engine/canvas-renderer.js'
-import { startStaticServer } from '../engine/server.js'
-import { repairTruncatedProgram } from '../engine/sketch-extract.js'
+import { CANVAS_SIZE } from '../engine/canvas-prompts'
+import { CanvasRenderer } from '../engine/canvas-renderer'
+import { startStaticServer } from '../engine/server'
+import { repairTruncatedProgram } from '../engine/sketch-extract'
 
 const GALLERY_MODELS = [
   { slug: 'google-gemini-flash-lite', rawFile: '06-gemini-flash-lite/raw-output.txt', name: 'Google Gemini Flash-Lite' },
@@ -28,7 +28,9 @@ function extractJsFromRaw(raw: string): string {
     const newline = afterFirstFence.indexOf('\n')
     const codeContent = afterFirstFence.slice(newline + 1)
     const lastFence = codeContent.lastIndexOf('```')
-    code = (lastFence >= 0 ? codeContent.slice(0, lastFence) : codeContent).trim()
+    code = (lastFence >= 0
+      ? codeContent.slice(0, lastFence)
+      : codeContent).trim()
   }
   else {
     // Strip think tags
@@ -61,17 +63,17 @@ async function main() {
   const page = await browser.newPage()
   const renderer = new CanvasRenderer(page)
   await renderer.open(server.baseUrl)
-  console.log('✓ CanvasRenderer tab ready\n')
+  console.info('✓ CanvasRenderer tab ready\n')
 
   try {
     for (const item of GALLERY_MODELS) {
       const rawPath = path.join(rootDir, item.rawFile)
       if (!fs.existsSync(rawPath)) {
-        console.log(`✗ Missing ${rawPath}`)
+        console.info(`✗ Missing ${rawPath}`)
         continue
       }
 
-      console.log(`Processing: ${item.name} (${item.slug})...`)
+      console.info(`Processing: ${item.name} (${item.slug})...`)
       const raw = fs.readFileSync(rawPath, 'utf8')
       const jsCode = extractJsFromRaw(raw)
 
@@ -85,10 +87,10 @@ async function main() {
       if (outcome.dataUrl) {
         const outPng = path.join(galleryDir, `${item.slug}.png`)
         renderer.savePng(outPng, outcome.dataUrl)
-        console.log(`  ✓ Rendered ${item.slug}.png (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
+        console.info(`  ✓ Rendered ${item.slug}.png (ink: ${((outcome.inkCoverage || 0) * 100).toFixed(1)}%, colors: ${outcome.uniqueColors})`)
       }
       else {
-        console.log(`  ✗ Render failed: ${outcome.error || outcome.sketchError}`)
+        console.info(`  ✗ Render failed: ${outcome.error || outcome.sketchError}`)
       }
     }
   }
@@ -97,7 +99,7 @@ async function main() {
     await server.close()
   }
 
-  console.log(`\n✓ All gallery images collected in: ${galleryDir}`)
+  console.info(`\n✓ All gallery images collected in: ${galleryDir}`)
 }
 
 main().catch(console.error)

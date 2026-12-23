@@ -35,7 +35,9 @@ function conditionStatusRank(status: Nan0TemporalCondition['status']): number {
 
 function nextEvaluationAt(conditions: readonly Nan0TemporalCondition[]): number | null {
   const pending = conditions.filter(condition => condition.status === 'pending')
-  return pending.length ? Math.min(...pending.map(condition => condition.dueAt)) : null
+  return pending.length
+    ? Math.min(...pending.map(condition => condition.dueAt))
+    : null
 }
 
 export function createEmptyTemporalState(clock: Nan0Clock, at = clock.utcNow()): Nan0TemporalState {
@@ -82,7 +84,9 @@ export function normalizeTemporalState(
     if (condition?.conditionId)
       conditionById.set(condition.conditionId, { ...condition, schemaVersion: 1 })
   }
-  const conditions = [...conditionById.values()]
+  const conditions = [
+    ...conditionById.values(),
+  ]
     .sort((a, b) => a.dueAt - b.dueAt || a.conditionId.localeCompare(b.conditionId))
   const engine = normalizeTemporalEngineState(value?.engine)
   const conditionNextEvaluationAt = nextEvaluationAt(conditions)
@@ -93,13 +97,17 @@ export function normalizeTemporalState(
     revision: Math.max(0, value?.revision ?? 0),
     lastObservedWallTime: value?.lastObservedWallTime ?? fallbackAt,
     lastObservedMonotonicTime: value?.lastObservedMonotonicTime ?? 0,
-    detectedClockAdjustments: [...adjustmentById.values()]
+    detectedClockAdjustments: [
+      ...adjustmentById.values(),
+    ]
       .sort((a, b) => a.detectedAt - b.detectedAt || a.adjustmentId.localeCompare(b.adjustmentId)),
     conditions,
     engine,
     nextEvaluationAt: [conditionNextEvaluationAt, engine.nextEvaluationAt]
       .filter((candidate): candidate is number => candidate != null)
-      .reduce<number | null>((minimum, candidate) => minimum == null ? candidate : Math.min(minimum, candidate), null),
+      .reduce<number | null>((minimum, candidate) => minimum == null
+        ? candidate
+        : Math.min(minimum, candidate), null),
     metadata: { ...value?.metadata },
   }
 }
@@ -116,15 +124,25 @@ export function mergeTemporalStates(
     return right
   if (!candidate)
     return left
-  const primary = right.revision > left.revision ? right : left
-  const secondary = primary === right ? left : right
+  const primary = right.revision > left.revision
+    ? right
+    : left
+  const secondary = primary === right
+    ? left
+    : right
 
   const adjustmentById = new Map<string, Nan0ClockAdjustment>()
-  for (const adjustment of [...secondary.detectedClockAdjustments, ...primary.detectedClockAdjustments])
+  for (const adjustment of [
+    ...secondary.detectedClockAdjustments,
+    ...primary.detectedClockAdjustments,
+  ])
     adjustmentById.set(adjustment.adjustmentId, structuredClone(adjustment))
 
   const conditionById = new Map<string, Nan0TemporalCondition>()
-  for (const condition of [...secondary.conditions, ...primary.conditions]) {
+  for (const condition of [
+    ...secondary.conditions,
+    ...primary.conditions,
+  ]) {
     const current = conditionById.get(condition.conditionId)
     if (!current
       || conditionStatusRank(condition.status) > conditionStatusRank(current.status)
@@ -132,7 +150,9 @@ export function mergeTemporalStates(
       conditionById.set(condition.conditionId, structuredClone(condition))
     }
   }
-  const conditions = [...conditionById.values()]
+  const conditions = [
+    ...conditionById.values(),
+  ]
     .sort((a, b) => a.dueAt - b.dueAt || a.conditionId.localeCompare(b.conditionId))
   const engine = mergeTemporalEngineStates(left.engine, right.engine)
   const conditionNextEvaluationAt = nextEvaluationAt(conditions)
@@ -149,14 +169,21 @@ export function mergeTemporalStates(
     lastNan0ActionAt: maxNullable(left.lastNan0ActionAt, right.lastNan0ActionAt),
     lastNan0SleepAt: maxNullable(left.lastNan0SleepAt, right.lastNan0SleepAt),
     lastNan0WakeAt: maxNullable(left.lastNan0WakeAt, right.lastNan0WakeAt),
-    detectedClockAdjustments: [...adjustmentById.values()]
+    detectedClockAdjustments: [
+      ...adjustmentById.values(),
+    ]
       .sort((a, b) => a.detectedAt - b.detectedAt || a.adjustmentId.localeCompare(b.adjustmentId)),
     conditions,
     engine,
     nextEvaluationAt: [conditionNextEvaluationAt, engine.nextEvaluationAt]
       .filter((candidate): candidate is number => candidate != null)
-      .reduce<number | null>((minimum, candidate) => minimum == null ? candidate : Math.min(minimum, candidate), null),
-    metadata: { ...secondary.metadata, ...primary.metadata },
+      .reduce<number | null>((minimum, candidate) => minimum == null
+        ? candidate
+        : Math.min(minimum, candidate), null),
+    metadata: {
+      ...secondary.metadata,
+      ...primary.metadata,
+    },
   }
 }
 
@@ -305,16 +332,26 @@ export function registerTemporalCondition(
     ? existing
     : condition
   const conditions = existing
-    ? state.conditions.map(item => item.conditionId === condition.conditionId ? structuredClone(replacement) : item)
-    : [...state.conditions, structuredClone(replacement)]
+    ? state.conditions.map(item => item.conditionId === condition.conditionId
+        ? structuredClone(replacement)
+        : item)
+    : [
+        ...state.conditions,
+        structuredClone(replacement),
+      ]
   conditions.sort((a, b) => a.dueAt - b.dueAt || a.conditionId.localeCompare(b.conditionId))
   return {
     ...state,
     revision: state.revision + 1,
     conditions,
-    nextEvaluationAt: [nextEvaluationAt(conditions), state.engine.nextEvaluationAt]
+    nextEvaluationAt: [
+      nextEvaluationAt(conditions),
+      state.engine.nextEvaluationAt,
+    ]
       .filter((candidate): candidate is number => candidate != null)
-      .reduce<number | null>((minimum, candidate) => minimum == null ? candidate : Math.min(minimum, candidate), null),
+      .reduce<number | null>((minimum, candidate) => minimum == null
+        ? candidate
+        : Math.min(minimum, candidate), null),
   }
 }
 
@@ -353,9 +390,14 @@ export function evaluateTemporalConditions(
     ...observed,
     revision: observed.revision + 1,
     conditions,
-    nextEvaluationAt: [nextEvaluationAt(conditions), observed.engine.nextEvaluationAt]
+    nextEvaluationAt: [
+      nextEvaluationAt(conditions),
+      observed.engine.nextEvaluationAt,
+    ]
       .filter((candidate): candidate is number => candidate != null)
-      .reduce<number | null>((minimum, candidate) => minimum == null ? candidate : Math.min(minimum, candidate), null),
+      .reduce<number | null>((minimum, candidate) => minimum == null
+        ? candidate
+        : Math.min(minimum, candidate), null),
   }
   return {
     temporal,

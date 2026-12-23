@@ -30,7 +30,11 @@ const modelValue = defineModel<T>({ required: false })
 
 function toDisplayValue(value: T): string {
   const option = props.options.flatMap(group => group.children).find(option => option?.value === value)
-  return option ? option.label : (typeof value === 'string' && value ? value : props.placeholder || '')
+  return option
+    ? option.label
+    : (typeof value === 'string' && value
+        ? value
+        : props.placeholder || '')
 }
 
 function findMatchingOption(text: string): { label: string, value: T } | undefined {

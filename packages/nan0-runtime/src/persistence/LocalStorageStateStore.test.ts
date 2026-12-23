@@ -49,8 +49,12 @@ function memory(
     kind: 'event',
     actorId,
     content: `${actorId}-${id}`,
-    tags: actorId === 'kyo' ? ['chat', 'user-input'] : ['assistant-output', 'nan0-expression'],
-    createdAt: actorId === 'kyo' ? 10 : 20,
+    tags: actorId === 'kyo'
+      ? ['chat', 'user-input']
+      : ['assistant-output', 'nan0-expression'],
+    createdAt: actorId === 'kyo'
+      ? 10
+      : 20,
     metadata: {
       thoughtId,
       ownership,
@@ -117,7 +121,10 @@ describe('localStorageStateStore multi-renderer safety', () => {
     const output = memory('output-1', 'nan0', 'thought-1')
 
     const staleSnapshot = await currentWriter.save(state([input]))
-    await currentWriter.save({ ...staleSnapshot, memories: [input, output] })
+    await currentWriter.save({
+      ...staleSnapshot,
+      memories: [input, output],
+    })
     await staleWriter.save(staleSnapshot)
 
     const persisted = await currentWriter.load()
@@ -161,7 +168,11 @@ describe('localStorageStateStore multi-renderer safety', () => {
     const staleWriter = new LocalStorageStateStore('nan0-test', { storage })
     const staleSnapshot = await currentWriter.save(state([]))
 
-    await currentWriter.save(state([], { decisions: [decision()] }))
+    await currentWriter.save(state([], {
+      decisions: [
+        decision(),
+      ],
+    }))
     await staleWriter.save(staleSnapshot)
 
     const reloaded = await currentWriter.load()
@@ -220,33 +231,43 @@ describe('localStorageStateStore multi-renderer safety', () => {
     }
     const staleSnapshot = await currentWriter.save(state([input], {
       turns: [preparedTurn],
-      timeline: { ...timeline, nextSequence: 2, nextTurnSequence: 2, events: [inputEvent] },
+      timeline: {
+        ...timeline,
+        nextSequence: 2,
+        nextTurnSequence: 2,
+        events: [inputEvent],
+      },
     }))
     await currentWriter.save(state([input, output], {
-      turns: [{
-        ...preparedTurn,
-        completedAt: 20,
-        elapsedMs: 10,
-        outputEventId: 'event-output',
-        outputActorId: 'nan0',
-        outputContentReference: 'output-1',
-        decision: 'SPEAK',
-        status: 'completed',
-      }],
+      turns: [
+        {
+          ...preparedTurn,
+          completedAt: 20,
+          elapsedMs: 10,
+          outputEventId: 'event-output',
+          outputActorId: 'nan0',
+          outputContentReference: 'output-1',
+          decision: 'SPEAK',
+          status: 'completed',
+        },
+      ],
       timeline: {
         ...timeline,
         nextSequence: 3,
         nextTurnSequence: 2,
-        events: [inputEvent, {
-          ...inputEvent,
-          eventId: 'event-output',
-          eventType: 'output',
-          actorId: 'nan0',
-          observedAt: 20,
-          recordedAt: 20,
-          sequence: 2,
-          memoryReference: 'output-1',
-        }],
+        events: [
+          inputEvent,
+          {
+            ...inputEvent,
+            eventId: 'event-output',
+            eventType: 'output',
+            actorId: 'nan0',
+            observedAt: 20,
+            recordedAt: 20,
+            sequence: 2,
+            memoryReference: 'output-1',
+          },
+        ],
       },
     }))
     await staleWriter.save(staleSnapshot)
@@ -292,23 +313,27 @@ describe('localStorageStateStore multi-renderer safety', () => {
       continuity: {
         schemaVersion: 1,
         activeThreadByActorId: { kyo: 'thread-1' },
-        threads: [{
-          ...baseThread,
-          updatedAt: 20,
-          lastActiveAt: 20,
-          turnIds: ['turn-1', 'turn-2'],
-          timelineEventIds: ['event-1', 'event-2'],
-          unresolvedItems: [{
-            itemId: 'unresolved:turn-2',
-            kind: 'question',
-            text: 'Will it survive?',
-            actorId: 'kyo',
-            createdAt: 20,
-            sourceTurnId: 'turn-2',
-            resolvedAt: null,
-            metadata: {},
-          }],
-        }],
+        threads: [
+          {
+            ...baseThread,
+            updatedAt: 20,
+            lastActiveAt: 20,
+            turnIds: ['turn-1', 'turn-2'],
+            timelineEventIds: ['event-1', 'event-2'],
+            unresolvedItems: [
+              {
+                itemId: 'unresolved:turn-2',
+                kind: 'question',
+                text: 'Will it survive?',
+                actorId: 'kyo',
+                createdAt: 20,
+                sourceTurnId: 'turn-2',
+                resolvedAt: null,
+                metadata: {},
+              },
+            ],
+          },
+        ],
       },
     })
     await staleWriter.save(staleSnapshot)
@@ -400,14 +425,24 @@ describe('localStorageStateStore multi-renderer safety', () => {
       executionMode: 'durable-job' as const,
       requestedAt: 20,
       parameters: { promptReference: 'memory-1' },
-      timeoutPolicy: { schemaVersion: 1 as const, policyId: 'art.job', kind: 'action-specific-timeout' as const, durationMs: 1_800_000, deadline: null, condition: null, metadata: {} },
+      timeoutPolicy: {
+        schemaVersion: 1 as const,
+        policyId: 'art.job',
+        kind: 'action-specific-timeout' as const,
+        durationMs: 1_800_000,
+        deadline: null,
+        condition: null,
+        metadata: {},
+      },
       deadline: null,
       resumePolicy: 'if-supported' as const,
       interruptPolicy: 'pause-if-supported' as const,
       status: 'active' as const,
       metadata: { jobReference: 'job-1' },
     }
-    await currentWriter.save(state([], { actionIntents: [actionIntent] }))
+    await currentWriter.save(state([], {
+      actionIntents: [actionIntent],
+    }))
     await staleWriter.save(stale)
 
     expect((await currentWriter.load())?.actionIntents).toEqual([actionIntent])
@@ -424,7 +459,17 @@ describe('localStorageStateStore multi-renderer safety', () => {
         revision: 1,
         lastKyoInteractionAt: 1_000,
         conditions: [
-          { schemaVersion: 1, conditionId: 'wake-1', ownerType: 'sleep', ownerId: 'sleep-1', dueAt: 5_000, status: 'pending', eligibleAt: null, lastEvaluatedAt: null, metadata: {} },
+          {
+            schemaVersion: 1,
+            conditionId: 'wake-1',
+            ownerType: 'sleep',
+            ownerId: 'sleep-1',
+            dueAt: 5_000,
+            status: 'pending',
+            eligibleAt: null,
+            lastEvaluatedAt: null,
+            metadata: {},
+          },
         ],
         nextEvaluationAt: 5_000,
       },
@@ -434,7 +479,12 @@ describe('localStorageStateStore multi-renderer safety', () => {
         ...stale.temporal,
         revision: 3,
         lastKyoInteractionAt: 9_000,
-        conditions: stale.temporal.conditions.map(item => ({ ...item, status: 'eligible' as const, eligibleAt: 10_000, lastEvaluatedAt: 10_000 })),
+        conditions: stale.temporal.conditions.map(item => ({
+          ...item,
+          status: 'eligible' as const,
+          eligibleAt: 10_000,
+          lastEvaluatedAt: 10_000,
+        })),
         nextEvaluationAt: null,
       },
     }))
@@ -443,7 +493,9 @@ describe('localStorageStateStore multi-renderer safety', () => {
     expect((await currentWriter.load())?.temporal).toMatchObject({
       lastKyoInteractionAt: 9_000,
       nextEvaluationAt: null,
-      conditions: [expect.objectContaining({ conditionId: 'wake-1', status: 'eligible', eligibleAt: 10_000 })],
+      conditions: [
+        expect.objectContaining({ conditionId: 'wake-1', status: 'eligible', eligibleAt: 10_000 }),
+      ],
     })
   })
 
@@ -513,12 +565,27 @@ describe('localStorageStateStore multi-renderer safety', () => {
     const stale = await currentWriter.save(state([]))
     const attention = createEmptyAttentionState(1)
     attention.revision = 2
-    attention.history.push({ observationId: 'internal-1', streamId: 'attention:internal:temporal', focusedAt: 2, completedAt: 3, durationMs: 1, priority: 0.8, outcome: 'SILENCE' })
+    attention.history.push({
+      observationId: 'internal-1',
+      streamId: 'attention:internal:temporal',
+      focusedAt: 2,
+      completedAt: 3,
+      durationMs: 1,
+      priority: 0.8,
+      outcome: 'SILENCE',
+    })
     const queue = createEmptyInternalObservationQueue()
     queue.revision = 2
     queue.records.push({
       schemaVersion: 1,
-      observation: { id: 'internal-1', source: 'internal:temporal', actorId: 'nan0', content: 'threshold crossed', metadata: {}, timestamp: 2 },
+      observation: {
+        id: 'internal-1',
+        source: 'internal:temporal',
+        actorId: 'nan0',
+        content: 'threshold crossed',
+        metadata: {},
+        timestamp: 2,
+      },
       priority: 0.8,
       dedupeKey: 'temporal:once',
       streamType: 'internal:temporal',
@@ -539,7 +606,13 @@ describe('localStorageStateStore multi-renderer safety', () => {
     heartbeat.revision = 1
     heartbeat.tickCount = 2
 
-    await currentWriter.save(state([], { attention, internalObservations: queue, emotionalHistory, prediction, heartbeat }))
+    await currentWriter.save(state([], {
+      attention,
+      internalObservations: queue,
+      emotionalHistory,
+      prediction,
+      heartbeat,
+    }))
     await staleWriter.save(stale)
 
     const restarted = await new LocalStorageStateStore('nan0-test', { storage }).load()

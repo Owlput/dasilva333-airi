@@ -1,9 +1,9 @@
+import fs from 'node:fs'
 /**
  * Outlier & Distribution Analysis for 1,000 Classified Games
  */
-
-import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import { fileURLToPath } from 'node:url'
 
@@ -18,9 +18,9 @@ function analyze() {
   }
 
   const results = JSON.parse(fs.readFileSync(RESULTS_FILE, 'utf8'))
-  console.log(`\n======================================================`)
-  console.log(`ANALYSIS OF ${results.length} CLASSIFIED MS-DOS GAMES`)
-  console.log(`======================================================\n`)
+  console.info(`\n======================================================`)
+  console.info(`ANALYSIS OF ${results.length} CLASSIFIED MS-DOS GAMES`)
+  console.info(`======================================================\n`)
 
   // 1. Distributions
   const distSystem = {}
@@ -37,50 +37,50 @@ function analyze() {
     distVisual[v] = (distVisual[v] || 0) + 1
   })
 
-  console.log('--- 1. Recommended Cognitive Engine ---')
+  console.info('--- 1. Recommended Cognitive Engine ---')
   Object.entries(distSystem).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => {
     const pct = ((v / results.length) * 100).toFixed(1)
-    console.log(`  ${k.padEnd(25)} : ${v.toString().padStart(4)} (${pct}%)`)
+    console.info(`  ${k.padEnd(25)} : ${v.toString().padStart(4)} (${pct}%)`)
   })
 
-  console.log('\n--- 2. Gameplay Pacing ---')
+  console.info('\n--- 2. Gameplay Pacing ---')
   Object.entries(distPace).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => {
     const pct = ((v / results.length) * 100).toFixed(1)
-    console.log(`  ${k.padEnd(25)} : ${v.toString().padStart(4)} (${pct}%)`)
+    console.info(`  ${k.padEnd(25)} : ${v.toString().padStart(4)} (${pct}%)`)
   })
 
-  console.log('\n--- 3. Visual Modality ---')
+  console.info('\n--- 3. Visual Modality ---')
   Object.entries(distVisual).sort((a, b) => b[1] - a[1]).forEach(([k, v]) => {
     const pct = ((v / results.length) * 100).toFixed(1)
-    console.log(`  ${k.padEnd(25)} : ${v.toString().padStart(4)} (${pct}%)`)
+    console.info(`  ${k.padEnd(25)} : ${v.toString().padStart(4)} (${pct}%)`)
   })
 
   // 2. Discrepancy & Contradiction Detection
-  console.log('\n--- 4. Semantic Contradiction & Outlier Check ---')
+  console.info('\n--- 4. Semantic Contradiction & Outlier Check ---')
 
   // Contradiction: system1_reflex (twitch motor keypresses) paired with turn_based pace
   const reflexTurnBased = results.filter(r =>
     r.answers?.recommended_system === 'system1_reflex' && r.answers?.gameplay_pace === 'turn_based',
   )
-  console.log(`  Contradiction (System 1 Reflex + Turn-Based): ${reflexTurnBased.length} items`)
+  console.info(`  Contradiction (System 1 Reflex + Turn-Based): ${reflexTurnBased.length} items`)
   if (reflexTurnBased.length > 0) {
-    console.log('  Sample contradictions:')
+    console.info('  Sample contradictions:')
     reflexTurnBased.slice(0, 5).forEach((r) => {
-      console.log(`    - [Rank ${r.rank}] ${r.title} (${r.year})`)
+      console.info(`    - [Rank ${r.rank}] ${r.title} (${r.year})`)
     })
   }
 
   // Unsupported or Utilities in Top 100 Downloads
   const topUtilities = results.filter(r => r.rank <= 100 && r.answers?.recommended_system === 'unsupported_utility')
-  console.log(`\n  Top 100 Popular Items Classified as Utility/Non-Game: ${topUtilities.length} items`)
+  console.info(`\n  Top 100 Popular Items Classified as Utility/Non-Game: ${topUtilities.length} items`)
   topUtilities.forEach((r) => {
-    console.log(`    - [Rank ${r.rank}] ${r.title} (${r.year}) - ${r.downloads} downloads`)
+    console.info(`    - [Rank ${r.rank}] ${r.title} (${r.year}) - ${r.downloads} downloads`)
   })
 
   // Sample Breakdown of Top 10 Games
-  console.log('\n--- 5. Spot-Check of Top 10 Most Downloaded Titles ---')
+  console.info('\n--- 5. Spot-Check of Top 10 Most Downloaded Titles ---')
   results.slice(0, 10).forEach((r) => {
-    console.log(`  #${r.rank.toString().padStart(2)}: ${r.title.padEnd(35)} -> Engine: ${r.answers?.recommended_system} | Pace: ${r.answers?.gameplay_pace} | Visual: ${r.answers?.visual_modality}`)
+    console.info(`  #${r.rank.toString().padStart(2)}: ${r.title.padEnd(35)} -> Engine: ${r.answers?.recommended_system} | Pace: ${r.answers?.gameplay_pace} | Visual: ${r.answers?.visual_modality}`)
   })
 }
 

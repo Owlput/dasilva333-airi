@@ -49,7 +49,9 @@ export function useRenderTargetRegionAtClientPoint(context: {
   }
 
   function readRenderTargetRegionAtClientPoint(clientX: number, clientY: number, radius: number): RenderTargetRegionRead | null {
-    const traceStart = isStageThreeRuntimeTraceEnabled() ? performance.now() : 0
+    const traceStart = isStageThreeRuntimeTraceEnabled()
+      ? performance.now()
+      : 0
     const renderer = context.getRenderer()
     const scene = context.getScene()
     const camera = context.getCamera()

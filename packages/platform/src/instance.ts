@@ -10,21 +10,23 @@ import type {
   InstanceEndOutcome,
   MemberReachability,
   PlatformEnumeration,
-  PlatformHost,
   PlatformFailureOutcome,
+  PlatformHost,
   PlatformInstance,
   PlatformInstanceRole,
-  PlatformInstanceState,
   PlatformInstanceSnapshot,
+  PlatformInstanceState,
   PlatformState,
   RemoteEnumerationResult,
   SdkDefinition,
   SdkEnumerationEntry,
-  SdkInstanceState,
   SdkInstanceSnapshot,
+  SdkInstanceState,
   SdkRuntime,
   SdkStartContext,
 } from './types'
+
+import { errorMessageFrom } from '@moeru/std'
 
 export type PlatformErrorCode
   = | 'invalid-options'
@@ -114,9 +116,7 @@ function failureFromReply(reply: PlatformWireReply): FailureResult | null {
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : String(error)
+  return errorMessageFrom(error) ?? (String(error))
 }
 
 function isNonEmptyString(value: unknown): value is string {

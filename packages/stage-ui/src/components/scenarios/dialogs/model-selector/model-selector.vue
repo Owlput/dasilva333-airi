@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import type { DisplayModel } from '../../../../stores/display-models'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
 
+import type { DisplayModel, DisplayModelCloud } from '../../../../stores/display-models'
+import type { Live2DValidationReport } from '../../../../utils/live2d-validator'
+
+import { errorMessageFrom } from '@moeru/std'
 import { Button } from '@proj-airi/ui'
 import { refDebounced, useFileDialog, useIntersectionObserver, useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -14,16 +18,33 @@ import Live2DReportModal from './Live2DReportModal.vue'
 import ModelSelectorCarousel from './ModelSelectorCarousel.vue'
 
 import { storage } from '../../../../database/storage'
-import { DisplayModelFormat, useDisplayModelsStore } from '../../../../stores/display-models'
 import { imageCaptioningProviderId } from '../../../../libs/providers/image-captioning'
+import { DisplayModelFormat, useDisplayModelsStore } from '../../../../stores/display-models'
 import { useProvidersStore } from '../../../../stores/providers'
 import { useSyncEngineStore } from '../../../../stores/sync-engine'
 // Rewired (redesign v24): the Live2D zip validator and MMD zip extractor are local pure-parsing copies of the
 // frozen renderer utils (same NOTICE pattern as utils/live2d-cp437), so the import pipeline keeps its
 // validation UX and MMD texture extraction without importing a detached legacy renderer.
 import { validateLive2DZip } from '../../../../utils/live2d-validator'
-import type { Live2DValidationReport } from '../../../../utils/live2d-validator'
 import { extractMmdFromZip } from '../../../../utils/mmd-zip-extractor'
+
+/** Cloud catalog rows carry a `hasPreview` flag the persisted model type does not describe yet. */
+type CloudDisplayModel = DisplayModelCloud & { hasPreview?: boolean }
+
+type CaptioningProvider = ChatProvider & {
+  captionImage: (image: string, options?: { prompt?: string }) => Promise<string>
+  loadModel: () => Promise<unknown>
+}
+
+interface RemoteModelManifest {
+  models: Record<string, { name?: string, format?: string, hasPreview?: boolean, tags?: string[], groups?: string[] }>
+  deleted?: string[]
+}
+
+interface AnimaDexCatalog {
+  characters?: Array<Array<string | number>>
+  copyrights?: string[]
+}
 
 const props = withDefaults(defineProps<{
   initialTab?: 'library' | 'explore' | 'cloud'
@@ -166,7 +187,9 @@ function handleNavigateToExplore() {
   router.push('/settings/models/explore')
 }
 
-const currentTab = ref<'library' | 'cloud'>(props.initialTab === 'cloud' ? 'cloud' : 'library')
+const currentTab = ref<'library' | 'cloud'>(props.initialTab === 'cloud'
+  ? 'cloud'
+  : 'library')
 
 watch(() => props.initialTab, (newTab) => {
   if (newTab === 'explore') {
@@ -201,13 +224,13 @@ onMounted(() => {
 // Filtering Logic
 const filteredModels = computed(() => {
   let result = currentTab.value === 'cloud'
-    ? remoteModelsCatalog.value.filter((rm: any) => !downloadedModelIdsSet.value.has(rm.id))
+    ? remoteModelsCatalog.value.filter(rm => !downloadedModelIdsSet.value.has(rm.id))
     : [...displayModels.value]
 
   // Search (matches pre-indexed search key or fallback name/tags)
   if (debouncedSearchQuery.value.trim()) {
     const q = debouncedSearchQuery.value.trim().toLowerCase()
-    result = result.filter((m: any) => {
+    result = result.filter((m) => {
       if (m._searchKey) {
         return m._searchKey.includes(q)
       }
@@ -278,7 +301,15 @@ const filteredModels = computed(() => {
   return result
 })
 
-watch([searchQuery, formatFilter, nsfwFilter, selectedGroups, selectedTags, sortBy, currentTab], () => {
+watch([
+  searchQuery,
+  formatFilter,
+  nsfwFilter,
+  selectedGroups,
+  selectedTags,
+  sortBy,
+  currentTab,
+], () => {
   visibleCount.value = PAGE_SIZE
 })
 
@@ -300,13 +331,13 @@ useIntersectionObserver(loadMoreSentinelRef, ([entry]) => {
 
 const activeModelsForFilters = computed(() => {
   return currentTab.value === 'cloud'
-    ? remoteModelsCatalog.value.filter((rm: any) => !displayModels.value.some(lm => lm.id === rm.id))
+    ? remoteModelsCatalog.value.filter(rm => !displayModels.value.some(lm => lm.id === rm.id))
     : displayModels.value
 })
 
 const allExistingGroups = computed(() => {
   const groups = new Set<string>()
-  activeModelsForFilters.value.forEach((m: any) => {
+  activeModelsForFilters.value.forEach((m) => {
     if (m.groups && Array.isArray(m.groups)) {
       m.groups.forEach((g: string) => {
         if (g && g.trim()) {
@@ -320,7 +351,7 @@ const allExistingGroups = computed(() => {
 
 const groupCounts = computed(() => {
   const counts: Record<string, number> = {}
-  activeModelsForFilters.value.forEach((m: any) => {
+  activeModelsForFilters.value.forEach((m) => {
     if (m.groups && Array.isArray(m.groups)) {
       m.groups.forEach((g: string) => {
         const trimmed = g.trim()
@@ -334,12 +365,12 @@ const groupCounts = computed(() => {
 })
 
 const ungroupedCount = computed(() => {
-  return activeModelsForFilters.value.filter((m: any) => !m.groups || !Array.isArray(m.groups) || m.groups.length === 0).length
+  return activeModelsForFilters.value.filter(m => !m.groups || !Array.isArray(m.groups) || m.groups.length === 0).length
 })
 
 const tagCounts = computed(() => {
   const counts: Record<string, number> = {}
-  activeModelsForFilters.value.forEach((m: any) => {
+  activeModelsForFilters.value.forEach((m) => {
     if (m.tags && Array.isArray(m.tags)) {
       m.tags.forEach((t: string) => {
         const trimmed = t.trim().toLowerCase()
@@ -360,7 +391,7 @@ const top20Tags = computed(() => {
 })
 
 const isTagsInitialized = computed(() => {
-  return activeModelsForFilters.value.some((m: any) => m.tags && m.tags.length > 0)
+  return activeModelsForFilters.value.some(m => m.tags && m.tags.length > 0)
 })
 
 const localFormatCounts = computed(() => {
@@ -386,12 +417,16 @@ const cloudFormatCounts = computed(() => {
 })
 
 const formatCounts = computed(() => {
-  return currentTab.value === 'cloud' ? cloudFormatCounts.value : localFormatCounts.value
+  return currentTab.value === 'cloud'
+    ? cloudFormatCounts.value
+    : localFormatCounts.value
 })
 
 function openGroupsDialog(model: DisplayModel) {
   modelToGroup.value = model
-  tempGroupsValue.value = model.groups ? [...model.groups] : []
+  tempGroupsValue.value = model.groups
+    ? [...model.groups]
+    : []
   newGroupName.value = ''
   showGroupsDialog.value = true
 }
@@ -443,7 +478,7 @@ function handleRefreshPreview(model: DisplayModel) {
       // its row when it first rendered the model (P3-D21), so the copy says where the picture comes from.
       loading: `Reading the driver's preview for ${modelName}…`,
       success: `Thumbnail refreshed for ${modelName}!`,
-      error: (err: any) => `${err?.message || err || 'Could not refresh thumbnail.'}`,
+      error: (err: unknown) => errorMessageFrom(err) ?? 'Could not refresh thumbnail.',
     },
   )
 }
@@ -461,7 +496,9 @@ async function handleAddLive2DModel(files: FileList | null) {
     return
 
   const total = zipFiles.length
-  const toastId = toast.loading(`Validating ${total} Live2D file${total > 1 ? 's' : ''}…`)
+  const toastId = toast.loading(`Validating ${total} Live2D file${total > 1
+    ? 's'
+    : ''}…`)
   live2dImportToastId.value = toastId
 
   const reviewQueue: Live2DQueueItem[] = []
@@ -482,7 +519,9 @@ async function handleAddLive2DModel(files: FileList | null) {
 
   if (reviewQueue.length === 0) {
     const n = live2dImportedCount.value
-    toast.success(`Imported ${n} Live2D model${n > 1 ? 's' : ''}.`, { id: toastId })
+    toast.success(`Imported ${n} Live2D model${n > 1
+      ? 's'
+      : ''}.`, { id: toastId })
     live2dImportToastId.value = null
     return
   }
@@ -492,7 +531,11 @@ async function handleAddLive2DModel(files: FileList | null) {
   live2dQueueIndex.value = 0
   const reviewCount = reviewQueue.length
   toast(
-    `Auto-imported ${live2dImportedCount.value} clean file${live2dImportedCount.value !== 1 ? 's' : ''}. Reviewing ${reviewCount} file${reviewCount > 1 ? 's' : ''} with issues…`,
+    `Auto-imported ${live2dImportedCount.value} clean file${live2dImportedCount.value !== 1
+      ? 's'
+      : ''}. Reviewing ${reviewCount} file${reviewCount > 1
+      ? 's'
+      : ''} with issues…`,
     { id: toastId },
   )
   showReportModal.value = true
@@ -504,10 +547,6 @@ async function confirmImport() {
     await displayModelStore.addDisplayModel(DisplayModelFormat.Live2dZip, item.file)
     live2dImportedCount.value++
   }
-  advanceLive2DQueue()
-}
-
-function skipQueueItem() {
   advanceLive2DQueue()
 }
 
@@ -533,7 +572,9 @@ function advanceLive2DQueue() {
     const imported = live2dImportedCount.value
     if (toastId !== null) {
       if (imported > 0) {
-        toast.success(`Import complete — ${imported} model${imported > 1 ? 's' : ''} imported.`, { id: toastId })
+        toast.success(`Import complete — ${imported} model${imported > 1
+          ? 's'
+          : ''} imported.`, { id: toastId })
       }
       else {
         toast.info('Import complete — all reviewed files were skipped.', { id: toastId })
@@ -578,31 +619,23 @@ async function loadRemotePreview(id: string) {
   }
 }
 
-function getPreviewSrc(model: any) {
+function getPreviewSrc(model: DisplayModel) {
   if (model.previewImage)
     return model.previewImage
   if (remotePreviews.value[model.id])
     return remotePreviews.value[model.id]
   if (failedPreviews.value[model.id])
     return undefined
-  if (model.type === 'cloud' && model.hasPreview) {
+  if (model.type === 'cloud' && (model as CloudDisplayModel).hasPreview) {
     void loadRemotePreview(model.id)
   }
   return undefined
 }
 
-function isDownloaded(modelId: string) {
-  return downloadedModelIdsSet.value.has(modelId)
-}
-
-function isAvailableOnCloud(modelId: string) {
-  return cloudModelIdsSet.value.has(modelId)
-}
-
 // Reprocess gallery thumbnails queue & dialog state
 const showReprocessDialog = ref(false)
 const isReprocessingThumbs = ref(false)
-const viewableReprocessableModels = computed(() => filteredModels.value.filter(m => isDownloaded(m.id)))
+const viewableReprocessableModels = computed(() => filteredModels.value.filter(m => downloadedModelIdsSet.value.has(m.id)))
 
 async function confirmReprocessThumbnails() {
   showReprocessDialog.value = false
@@ -611,7 +644,9 @@ async function confirmReprocessThumbnails() {
     return
 
   isReprocessingThumbs.value = true
-  const toastId = toast.loading(`Starting thumbnail reprocessing for ${targets.length} model${targets.length > 1 ? 's' : ''}…`)
+  const toastId = toast.loading(`Starting thumbnail reprocessing for ${targets.length} model${targets.length > 1
+    ? 's'
+    : ''}…`)
 
   let successCount = 0
   let failedCount = 0
@@ -625,7 +660,7 @@ async function confirmReprocessThumbnails() {
         await displayModelStore.regenerateDisplayModelPreview(target.id)
         successCount++
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.error(`[Model Selector] Failed to reprocess thumbnail for ${target.name}:`, err)
         failedCount++
       }
@@ -637,10 +672,14 @@ async function confirmReprocessThumbnails() {
     }
 
     if (failedCount === 0) {
-      toast.success(`Successfully reprocessed all ${successCount} thumbnail${successCount > 1 ? 's' : ''}!`, { id: toastId })
+      toast.success(`Successfully reprocessed all ${successCount} thumbnail${successCount > 1
+        ? 's'
+        : ''}!`, { id: toastId })
     }
     else if (successCount > 0) {
-      toast.warning(`Reprocessed ${successCount} thumbnail${successCount > 1 ? 's' : ''} (${failedCount} failed).`, { id: toastId })
+      toast.warning(`Reprocessed ${successCount} thumbnail${successCount > 1
+        ? 's'
+        : ''} (${failedCount} failed).`, { id: toastId })
     }
     else {
       toast.error('Failed to reprocess thumbnails. Check console for details.', { id: toastId })
@@ -653,7 +692,7 @@ async function confirmReprocessThumbnails() {
 
 const downloadingModelId = ref<string | null>(null)
 
-async function downloadAndPickModel(model: any) {
+async function downloadAndPickModel(model: DisplayModel) {
   downloadingModelId.value = model.id
   try {
     const res = await syncStore.downloadSpecificModel(model.id, selectedSourceProvider.value)
@@ -674,8 +713,8 @@ async function downloadAndPickModel(model: any) {
       toast.error(`Failed to download model: ${res.error}`)
     }
   }
-  catch (e: any) {
-    toast.error(`Error during download: ${e.message}`)
+  catch (e: unknown) {
+    toast.error(`Error during download: ${errorMessageFrom(e)}`)
   }
   finally {
     downloadingModelId.value = null
@@ -691,7 +730,9 @@ async function handleSourceProviderChange() {
 
   const res = await displayModelStore.fetchRemoteDisplayModelsCatalog(selectedSourceProvider.value)
   if (res && !res.success) {
-    toast.error(`Failed to load catalog from ${selectedSourceProvider.value === 's3' ? 'S3' : 'Local FS'}: ${res.error || 'Unknown error'}`)
+    toast.error(`Failed to load catalog from ${selectedSourceProvider.value === 's3'
+      ? 'S3'
+      : 'Local FS'}: ${res.error || 'Unknown error'}`)
   }
 }
 
@@ -702,7 +743,9 @@ async function handleRefreshCloudCatalog() {
 
   const res = await displayModelStore.fetchRemoteDisplayModelsCatalog(selectedSourceProvider.value)
   if (res && !res.success) {
-    toast.error(`Failed to refresh catalog from ${selectedSourceProvider.value === 's3' ? 'S3' : 'Local FS'}: ${res.error || 'Unknown error'}`)
+    toast.error(`Failed to refresh catalog from ${selectedSourceProvider.value === 's3'
+      ? 'S3'
+      : 'Local FS'}: ${res.error || 'Unknown error'}`)
   }
 }
 
@@ -756,7 +799,7 @@ async function handleAddSpineModel(files: FileList | null) {
       }
       catch (error) {
         console.error('[Model Selector] Failed to add Spine model:', file.name, error)
-        toast.error(`Failed to add Spine model: ${file.name}. ${error instanceof Error ? error.message : ''}`)
+        toast.error(`Failed to add Spine model: ${file.name}. ${errorMessageFrom(error) ?? ('')}`)
       }
     }
   }
@@ -789,15 +832,14 @@ async function handleAddMmdModel(file: FileList | null) {
   }
   catch (error) {
     console.error('[Model Selector] Failed to add MMD model:', error)
-    toast.error(error instanceof Error ? error.message : 'Failed to add MMD model.')
+    toast.error(errorMessageFrom(error) ?? ('Failed to add MMD model.'))
   }
 }
 
-// NOTICE (redesign v24): the VRMA/VMD pickers are gone with the detached renderers — those libraries were
-// legacy runtime state nothing loads any more, and motion assets are now the drivers' own import surface:
-// driver-VRM's Motion panel ingests `.vrma` into its catalogue (`model.{id}.vrma.*`) and driver-MMD's Motion
-// panel ingests `.vmd`, both per driver-model and both published into the acting prompts. Entry point moved
-// to Settings → Model, per the detach rule; no host-side replacement exists or is needed.
+// NOTICE (redesign v24): VRMA/VMD pickers left with the detached renderers. Drivers
+// now own motion imports: VRM ingests `.vrma` (`model.{id}.vrma.*`) and MMD ingests
+// `.vmd`, published into acting prompts. The entry point is Settings → Model; no
+// host-side replacement exists or is needed.
 
 const live2dDialog = useFileDialog({ accept: '.zip', multiple: true, reset: true })
 const vrmDialog = useFileDialog({ accept: '.vrm', multiple: true, reset: true })
@@ -861,7 +903,7 @@ async function testTagModel(mode: 'reindex' | 'fill-in' = 'reindex') {
 
   const isCloud = currentTab.value === 'cloud'
   let modelsToTag = isCloud
-    ? remoteModelsCatalog.value.filter((m: any) => m.hasPreview || m.previewImage || remotePreviews.value[m.id])
+    ? (remoteModelsCatalog.value as CloudDisplayModel[]).filter(m => m.hasPreview || m.previewImage || remotePreviews.value[m.id])
     : displayModels.value.filter(m => m.previewImage)
 
   if (mode === 'fill-in') {
@@ -898,7 +940,7 @@ async function testTagModel(mode: 'reindex' | 'fill-in' = 'reindex') {
       providersStore.providerRuntimeState[providerId].isConfigured = true
     }
 
-    const providerInstance = await providersStore.getProviderInstance<any>(providerId)
+    const providerInstance = await providersStore.getProviderInstance<CaptioningProvider>(providerId)
     if (!providerInstance) {
       throw new Error('Failed to retrieve Sparkle local vision provider instance')
     }
@@ -908,7 +950,7 @@ async function testTagModel(mode: 'reindex' | 'fill-in' = 'reindex') {
     toast('Loading Vision Model (WebGPU)...', { id: toastId })
     await providerInstance.loadModel()
 
-    let remoteManifest: { models: Record<string, any>, deleted?: string[] } = { models: {} }
+    let remoteManifest: RemoteModelManifest = { models: {} }
     if (isCloud) {
       const manifestRes = await syncStore.readRemoteFile('assets/models/manifest.json', 'utf-8', selectedSourceProvider.value)
       if (manifestRes.success && manifestRes.content) {
@@ -1000,7 +1042,7 @@ async function testTagModel(mode: 'reindex' | 'fill-in' = 'reindex') {
   }
   catch (error) {
     console.error('[Model Selector] Auto-tagging batch failed:', error)
-    toast.error(`Tagging failed: ${error instanceof Error ? error.message : String(error)}`, { id: toastId })
+    toast.error(`Tagging failed: ${errorMessageFrom(error) ?? (String(error))}`, { id: toastId })
   }
   finally {
     isTagging.value = false
@@ -1008,18 +1050,22 @@ async function testTagModel(mode: 'reindex' | 'fill-in' = 'reindex') {
   }
 }
 
-async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
+async function runAutoLinkCatalog(targetModels?: DisplayModel[], remoteManifest?: RemoteModelManifest) {
   try {
     const res = await fetch(catalogUrl)
-    const data = await res.json()
+    const data = await res.json() as AnimaDexCatalog
     if (!data || !data.characters)
       return
 
     const rawBindings = localStorage.getItem('settings/airi-card/character-bindings')
-    const bindings = rawBindings ? JSON.parse(rawBindings) : {}
+    const bindings = rawBindings
+      ? JSON.parse(rawBindings)
+      : {}
 
     const rawBlacklist = localStorage.getItem('settings/airi-card/character-bindings-blacklist')
-    const blacklist = new Set<string>(rawBlacklist ? JSON.parse(rawBlacklist) : [])
+    const blacklist = new Set<string>(rawBlacklist
+      ? JSON.parse(rawBlacklist)
+      : [])
 
     let linkCount = 0
     let groupUpdateCount = 0
@@ -1032,7 +1078,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
       const manifestRes = await syncStore.readRemoteFile('assets/models/manifest.json', 'utf-8', selectedSourceProvider.value)
       if (manifestRes.success && manifestRes.content) {
         try {
-          manifestToUpdate = JSON.parse(manifestRes.content)
+          manifestToUpdate = JSON.parse(manifestRes.content) as RemoteModelManifest
           if (!manifestToUpdate.models)
             manifestToUpdate.models = {}
         }
@@ -1051,21 +1097,23 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
       let bestCharTrigger = null
       let bestCharCopyrightIdx = -1
 
-      data.characters.forEach((char: any) => {
+      data.characters.forEach((char) => {
         const triggerStr = char[3] // trigger is field index 3
         const tagsStr = char[4] // tags is field index 4
-        if (!triggerStr || blacklist.has(triggerStr))
+        if (typeof triggerStr !== 'string' || typeof tagsStr !== 'string' || !triggerStr || blacklist.has(triggerStr))
           return
 
         const cTags = new Set(tagsStr.split(',').map((t: string) => t.trim().toLowerCase()).filter(Boolean))
         const intersection = [...mTags].filter(t => cTags.has(t)).length
         const union = mTags.size + cTags.size - intersection
-        const score = union > 0 ? intersection / union : 0.0
+        const score = union > 0
+          ? intersection / union
+          : 0.0
 
         if (score > bestScore) {
           bestScore = score
           bestCharTrigger = triggerStr
-          bestCharCopyrightIdx = char[1] // copyrightIndex is field index 1
+          bestCharCopyrightIdx = Number(char[1]) // copyrightIndex is field index 1
         }
       })
 
@@ -1125,7 +1173,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
         v-model:open="showReportModal"
         :report="validationReport"
         @confirm="confirmImport"
-        @close="skipQueueItem"
+        @close="advanceLive2DQueue"
         @fix-error="handleFixError"
       />
 
@@ -1836,8 +1884,8 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
         <ModelSelectorCarousel
           :models="filteredModels"
           :active-model-id="highlightDisplayModelCard"
-          :is-downloaded="isDownloaded"
-          :is-available-on-cloud="isAvailableOnCloud"
+          :is-downloaded="(id: string) => downloadedModelIdsSet.has(id)"
+          :is-available-on-cloud="(id: string) => cloudModelIdsSet.has(id)"
           :get-preview-src="getPreviewSrc"
           :loading-previews="loadingPreviews"
           :downloading-model-id="downloadingModelId"
@@ -1868,7 +1916,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
             @click="() => highlightDisplayModelCard = model.id"
           >
             <!-- Options Menu -->
-            <div v-if="isDownloaded(model.id)" class="absolute right-2 top-2 z-10">
+            <div v-if="downloadedModelIdsSet.has(model.id)" class="absolute right-2 top-2 z-10">
               <DropdownMenuRoot>
                 <DropdownMenuTrigger
                   class="h-5 w-5 flex items-center justify-center rounded-lg bg-neutral-900/40 text-white shadow-sm backdrop-blur-md transition-all duration-200 ease-in-out dark:bg-neutral-950/40 hover:bg-neutral-900/60 dark:hover:bg-neutral-900/80"
@@ -1922,7 +1970,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
                       </div>
                     </DropdownMenuItem>
                     <DropdownMenuItem
-                      v-if="isAvailableOnCloud(model.id)"
+                      v-if="cloudModelIdsSet.has(model.id)"
                       class="relative flex cursor-pointer select-none items-center rounded-lg px-3 py-2 text-base leading-none outline-none data-[highlighted]:bg-white/10 sm:text-sm dark:data-[highlighted]:bg-black/10"
                       @click="handleRemoveLocalCopy(model)"
                     >
@@ -1937,7 +1985,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
                     >
                       <div class="flex items-center gap-2">
                         <div class="i-solar:trash-bin-minimalistic-bold-duotone" />
-                        <div>{{ isAvailableOnCloud(model.id) ? 'Delete Everywhere' : 'Remove' }}</div>
+                        <div>{{ cloudModelIdsSet.has(model.id) ? 'Delete Everywhere' : 'Remove' }}</div>
                       </div>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -1948,7 +1996,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
             <!-- Preview Image Area -->
             <div
               class="relative aspect-[3/4] w-full cursor-pointer overflow-hidden transition-all duration-300"
-              @click="downloadingModelId === model.id ? null : (isDownloaded(model.id) ? handlePick(model) : downloadAndPickModel(model))"
+              @click="downloadingModelId === model.id ? null : (downloadedModelIdsSet.has(model.id) ? handlePick(model) : downloadAndPickModel(model))"
             >
               <img
                 v-if="getPreviewSrc(model)"
@@ -1977,7 +2025,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
                     <div class="i-solar:refresh-bold animate-spin" />
                     Downloading...
                   </template>
-                  <template v-else-if="isDownloaded(model.id)">
+                  <template v-else-if="downloadedModelIdsSet.has(model.id)">
                     <div class="i-solar:map-arrow-up-bold" />
                     Pick Model
                   </template>
@@ -1994,7 +2042,7 @@ async function runAutoLinkCatalog(targetModels?: any[], remoteManifest?: any) {
               <div class="w-full">
                 <div class="mb-1 flex flex-wrap items-center gap-1">
                   <!-- Local vs Cloud Badge -->
-                  <span v-if="isDownloaded(model.id)" class="rounded bg-green-500/10 px-1 py-0.2 text-[8px] text-green-500 font-bold tracking-wider uppercase">Local</span>
+                  <span v-if="downloadedModelIdsSet.has(model.id)" class="rounded bg-green-500/10 px-1 py-0.2 text-[8px] text-green-500 font-bold tracking-wider uppercase">Local</span>
                   <span v-else class="rounded bg-sky-500/10 px-1 py-0.2 text-[8px] text-sky-500 font-bold tracking-wider uppercase">Cloud</span>
                   <!-- Format Badge -->
                   <span

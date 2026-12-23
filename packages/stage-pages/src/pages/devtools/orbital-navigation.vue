@@ -59,43 +59,161 @@ const ASTROLABE_HIERARCHY: AstrolabeHierarchyTier[] = [
   {
     name: 'General',
     items: [
-      { name: 'App Appearance', items: [{ name: 'Theme Mode' }, { name: 'Accent Color' }, { name: 'Window Blur' }, { name: 'Font Scaling' }] },
-      { name: 'Language & Locale', items: [{ name: 'Language' }, { name: 'Fallback' }, { name: 'Date Format' }] },
-      { name: 'Desktop Dock', items: [{ name: 'Dock Position' }, { name: 'Auto-Hide' }, { name: 'Opacity' }] },
-      { name: 'Audio Outputs', items: [{ name: 'Default Output' }, { name: 'Master Volume' }, { name: 'Sample Rate' }] },
+      {
+        name: 'App Appearance',
+        items: [
+          { name: 'Theme Mode' },
+          { name: 'Accent Color' },
+          { name: 'Window Blur' },
+          { name: 'Font Scaling' },
+        ],
+      },
+      {
+        name: 'Language & Locale',
+        items: [
+          { name: 'Language' },
+          { name: 'Fallback' },
+          { name: 'Date Format' },
+        ],
+      },
+      {
+        name: 'Desktop Dock',
+        items: [
+          { name: 'Dock Position' },
+          { name: 'Auto-Hide' },
+          { name: 'Opacity' },
+        ],
+      },
+      {
+        name: 'Audio Outputs',
+        items: [
+          { name: 'Default Output' },
+          { name: 'Master Volume' },
+          { name: 'Sample Rate' },
+        ],
+      },
     ],
   },
   {
     name: 'Consciousness',
     items: [
-      { name: 'LLM Dispatch', items: [{ name: 'Provider' }, { name: 'Model ID' }, { name: 'Temperature' }, { name: 'Top P' }, { name: 'Max Tokens' }] },
-      { name: 'Cognitive Streaming', items: [{ name: 'Stream Chunks' }, { name: 'Buffer Latency' }] },
-      { name: 'Thinking Budget', items: [{ name: 'Max Steps' }, { name: 'Grounding Search' }] },
+      {
+        name: 'LLM Dispatch',
+        items: [
+          { name: 'Provider' },
+          { name: 'Model ID' },
+          { name: 'Temperature' },
+          { name: 'Top P' },
+          { name: 'Max Tokens' },
+        ],
+      },
+      {
+        name: 'Cognitive Streaming',
+        items: [
+          { name: 'Stream Chunks' },
+          { name: 'Buffer Latency' },
+        ],
+      },
+      {
+        name: 'Thinking Budget',
+        items: [
+          { name: 'Max Steps' },
+          { name: 'Grounding Search' },
+        ],
+      },
     ],
   },
   {
     name: 'Memory',
     items: [
-      { name: 'Short-Term Memory', items: [{ name: 'Daily Summary Window' }, { name: 'Token Budget' }, { name: 'Cadence' }] },
-      { name: 'Long-Term Text Journal', items: [{ name: 'Sacred Journal Rule' }, { name: 'Vector Threshold' }] },
-      { name: 'Lifetime Artifacts', items: [{ name: 'Auto-Provisioning' }, { name: 'Distill Passes' }, { name: 'Changelog Watermark' }] },
-      { name: 'Echo Chips', items: [{ name: 'Salience Gate' }, { name: 'Evidence Window' }] },
+      {
+        name: 'Short-Term Memory',
+        items: [
+          { name: 'Daily Summary Window' },
+          { name: 'Token Budget' },
+          { name: 'Cadence' },
+        ],
+      },
+      {
+        name: 'Long-Term Text Journal',
+        items: [
+          { name: 'Sacred Journal Rule' },
+          { name: 'Vector Threshold' },
+        ],
+      },
+      {
+        name: 'Lifetime Artifacts',
+        items: [
+          { name: 'Auto-Provisioning' },
+          { name: 'Distill Passes' },
+          { name: 'Changelog Watermark' },
+        ],
+      },
+      {
+        name: 'Echo Chips',
+        items: [
+          { name: 'Salience Gate' },
+          { name: 'Evidence Window' },
+        ],
+      },
     ],
   },
   {
     name: 'Vessel',
     items: [
-      { name: '3D VRM Model', items: [{ name: 'Model File' }, { name: 'LookAt Camera' }, { name: 'Blink Interval' }, { name: 'Physics' }] },
-      { name: 'Live2D Display', items: [{ name: 'Model3 JSON' }, { name: 'Motion Group' }, { name: 'Hit Zones' }] },
-      { name: 'Outfits & Wardrobe', items: [{ name: 'Active Outfit' }, { name: 'Mesh Hot-Swap' }] },
+      {
+        name: '3D VRM Model',
+        items: [
+          { name: 'Model File' },
+          { name: 'LookAt Camera' },
+          { name: 'Blink Interval' },
+          { name: 'Physics' },
+        ],
+      },
+      {
+        name: 'Live2D Display',
+        items: [
+          { name: 'Model3 JSON' },
+          { name: 'Motion Group' },
+          { name: 'Hit Zones' },
+        ],
+      },
+      {
+        name: 'Outfits & Wardrobe',
+        items: [
+          { name: 'Active Outfit' },
+          { name: 'Mesh Hot-Swap' },
+        ],
+      },
     ],
   },
   {
     name: 'Sensory',
     items: [
-      { name: 'Vision Perception', items: [{ name: 'Salience Gate' }, { name: 'CLIP Embedding' }, { name: 'OCR Engine' }] },
-      { name: 'Audio Hearing (STT)', items: [{ name: 'Input Device' }, { name: 'Whisper Worker' }, { name: 'VAD Sensitivity' }] },
-      { name: 'Speech Synthesis (TTS)', items: [{ name: 'Voice Profile' }, { name: 'Kokoro Engine' }, { name: 'Speech Rate' }] },
+      {
+        name: 'Vision Perception',
+        items: [
+          { name: 'Salience Gate' },
+          { name: 'CLIP Embedding' },
+          { name: 'OCR Engine' },
+        ],
+      },
+      {
+        name: 'Audio Hearing (STT)',
+        items: [
+          { name: 'Input Device' },
+          { name: 'Whisper Worker' },
+          { name: 'VAD Sensitivity' },
+        ],
+      },
+      {
+        name: 'Speech Synthesis (TTS)',
+        items: [
+          { name: 'Voice Profile' },
+          { name: 'Kokoro Engine' },
+          { name: 'Speech Rate' },
+        ],
+      },
     ],
   },
 ]
@@ -128,43 +246,147 @@ const ODOMETER_MOCK_TREE = [
   {
     name: 'General',
     items: [
-      { name: 'App Appearance', fields: ['Theme Mode', 'Accent Color', 'Window Blur', 'Font Scaling'] },
-      { name: 'Language & Locale', fields: ['Language', 'Fallback', 'Date Format'] },
-      { name: 'Desktop Dock', fields: ['Dock Position', 'Auto-Hide', 'Opacity', 'Keep On Top'] },
-      { name: 'Audio Outputs', fields: ['Default Output', 'Master Volume', 'Sample Rate', 'Buffer Size'] },
+      {
+        name: 'App Appearance',
+        fields: [
+          'Theme Mode',
+          'Accent Color',
+          'Window Blur',
+          'Font Scaling',
+        ],
+      },
+      {
+        name: 'Language & Locale',
+        fields: ['Language', 'Fallback', 'Date Format'],
+      },
+      {
+        name: 'Desktop Dock',
+        fields: [
+          'Dock Position',
+          'Auto-Hide',
+          'Opacity',
+          'Keep On Top',
+        ],
+      },
+      {
+        name: 'Audio Outputs',
+        fields: [
+          'Default Output',
+          'Master Volume',
+          'Sample Rate',
+          'Buffer Size',
+        ],
+      },
     ],
   },
   {
     name: 'Consciousness',
     items: [
-      { name: 'LLM Dispatch', fields: ['Provider', 'Model ID', 'Context Window', 'Temperature', 'Top P', 'Max Output Tokens'] },
-      { name: 'Cognitive Streaming', fields: ['Stream Chunks', 'Abort Signal', 'Buffer Latency'] },
-      { name: 'Thinking Budget', fields: ['Max Steps', 'Grounding Search', 'Safety Gate'] },
+      {
+        name: 'LLM Dispatch',
+        fields: [
+          'Provider',
+          'Model ID',
+          'Context Window',
+          'Temperature',
+          'Top P',
+          'Max Output Tokens',
+        ],
+      },
+      {
+        name: 'Cognitive Streaming',
+        fields: ['Stream Chunks', 'Abort Signal', 'Buffer Latency'],
+      },
+      {
+        name: 'Thinking Budget',
+        fields: ['Max Steps', 'Grounding Search', 'Safety Gate'],
+      },
     ],
   },
   {
     name: 'Memory',
     items: [
-      { name: 'Short-Term Memory', fields: ['Daily Summary Window', 'Token Budget', 'Continuous Cadence'] },
-      { name: 'Long-Term Text Journal', fields: ['Sacred Journal Rule', 'Indexing Depth', 'Vector Threshold'] },
-      { name: 'Lifetime Artifacts', fields: ['Auto-Provisioning', 'Distill Passes', 'Changelog Watermark', 'Audit Chain'] },
-      { name: 'Echo Chips', fields: ['Salience Gate', 'Delta-h Vote', 'Evidence Window'] },
+      {
+        name: 'Short-Term Memory',
+        fields: ['Daily Summary Window', 'Token Budget', 'Continuous Cadence'],
+      },
+      {
+        name: 'Long-Term Text Journal',
+        fields: ['Sacred Journal Rule', 'Indexing Depth', 'Vector Threshold'],
+      },
+      {
+        name: 'Lifetime Artifacts',
+        fields: [
+          'Auto-Provisioning',
+          'Distill Passes',
+          'Changelog Watermark',
+          'Audit Chain',
+        ],
+      },
+      {
+        name: 'Echo Chips',
+        fields: ['Salience Gate', 'Delta-h Vote', 'Evidence Window'],
+      },
     ],
   },
   {
     name: 'Vessel',
     items: [
-      { name: '3D VRM Model', fields: ['Model File', 'LookAt Camera', 'Blink Interval', 'Hair Physics', 'SpringBones'] },
-      { name: 'Live2D Display', fields: ['Model3 JSON', 'Motion Group', 'Expression Map', 'Hit Zones'] },
-      { name: 'Outfits & Wardrobe', fields: ['Active Outfit', 'Mesh Hot-Swap', 'Texture Layer'] },
+      {
+        name: '3D VRM Model',
+        fields: [
+          'Model File',
+          'LookAt Camera',
+          'Blink Interval',
+          'Hair Physics',
+          'SpringBones',
+        ],
+      },
+      {
+        name: 'Live2D Display',
+        fields: [
+          'Model3 JSON',
+          'Motion Group',
+          'Expression Map',
+          'Hit Zones',
+        ],
+      },
+      {
+        name: 'Outfits & Wardrobe',
+        fields: ['Active Outfit', 'Mesh Hot-Swap', 'Texture Layer'],
+      },
     ],
   },
   {
     name: 'Sensory',
     items: [
-      { name: 'Vision Perception', fields: ['Salience Gate', 'CLIP Embedding', 'OCR Engine', 'VLM Forwarder'] },
-      { name: 'Audio Hearing (STT)', fields: ['Input Device', 'Whisper Worker', 'VAD Sensitivity', 'Noise Filter'] },
-      { name: 'Speech Synthesis (TTS)', fields: ['Voice Profile', 'Kokoro Engine', 'Speech Rate', 'Pitch Trim'] },
+      {
+        name: 'Vision Perception',
+        fields: [
+          'Salience Gate',
+          'CLIP Embedding',
+          'OCR Engine',
+          'VLM Forwarder',
+        ],
+      },
+      {
+        name: 'Audio Hearing (STT)',
+        fields: [
+          'Input Device',
+          'Whisper Worker',
+          'VAD Sensitivity',
+          'Noise Filter',
+        ],
+      },
+      {
+        name: 'Speech Synthesis (TTS)',
+        fields: [
+          'Voice Profile',
+          'Kokoro Engine',
+          'Speech Rate',
+          'Pitch Trim',
+        ],
+      },
     ],
   },
 ]
@@ -244,7 +466,9 @@ function toggleTransmissionPlay() {
 }
 
 function toggleTransmissionSlowMo() {
-  transmissionSpeed.value = transmissionSpeed.value === 1.0 ? 0.40 : 1.0
+  transmissionSpeed.value = transmissionSpeed.value === 1.0
+    ? 0.40
+    : 1.0
 }
 
 function resetTransmissionConfig() {
@@ -325,7 +549,9 @@ function toggleStripPlay() {
 }
 
 function toggleSlowMo() {
-  stripSpeedMultiplier.value = stripSpeedMultiplier.value === 1.0 ? 0.45 : 1.0
+  stripSpeedMultiplier.value = stripSpeedMultiplier.value === 1.0
+    ? 0.45
+    : 1.0
 }
 
 // ──────────────────────────────────────────────
@@ -356,7 +582,10 @@ const invalidType = ref<'cycle' | 'missing-parent' | 'unreachable'>('cycle')
 const activeNodeId = ref<string>('hub')
 const prevPath = ref<string[]>([])
 const activePath = ref<string[]>(['hub'])
-const lastTransition = ref<TopologyTransition>({ type: 'initial', nextPath: ['hub'] })
+const lastTransition = ref<TopologyTransition>({
+  type: 'initial',
+  nextPath: ['hub'],
+})
 
 // Live telemetry state from escapement mechanism
 const livePose = ref<EscapementPose>({

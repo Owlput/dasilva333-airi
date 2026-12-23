@@ -12,8 +12,9 @@ import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/m
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
-import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+
 import { LIVE2D_DRIVER_ID } from '@proj-airi/model-driver-live2d'
+import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { Screen } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
@@ -77,7 +78,9 @@ async function handleShot() {
   shooting.value = true
   try {
     const sent = await current.cues.send({
-      cues: [{ kind: CueKind.CAPTURE }],
+      cues: [
+        { kind: CueKind.CAPTURE },
+      ],
       source: CueSource.HOST,
       override: true,
       target: {
@@ -118,14 +121,14 @@ onUnmounted(() => {
 
 <template>
   <div flex flex-col items-center gap-4 p-4>
-    <p v-if="adapterError" class="w-full max-w-xl rounded bg-red-500/10 p-2 text-xs text-red-300 font-mono">
+    <p v-if="adapterError" class="max-w-xl w-full rounded bg-red-500/10 p-2 text-xs text-red-300 font-mono">
       {{ adapterError }}
     </p>
 
     <div h-full w-full>
       <Screen v-slot="{ width }" relative min-h-70dvh>
         <div
-          class="mx-auto overflow-hidden rounded-full border-2 border-neutral-200 dark:border-neutral-800"
+          class="mx-auto overflow-hidden border-2 border-neutral-200 rounded-full dark:border-neutral-800"
           :style="{ width: `${width}px`, maxWidth: '420px', aspectRatio: '3 / 4' }"
         >
           <MountHost
@@ -146,7 +149,7 @@ onUnmounted(() => {
       </Screen>
     </div>
 
-    <div border="2px solid black dark:white" flex items-center justify-center rounded-full p-1>
+    <div border="2px black solid dark:white" flex items-center justify-center rounded-full p-1>
       <button
         class="h-15 w-15 md:h-18 md:w-18"
         bg="black active:neutral-950 dark:white dark:active:neutral-50"
@@ -156,7 +159,7 @@ onUnmounted(() => {
       />
     </div>
 
-    <section v-if="adapter" class="w-full max-w-xl flex flex-col gap-2">
+    <section v-if="adapter" class="max-w-xl w-full flex flex-col gap-2">
       <h2 class="text-xs text-neutral-400 font-mono">
         rows: {{ rows.length }} · mount: {{ readiness ?? 'unmounted' }}
       </h2>

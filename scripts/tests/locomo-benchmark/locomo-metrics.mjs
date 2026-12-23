@@ -3,7 +3,7 @@
  * Implements SQuAD/LoCoMo token F1, BLEU-1, and category breakdowns.
  */
 
-import { stemWord } from './porter-stemmer.mjs'
+import { stemWord } from './porter-stemmer'
 
 export function normalizeAnswer(text) {
   if (typeof text !== 'string')
@@ -87,7 +87,7 @@ export function normalizeAnswerUpstream(s) {
     s = String(s || '')
   s = s.replace(/,/g, '')
   s = s.toLowerCase()
-  s = s.replace(/[!"#$%&'()*+,-./:;<=>?@[\\\]^_`{|}~]/g, '')
+  s = s.replace(/[!"#$%&'()*+,./:;<=>?@[\\\]^_`{|}~-]/g, '')
   s = s.replace(/\b(a|an|the|and)\b/g, ' ')
   return s.trim().split(/\s+/).filter(Boolean).join(' ')
 }
@@ -155,15 +155,45 @@ export function computeUpstreamLoCoMoF1(prediction, groundTruth, category = null
 }
 
 export function computeExactMatch(prediction, groundTruth) {
-  return normalizeAnswer(prediction) === normalizeAnswer(groundTruth) ? 1.0 : 0.0
+  return normalizeAnswer(prediction) === normalizeAnswer(groundTruth)
+    ? 1.0
+    : 0.0
 }
 
 export function aggregateBenchmarkResults(evalList) {
   const categories = {
-    c1: { name: 'Multi-Hop (C1)', count: 0, sumF1: 0, sumUpstreamF1: 0, sumBleu: 0, sumEm: 0 },
-    c2: { name: 'Temporal (C2)', count: 0, sumF1: 0, sumUpstreamF1: 0, sumBleu: 0, sumEm: 0 },
-    c3: { name: 'Open-Domain / Detective (C3)', count: 0, sumF1: 0, sumUpstreamF1: 0, sumBleu: 0, sumEm: 0 },
-    c4: { name: 'Single-Hop Literal (C4)', count: 0, sumF1: 0, sumUpstreamF1: 0, sumBleu: 0, sumEm: 0 },
+    c1: {
+      name: 'Multi-Hop (C1)',
+      count: 0,
+      sumF1: 0,
+      sumUpstreamF1: 0,
+      sumBleu: 0,
+      sumEm: 0,
+    },
+    c2: {
+      name: 'Temporal (C2)',
+      count: 0,
+      sumF1: 0,
+      sumUpstreamF1: 0,
+      sumBleu: 0,
+      sumEm: 0,
+    },
+    c3: {
+      name: 'Open-Domain / Detective (C3)',
+      count: 0,
+      sumF1: 0,
+      sumUpstreamF1: 0,
+      sumBleu: 0,
+      sumEm: 0,
+    },
+    c4: {
+      name: 'Single-Hop Literal (C4)',
+      count: 0,
+      sumF1: 0,
+      sumUpstreamF1: 0,
+      sumBleu: 0,
+      sumEm: 0,
+    },
   }
 
   let totalCount = 0
@@ -198,10 +228,18 @@ export function aggregateBenchmarkResults(evalList) {
 
   const overall = {
     count: totalCount,
-    f1: totalCount > 0 ? (totalSumF1 / totalCount) * 100 : 0,
-    upstreamF1: totalCount > 0 ? (totalSumUpstreamF1 / totalCount) * 100 : 0,
-    bleu: totalCount > 0 ? (totalSumBleu / totalCount) * 100 : 0,
-    em: totalCount > 0 ? (totalSumEm / totalCount) * 100 : 0,
+    f1: totalCount > 0
+      ? (totalSumF1 / totalCount) * 100
+      : 0,
+    upstreamF1: totalCount > 0
+      ? (totalSumUpstreamF1 / totalCount) * 100
+      : 0,
+    bleu: totalCount > 0
+      ? (totalSumBleu / totalCount) * 100
+      : 0,
+    em: totalCount > 0
+      ? (totalSumEm / totalCount) * 100
+      : 0,
   }
 
   const categoryBreakdown = {}
@@ -209,10 +247,18 @@ export function aggregateBenchmarkResults(evalList) {
     categoryBreakdown[k] = {
       name: v.name,
       count: v.count,
-      f1: v.count > 0 ? (v.sumF1 / v.count) * 100 : 0,
-      upstreamF1: v.count > 0 ? (v.sumUpstreamF1 / v.count) * 100 : 0,
-      bleu: v.count > 0 ? (v.sumBleu / v.count) * 100 : 0,
-      em: v.count > 0 ? (v.sumEm / v.count) * 100 : 0,
+      f1: v.count > 0
+        ? (v.sumF1 / v.count) * 100
+        : 0,
+      upstreamF1: v.count > 0
+        ? (v.sumUpstreamF1 / v.count) * 100
+        : 0,
+      bleu: v.count > 0
+        ? (v.sumBleu / v.count) * 100
+        : 0,
+      em: v.count > 0
+        ? (v.sumEm / v.count) * 100
+        : 0,
     }
   }
 

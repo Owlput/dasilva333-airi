@@ -36,6 +36,7 @@ import type {
 import type { SpineManagerCall, SpineProviderReply } from './protocol'
 import type { StoredSpine } from './storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   ActTokenKind,
   ContractFailureCode,
@@ -69,7 +70,12 @@ import {
 } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 const NO_STORAGE = 'The Spine provider entry is not activated in this window'
 
@@ -102,7 +108,9 @@ function rowsFor(records: StoredSpine[]): ModelSummary[] {
     name: record.name,
     profileName: profile.name,
     // The mount wrote this once it had rendered the model (D-8); a row without one is a model nobody has seen yet.
-    ...(record.preview ? { preview: record.preview } : {}),
+    ...(record.preview
+      ? { preview: record.preview }
+      : {}),
     byteSize: record.byteSize,
     importedAt: record.importedAt,
   })))
@@ -123,14 +131,20 @@ function capabilitiesFor(record: StoredSpine): ModelCapabilityDescriptor[] {
       kind: ModelCapabilityKind.EXPRESSION,
       label: emotionLabel(emotion),
       ...(EMOTION_ANIMATIONS[emotion as keyof typeof EMOTION_ANIMATIONS]
-        ? { meta: { animation: EMOTION_ANIMATIONS[emotion as keyof typeof EMOTION_ANIMATIONS] } }
+        ? {
+            meta: { animation: EMOTION_ANIMATIONS[emotion as keyof typeof EMOTION_ANIMATIONS] },
+          }
         : {}),
     })),
     ...record.animations.map(animation => ({
       key: animation.name,
       kind: ModelCapabilityKind.MOTION,
       label: animation.name,
-      ...(animation.durationMs !== undefined ? { meta: { durationMs: animation.durationMs } } : {}),
+      ...(animation.durationMs !== undefined
+        ? {
+            meta: { durationMs: animation.durationMs },
+          }
+        : {}),
     })),
     ...record.skins.map(skin => ({
       key: skin,
@@ -240,7 +254,9 @@ const provider: ModelProvider = {
     if (!store)
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
     const record = await readModelRecord(store, modelId)
-    return ok(record ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name })) : [])
+    return ok(record
+      ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name }))
+      : [])
   },
 
   async saveProfile(modelId, profileId, options: ModelProfileSaveOptions) {
@@ -310,7 +326,7 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
       answer = await target.sink.handle(envelope)
     }
     catch (error) {
-      return fail(ContractFailureCode.INTERNAL, `Spine mount \`${target.mountId}\` threw while handling a cue: ${error instanceof Error ? error.message : String(error)}`)
+      return fail(ContractFailureCode.INTERNAL, `Spine mount \`${target.mountId}\` threw while handling a cue: ${errorMessageFrom(error) ?? (String(error))}`)
     }
     if (!answer.ok) {
       lastError = answer.error
@@ -329,7 +345,9 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
   return ok({
     nonce: envelope.nonce,
     modelDriverId: SPINE_DRIVER_ID,
-    ...(targets.length === 1 ? { mountId: targets[0].mountId } : {}),
+    ...(targets.length === 1
+      ? { mountId: targets[0].mountId }
+      : {}),
     results: merged,
     handled: merged.every(outcome => outcome.status === 'resolved'),
   })
@@ -356,11 +374,25 @@ async function queryMount(selection: MountSelection, query: MountQuery): Promise
   return spineSession.allMounts()
     .filter(mount => matches(mount, selection))
     .map((mount) => {
-      if (query.kind === 'readiness')
-        return { kind: 'readiness' as const, mountId: mount.mountId, readiness: mount.readiness() }
-      if (query.kind === 'occupiesPoint')
-        return { kind: 'occupiesPoint' as const, mountId: mount.mountId, occupies: mount.occupiesPoint(query.point) }
-      return { kind: 'hitTest' as const, mountId: mount.mountId, area: mount.hitTest(query.point) }
+      if (query.kind === 'readiness') {
+        return {
+          kind: 'readiness' as const,
+          mountId: mount.mountId,
+          readiness: mount.readiness(),
+        }
+      }
+      if (query.kind === 'occupiesPoint') {
+        return {
+          kind: 'occupiesPoint' as const,
+          mountId: mount.mountId,
+          occupies: mount.occupiesPoint(query.point),
+        }
+      }
+      return {
+        kind: 'hitTest' as const,
+        mountId: mount.mountId,
+        area: mount.hitTest(query.point),
+      }
     })
 }
 
@@ -414,11 +446,19 @@ async function handleCall(call: SpineManagerCall, reply: (message: SpineProvider
       case 'list-models': {
         const store = storage()
         if (!store) {
-          reply({ type: 'error', id: call.id, error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE } })
+          reply({
+            type: 'error',
+            id: call.id,
+            error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE },
+          })
           return
         }
         const records = await listModelRecords(store)
-        reply({ type: 'result', id: call.id, value: rowsFor(records) })
+        reply({
+          type: 'result',
+          id: call.id,
+          value: rowsFor(records),
+        })
         return
       }
 
@@ -429,7 +469,9 @@ async function handleCall(call: SpineManagerCall, reply: (message: SpineProvider
         reply({
           type: 'result',
           id: call.id,
-          value: answer.ok ? answer.value : { failure: answer.error },
+          value: answer.ok
+            ? answer.value
+            : { failure: answer.error },
         })
         return
       }
@@ -457,7 +499,7 @@ async function handleCall(call: SpineManagerCall, reply: (message: SpineProvider
       id: call.id,
       error: {
         code: ContractFailureCode.INTERNAL,
-        message: `The Spine driver failed to answer \`${call.method}\`: ${error instanceof Error ? error.message : String(error)}`,
+        message: `The Spine driver failed to answer \`${call.method}\`: ${errorMessageFrom(error) ?? (String(error))}`,
       },
     })
   }
@@ -490,7 +532,10 @@ function createRuntime(): ModelDriverRuntime {
         if (record.spineVersion !== undefined && !['4.0', '4.1', '4.2'].includes(record.spineVersion))
           warnings.push(`Model \`${record.name}\` reports Spine ${record.spineVersion}; no runtime for it ships in this driver`)
       }
-      return { ok: true, value: { warnings } }
+      return {
+        ok: true,
+        value: { warnings },
+      }
     },
 
     async deactivate() {

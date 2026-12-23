@@ -55,7 +55,15 @@ describe('arcade knowledge store', () => {
       gameId: 'qbasic_nibbles',
       version: 1,
       code: 'function evaluateGameState() { return "up"; }',
-      inputSpec: { keys: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], intervalMs: 60 },
+      inputSpec: {
+        keys: [
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight',
+        ],
+        intervalMs: 60,
+      },
     },
   }
 

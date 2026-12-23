@@ -41,8 +41,12 @@ function navigateToLink(link: string) {
 }
 
 function isLinkActive(link: string) {
-  const normalizedLink = link.endsWith('/') ? link : `${link}/`
-  const normalizedCurrent = currentPath.value.endsWith('/') ? currentPath.value : `${currentPath.value}/`
+  const normalizedLink = link.endsWith('/')
+    ? link
+    : `${link}/`
+  const normalizedCurrent = currentPath.value.endsWith('/')
+    ? currentPath.value
+    : `${currentPath.value}/`
   return normalizedCurrent === normalizedLink
 }
 

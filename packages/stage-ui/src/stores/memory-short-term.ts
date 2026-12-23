@@ -6,6 +6,7 @@ import type { ChatSessionsIndex } from '../types/chat-session'
 import type { ShortTermMemoryBlock } from '../types/short-term-memory'
 import type { AiriCard } from './modules/airi-card'
 
+import { errorMessageFrom } from '@moeru/std'
 import { estimateTokens } from '@proj-airi/stage-shared'
 import { useBroadcastChannel } from '@vueuse/core'
 import { nanoid } from 'nanoid'
@@ -44,13 +45,25 @@ function normalizeBlock(block: ShortTermMemoryBlock): ShortTermMemoryBlock {
     characterId: String(block.characterId),
     characterName: String(block.characterName),
     date: String(block.date),
-    source: block.source === 'automatic' ? 'automatic' : 'rebuilt',
+    source: block.source === 'automatic'
+      ? 'automatic'
+      : 'rebuilt',
     summary: String(block.summary ?? ''),
-    estimatedTokens: Number.isFinite(block.estimatedTokens) ? Number(block.estimatedTokens) : estimateTokens(String(block.summary ?? '')),
-    messageCount: Number.isFinite(block.messageCount) ? Number(block.messageCount) : 0,
-    sessionCount: Number.isFinite(block.sessionCount) ? Number(block.sessionCount) : 0,
-    createdAt: Number.isFinite(block.createdAt) ? Number(block.createdAt) : Date.now(),
-    updatedAt: Number.isFinite(block.updatedAt) ? Number(block.updatedAt) : Date.now(),
+    estimatedTokens: Number.isFinite(block.estimatedTokens)
+      ? Number(block.estimatedTokens)
+      : estimateTokens(String(block.summary ?? '')),
+    messageCount: Number.isFinite(block.messageCount)
+      ? Number(block.messageCount)
+      : 0,
+    sessionCount: Number.isFinite(block.sessionCount)
+      ? Number(block.sessionCount)
+      : 0,
+    createdAt: Number.isFinite(block.createdAt)
+      ? Number(block.createdAt)
+      : Date.now(),
+    updatedAt: Number.isFinite(block.updatedAt)
+      ? Number(block.updatedAt)
+      : Date.now(),
     universeId: block.universeId,
     sessionId: block.sessionId,
   }
@@ -107,10 +120,18 @@ function extractMessageText(message: ChatHistoryItem) {
 function buildCharacterSummaryContext(card: AiriCard) {
   const sections = [
     `Name: ${card.name}`,
-    card.nickname?.trim() ? `Nickname: ${card.nickname.trim()}` : '',
-    card.description?.trim() ? `Description: ${card.description.trim()}` : '',
-    card.systemPrompt?.trim() ? `System Prompt:\n${card.systemPrompt.trim()}` : '',
-    card.postHistoryInstructions?.trim() ? `Summary / Memory Instructions:\n${card.postHistoryInstructions.trim()}` : '',
+    card.nickname?.trim()
+      ? `Nickname: ${card.nickname.trim()}`
+      : '',
+    card.description?.trim()
+      ? `Description: ${card.description.trim()}`
+      : '',
+    card.systemPrompt?.trim()
+      ? `System Prompt:\n${card.systemPrompt.trim()}`
+      : '',
+    card.postHistoryInstructions?.trim()
+      ? `Summary / Memory Instructions:\n${card.postHistoryInstructions.trim()}`
+      : '',
   ].filter(Boolean)
 
   return sections.join('\n\n')
@@ -230,7 +251,7 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
 
   watch(stmSyncSignal, (val) => {
     if (val) {
-      console.log('[ShortTermMemory] Received short-term memory sync signal, reloading...')
+      console.info('[ShortTermMemory] Received short-term memory sync signal, reloading...')
       void load(true, true)
     }
   })
@@ -249,7 +270,7 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
       initializedForUserId.value = currentUserId
     }
     catch (loadError) {
-      error.value = loadError instanceof Error ? loadError.message : String(loadError)
+      error.value = errorMessageFrom(loadError) ?? (String(loadError))
       throw loadError
     }
     finally {
@@ -308,7 +329,9 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
           continue
 
         const card = cards.value.get(characterId)
-        const roleLabel = message.role === 'user' ? 'User' : card?.name || 'Assistant'
+        const roleLabel = message.role === 'user'
+          ? 'User'
+          : card?.name || 'Assistant'
         const date = formatLocalDayKey(message.createdAt)
         const bucket = buckets.get(date) ?? {
           date,
@@ -324,7 +347,9 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
       }
     }
 
-    return [...buckets.values()].sort((a, b) => a.date.localeCompare(b.date))
+    return [
+      ...buckets.values(),
+    ].sort((a, b) => a.date.localeCompare(b.date))
   }
 
   async function summarizeBucket(
@@ -362,8 +387,12 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
           : chatSessionStore.activeSessionId)
     const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
 
-    const resolvedUniverseId = options?.universeId !== undefined ? options.universeId : (activeSessionMeta?.universeId || 'global')
-    const resolvedSessionId = options?.sessionId !== undefined ? options.sessionId : activeSessionId
+    const resolvedUniverseId = options?.universeId !== undefined
+      ? options.universeId
+      : (activeSessionMeta?.universeId || 'global')
+    const resolvedSessionId = options?.sessionId !== undefined
+      ? options.sessionId
+      : activeSessionId
 
     const existingBlock = blocks.value.find(block => block.userId === currentUserId && block.characterId === characterId && block.date === bucket.date && (block.universeId || 'global') === resolvedUniverseId)
     const now = Date.now()
@@ -409,7 +438,9 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
     const chatSessionStore = useChatSessionStore()
     const activeSessionId = chatSessionStore.getCharacterIndex(characterId)?.activeSessionId || chatSessionStore.activeSessionId
     const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
-    const currentUniverseId = options?.universeId !== undefined ? options.universeId : (activeSessionMeta?.universeId || 'global')
+    const currentUniverseId = options?.universeId !== undefined
+      ? options.universeId
+      : (activeSessionMeta?.universeId || 'global')
 
     try {
       const currentUserId = getCurrentUserId()
@@ -452,7 +483,7 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
       return { created, updated, skipped } satisfies RebuildResult
     }
     catch (rebuildError) {
-      error.value = rebuildError instanceof Error ? rebuildError.message : String(rebuildError)
+      error.value = errorMessageFrom(rebuildError) ?? (String(rebuildError))
       throw rebuildError
     }
     finally {
@@ -485,7 +516,9 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
     const chatSessionStore = useChatSessionStore()
     const activeSessionId = chatSessionStore.getCharacterIndex(characterId)?.activeSessionId || chatSessionStore.activeSessionId
     const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
-    const currentUniverseId = options?.universeId !== undefined ? options.universeId : (activeSessionMeta?.universeId || 'global')
+    const currentUniverseId = options?.universeId !== undefined
+      ? options.universeId
+      : (activeSessionMeta?.universeId || 'global')
 
     try {
       const dayBucket = (await collectCharacterDayBuckets(characterId, currentUniverseId)).find(bucket => bucket.date === targetDate)
@@ -512,7 +545,7 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
       return true
     }
     catch (rebuildError) {
-      error.value = rebuildError instanceof Error ? rebuildError.message : String(rebuildError)
+      error.value = errorMessageFrom(rebuildError) ?? (String(rebuildError))
       throw rebuildError
     }
     finally {
@@ -527,7 +560,9 @@ export const useShortTermMemoryStore = defineStore('short-term-memory', () => {
     const chatSessionStore = useChatSessionStore()
     const activeSessionId = chatSessionStore.getCharacterIndex(characterId)?.activeSessionId || chatSessionStore.activeSessionId
     const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
-    const currentUniverseId = options?.universeId !== undefined ? options.universeId : (activeSessionMeta?.universeId || 'global')
+    const currentUniverseId = options?.universeId !== undefined
+      ? options.universeId
+      : (activeSessionMeta?.universeId || 'global')
 
     const key = `${characterId}:${currentUniverseId}`
     if (runningEnsure.has(key)) {

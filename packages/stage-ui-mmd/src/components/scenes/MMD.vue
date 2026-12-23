@@ -10,7 +10,7 @@
   * (canvasElement / captureFrame / setEmotion).
 */
 
-import type { SkinnedMesh } from 'three'
+import type { AnimationMixerEventMap, SkinnedMesh } from 'three'
 
 import type { GazeOffset, MMDAnimationManager, MorphController } from '../../composables/mmd'
 import type { ResolvedMMDModel } from '../../utils/mmd-loader'
@@ -150,7 +150,7 @@ let localBlobUrls: string[] = []
 // Idle cycle state — mirrors VRM's cycle pattern.
 let cycleAdvancePending = false
 let activePreviewMorph: string | undefined
-let activeFinishedListener: ((e: any) => void) | undefined
+let activeFinishedListener: ((e: AnimationMixerEventMap['finished']) => void) | undefined
 
 // Lip-sync owns Vue lifecycle hooks, so it must be created during setup. It
 // is fed the live audio source and applied to whichever morphs are mounted.
@@ -210,12 +210,21 @@ function resolveGazeOffset(): GazeOffset | undefined {
     return undefined
   const nx = ((props.cursorPosition.x - canvasBounding.left.value) / canvasWidth) * 2 - 1
   const ny = ((props.cursorPosition.y - canvasBounding.top.value) / canvasHeight) * 2 - 1
-  return { x: Math.max(-1, Math.min(1, nx)), y: Math.max(-1, Math.min(1, ny)) }
+  return {
+    x: Math.max(-1, Math.min(1, nx)),
+    y: Math.max(-1, Math.min(1, ny)),
+  }
 }
 
-const computedScale = computed(() => props.scale !== undefined ? props.scale : scale.value)
-const computedPositionX = computed(() => props.positionX !== undefined ? props.positionX / 100 : position.value.x)
-const computedPositionY = computed(() => props.positionY !== undefined ? props.positionY / 100 : position.value.y)
+const computedScale = computed(() => props.scale !== undefined
+  ? props.scale
+  : scale.value)
+const computedPositionX = computed(() => props.positionX !== undefined
+  ? props.positionX / 100
+  : position.value.x)
+const computedPositionY = computed(() => props.positionY !== undefined
+  ? props.positionY / 100
+  : position.value.y)
 const isOrbitControlsEnabled = computed(() => props.enableOrbitControls || props.interactionMode === 'orbit')
 
 function applyTransform() {
@@ -242,7 +251,7 @@ function handleWheel(event: WheelEvent) {
 }
 
 function handlePointerDown(event: PointerEvent) {
-  console.log('[MMD] handlePointerDown, mode:', props.interactionMode, 'draggable:', props.draggable)
+  console.info('[MMD] handlePointerDown, mode:', props.interactionMode, 'draggable:', props.draggable)
   if (!props.draggable && props.interactionMode !== 'drag' && props.interactionMode !== 'positioning')
     return
 
@@ -263,7 +272,7 @@ function handlePointerMove(event: PointerEvent) {
   if (!isDragging.value)
     return
 
-  console.log('[MMD] handlePointerMove dragging')
+  console.info('[MMD] handlePointerMove dragging')
   const SENSITIVITY = 2.0
   const deltaX = (event.clientX - dragStartX) * SENSITIVITY
   const deltaY = (event.clientY - dragStartY) * SENSITIVITY
@@ -275,7 +284,7 @@ function handlePointerMove(event: PointerEvent) {
 }
 
 function handlePointerUp(event: PointerEvent) {
-  console.log('[MMD] handlePointerUp')
+  console.info('[MMD] handlePointerUp')
   if (!isDragging.value)
     return
 
@@ -292,7 +301,9 @@ function handlePointerUp(event: PointerEvent) {
  * Strip the alpha channel so light colors actually apply.
  */
 function normalizeHex(hex: string): string {
-  return /^#[0-9a-f]{8}$/i.test(hex) ? hex.slice(0, 7) : hex
+  return /^#[0-9a-f]{8}$/i.test(hex)
+    ? hex.slice(0, 7)
+    : hex
 }
 
 /** Sets the albedo self-glow on every material (live, from the settings store). */
@@ -300,7 +311,9 @@ function applyMaterialGlow(value: number) {
   modelGroup?.traverse((object) => {
     if (!(object instanceof Mesh))
       return
-    const materials = Array.isArray(object.material) ? object.material : [object.material]
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material]
     for (const material of materials) {
       const mat = material as { emissiveIntensity?: number }
       if (typeof mat.emissiveIntensity === 'number')
@@ -316,7 +329,9 @@ function collectMaterials(): { name: string, label: string, index: number }[] {
   modelGroup?.traverse((object) => {
     if (!(object instanceof Mesh))
       return
-    const materials = Array.isArray(object.material) ? object.material : [object.material]
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material]
     for (const material of materials) {
       descriptors.push({ name: material.name, label: material.name || `Material ${index}`, index })
       index++
@@ -335,7 +350,9 @@ function applyMaterialOpacity() {
   modelGroup?.traverse((object) => {
     if (!(object instanceof Mesh))
       return
-    const materials = Array.isArray(object.material) ? object.material : [object.material]
+    const materials = Array.isArray(object.material)
+      ? object.material
+      : [object.material]
     for (const material of materials) {
       const cached = material.userData.__origTransparent
       const origTransparent = typeof cached === 'boolean'
@@ -351,7 +368,12 @@ function applyMaterialOpacity() {
 
 function setupScene() {
   const canvas = canvasRef.value!
-  renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true })
+  renderer = new WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    preserveDrawingBuffer: true,
+  })
   renderer.outputColorSpace = SRGBColorSpace
   // MMD toon materials are not PBR/HDR; filmic tone mapping desaturates and
   // washes them out, so render their colors directly.
@@ -556,7 +578,7 @@ function applyIdleCycle(): void {
 
     // Register our own finished listener to advance the cycle.
     if (!cycleAdvancePending) {
-      const onFinished = (e: { action: { getClip: () => { name: string } } }) => {
+      const onFinished = (e: AnimationMixerEventMap['finished']) => {
         if (e.action.getClip().name !== nextName)
           return
         mixer!.removeEventListener('finished', onFinished)
@@ -674,7 +696,9 @@ async function loadModel(src: string) {
     const byBasename = new Map<string, string>()
     for (const [path, url] of resolvedTextureMap.entries()) {
       const slash = path.lastIndexOf('/')
-      const base = slash === -1 ? path : path.slice(slash + 1)
+      const base = slash === -1
+        ? path
+        : path.slice(slash + 1)
       byBasename.set(base, url)
     }
 
@@ -694,7 +718,9 @@ async function loadModel(src: string) {
       }
 
       const slash = normalizedPath.lastIndexOf('/')
-      const base = slash === -1 ? normalizedPath : normalizedPath.slice(slash + 1)
+      const base = slash === -1
+        ? normalizedPath
+        : normalizedPath.slice(slash + 1)
       const matched = byBasename.get(base)
       if (matched)
         return matched
@@ -752,7 +778,9 @@ async function loadModel(src: string) {
 
 /** Plays the gesture motion mapped to an emotion, if the model has one. */
 function setEmotion(emotion: string, intensity = 1) {
-  const value = EMOTION_VALUES.includes(emotion as Emotion) ? emotion as Emotion : Emotion.Neutral
+  const value = EMOTION_VALUES.includes(emotion as Emotion)
+    ? emotion as Emotion
+    : Emotion.Neutral
   emote?.setEmotion(value, intensity)
 
   const actionName = emotionActionMap.value[value]
@@ -805,7 +833,12 @@ watch(isOrbitControlsEnabled, (enabled) => {
 })
 
 // View transform sliders.
-watch([computedScale, rotationY, computedPositionX, computedPositionY], () => applyTransform())
+watch([
+  computedScale,
+  rotationY,
+  computedPositionX,
+  computedPositionY,
+], () => applyTransform())
 
 // Solver/physics toggles.
 watch(physicsEnabled, v => animation?.setPhysicsEnabled(v))
@@ -860,7 +893,9 @@ watch([directionalColor, directionalIntensity], () => {
 function updateMMDDirLightOrbit(newRotation: { x: number, y: number, z: number }) {
   const targetPoint = {
     x: modelOrigin.value?.x || 0,
-    y: (modelOrigin.value?.y || 0) + (modelSize.value?.y ? modelSize.value.y * 0.6 : 1.0),
+    y: (modelOrigin.value?.y || 0) + (modelSize.value?.y
+      ? modelSize.value.y * 0.6
+      : 1.0),
     z: modelOrigin.value?.z || 0,
   }
 

@@ -10,7 +10,11 @@ function memoryStorage(seed: Record<string, unknown> = {}): ProviderStorage & { 
   return {
     written,
     async get<T>(key: string) { return written.get(key) as T | undefined },
-    async keys() { return [...written.keys()] },
+    async keys() {
+      return [
+        ...written.keys(),
+      ]
+    },
     async remove(key: string) { written.delete(key) },
     async set<T>(key: string, value: T) { written.set(key, value) },
   }
@@ -18,12 +22,33 @@ function memoryStorage(seed: Record<string, unknown> = {}): ProviderStorage & { 
 
 const declaration: ProviderSettingsDeclaration = {
   fields: [
-    { id: 'baseUrl', label: 'Base URL', kind: 'string', required: true, pattern: '^https://' },
-    { id: 'apiKey', label: 'API key', kind: 'string', required: true, secret: true },
-    { id: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 2, default: 1 },
+    {
+      id: 'baseUrl',
+      label: 'Base URL',
+      kind: 'string',
+      required: true,
+      pattern: '^https://',
+    },
+    {
+      id: 'apiKey',
+      label: 'API key',
+      kind: 'string',
+      required: true,
+      secret: true,
+    },
+    {
+      id: 'temperature',
+      label: 'Temperature',
+      kind: 'number',
+      min: 0,
+      max: 2,
+      default: 1,
+    },
   ],
   validate: values => values.apiKey === 'expired'
-    ? [{ code: 'AUTH', field: 'apiKey', message: 'the key is no longer accepted' }]
+    ? [
+        { code: 'AUTH', field: 'apiKey', message: 'the key is no longer accepted' },
+      ]
     : [],
 }
 
@@ -38,7 +63,10 @@ describe('provider profile store', () => {
       temperature: '0.4',
     }, { displayName: 'Personal' })
 
-    expect(saved).toEqual({ ok: true, value: { id: 'profile_one', displayName: 'Personal' } })
+    expect(saved).toEqual({
+      ok: true,
+      value: { id: 'profile_one', displayName: 'Personal' },
+    })
     // The record keeps the display name beside the values; the values are the schema's.
     expect(storage.written.get('profile.profile_one')).toEqual({
       displayName: 'Personal',
@@ -53,7 +81,9 @@ describe('provider profile store', () => {
     const saved = await store.saveProfile('profile_bad', { baseUrl: 'http://insecure' })
 
     expect(saved.ok).toBe(false)
-    const issues = saved.ok === false ? saved.error.details?.issues : undefined
+    const issues = saved.ok === false
+      ? saved.error.details?.issues
+      : undefined
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ field: 'baseUrl', code: 'INVALID_PATTERN' }),
       expect.objectContaining({ field: 'apiKey', code: 'REQUIRED' }),
@@ -79,7 +109,10 @@ describe('provider profile store', () => {
     await store.saveProfile('profile_one', { baseUrl: 'https://a.example', apiKey: 'sk-live' })
 
     const read = await store.readProfile('profile_one')
-    expect(read).toEqual({ ok: true, value: { baseUrl: 'https://a.example', temperature: 1 } })
+    expect(read).toEqual({
+      ok: true,
+      value: { baseUrl: 'https://a.example', temperature: 1 },
+    })
 
     // A form cannot echo a value it was never given, so an empty secret means unchanged.
     await store.saveProfile('profile_one', { baseUrl: 'https://a.example', apiKey: '', temperature: 0.2 })
@@ -89,14 +122,19 @@ describe('provider profile store', () => {
   })
 
   it('lists what it wrote, naming the provider\'s own keys only', async () => {
-    const storage = memoryStorage({ unrelated: { values: {} } })
+    const storage = memoryStorage({
+      unrelated: { values: {} },
+    })
     const store = createProfileStore(storage, declaration)
     await store.saveProfile('profile_one', { baseUrl: 'https://a.example', apiKey: 'k' })
     await store.saveProfile('profile_two', { baseUrl: 'https://b.example', apiKey: 'k' }, { displayName: 'Work' })
 
     expect(await store.listProfiles()).toEqual({
       ok: true,
-      value: [{ id: 'profile_one' }, { id: 'profile_two', displayName: 'Work' }],
+      value: [
+        { id: 'profile_one' },
+        { id: 'profile_two', displayName: 'Work' },
+      ],
     })
   })
 
@@ -116,7 +154,12 @@ describe('provider profile store', () => {
     await store.saveProfile('profile_two', { baseUrl: 'https://b.example', apiKey: 'k' })
 
     expect(await store.removeProfile('profile_one')).toEqual({ ok: true, value: undefined })
-    expect(await store.listProfiles()).toEqual({ ok: true, value: [{ id: 'profile_two', displayName: undefined }] })
+    expect(await store.listProfiles()).toEqual({
+      ok: true,
+      value: [
+        { id: 'profile_two', displayName: undefined },
+      ],
+    })
   })
 
   it('keeps two providers apart when each gets its own storage', async () => {

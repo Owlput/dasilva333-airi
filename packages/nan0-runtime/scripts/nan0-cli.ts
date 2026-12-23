@@ -129,7 +129,7 @@ function createOpenCodeReasoningClient(options: {
         throw new Error(`OpenCode API error (${res.status}): ${errorText}`)
       }
 
-      const data = await res.json() as any
+      const data = await res.json() as unknown
       const choice = data.choices?.[0]
       const text = choice?.message?.content || ''
       if (process.env.DEBUG_THOUGHT) {
@@ -151,16 +151,16 @@ function createTypeSafeSystemOneProvider(options: {
   const endpoint = options.baseUrl || 'https://api.typesafe.ai/v1/systemone'
   const defaultModel = options.model || 'jev-latest'
 
-  return async (state: string | object, questions: Record<string, any>, model = defaultModel) => {
+  return async (state: string | object, questions: Record<string, unknown>, model = defaultModel) => {
     let statePayload: string
     if (typeof state === 'string') {
       statePayload = state
     }
-    else if (state && typeof state === 'object' && typeof (state as any).toPromptString === 'function') {
-      statePayload = (state as any).toPromptString()
+    else if (state && typeof state === 'object' && typeof (state as unknown).toPromptString === 'function') {
+      statePayload = (state as unknown).toPromptString()
     }
     else if (state && typeof state === 'object' && 'target_turn' in state) {
-      statePayload = formatSystemOnePromptState(state as any)
+      statePayload = formatSystemOnePromptState(state as unknown)
     }
     else {
       statePayload = JSON.stringify(state)
@@ -185,12 +185,12 @@ function createTypeSafeSystemOneProvider(options: {
       throw new Error(`[TypeSafe AI] API error ${res.status}: ${errText}`)
     }
 
-    const data = await res.json() as any
+    const data = await res.json() as unknown
     const latencyMs = Math.round(performance.now() - t0)
 
     const normalizedAnswers: Record<string, { choice: string, confidence?: number, probabilities?: Record<string, number> }> = {}
     for (const [k, ans] of Object.entries(data.answers || {})) {
-      const answerObj = ans as any
+      const answerObj = ans as unknown
       normalizedAnswers[k] = {
         choice: answerObj.choice || '',
         confidence: answerObj.confidence,
@@ -363,7 +363,7 @@ export async function executeHarnessTurn(
         timestamp: Date.now(),
       })
     }
-    catch (err: any) {
+    catch (err: unknown) {
       outwardSpeech = `[Outward generation error: ${err.message}]`
       await kernel.failTurn({
         turnId: prepared.turnId,
@@ -853,7 +853,7 @@ Options:
           durationMs: res.durationMs,
         })
       }
-      catch (err: any) {
+      catch (err: unknown) {
         console.error(`${c.red}Error executing turn: ${err.message}${c.reset}`)
       }
 

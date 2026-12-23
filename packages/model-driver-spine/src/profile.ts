@@ -47,16 +47,23 @@ export interface SpineProfileBody {
 }
 
 function numberOrUndefined(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined
 }
 
 const PERCENT_RE = /^-?\d+(?:\.\d+)?%$/
 
 function offsetOrUndefined(value: unknown): number | string | undefined {
-  if (typeof value === 'string')
-    return PERCENT_RE.test(value.trim()) ? value.trim() : undefined
+  if (typeof value === 'string') {
+    return PERCENT_RE.test(value.trim())
+      ? value.trim()
+      : undefined
+  }
   const parsed = numberOrUndefined(value)
-  return parsed === undefined ? undefined : Math.min(20_000, Math.max(-20_000, parsed))
+  return parsed === undefined
+    ? undefined
+    : Math.min(20_000, Math.max(-20_000, parsed))
 }
 
 /**
@@ -95,7 +102,9 @@ export function normalizeProfileBody(body: unknown): SpineProfileBody {
   if (Array.isArray(raw.idleAnimations)) {
     const names = raw.idleAnimations
       .filter((name): name is string => typeof name === 'string' && name.length > 0)
-      .map(name => name.startsWith('spine:') ? name.slice('spine:'.length) : name)
+      .map(name => name.startsWith('spine:')
+        ? name.slice('spine:'.length)
+        : name)
       .filter(name => name.length > 0)
     if (names.length > 0)
       normalized.idleAnimations = names

@@ -103,8 +103,8 @@ export interface PacingPlaybackMeta {
 
 export interface Clock {
   now: () => number
-  setTimeout: (fn: () => void, delayMs: number) => any
-  clearTimeout: (timerId: any) => void
+  setTimeout: (fn: () => void, delayMs: number) => unknown
+  clearTimeout: (timerId: unknown) => void
 }
 
 export interface PacingPolicyConfig {

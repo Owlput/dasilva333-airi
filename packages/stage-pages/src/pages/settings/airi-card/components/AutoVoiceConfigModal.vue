@@ -78,7 +78,7 @@ const selectedProvider = ref<string>('')
 const currentVoicePresets = computed(() => declaredVoices(selectedProvider.value))
 
 const countdown = ref(15)
-const countdownTimer = ref<any>(null)
+const countdownTimer = ref<unknown>(null)
 const isTimerPaused = ref(false)
 
 function startCountdown() {
@@ -263,13 +263,15 @@ async function runAutoConfiguration() {
 
             const voiceCriteria: Record<string, string> = {}
             for (const v of candidateVoices) {
-              voiceCriteria[v.id] = `${v.name}: ${v.gender || ''}${v.accent ? ` (${v.accent})` : ''}. ${v.description || ''}`.trim()
+              voiceCriteria[v.id] = `${v.name}: ${v.gender || ''}${v.accent
+                ? ` (${v.accent})`
+                : ''}. ${v.description || ''}`.trim()
             }
 
             const modelId = props.boundModels[c.id]
             const motions = getAvailableModelMotions(modelId)
 
-            const questions: Record<string, any> = {
+            const questions: Record<string, unknown> = {
               best_voice_id: {
                 type: 'choice',
                 instructions: `Which voice ID best captures the acoustic profile and character traits of ${c.name}?`,
@@ -329,11 +331,19 @@ Description/Traits: ${c.tags}`
             const res = await systemOneStore.execute(statePayload, questions)
             const matchedVoiceId = res.answers?.best_voice_id?.choice || candidateVoices[0]?.id || currentVoicePresets.value[0]?.id || ''
             const rawPitch = res.answers?.pitch_modifier?.choice
-            const matchedPitch = rawPitch ? Number.parseFloat(rawPitch) : 1.0
+            const matchedPitch = rawPitch
+              ? Number.parseFloat(rawPitch)
+              : 1.0
             const rawRate = res.answers?.speed_rate?.choice
-            const matchedRate = rawRate ? Number.parseFloat(rawRate) : 1.0
+            const matchedRate = rawRate
+              ? Number.parseFloat(rawRate)
+              : 1.0
             const chosenMotion = res.answers?.idle_motion?.choice
-            const idleAnimations = chosenMotion ? [chosenMotion] : (motions.length > 0 ? [motions[0]] : [])
+            const idleAnimations = chosenMotion
+              ? [chosenMotion]
+              : (motions.length > 0
+                  ? [motions[0]]
+                  : [])
             const confidence = res.answers?.best_voice_id?.confidence
             const sentinelMetadata = providersStore.getProviderMetadata(systemOneStore.activeProvider)
             const provName = sentinelMetadata?.localizedName || sentinelMetadata?.name || systemOneStore.activeProvider
@@ -342,10 +352,16 @@ Description/Traits: ${c.tags}`
               characterId: c.id,
               name: c.name,
               voiceId: matchedVoiceId,
-              rate: Number.isNaN(matchedRate) ? 1.0 : matchedRate,
-              pitch: Number.isNaN(matchedPitch) ? 1.0 : matchedPitch,
+              rate: Number.isNaN(matchedRate)
+                ? 1.0
+                : matchedRate,
+              pitch: Number.isNaN(matchedPitch)
+                ? 1.0
+                : matchedPitch,
               idleAnimations,
-              reasoning: `Matched via System 1 (${provName})${confidence ? ` (${Math.round(confidence * 100)}% conf)` : ''}.`,
+              reasoning: `Matched via System 1 (${provName})${confidence
+                ? ` (${Math.round(confidence * 100)}% conf)`
+                : ''}.`,
             }
           }),
         )
@@ -408,14 +424,14 @@ Return ONLY a raw JSON array matching this schema (no markdown formatting, no wr
 
     const userMsg = `AVAILABLE VOICES FOR PROVIDER:\n${voicesList}\n\nCHARACTERS & AVAILABLE IDLE MOTIONS:\n${characterMotionsText}\n\nCHARACTERS PROFILE INFO:\n${castList}`
 
-    const response = await llmStore.generate(activeModel, providerInstance as any, [
+    const response = await llmStore.generate(activeModel, providerInstance as unknown, [
       { role: 'system', content: systemMsg },
       { role: 'user', content: userMsg },
     ])
 
     const rawText = (response.text || '').trim()
     let cleanJson = rawText
-    const match = rawText.match(/```(?:json)?\s*([\s\S]*?)\s*```/)
+    const match = rawText.match(/```(?:json)?([\s\S]*?)```/)
     if (match) {
       cleanJson = match[1].trim()
     }
@@ -425,25 +441,33 @@ Return ONLY a raw JSON array matching this schema (no markdown formatting, no wr
       throw new TypeError('LLM did not return a valid array.')
     }
 
-    recommendations.value = parsed.map((item: any) => {
+    recommendations.value = parsed.map((item: unknown) => {
       let char = props.selectedCharacters.find(c => c.id === item.characterId)
       if (!char && item.name) {
         char = props.selectedCharacters.find(c => c.name.toLowerCase() === item.name.toLowerCase())
       }
       return {
         characterId: char ? char.id : item.characterId,
-        name: char ? char.name : (item.name || 'Unknown'),
+        name: char
+          ? char.name
+          : (item.name || 'Unknown'),
         voiceId: item.voiceId || currentVoicePresets.value[0]?.id || '',
-        rate: typeof item.rate === 'number' ? item.rate : 1.0,
-        pitch: typeof item.pitch === 'number' ? item.pitch : 1.0,
-        idleAnimations: Array.isArray(item.idleAnimations) ? item.idleAnimations : [],
+        rate: typeof item.rate === 'number'
+          ? item.rate
+          : 1.0,
+        pitch: typeof item.pitch === 'number'
+          ? item.pitch
+          : 1.0,
+        idleAnimations: Array.isArray(item.idleAnimations)
+          ? item.idleAnimations
+          : [],
         reasoning: item.reasoning || 'Automatically matched via LLM.',
       }
     })
 
     state.value = 'results'
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[AutoVoiceConfigModal] Recommendation failed:', err)
     errorMessage.value = err.message || 'Unknown error occurred during analysis.'
     state.value = 'error'
@@ -492,7 +516,7 @@ async function playPreview(rec: Recommendation) {
       },
       ust: {
         enabled: true,
-        mode: 'flatten' as any,
+        mode: 'flatten' as unknown,
         customStripChars: '*_[]()<>"\'',
         stripEmojis: true,
         tildeReplacement: '',
@@ -503,21 +527,23 @@ async function playPreview(rec: Recommendation) {
       },
     }
 
-    console.log('[AutoVoiceConfigModal] Saving temporary preview voice profile:', tempProfile)
+    console.info('[AutoVoiceConfigModal] Saving temporary preview voice profile:', tempProfile)
 
     // Trigger array replacement to ensure LocalStorage/Vue reactivity runs
-    const currentProfiles = [...(speechStore.savedVoiceProfiles || [])]
+    const currentProfiles = [
+      ...(speechStore.savedVoiceProfiles || []),
+    ]
     const profileIdx = currentProfiles.findIndex(p => p.id === tempProfileId)
     if (profileIdx !== -1) {
-      currentProfiles[profileIdx] = tempProfile as any
+      currentProfiles[profileIdx] = tempProfile as unknown
     }
     else {
-      currentProfiles.push(tempProfile as any)
+      currentProfiles.push(tempProfile as unknown)
     }
     speechStore.savedVoiceProfiles = currentProfiles
 
     const audioData = await speechStore.speech(
-      provider as any,
+      provider as unknown,
       'virtual',
       testText,
       tempProfileId,
@@ -536,7 +562,7 @@ async function playPreview(rec: Recommendation) {
     activeAudio = audio
     audio.play()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err.message || 'Failed to play voice preview.')
     activePlayingId.value = null
   }
@@ -550,7 +576,9 @@ function handleApply() {
   }
   const baseModel = providerDefaultModel(baseProvider)
 
-  const currentProfiles = [...(speechStore.savedVoiceProfiles || [])]
+  const currentProfiles = [
+    ...(speechStore.savedVoiceProfiles || []),
+  ]
 
   recommendations.value.forEach((rec) => {
     const profileId = `voice_profile_${rec.name.trim()}_auto`
@@ -573,7 +601,7 @@ function handleApply() {
       },
       ust: {
         enabled: true,
-        mode: 'flatten' as any,
+        mode: 'flatten' as unknown,
         customStripChars: '*_[]()<>"\'',
         stripEmojis: true,
         tildeReplacement: '',
@@ -584,14 +612,14 @@ function handleApply() {
       },
     }
 
-    console.log(`[AutoVoiceConfigModal] Saving final configured voice profile for ${rec.name}:`, newProfile)
+    console.info(`[AutoVoiceConfigModal] Saving final configured voice profile for ${rec.name}:`, newProfile)
 
     const profileIdx = currentProfiles.findIndex(p => p.id === profileId)
     if (profileIdx !== -1) {
-      currentProfiles[profileIdx] = newProfile as any
+      currentProfiles[profileIdx] = newProfile as unknown
     }
     else {
-      currentProfiles.push(newProfile as any)
+      currentProfiles.push(newProfile as unknown)
     }
 
     payload[rec.characterId] = {

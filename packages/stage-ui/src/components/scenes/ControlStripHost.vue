@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { Live2DLipSync, Live2DLipSyncOptions } from '@proj-airi/model-driver-lipsync'
 import type { Profile } from '@proj-airi/model-driver-lipsync/shared/wlipsync'
-import type { TtsRequest } from '@proj-airi/pipelines-audio'
+import type { PlaybackItem, TtsRequest } from '@proj-airi/pipelines-audio'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { UnElevenLabsOptions } from 'unspeech'
 
 import type { EmotionPayload } from '../../constants/emotions'
+import type { HackSceneNode } from '../../stores/vhack'
+import type { ChatStreamEvent } from '../../types/chat'
+import type { PacingPlaybackMeta } from '../../types/pacing'
 
 import { useElectronWindowResizeStateEvent } from '@proj-airi/electron-vueuse'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
@@ -53,6 +56,19 @@ import { useVHackStore } from '../../stores/vhack'
 import { logMemoryProbe } from '../../utils/memory-sentinel'
 import { StageWidgetsContainer } from '../widgets'
 
+/** Debug hooks and Electron bridge fields the host attaches to `window` at runtime. */
+interface StageDebugWindow extends Window {
+  testEmotion?: (emotion: string) => void
+  testMotion?: (motion: string) => void
+  listExpressions?: () => unknown[]
+  setRawExpression?: (name: string, value: number) => void
+  setPersistentExpression?: (name: string, value: number) => void
+  stopAnimations?: () => void
+  testMarker?: (content: string) => void
+  simulateAssistant?: (content: string) => void
+  simulateStreamingAssistant?: (content: string, delayMs?: number) => Promise<void>
+}
+
 withDefaults(defineProps<{
   paused?: boolean
   focusAt: { x: number, y: number }
@@ -66,6 +82,19 @@ const emits = defineEmits<{
   (e: 'scaleChange', value: number): void
   (e: 'offsetChange', value: { x: number, y: number }): void
 }>()
+
+function getStageWindow(): StageDebugWindow | undefined {
+  return typeof window === 'undefined' ? undefined : window as StageDebugWindow
+}
+
+type PacedPlaybackItem = PlaybackItem<AudioBuffer> & { meta?: PacingPlaybackMeta }
+
+/** One server-sent event from the streaming TTS endpoint. */
+interface SpeechSseEvent {
+  type?: string
+  error?: unknown
+  audio?: string
+}
 
 const state = defineModel<'pending' | 'loading' | 'mounted'>('state', { default: 'pending' })
 
@@ -106,7 +135,7 @@ const { post: postCaption } = useBroadcastChannel<CaptionChannelEvent, CaptionCh
 
 // NOTICE: Secondary broadcast channel to listen for turn-resets (user messages)
 // This is a hardware-level fix because the 'airi-caption-overlay' empty string reset was failing.
-const { data: sessionUpdate } = useBroadcastChannel<any, any>({ name: 'airi-chat-stream' })
+const { data: sessionUpdate } = useBroadcastChannel<ChatStreamEvent, ChatStreamEvent>({ name: 'airi-chat-stream' })
 
 const actorColors = new Map<string, string>()
 const parserActorId = ref<string>('default')
@@ -121,7 +150,7 @@ function getActorColor(id: string): string {
       return assets[id].textColor
     }
   }
-  catch (e) {
+  catch {
     // Pinia not initialized
   }
 
@@ -202,14 +231,16 @@ const artistryAutonomousStore = useAutonomousArtistryStore()
 
 const resizeStateEventName = useElectronWindowResizeStateEvent()
 const isWindowResizing = ref(false)
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as any).electron)
+const isElectron = computed(() => !!getStageWindow()?.electron)
 function handleResizeStateChange(event: Event) {
   const customEvent = event as CustomEvent<{ active?: boolean }>
   isWindowResizing.value = !!customEvent.detail?.active
 }
 
-useEventListener(typeof window !== 'undefined' ? window : null, 'vrm-node-visibility-toggle', (e: Event) => {
-  const customEvent = e as CustomEvent<{ uuid: string, node: any }>
+useEventListener(typeof window !== 'undefined'
+  ? window
+  : null, 'vrm-node-visibility-toggle', (e: Event) => {
+  const customEvent = e as CustomEvent<{ uuid: string, node: HackSceneNode }>
   vhackStore.toggleNodeVisibility(customEvent.detail.uuid, customEvent.detail.node)
 })
 
@@ -241,10 +272,14 @@ const emotionsQueue = createQueue<EmotionPayload>({
 
       // A bound character's expression is the driver's to perform (P3-D19): the token travels verbatim, the driver
       // projects it against its own catalogue, and an unperformable one is refused there as `unknown-key`.
-      const binding = activeCard.value ? readCardBinding(activeCard.value).binding : undefined
+      const binding = activeCard.value
+        ? readCardBinding(activeCard.value).binding
+        : undefined
       const cueAdapter = driverAdapter.value
       if (binding && cueAdapter) {
-        const actKind = ctx.data.kind === 'motion' ? 'motion' : 'emotion'
+        const actKind = ctx.data.kind === 'motion'
+          ? 'motion'
+          : 'emotion'
         // The token carries the pair the acting prompt documents (`<|ACT:emotion="happy",intensity="0.8",duration="3"|>`),
         // and the driver holds the expression at that intensity for that many seconds. Both are dropped when the payload
         // named neither, which is what lets the driver's own default hold apply.
@@ -258,7 +293,9 @@ const emotionsQueue = createQueue<EmotionPayload>({
           : `<|ACT:${actKind}="${emotionName}"|>`
 
         void cueAdapter.cues.send({
-          cues: [{ kind: CueKind.ACT, actToken }],
+          cues: [
+            { kind: CueKind.ACT, actToken },
+          ],
           source: CueSource.HOST,
           // A new expression replaces the one before it: an ACT token is a direction, not an additive layer.
           override: true,
@@ -268,13 +305,11 @@ const emotionsQueue = createQueue<EmotionPayload>({
             purpose: RendererMountPurpose.STAGE,
           },
         })
-        return
       }
 
-      // NOTICE (redesign v24): everything below this point used to dispatch into the legacy renderer stores
-      // (VRM/Live2D/Spine/MMD) for no-binding cards on non-driver windows. Those renderers are detached and
-      // nothing consumes the writes any more, so an unbound cue simply has no performer: the driver branch
-      // above is the only route. (The `if (driverHost) return` gate this block sat behind is gone with it.)
+      // NOTICE (redesign v24): the block below used to write to legacy renderer stores
+      // for unbound cards. Those renderers are detached, so unbound cues now have no
+      // performer; the driver branch above is the only route.
     },
   ],
 })
@@ -287,13 +322,11 @@ specialTokenQueue.onHandlerEvent('delay', (delay) => {
   debug('[Stage] Delay token detected:', delay)
 })
 specialTokenQueue.onHandlerEvent('actor', (actorId) => {
-  // NOTICE: Parser-level actor events fire for EVERY ACTOR token during streaming —
-  // both the ones about to speak and the ones still queued. Writing the model here
-  // pre-speech settles the stage on the LAST-token actor seconds before their audio
-  // starts, which clobbers whoever is currently speaking. The playback-level handler
-  // (playFunction, ~line 590) is the authoritative speaker moment and fires
-  // activateConcept sequenced with audio; this handler only tracks the parsed actor
-  // for caption-color hints. See docs/design-fix-actor-stage-desync.md (v4, Leg 1).
+  // NOTICE: parser-level actor events fire for every ACTOR token during streaming,
+  // including queued speakers. Writing the model here would clobber the current speaker
+  // before audio. The playback handler (playFunction) is authoritative and activates
+  // concepts with audio; this handler only tracks the actor for caption colors.
+  // See docs/design-fix-actor-stage-desync.md.
   debug('[Stage] Actor swap token detected (parser):', actorId)
   parserActorId.value = actorId
 })
@@ -359,10 +392,12 @@ function releaseAutonomousCue(text: string) {
 
 const autonomousCues = useAutonomousCues({
   activeCard: computed(() => activeCard.value),
-  activeModelId: computed(() => (activeCard.value as any)?.extensions?.airi?.modules?.displayModelId || null),
+  activeModelId: computed(() => activeCard.value?.extensions?.airi?.modules?.displayModelId || null),
   expressionCapabilities: computed(() => {
-    const displayModelId = (activeCard.value as any)?.extensions?.airi?.modules?.displayModelId
-    const activeModel = displayModelId ? useDisplayModelsStore().displayModels.find(m => m.id === displayModelId) : null
+    const displayModelId = activeCard.value?.extensions?.airi?.modules?.displayModelId
+    const activeModel = displayModelId
+      ? useDisplayModelsStore().displayModels.find(m => m.id === displayModelId)
+      : null
     return activeModel?.expressionCapabilities || []
   }),
   actuateEmotion: (rawKey, meta) => {
@@ -397,7 +432,12 @@ const autonomousCues = useAutonomousCues({
       status: 'held',
       createdAt: Date.now(),
     })
-    debug('[Stage] Held Autonomous System-1 cue until speech playback:', { rawKey, intensity: meta?.intensity, sentence, norm })
+    debug('[Stage] Held Autonomous System-1 cue until speech playback:', {
+      rawKey,
+      intensity: meta?.intensity,
+      sentence,
+      norm,
+    })
   },
 })
 
@@ -413,13 +453,11 @@ function processMarkers(content: string) {
   }
 }
 
-// NOTICE: These modsServer listeners exist ONLY for external plugin/mod messages
-// that bypass the normal chat orchestrator pipeline. Messages originating from
-// the local chatOrchestrator are ALREADY processed token-by-token via the
-// speechPipeline's onTokenSpecial hook. Blindly re-processing them here caused
-// every ACT/DELAY/ACTOR token to execute TWICE — once during streaming and again
-// when the full message was broadcast via the context bridge. The
-// `stage-tamagotchi` and `stage-web` flags let us identify and skip local messages.
+// NOTICE: these modsServer listeners only handle external plugin/mod messages that
+// bypass the normal chat pipeline. Local chatOrchestrator messages are already
+// processed token-by-token by speechPipeline's onTokenSpecial; processing them
+// again executed every ACT/DELAY/ACTOR token twice. The stage flags identify and
+// skip local messages.
 const modsServerCleanups: Array<() => void> = []
 
 modsServerCleanups.push(modsServer.onEvent('output:gen-ai:chat:message', (event) => {
@@ -452,41 +490,42 @@ const currentChatIntentReceivedLiteral = ref(false)
 const lipSyncNode = ref<AudioNode>()
 
 if (typeof window !== 'undefined') {
-  (window as any).testEmotion = (emotion: string) => {
+  const debugWindow = window as StageDebugWindow
+  debugWindow.testEmotion = (emotion: string) => {
     debug('[DEBUG] Manually triggering emotion:', emotion)
     processMarkers(`<|ACT:{"emotion":"${emotion}"}|>`)
   }
 
   // Rewired (redesign v24): the strip's MOTIONS popover plays motions through the official short ACT token
   // form, exactly like a streamed reply would — queue → ACT cue → the card's bound driver.
-  (window as any).testMotion = (motion: string) => {
+  debugWindow.testMotion = (motion: string) => {
     debug('[DEBUG] Manually triggering motion:', motion)
     processMarkers(`<|ACT:motion="${motion}"|>`)
   }
 
-  (window as any).listExpressions = () => {
+  debugWindow.listExpressions = () => {
     debug('[DEBUG] Available Expressions: []')
     return []
   }
 
-  (window as any).setRawExpression = (name: string, value: number) => {
+  debugWindow.setRawExpression = (name: string, value: number) => {
     debug('[DEBUG] Setting raw expression (3s reset):', name, value)
   }
 
-  (window as any).setPersistentExpression = (name: string, value: number) => {
+  debugWindow.setPersistentExpression = (name: string, value: number) => {
     debug('[DEBUG] Setting persistent expression (NO reset):', name, value)
   }
 
-  (window as any).stopAnimations = () => {
+  debugWindow.stopAnimations = () => {
     debug('[DEBUG] Stopping all animations')
   }
 
-  (window as any).testMarker = (content: string) => {
+  debugWindow.testMarker = (content: string) => {
     debug('[DEBUG] Manually testing marker:', content)
     playSpecialToken(content)
   }
 
-  ;(window as any).simulateAssistant = (content: string) => {
+  debugWindow.simulateAssistant = (content: string) => {
     debug('[DEBUG] Simulating assistant response:', content)
 
     const intent = ensureSpeechIntent()
@@ -508,7 +547,7 @@ if (typeof window !== 'undefined') {
     currentChatIntent = null
   }
 
-  ;(window as any).simulateStreamingAssistant = async (content: string, delayMs = 100) => {
+  debugWindow.simulateStreamingAssistant = async (content: string, delayMs = 100) => {
     debug('[DEBUG] Simulating streaming assistant response:', content, 'with delay:', delayMs)
 
     const intent = ensureSpeechIntent()
@@ -558,7 +597,9 @@ function float32ToPcm16(float32Array: Float32Array): Int16Array {
   const pcm16 = new Int16Array(float32Array.length)
   for (let i = 0; i < float32Array.length; i++) {
     const s = Math.max(-1, Math.min(1, float32Array[i]))
-    pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF
+    pcm16[i] = s < 0
+      ? s * 0x8000
+      : s * 0x7FFF
   }
   return pcm16
 }
@@ -574,7 +615,7 @@ async function streamAudioToDiscordVoice(audioBuffer: AudioBuffer) {
       binary += String.fromCharCode(bytes[i])
     }
     const base64 = btoa(binary)
-    ;(window as any).electron?.ipcRenderer?.send('gemini-audio-chunk', base64)
+    getStageWindow()?.electron?.ipcRenderer?.send('gemini-audio-chunk', base64)
   }
   catch (err) {
     console.error('[Stage:Playback] Failed to stream audio to Discord voice channel:', err)
@@ -637,7 +678,9 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
       id: activeSpeechVoiceId.value,
       name: activeSpeechVoiceId.value,
       provider,
-      languages: [{ code: speechStore.selectedLanguage || 'en-US', title: '' }],
+      languages: [
+        { code: speechStore.selectedLanguage || 'en-US', title: '' },
+      ],
     }
   }
   const pitchVal = speechStore.pitch
@@ -658,7 +701,9 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
             id: resolvedSpeech.voiceId,
             name: resolvedSpeech.voiceId,
             provider,
-            languages: [{ code: 'en', title: 'English' }],
+            languages: [
+              { code: 'en', title: 'English' },
+            ],
           }
         }
       }
@@ -802,7 +847,11 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
       // Tier 2 proving ground: announce slice audio start so listeners (e.g.
       // rehearsal room) can release held cues at the exact spoken moment.
 
-      console.info('[Stage:Playback] slice audio start', { intentId: item.intentId, segmentId: item.segmentId, text: (item.text || '').slice(0, 80) })
+      console.info('[Stage:Playback] slice audio start', {
+        intentId: item.intentId,
+        segmentId: item.segmentId,
+        text: (item.text || '').slice(0, 80),
+      })
       try {
         getSpeechBusContext().emit(speechSegmentPlaybackEvent, {
           originId: 'stage-host',
@@ -833,7 +882,7 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
 }
 
 try {
-  getSpeechBusContext().on(speechSegmentPlaybackEvent, (evt: any) => {
+  getSpeechBusContext().on(speechSegmentPlaybackEvent, (evt) => {
     const payload = evt?.body
     if (payload?.originId !== 'stage-host' && payload?.text) {
       releaseAutonomousCue(payload.text)
@@ -864,11 +913,11 @@ async function synthesizePacingAudio(text: string, signal: AbortSignal): Promise
   if (targetProviderId === wrapperProviderId.value) {
     let profile = speechStore.savedVoiceProfiles.find(p => p.id === voiceId || p.name === voiceId)
     if (!profile && activeCard.value?.extensions?.airi?.voice_profiles) {
-      const cardProfile = activeCard.value.extensions.airi.voice_profiles.find((p: any) => p.id === voiceId || p.name === voiceId)
+      const cardProfile = activeCard.value.extensions.airi.voice_profiles.find(p => p.id === voiceId || p.name === voiceId)
       if (cardProfile) {
         debug('[Stage:TTS] Found missing voice profile in active card extensions for pacing synthesis:', cardProfile.id)
-        speechStore.saveVoiceProfile(cardProfile as any)
-        profile = cardProfile as any
+        speechStore.saveVoiceProfile(cardProfile)
+        profile = cardProfile
       }
     }
 
@@ -888,7 +937,9 @@ async function synthesizePacingAudio(text: string, signal: AbortSignal): Promise
           id: profile.baseVoice,
           name: profile.baseVoice,
           provider: profile.baseProvider,
-          languages: [{ code: 'en', title: 'English' }],
+          languages: [
+            { code: 'en', title: 'English' },
+          ],
         }
       }
     }
@@ -897,9 +948,11 @@ async function synthesizePacingAudio(text: string, signal: AbortSignal): Promise
     }
   }
 
-  const targetProviderConfig = (targetProviderId ? providersStore.getProviderConfig(targetProviderId) : undefined) as Record<string, any> | undefined
+  const targetProviderConfig = (targetProviderId
+    ? providersStore.getProviderConfig(targetProviderId)
+    : undefined) as Record<string, unknown> | undefined
 
-  const provider = await providersStore.getProviderInstance(targetProviderId) as any
+  const provider = await providersStore.getProviderInstance(targetProviderId) as SpeechProviderWithExtraOptions<string, UnElevenLabsOptions>
   if (!provider)
     throw new Error(`Speech provider "${targetProviderId}" is not available for pacing synthesis`)
 
@@ -912,7 +965,14 @@ async function synthesizePacingAudio(text: string, signal: AbortSignal): Promise
   const transformedText = speechStore.transformTextForSpeech(text, profileId ? wrapperProviderId.value : targetProviderId, profileId)
   if (!transformedText.trim())
     throw new Error('Pacing text is empty after speech transformation')
-  targetVoice ??= { id: voiceId, name: voiceId, provider: targetProviderId, languages: [{ code: speechStore.selectedLanguage || 'en-US', title: '' }] }
+  targetVoice ??= {
+    id: voiceId,
+    name: voiceId,
+    provider: targetProviderId,
+    languages: [
+      { code: speechStore.selectedLanguage || 'en-US', title: '' },
+    ],
+  }
   const input = ssmlEnabled.value
     ? speechStore.generateSSML(transformedText, targetVoice, { ...targetProviderConfig, pitch: pitch.value })
     : transformedText
@@ -955,7 +1015,7 @@ playbackManager.schedule = (item) => {
       debug('[Stage:Playback] Failed to align spoken sentences:', err)
     }
   }
-  if (item.audio && (item as any)?.meta?.role !== 'thinking-filler') {
+  if (item.audio && (item as PacedPlaybackItem)?.meta?.role !== 'thinking-filler') {
     debug('[Stage:Playback] Answer audio scheduled, notifying pacing coordinator')
     turnPacing.onAnswerAudioScheduled()
   }
@@ -965,8 +1025,12 @@ playbackManager.schedule = (item) => {
 const rawAudioBuffers = new Map<string, ArrayBuffer>()
 
 async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal): Promise<AudioBuffer | null> {
-  if (import.meta.env.DEV)
-    debug('[Stage:TTS] Request received:', { text: request.text?.slice(0, 30), special: request.special })
+  if (import.meta.env.DEV) {
+    debug('[Stage:TTS] Request received:', {
+      text: request.text?.slice(0, 30),
+      special: request.special,
+    })
+  }
 
   if (signal.aborted) {
     debug('[Stage:TTS] Request aborted early')
@@ -1011,7 +1075,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
             id: resolved.voiceId,
             name: resolved.voiceId,
             provider: targetProviderId,
-            languages: [{ code: 'en', title: 'English' }],
+            languages: [
+              { code: 'en', title: 'English' },
+            ],
           }
         }
       }
@@ -1031,7 +1097,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
           id: userVoiceId,
           name: userVoiceId,
           provider: wrapperProviderId.value,
-          languages: [{ code: 'en', title: 'English' }],
+          languages: [
+            { code: 'en', title: 'English' },
+          ],
         }
       }
     }
@@ -1042,11 +1110,11 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
   if (targetProviderId === wrapperProviderId.value && targetVoice) {
     let profile = speechStore.savedVoiceProfiles.find(p => p.id === targetVoice?.id || p.name === targetVoice?.id)
     if (!profile && activeCard.value?.extensions?.airi?.voice_profiles) {
-      const cardProfile = activeCard.value.extensions.airi.voice_profiles.find((p: any) => p.id === targetVoice?.id || p.name === targetVoice?.id)
+      const cardProfile = activeCard.value.extensions.airi.voice_profiles.find(p => p.id === targetVoice?.id || p.name === targetVoice?.id)
       if (cardProfile) {
         debug('[Stage:TTS] Found missing voice profile in active card extensions, auto-registering:', cardProfile.id)
-        speechStore.saveVoiceProfile(cardProfile as any)
-        profile = cardProfile as any
+        speechStore.saveVoiceProfile(cardProfile)
+        profile = cardProfile
       }
     }
 
@@ -1065,7 +1133,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
           id: profile.baseVoice,
           name: profile.baseVoice,
           provider: profile.baseProvider,
-          languages: [{ code: 'en', title: 'English' }],
+          languages: [
+            { code: 'en', title: 'English' },
+          ],
         }
       }
     }
@@ -1086,7 +1156,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
   if (!request.text && !request.special)
     return null
 
-  let model = targetModel || (targetProviderId ? (providersStore.getProviderConfig(targetProviderId)?.model as string) : '') || ''
+  let model = targetModel || (targetProviderId
+    ? (providersStore.getProviderConfig(targetProviderId)?.model as string)
+    : '') || ''
   let voice = targetVoice
 
   // A provider that takes any voice name also names its own model and voice here.
@@ -1100,7 +1172,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
           name: targetProviderConfig.voice as string,
           description: targetProviderConfig.voice as string,
           previewURL: '',
-          languages: [{ code: 'en', title: 'English' }],
+          languages: [
+            { code: 'en', title: 'English' },
+          ],
           provider: targetProviderId,
           gender: 'neutral',
         }
@@ -1111,7 +1185,9 @@ async function generateSpeechBuffered(request: TtsRequest, signal: AbortSignal):
           name: 'alloy',
           description: 'alloy',
           previewURL: '',
-          languages: [{ code: 'en', title: 'English' }],
+          languages: [
+            { code: 'en', title: 'English' },
+          ],
           provider: targetProviderId,
           gender: 'neutral',
         }
@@ -1177,15 +1253,21 @@ function resolveStreamingSpeechEndpoint(): { url: string, apiKey: string, model:
   if (!streamPath)
     return null
 
-  const config = providersStore.getProviderConfig(activeSpeechProvider.value) as Record<string, any>
-  const rawBaseUrl = typeof config?.baseUrl === 'string' ? config.baseUrl.trim() : ''
+  const config = providersStore.getProviderConfig(activeSpeechProvider.value) as Record<string, unknown>
+  const rawBaseUrl = typeof config?.baseUrl === 'string'
+    ? config.baseUrl.trim()
+    : ''
   if (!rawBaseUrl)
     return null
 
-  const baseUrl = rawBaseUrl.endsWith('/') ? rawBaseUrl : `${rawBaseUrl}/`
+  const baseUrl = rawBaseUrl.endsWith('/')
+    ? rawBaseUrl
+    : `${rawBaseUrl}/`
   return {
     url: `${baseUrl}${streamPath}`,
-    apiKey: typeof config?.apiKey === 'string' ? config.apiKey.trim() : '',
+    apiKey: typeof config?.apiKey === 'string'
+      ? config.apiKey.trim()
+      : '',
     model: (activeSpeechModel.value as string) || (config?.model as string) || providerDefaultModel(activeSpeechProvider.value),
   }
 }
@@ -1242,7 +1324,7 @@ const speechPipeline = createSpeechPipeline<AudioBuffer>({
       }
     }
     if (!targetVoiceId) {
-      const providerConfig = providersStore.getProviderConfig(activeSpeechProvider.value) as Record<string, any>
+      const providerConfig = providersStore.getProviderConfig(activeSpeechProvider.value) as Record<string, unknown>
       targetVoiceId = (providerConfig?.voice as string) || (activeSpeechVoiceId.value as string) || 'alloy'
     }
 
@@ -1252,7 +1334,9 @@ const speechPipeline = createSpeechPipeline<AudioBuffer>({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(endpoint.apiKey ? { Authorization: `Bearer ${endpoint.apiKey}` } : {}),
+          ...(endpoint.apiKey
+            ? { Authorization: `Bearer ${endpoint.apiKey}` }
+            : {}),
         },
         body: JSON.stringify({
           model: endpoint.model,
@@ -1322,9 +1406,9 @@ const speechPipeline = createSpeechPipeline<AudioBuffer>({
         if (!payload || payload === '[DONE]')
           continue
 
-        let event: any
+        let event: SpeechSseEvent
         try {
-          event = JSON.parse(payload)
+          event = JSON.parse(payload) as SpeechSseEvent
         }
         catch {
           continue
@@ -1346,7 +1430,9 @@ const speechPipeline = createSpeechPipeline<AudioBuffer>({
           bytes[i] = binary.charCodeAt(i)
 
         // Store raw WAV chunk for Discord Voice Notes
-        const segmentKey = pieceIdx === 0 ? request.segmentId : `${request.segmentId}:${pieceIdx}`
+        const segmentKey = pieceIdx === 0
+          ? request.segmentId
+          : `${request.segmentId}:${pieceIdx}`
         rawAudioBuffers.set(segmentKey, bytes.buffer.slice(0))
         pieceIdx++
 
@@ -1404,7 +1490,7 @@ void speechRuntimeStore.registerHost(speechPipeline)
 
 playbackManager.onEnd(({ item }) => {
   try {
-    if ((item as any).meta?.role === 'thinking-filler') {
+    if ((item as PacedPlaybackItem).meta?.role === 'thinking-filler') {
       turnPacing.onFillerEnded()
     }
 
@@ -1440,7 +1526,7 @@ playbackManager.onEnd(({ item }) => {
 playbackManager.onStart(({ item }) => {
   nowSpeaking.value = true
 
-  if ((item as any).meta?.role === 'thinking-filler') {
+  if ((item as PacedPlaybackItem).meta?.role === 'thinking-filler') {
     turnPacing.onFillerStarted()
   }
 
@@ -1585,8 +1671,10 @@ chatHookCleanups.push(watch(sessionUpdate, (event) => {
 
 chatHookCleanups.push(onBeforeMessageComposed(async (_message, context) => {
   cardStore.isModelSyncPrevented = true
-  const isDiscordVoice = !!(context as any)?.message?._discordVoiceSource
-  const isSilent = !!(context as any)?.options?.metadata?.silent || !!(context as any)?.options?.metadata?.bubbleOnly
+  const messageContext: unknown = context
+  const isDiscordVoice = !!(messageContext as { message?: { _discordVoiceSource?: unknown } }).message?._discordVoiceSource
+  const options = (messageContext as { options?: { metadata?: { silent?: boolean, bubbleOnly?: boolean } } }).options
+  const isSilent = !!(options?.metadata?.silent || options?.metadata?.bubbleOnly)
   isPlaybackSuppressed.value = isDiscordVoice || isSilent
   if (isDiscordVoice) {
     debug('[Stage] Ingesting message from Discord voice source, suppressing local speaker playback.')
@@ -1638,7 +1726,12 @@ chatHookCleanups.push(onBeforeSend(async (message, context) => {
   resetHeldAutonomousCues()
   // The "thinking" motion now travels the same queue as every other cue, so a bound driver performs it
   // (ACT motion token) and an unbound card simply has no performer — matching the dispatch cut above.
-  emotionsQueue.enqueue({ name: EmotionThinkMotionName, kind: 'motion', intensity: 1, duration: 4 })
+  emotionsQueue.enqueue({
+    name: EmotionThinkMotionName,
+    kind: 'motion',
+    intensity: 1,
+    duration: 4,
+  })
   turnPacing.startTurn(context?.assistantMessageId || `turn-${Date.now()}`, context, message)
 }))
 
@@ -1836,7 +1929,7 @@ onUnmounted(() => {
   }
 })
 
-const controlStripRef = ref<any>()
+const controlStripRef = ref<{ $el?: unknown } | null>(null)
 
 defineExpose({
   canvasElement,

@@ -1,6 +1,5 @@
 import type { ProviderCatalogProvider } from '../database/repos/providers.repo'
 
-import { getProviderDefinition, listProviderDefinitions } from './providers/catalog'
 import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -8,6 +7,7 @@ import { computed, ref } from 'vue'
 import { client } from '../composables/api'
 import { useLocalFirstRequest } from '../composables/use-local-first'
 import { providersRepo } from '../database/repos/providers.repo'
+import { getProviderDefinition, listProviderDefinitions } from './providers/catalog'
 
 export const useProviderCatalogStore = defineStore('provider-catalog', () => {
   const defs = computed(() => listProviderDefinitions())
@@ -26,7 +26,7 @@ export const useProviderCatalogStore = defineStore('provider-catalog', () => {
         if (!res.ok) {
           throw new Error('Failed to fetch providers')
         }
-        const data = (await res.json()) as any[]
+        const data = (await res.json()) as ProviderCatalogProvider[]
 
         const newConfigs: Record<string, ProviderCatalogProvider> = {}
         for (const item of data) {
@@ -34,7 +34,7 @@ export const useProviderCatalogStore = defineStore('provider-catalog', () => {
             id: item.id,
             definitionId: item.definitionId,
             name: item.name,
-            config: item.config as Record<string, any>,
+            config: item.config,
             validated: item.validated,
             validationBypassed: item.validationBypassed,
           }
@@ -45,7 +45,7 @@ export const useProviderCatalogStore = defineStore('provider-catalog', () => {
     })
   }
 
-  async function addProvider(definitionId: string, initialConfig: Record<string, any> = {}) {
+  async function addProvider(definitionId: string, initialConfig: Record<string, unknown> = {}) {
     const definition = getProviderDefinition(definitionId)
     if (!definition) {
       throw new Error(`Provider definition with id "${definitionId}" not found.`)
@@ -86,7 +86,7 @@ export const useProviderCatalogStore = defineStore('provider-catalog', () => {
           id: item.id,
           definitionId: item.definitionId,
           name: item.name,
-          config: item.config as Record<string, any>,
+          config: item.config as Record<string, unknown>,
           validated: item.validated,
           validationBypassed: item.validationBypassed,
         }
@@ -119,7 +119,7 @@ export const useProviderCatalogStore = defineStore('provider-catalog', () => {
     })
   }
 
-  async function commitProviderConfig(providerId: string, newConfig: Record<string, any>, options: { validated: boolean, validationBypassed: boolean }) {
+  async function commitProviderConfig(providerId: string, newConfig: Record<string, unknown>, options: { validated: boolean, validationBypassed: boolean }) {
     const provider = configs.value[providerId]
     if (!provider) {
       return

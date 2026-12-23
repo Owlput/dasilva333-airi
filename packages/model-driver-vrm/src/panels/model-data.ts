@@ -31,9 +31,15 @@ export async function loadPanelData(
   profileId?: ModelProfileId,
 ): Promise<VRMPanelData> {
   const record = await readModelRecord(services.storage, modelId)
-  const profile = profileId ? await readProfile(services.storage, modelId, profileId) : undefined
+  const profile = profileId
+    ? await readProfile(services.storage, modelId, profileId)
+    : undefined
   const custom = await listVrmaRecords(services.storage, modelId)
-  const live = profileId ? services.sharedValue.get<unknown>(profileBodyLiveKey(modelId, profileId)) : undefined
-  const body = live !== undefined ? normalizeProfileBody(live) : normalizeProfileBody(profile?.body)
+  const live = profileId
+    ? services.sharedValue.get<unknown>(profileBodyLiveKey(modelId, profileId))
+    : undefined
+  const body = live !== undefined
+    ? normalizeProfileBody(live)
+    : normalizeProfileBody(profile?.body)
   return { record, profile, custom, body }
 }

@@ -203,10 +203,23 @@ describe('expression-noise-gate', () => {
 
       const result = filterCandidateExpressions(rawList)
       expect(result.rawCount).toBe(13)
-      expect(result.filteredNoise).toEqual(['eyeBlinkLeft', 'jawOpen', 'a', 'あ', 'LookUp', 'まばたき', 'neutral'])
+      expect(result.filteredNoise).toEqual([
+        'eyeBlinkLeft',
+        'jawOpen',
+        'a',
+        'あ',
+        'LookUp',
+        'まばたき',
+        'neutral',
+      ])
       expect(result.wardrobe).toEqual(['glasses', 'jacket'])
       // Candidates contains all emotes + unclassified
-      expect(result.candidates).toEqual(['joy', 'ジト目', '星星眼', 'SomeMysteryMorph'])
+      expect(result.candidates).toEqual([
+        'joy',
+        'ジト目',
+        '星星眼',
+        'SomeMysteryMorph',
+      ])
     })
   })
 })

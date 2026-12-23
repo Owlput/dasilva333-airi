@@ -44,7 +44,12 @@ import { LIVE2D_DRIVER_ID, LIVE2D_IMPORT_SPECIFIER, LIVE2D_MANAGER_SPECIFIER, LI
 import { isLive2DProviderReply } from './protocol'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 /**
  * Correlations are process-wide, not per manager.
@@ -102,8 +107,12 @@ export function createManager(handle: RegistryHandle, options: Live2DManagerOpti
     const pending = (async (): Promise<ContractResult<ManagerChannel>> => {
       const requested = await handle.requestRenderer({
         driverId: LIVE2D_DRIVER_ID,
-        ...(surface ? { surface } : {}),
-        ...(purpose ? { purpose } : {}),
+        ...(surface
+          ? { surface }
+          : {}),
+        ...(purpose
+          ? { purpose }
+          : {}),
       })
       if (!requested.ok)
         return fail(ContractFailureCode.DRIVER_UNAVAILABLE, `No renderer could run the Live2D driver: ${requested.reason}`)
@@ -252,7 +261,7 @@ export function createManager(handle: RegistryHandle, options: Live2DManagerOpti
 
       // The window reports a broken load as `{ failure }` rather than as an ack, because a load that broke is
       // the whole send's error (`LoadCue`); everything else is a per-slot rejection inside a normal ack.
-      const value = answer.value as unknown as { failure?: { code: ContractFailureCode, message: string } }
+      const value = answer.value as { failure?: { code: ContractFailureCode, message: string } }
       if (value.failure)
         return { ok: false, error: value.failure }
       return ok(answer.value)

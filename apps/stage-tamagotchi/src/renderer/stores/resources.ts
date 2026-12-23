@@ -103,7 +103,10 @@ export const useResourcesStore = defineStore('resources', () => {
 
   function registerModule(module: string) {
     if (!resources.value.has(module)) {
-      resources.value.set(module, ref({ components: new Map(), loading: false }))
+      resources.value.set(module, ref({
+        components: new Map(),
+        loading: false,
+      }))
     }
   }
 
@@ -112,7 +115,10 @@ export const useResourcesStore = defineStore('resources', () => {
       registerModule(module)
     }
     if (!resources.value.get(module)?.value.components.has(component)) {
-      resources.value.get(module)?.value.components.set(component, { files: new Map(), loading: false })
+      resources.value.get(module)?.value.components.set(component, {
+        files: new Map(),
+        loading: false,
+      })
     }
   }
 

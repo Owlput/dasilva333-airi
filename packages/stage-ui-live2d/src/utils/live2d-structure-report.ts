@@ -1,16 +1,21 @@
+import type { Live2DFileReferenceExpression } from '../types/live2d'
+
 import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
 import JSZip from 'jszip'
+
+import { getUnknownErrorMessage } from '../types/live2d'
 
 /**
  * Enhanced reporting utility to analyze and validate Live2D ZIP structures.
  */
 
 async function generateReport(zipPath: string) {
-  console.log(`\n================================================================`)
-  console.log(`LIVE2D STRUCTURE REPORT: ${path.basename(zipPath)}`)
-  console.log(`================================================================\n`)
+  console.info(`\n================================================================`)
+  console.info(`LIVE2D STRUCTURE REPORT: ${path.basename(zipPath)}`)
+  console.info(`================================================================\n`)
 
   if (!fs.existsSync(zipPath)) {
     console.error(`Error: File not found at ${zipPath}`)
@@ -40,7 +45,7 @@ async function generateReport(zipPath: string) {
   }
 
   // 1. Enumerate Files and Check Non-ASCII
-  console.log(`[1] Enumerating ${allFiles.length} files...`)
+  console.info(`[1] Enumerating ${allFiles.length} files...`)
   allFiles.forEach((f) => {
     if (/[^\u0000-\u007F]/.test(f)) {
       report.issues.push(`Non-ASCII filename detected: "${f}" (Ensure middleware handles this)`)
@@ -130,8 +135,10 @@ async function generateReport(zipPath: string) {
 
       // Expressions
       if (Array.isArray(refs.Expressions)) {
-        refs.Expressions.forEach((exp: any) => {
-          const expFile = typeof exp === 'string' ? exp : exp.File
+        refs.Expressions.forEach((exp: Live2DFileReferenceExpression | string) => {
+          const expFile = typeof exp === 'string'
+            ? exp
+            : exp.File ?? ''
           const expPath = path.posix.join(baseDir, expFile)
           if (allFiles.includes(expPath)) {
             report.metadata.expressions.push(expPath)
@@ -142,8 +149,8 @@ async function generateReport(zipPath: string) {
         })
       }
     }
-    catch (e: any) {
-      report.issues.push(`Failed to parse ${report.entryPoint}: ${e.message}`)
+    catch (e: unknown) {
+      report.issues.push(`Failed to parse ${report.entryPoint}: ${getUnknownErrorMessage(e)}`)
     }
   }
 
@@ -166,26 +173,28 @@ async function generateReport(zipPath: string) {
   report.checks.push(`Total Motions found: ${report.metadata.motions.length}`)
 
   // Final Summary
-  console.log(`[2] SUMMARY`)
-  console.log(`    Type: ${report.structureType}`)
-  console.log(`    Status: ${report.issues.length === 0 ? 'VALID' : 'INVALID'}`)
+  console.info(`[2] SUMMARY`)
+  console.info(`    Type: ${report.structureType}`)
+  console.info(`    Status: ${report.issues.length === 0
+    ? 'VALID'
+    : 'INVALID'}`)
 
   if (report.checks.length > 0) {
-    console.log(`\n[3] CHECKS PASSED:`)
-    report.checks.forEach(c => console.log(`    [V] ${c}`))
+    console.info(`\n[3] CHECKS PASSED:`)
+    report.checks.forEach(c => console.info(`    [V] ${c}`))
   }
 
   if (report.issues.length > 0) {
-    console.log(`\n[4] ISSUES FOUND:`)
-    report.issues.forEach(i => console.log(`    [X] ${i}`))
+    console.info(`\n[4] ISSUES FOUND:`)
+    report.issues.forEach(i => console.info(`    [X] ${i}`))
   }
 
-  console.log(`\n================================================================\n`)
+  console.info(`\n================================================================\n`)
 }
 
 const target = process.argv[2]
 if (!target) {
-  console.log('Usage: node_modules/.bin/tsx packages/stage-ui-live2d/src/utils/live2d-structure-report.ts <zip-path>')
+  console.info('Usage: node_modules/.bin/tsx packages/stage-ui-live2d/src/utils/live2d-structure-report.ts <zip-path>')
 }
 else {
   generateReport(target).catch(console.error)

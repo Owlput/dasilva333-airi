@@ -74,15 +74,21 @@ describe('byos sync engine outbox ledger', () => {
     const cardKey = 'local:airi-cards'
 
     // Perform 3 rapid writes
-    await storage.setItem(cardKey, [{ id: 'card-1', name: 'Draft 1' }])
+    await storage.setItem(cardKey, [
+      { id: 'card-1', name: 'Draft 1' },
+    ])
     const firstItem = await storage.getItemRaw<{ timestamp: number }>('outbox:queue/airi-cards')
 
     // Small delay to ensure timestamp difference
     await new Promise(r => setTimeout(r, 5))
-    await storage.setItem(cardKey, [{ id: 'card-1', name: 'Draft 2' }])
+    await storage.setItem(cardKey, [
+      { id: 'card-1', name: 'Draft 2' },
+    ])
 
     await new Promise(r => setTimeout(r, 5))
-    await storage.setItem(cardKey, [{ id: 'card-1', name: 'Draft Final' }])
+    await storage.setItem(cardKey, [
+      { id: 'card-1', name: 'Draft Final' },
+    ])
     const finalItem = await storage.getItemRaw<{ key: string, action: string, timestamp: number }>('outbox:queue/airi-cards')
 
     // Verify exactly one item exists in the queue for this key
@@ -124,15 +130,21 @@ describe('byos sync engine outbox ledger', () => {
     const invokeSpy = vi.fn(async (channel: string) => {
       if (channel === 'byos-fs:validate-path')
         return { success: true }
-      if (channel === 'byos-fs:write-file')
-        return { success: true, mtime: Date.now() }
+      if (channel === 'byos-fs:write-file') {
+        return {
+          success: true,
+          mtime: Date.now(),
+        }
+      }
       if (channel === 'byos-fs:read-file')
         return { success: true, content: '{}' }
       if (channel === 'byos-fs:delete-file')
         return { success: true }
       return { success: true }
     })
-    ;(window as any).electron = { ipcRenderer: { invoke: invokeSpy } }
+    ;(window as any).electron = {
+      ipcRenderer: { invoke: invokeSpy },
+    }
 
     const success = await syncStore.processOutbox()
     expect(success).toBe(true)
@@ -158,7 +170,9 @@ describe('byos sync engine outbox ledger', () => {
         return { success: true }
       return { success: false, error: 'HTTP 500 Internal Server Error / EIO' }
     })
-    ;(window as any).electron = { ipcRenderer: { invoke: invokeSpy } }
+    ;(window as any).electron = {
+      ipcRenderer: { invoke: invokeSpy },
+    }
 
     const success = await syncStore.processOutbox()
     expect(success).toBe(false)

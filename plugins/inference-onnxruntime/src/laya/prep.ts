@@ -1,35 +1,65 @@
-export const QTYPES: Record<string, number> = { choice: 0, score: 1, noul: 2 }
+export type LayaQuestionType = 'choice' | 'score' | 'noul'
 
-export function toInternal(q: any) {
-  let crit = q.criteria
-  if (q.type === 'choice' && Array.isArray(crit)) {
-    crit = Object.fromEntries(crit.map((c: string) => [c, null]))
-  }
-  return {
-    t: q.type,
-    ins: typeof q.instructions === 'string' ? q.instructions : JSON.stringify(q.instructions),
-    crit,
-  }
+export interface LayaQuestion {
+  type: LayaQuestionType
+  instructions?: unknown
+  criteria?: Record<string, string | null> | string[]
 }
 
-export function renderOptions(q: any): string[] {
+export type LayaInternalQuestion
+  = | { t: 'choice', ins: string, crit: Record<string, string | null> }
+    | { t: 'score', ins: string, crit: string[] }
+    | { t: 'noul', ins: string, crit: Record<string, string | null> }
+
+export interface LayaAnswer {
+  type?: LayaQuestionType
+  choice?: string
+  score?: number
+  confidence?: number
+  probabilities?: Record<string, number>
+  noul?: number
+  legend?: Record<string, string>
+}
+
+export const QTYPES: Record<LayaQuestionType, number> = { choice: 0, score: 1, noul: 2 }
+
+export function toInternal(q: LayaQuestion): LayaInternalQuestion {
+  const ins = typeof q.instructions === 'string' ? q.instructions : JSON.stringify(q.instructions) ?? ''
+  if (q.type === 'choice') {
+    const crit = Array.isArray(q.criteria)
+      ? Object.fromEntries(q.criteria.map(c => [c, null]))
+      : q.criteria ?? {}
+    return { t: 'choice', ins, crit }
+  }
+  if (q.type === 'score') {
+    return { t: 'score', ins, crit: Array.isArray(q.criteria) ? q.criteria : [] }
+  }
+  return { t: 'noul', ins, crit: Array.isArray(q.criteria) ? {} : q.criteria ?? {} }
+}
+
+export function renderOptions(q: LayaInternalQuestion): string[] {
   if (q.t === 'choice') {
-    return Object.entries(q.crit).map(([k, v]) => (v ? `${k}: ${v}` : k))
+    return Object.entries(q.crit).map(([k, v]) => (v
+      ? `${k}: ${v}`
+      : k))
   }
   if (q.t === 'score') {
-    return (q.crit as string[]).map((c: string, i: number) => `level ${i}: ${c}`)
+    return q.crit.map((c, i) => `level ${i}: ${c}`)
   }
-  const c = q.crit ?? {}
+  const c = q.crit
   return [`false: ${c.false || 'no, the statement does not hold'}`, `true: ${c.true || 'yes, the statement holds'}`]
 }
 
-function pyJsonDumps(v: any): string {
+function pyJsonDumps(v: unknown): string {
   if (v === null || v === undefined)
     return 'null'
   if (typeof v === 'string')
     return JSON.stringify(v)
-  if (typeof v === 'number')
-    return Number.isInteger(v) ? String(v) : JSON.stringify(v)
+  if (typeof v === 'number') {
+    return Number.isInteger(v)
+      ? String(v)
+      : JSON.stringify(v)
+  }
   if (typeof v === 'boolean')
     return v ? 'true' : 'false'
   if (Array.isArray(v))
@@ -37,8 +67,10 @@ function pyJsonDumps(v: any): string {
   return `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${pyJsonDumps(x)}`).join(', ')}}`
 }
 
-export function serializeState(state: any): string {
-  return typeof state === 'string' ? state : pyJsonDumps(state)
+export function serializeState(state: unknown): string {
+  return typeof state === 'string'
+    ? state
+    : pyJsonDumps(state)
 }
 
 export function softmax(z: number[]): number[] {
@@ -68,7 +100,13 @@ export const DEFAULT_TEMPERATURES: Record<string, number> = {
 }
 
 export function tempBucket(qtype: string, k: number): string {
-  const size = k <= 2 ? '2' : k <= 5 ? '3-5' : k <= 10 ? '6-10' : '11+'
+  const size = k <= 2
+    ? '2'
+    : k <= 5
+      ? '3-5'
+      : k <= 10
+        ? '6-10'
+        : '11+'
   return `${qtype}:${size}`
 }
 
@@ -76,11 +114,11 @@ const round4 = (x: number) => Math.round(x * 1e4) / 1e4
 
 export function decodeAnswers(
   logits: Float32Array,
-  items: Array<{ q: any, markers: number[], qtype: number }>,
+  items: Array<{ q: LayaInternalQuestion, markers: number[], qtype: number }>,
   kMax: number,
   qids: string[],
-): Record<string, any> {
-  const answers: Record<string, any> = {}
+): Record<string, LayaAnswer> {
+  const answers: Record<string, LayaAnswer> = {}
   items.forEach((it, r) => {
     const qid = qids[r]
     const k = it.markers.length
@@ -95,7 +133,10 @@ export function decodeAnswers(
       answers[qid] = {
         type: 'choice',
         choice: keys[best] || 'unknown',
-        probabilities: Object.fromEntries(keys.map((kk, idx) => [kk, round4(p[idx] ?? 0)])),
+        probabilities: Object.fromEntries(keys.map((kk, idx) => [
+          kk,
+          round4(p[idx] ?? 0),
+        ])),
         confidence: round4(confidenceFromProbs(p)),
       }
     }
@@ -103,7 +144,10 @@ export function decodeAnswers(
       answers[qid] = {
         type: 'score',
         score: round4(p.reduce((s, v, idx) => s + idx * v, 0)),
-        probabilities: Object.fromEntries(p.map((v, idx) => [String(idx), round4(v)])),
+        probabilities: Object.fromEntries(p.map((v, idx) => [
+          String(idx),
+          round4(v),
+        ])),
         confidence: round4(confidenceFromProbs(p)),
       }
     }

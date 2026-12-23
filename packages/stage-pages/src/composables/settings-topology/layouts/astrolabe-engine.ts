@@ -78,7 +78,9 @@ export function generateArcPath(
   const x2 = cx + r * Math.cos(endRad)
   const y2 = cy + r * Math.sin(endRad)
 
-  const largeArcFlag = Math.abs(endDeg - startDeg) > 180 ? 1 : 0
+  const largeArcFlag = Math.abs(endDeg - startDeg) > 180
+    ? 1
+    : 0
   const sweepFlag = 1
 
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 ${largeArcFlag} ${sweepFlag} ${x2.toFixed(2)} ${y2.toFixed(2)}`
@@ -112,9 +114,27 @@ export function buildAstrolabeCanopyScene(
 
   // Arc Radii and Center Y positions tuned for wide horizontal canopy dome
   const arcConfigs = [
-    { tier: 0 as const, label: 'Categories', r: 230, curvatureCenterY: 270, angleSpread: 68 },
-    { tier: 1 as const, label: 'Sections', r: 175, curvatureCenterY: 250, angleSpread: 58 },
-    { tier: 2 as const, label: 'Settings', r: 120, curvatureCenterY: 230, angleSpread: 48 },
+    {
+      tier: 0 as const,
+      label: 'Categories',
+      r: 230,
+      curvatureCenterY: 270,
+      angleSpread: 68,
+    },
+    {
+      tier: 1 as const,
+      label: 'Sections',
+      r: 175,
+      curvatureCenterY: 250,
+      angleSpread: 58,
+    },
+    {
+      tier: 2 as const,
+      label: 'Settings',
+      r: 120,
+      curvatureCenterY: 230,
+      angleSpread: 48,
+    },
   ]
 
   const activeCategoryIdx = Math.max(0, Math.min(hierarchy.length - 1, activeIndices[0]))
@@ -158,7 +178,9 @@ export function buildAstrolabeCanopyScene(
 
     for (let i = 0; i < count; i++) {
       // Calculate angular position
-      const t = count === 1 ? 0.5 : i / (count - 1)
+      const t = count === 1
+        ? 0.5
+        : i / (count - 1)
       const angle = startDeg + t * (endDeg - startDeg)
       const angleRad = (angle - 90) * (Math.PI / 180)
 
@@ -326,7 +348,9 @@ export function extractAstrolabeHierarchyFromTopology(
     if (items1.length === 0) {
       items1.push({
         name: node0?.shortLabel || node0?.label || id0,
-        items: [{ name: node0?.shortLabel || node0?.label || id0 }],
+        items: [
+          { name: node0?.shortLabel || node0?.label || id0 },
+        ],
       })
     }
 
@@ -357,7 +381,21 @@ export function extractAstrolabeHierarchyFromTopology(
   }
 
   return {
-    hierarchy: hierarchy.length > 0 ? hierarchy : [{ name: 'Hub', items: [{ name: 'Root', items: [{ name: 'Main' }] }] }],
+    hierarchy: hierarchy.length > 0
+      ? hierarchy
+      : [
+          {
+            name: 'Hub',
+            items: [
+              {
+                name: 'Root',
+                items: [
+                  { name: 'Main' },
+                ],
+              },
+            ],
+          },
+        ],
     activeIndices: [t0Idx, t1Idx, t2Idx],
   }
 }

@@ -1,5 +1,6 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
+import type { SendOptions } from '../stores/chat'
 import type { ChatImageDraft, ChatImageSendAttachment } from '../stores/chat/image-attachments'
 
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
@@ -20,7 +21,7 @@ import { providerDeclaring } from '../stores/providers/derived'
 import { useSettingsAudioDevice } from '../stores/settings'
 
 export interface ChatComposerOptions {
-  tools?: any[]
+  tools?: SendOptions['tools']
   onSendStart?: () => void
   onSendSuccess?: () => void
   onSendError?: (error: unknown) => void
@@ -215,7 +216,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
 
     if (isImagineMode.value) {
       const artistryStore = useAutonomousArtistryStore()
-      void artistryStore.runArtistTask(textToSend, chatSession.messages as any, 'assistant')
+      void artistryStore.runArtistTask(textToSend, chatSession.messages, 'assistant')
       attachmentsToSend.forEach(att => chatImages.release(att))
       options.onSendSuccess?.()
       return

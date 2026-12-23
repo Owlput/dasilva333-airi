@@ -74,7 +74,9 @@ export function serveWorker<C extends WorkerContract>(
   const missing = names.filter(name => typeof served[name] !== 'function')
   if (missing.length > 0) {
     throw new TypeError(
-      `worker-sdk: "${contract.kind}" declares ${missing.join(', ')} but the runtime has no handler for ${missing.length === 1 ? 'it' : 'them'}`,
+      `worker-sdk: "${contract.kind}" declares ${missing.join(', ')} but the runtime has no handler for ${missing.length === 1
+        ? 'it'
+        : 'them'}`,
     )
   }
 
@@ -85,7 +87,10 @@ export function serveWorker<C extends WorkerContract>(
     )
   }
 
-  const capabilities: PrimeResult = Object.freeze({ kind: contract.kind, ops: Object.freeze([...names]) })
+  const capabilities: PrimeResult = Object.freeze({
+    kind: contract.kind,
+    ops: Object.freeze([...names]),
+  })
 
   let primePromise: Promise<void> | null = null
   function ensurePrimed(config: unknown): Promise<void> {

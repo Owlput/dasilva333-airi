@@ -53,7 +53,9 @@ const activeTab = ref<'free' | 'local' | 'custom'>('free')
 const accountProviderId = computed(() => connectedAccountProvider())
 const accountSource = computed(() => {
   const providerId = accountProviderId.value
-  return providerId ? getConnectedAccountSource(providerId) : null
+  return providerId
+    ? getConnectedAccountSource(providerId)
+    : null
 })
 const isAccountConnected = computed(() => accountSource.value?.isConnected() ?? false)
 
@@ -220,7 +222,9 @@ function selectLocalModel(providerId: string, modelId: string) {
 
 async function startCoreAiDownload() {
   const providerId = selectedProviderId.value
-  const modelId = providerId ? (declaredModels(providerId)[0]?.id || '') : ''
+  const modelId = providerId
+    ? (declaredModels(providerId)[0]?.id || '')
+    : ''
   if (!providerId || !modelId)
     return
 
@@ -241,7 +245,9 @@ async function startCoreAiDownload() {
           coreAiStatusText.value = 'Compiling the model for this device (takes ~60–90s on first run)…'
         }
         else {
-          coreAiStatusText.value = p.speedMBs ? `Downloading model weights (${p.speedMBs.toFixed(1)} MB/s)…` : 'Downloading & compiling on-device model…'
+          coreAiStatusText.value = p.speedMBs
+            ? `Downloading model weights (${p.speedMBs.toFixed(1)} MB/s)…`
+            : 'Downloading & compiling on-device model…'
         }
         if (p.isCompleted) {
           coreAiState.value = 'ready'
@@ -251,7 +257,7 @@ async function startCoreAiDownload() {
       },
     )
   }
-  catch (err: any) {
+  catch (err: unknown) {
     coreAiState.value = 'error'
     coreAiErrorMessage.value = err?.message || String(err)
     toast.error(`Model download failed: ${coreAiErrorMessage.value}`)
@@ -320,9 +326,11 @@ async function startEngineDownload() {
       onProgress: (p: ProgressPayload) => {
         const percent = typeof p?.percent === 'number' && p.percent >= 0
           ? p.percent
-          : (p && p.loaded && p.total ? (p.loaded / p.total) * 100 : 0)
+          : (p && p.loaded && p.total
+              ? (p.loaded / p.total) * 100
+              : 0)
         downloadProgress.value = Math.min(100, Math.max(0, percent))
-        downloadStatusText.value = (p as any)?.status || (p as any)?.file || 'Downloading weight shards…'
+        downloadStatusText.value = (p as unknown)?.status || (p as unknown)?.file || 'Downloading weight shards…'
       },
     })
     if (!controller.signal.aborted) {
@@ -334,7 +342,9 @@ async function startEngineDownload() {
   catch (err) {
     if (!controller.signal.aborted) {
       downloadState.value = 'error'
-      const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err)
+      const msg = err instanceof Error
+        ? `${err.name}: ${err.message}`
+        : String(err)
       downloadErrorMessage.value = msg
       console.error('[V3 Consciousness] WebLLM download failed:', msg, err)
     }
@@ -400,6 +410,12 @@ function getApiKeyPlaceholder(providerId: string): string {
   return spec?.apiKey?.placeholder || 'Enter API Key'
 }
 
+// --- Live Connection Test & Dialogue Simulator ---
+type ProbeState = 'idle' | 'connecting' | 'inferencing' | 'verified' | 'error'
+const probeState = ref<ProbeState>('idle')
+const probeResponseMessage = ref('')
+const probeErrorMessage = ref('')
+
 function onSelectProvider(provider: ProviderMetadata) {
   selectedProviderId.value = provider.id
   selectedModelId.value = ''
@@ -409,7 +425,7 @@ function onSelectProvider(provider: ProviderMetadata) {
 
   apiKeyInput.value = (providersStore.providers[provider.id]?.apiKey as string) || ''
   const defaultOpts = provider.defaultOptions?.() || {}
-  baseUrlInput.value = (providersStore.providers[provider.id]?.baseUrl as string) || (defaultOpts as any).baseUrl || ''
+  baseUrlInput.value = (providersStore.providers[provider.id]?.baseUrl as string) || (defaultOpts as unknown).baseUrl || ''
   recordDraft()
 
   // A provider the app loads itself starts its download; a bridged one asks the platform.
@@ -448,7 +464,7 @@ async function fetchLiveModels() {
       recordDraft()
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.warn('[V3 Consciousness] fetchModelsForProvider failed:', err)
   }
 }
@@ -476,7 +492,7 @@ async function saveAndConnectInline() {
     toast.success(`${selectedChatProvider.value?.name || 'Provider'} connected!`)
     scrollToTarget()
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[V3 Consciousness Save Credentials Error]:', err)
     toast.error(err?.message || 'Failed to connect provider')
   }
@@ -515,13 +531,15 @@ const characterPersonaContext = computed(() => {
   const p = resolvedPersona.value
   const name = characterName.value
   const desc = p.description
-    || (draft.state.customCharacterCardBundle as any)?.data?.description
-    || (draft.state.customCharacterTags?.length ? `Tags: ${draft.state.customCharacterTags.join(', ')}` : '')
+    || (draft.state.customCharacterCardBundle as unknown)?.data?.description
+    || (draft.state.customCharacterTags?.length
+      ? `Tags: ${draft.state.customCharacterTags.join(', ')}`
+      : '')
   const personality = p.personality
-    || (draft.state.customCharacterCardBundle as any)?.data?.personality
+    || (draft.state.customCharacterCardBundle as unknown)?.data?.personality
   const scenario = p.scenario
-    || (draft.state.customCharacterProposal as any)?.scenario
-    || (draft.state.customCharacterCardBundle as any)?.data?.scenario
+    || (draft.state.customCharacterProposal as unknown)?.scenario
+    || (draft.state.customCharacterCardBundle as unknown)?.data?.scenario
 
   const parts: string[] = [`You are ${name}. Respond in-character concisely (1-2 sentences).`]
 
@@ -538,11 +556,6 @@ const characterPersonaContext = computed(() => {
   return parts.join('\n\n')
 })
 
-// --- Live Connection Test & Dialogue Simulator ---
-type ProbeState = 'idle' | 'connecting' | 'inferencing' | 'verified' | 'error'
-const probeState = ref<ProbeState>('idle')
-const probeResponseMessage = ref('')
-const probeErrorMessage = ref('')
 const probeBenchmarkMs = ref<number | null>(draft.state.brainBenchmark?.latencyMs ?? null)
 const probeTokens = ref<number | null>(null)
 const probeSentences = ref<number | null>(null)
@@ -562,7 +575,7 @@ async function testBrainConnection() {
 
   try {
     const providerInstance = await providersStore.getProviderInstance(selectedProviderId.value)
-    if (!providerInstance || typeof (providerInstance as any).chat !== 'function') {
+    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
       throw new Error(`Provider "${selectedProviderId.value}" does not expose chat completions. Check credentials.`)
     }
 
@@ -572,7 +585,7 @@ async function testBrainConnection() {
     const { generateText } = await import('@xsai/generate-text')
     const userPromptText = testSimulationPrompt.value.trim() || 'Say hello and introduce yourself!'
     const result = await generateText({
-      ...(providerInstance as any).chat(selectedModelId.value.trim()),
+      ...(providerInstance as unknown).chat(selectedModelId.value.trim()),
       messages: [
         { role: 'system', content: characterPersonaContext.value },
         { role: 'user', content: userPromptText },
@@ -582,18 +595,20 @@ async function testBrainConnection() {
     probeBenchmarkMs.value = elapsedMs
 
     const rawReasoning = result.reasoningText
-      || (result as any).reasoning
-      || (result as any).reasoning_content
-      || (result.messages?.length && ((result.messages[result.messages.length - 1] as any)?.reasoning_content || (result.messages[result.messages.length - 1] as any)?.reasoning))
+      || (result as unknown).reasoning
+      || (result as unknown).reasoning_content
+      || (result.messages?.length && ((result.messages[result.messages.length - 1] as unknown)?.reasoning_content || (result.messages[result.messages.length - 1] as unknown)?.reasoning))
       || ''
     const reasoningTokens = Number(
-      (result.usage as any)?.completion_tokens_details?.reasoning_tokens
-      || (result.usage as any)?.reasoning_tokens
+      (result.usage as unknown)?.completion_tokens_details?.reasoning_tokens
+      || (result.usage as unknown)?.reasoning_tokens
       || 0,
     )
-    const textHasThinkTag = result.text ? result.text.includes('<think>') : false
+    const textHasThinkTag = result.text
+      ? result.text.includes('<think>')
+      : false
     const modelLower = selectedModelId.value.trim().toLowerCase()
-    const isKnownReasoning = /(r1|qwq|o1|o3|o4|reason|thinking|kimi-k1\.5)/i.test(modelLower)
+    const isKnownReasoning = /r1|qwq|o1|o3|o4|reason|thinking|kimi-k1\.5/i.test(modelLower)
     const isReasoning = !!rawReasoning || reasoningTokens > 0 || textHasThinkTag || isKnownReasoning
     probeHasReasoning.value = isReasoning
 
@@ -610,13 +625,19 @@ async function testBrainConnection() {
       draft.setBrainBenchmark({
         latencyMs: elapsedMs,
         hasReasoning: isReasoning,
-        reasoningSnippet: rawReasoning ? String(rawReasoning).slice(0, 120) : undefined,
+        reasoningSnippet: rawReasoning
+          ? String(rawReasoning).slice(0, 120)
+          : undefined,
         testedModel: selectedModelId.value.trim(),
         testedAt: Date.now(),
       })
 
       // Auto-calibrate pacingPreset based on measured latency and reasoning
-      const recommendedPreset = isReasoning || elapsedMs > 2500 ? 'deep' : elapsedMs < 800 ? 'snappy' : 'balanced'
+      const recommendedPreset = isReasoning || elapsedMs > 2500
+        ? 'deep'
+        : elapsedMs < 800
+          ? 'snappy'
+          : 'balanced'
       draft.setThinking({ pacingPreset: recommendedPreset })
 
       toast.success(`Brain connection verified! (${elapsedMs}ms TTFT · ${isReasoning ? 'Reasoning Model' : 'Standard Model'})`)
@@ -626,7 +647,7 @@ async function testBrainConnection() {
       throw new Error('Empty response received from LLM.')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[V3 Consciousness] Probe failed:', err)
     probeState.value = 'error'
     probeErrorMessage.value = err?.message || 'Connection test failed. Check API key, model ID, and network.'

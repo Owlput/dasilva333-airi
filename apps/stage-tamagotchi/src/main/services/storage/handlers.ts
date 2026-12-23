@@ -52,7 +52,7 @@ export interface StorageHandlerControl {
 }
 
 export interface RegisterStorageHandlersOptions {
-  context: EventContext<any, any>
+  context: EventContext<unknown, unknown>
   control: StorageHandlerControl
   resolveSender: (handlerOptions: unknown) => StorageInvokeSender | undefined
 }

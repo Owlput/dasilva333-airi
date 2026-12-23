@@ -21,7 +21,7 @@ import type { HostServices, ModelId } from '@proj-airi/stage-renderer-sdk'
 import type { AnnotationKind } from '../annotations'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
-import { findAnnotationConflict, NOTE_MAX, normalizeAnnotationText, normalizeTokenName } from '../annotations'
+import { findAnnotationConflict, normalizeAnnotationText, normalizeTokenName, NOTE_MAX } from '../annotations'
 import { buildVRMPrompt, publishVRMPrompt, readStoredPrompt } from '../prompt'
 import { listVrmaRecords, readModelRecord, writeModelRecord, writeVrmaRecord } from '../storage'
 

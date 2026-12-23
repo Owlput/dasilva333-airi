@@ -1,5 +1,7 @@
 import type { BaseIssue, BaseSchema, InferIssue, InferOutput } from 'valibot'
 
+import process from 'node:process'
+
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { copyFile, mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -30,7 +32,7 @@ export interface CreateConfigOptions<T> {
 
 const persistenceMap = new Map<string, unknown>()
 const diagnosticsMap = new Map<string, ConfigDiagnostics<unknown>>()
-const configRegistry = new Set<Config<any>>()
+const configRegistry = new Set<Config<unknown>>()
 
 function getUserDataPath() {
   try {

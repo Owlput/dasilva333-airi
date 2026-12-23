@@ -24,6 +24,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@moeru/std": "catalog:",
     "@proj-airi/plugin-sdk": "workspace:^"
   },
   "devDependencies": {
@@ -31,7 +32,7 @@
     "@moeru/eventa": "catalog:",
     "@types/node": "^26.6.12",
     "electron": "45.5.0",
-    "vue": "catalog:",
-    "vitest": "catalog:vitest"
+    "vitest": "catalog:vitest",
+    "vue": "catalog:"
   }
 }

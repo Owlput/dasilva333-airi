@@ -34,11 +34,15 @@ export const providerSpeechNoop = defineProvider<SpeechNoopConfig>({
 
   /** A silent provider has one entry, and it names nothing. */
   taskModels: {
-    speech: [{ id: '', name: 'Mute / Silent' }],
+    speech: [
+      { id: '', name: 'Mute / Silent' },
+    ],
   },
 
   taskVoices: {
-    speech: [{ id: '', name: 'Mute / Silent', group: 'Mute' }],
+    speech: [
+      { id: '', name: 'Mute / Silent', group: 'Mute' },
+    ],
   },
 
   provides: [PROVIDER_SERVICES.silentSpeech],

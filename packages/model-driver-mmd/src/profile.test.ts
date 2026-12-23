@@ -23,8 +23,18 @@ describe('normalizeProfileBody', () => {
   })
 
   it('clamps the placement members into their ranges', () => {
-    const body = normalizeProfileBody({ scale: 99, offsetX: -100, offsetY: 100, rotationY: 720 })
-    expect(body).toEqual({ scale: 2, offsetX: -20, offsetY: 20, rotationY: 360 })
+    const body = normalizeProfileBody({
+      scale: 99,
+      offsetX: -100,
+      offsetY: 100,
+      rotationY: 720,
+    })
+    expect(body).toEqual({
+      scale: 2,
+      offsetX: -20,
+      offsetY: 20,
+      rotationY: 360,
+    })
   })
 
   it('keeps explicit defaults (0.1 scale is a decision, not an absence)', () => {
@@ -33,8 +43,8 @@ describe('normalizeProfileBody', () => {
 
   it('filters the record maps: empty names, junk values, empty results disappear', () => {
     const body = normalizeProfileBody({
-      materialOpacity: { '肌': 0.5, '': 1, 服: 'x', 髪: 3 },
-      morphOverrides: { blink: 'ウィンク', '': 'x', smile: '' },
+      materialOpacity: { '肌': 0.5, '': 1, '服': 'x', '髪': 3 },
+      morphOverrides: { 'blink': 'ウィンク', '': 'x', 'smile': '' },
     })
     expect(body.materialOpacity).toEqual({ 肌: 0.5, 髪: 1 })
     expect(body.morphOverrides).toEqual({ blink: 'ウィンク' })
@@ -65,8 +75,16 @@ describe('isProfileBodyEqual', () => {
   })
 
   it('compares the record maps by key union', () => {
-    expect(isProfileBodyEqual({ materialOpacity: { a: 1 } }, { materialOpacity: { a: 1, b: 1 } })).toBe(false)
-    expect(isProfileBodyEqual({ morphOverrides: { smile: '笑い' } }, { morphOverrides: { smile: '笑い' } })).toBe(true)
+    expect(isProfileBodyEqual({
+      materialOpacity: { a: 1 },
+    }, {
+      materialOpacity: { a: 1, b: 1 },
+    })).toBe(false)
+    expect(isProfileBodyEqual({
+      morphOverrides: { smile: '笑い' },
+    }, {
+      morphOverrides: { smile: '笑い' },
+    })).toBe(true)
   })
 })
 
@@ -84,6 +102,11 @@ describe('computeTransform', () => {
 
   it('passes placement numbers through unconverted', () => {
     const transform = computeTransform({ scale: 0.5, offsetX: 3, offsetY: -2 })
-    expect(transform).toEqual({ scale: 0.5, offsetX: 3, offsetY: -2, rotationY: 0 })
+    expect(transform).toEqual({
+      scale: 0.5,
+      offsetX: 3,
+      offsetY: -2,
+      rotationY: 0,
+    })
   })
 })

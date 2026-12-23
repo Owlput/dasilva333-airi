@@ -75,7 +75,9 @@ describe('pocket tts', () => {
     expect(audio.durationSeconds).toBeGreaterThan(0.5)
     expect(peak(audio.samples)).toBeGreaterThan(0.01)
 
-    const nonZero = audio.samples.reduce((count, value) => count + (Math.abs(value) > 1e-4 ? 1 : 0), 0)
+    const nonZero = audio.samples.reduce((count, value) => count + (Math.abs(value) > 1e-4
+      ? 1
+      : 0), 0)
     expect(nonZero).toBeGreaterThan(audio.samples.length * 0.3)
   })
 

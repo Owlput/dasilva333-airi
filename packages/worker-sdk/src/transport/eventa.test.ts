@@ -71,7 +71,11 @@ function createWorkerPair() {
     })
   }
 
-  return { mainScope, workerScope, terminate: () => mainScope.terminate() }
+  return {
+    mainScope,
+    workerScope,
+    terminate: () => mainScope.terminate(),
+  }
 }
 
 interface HarnessOptions {
@@ -103,11 +107,15 @@ function harness(options: HarnessOptions = {}) {
       // so each pair takes it over while it is the live worker.
       vi.stubGlobal('self', pair.workerScope)
       serveWorker(runtime as never, createEventaServeConnection({ messagePort: pair.workerScope as never }))
-      return pair.mainScope as unknown as Worker
+      return pair.mainScope
     },
   })
 
-  return { transport, pairs, client: createWorkerClient({ contract, transport, ...options.client }) }
+  return {
+    transport,
+    pairs,
+    client: createWorkerClient({ contract, transport, ...options.client }),
+  }
 }
 
 afterEach(() => {
@@ -118,8 +126,13 @@ describe('eventa transport', () => {
   it('carries a unary call and the primed capability list', async () => {
     const { client } = harness()
 
-    await expect(client.ready()).resolves.toEqual({ kind: 'search', ops: ['hang', 'index', 'watch'] })
-    await expect(client.index({ documents: ['a', 'b', 'c'] })).resolves.toBe(3)
+    await expect(client.ready()).resolves.toEqual({
+      kind: 'search',
+      ops: ['hang', 'index', 'watch'],
+    })
+    await expect(client.index({
+      documents: ['a', 'b', 'c'],
+    })).resolves.toBe(3)
   })
 
   it('carries a stream in order', async () => {
@@ -134,7 +147,9 @@ describe('eventa transport', () => {
 
   it('reports a worker error as a fault, rejecting calls that were in flight', async () => {
     const onFatal = vi.fn()
-    const { client, pairs } = harness({ client: { onFatal } })
+    const { client, pairs } = harness({
+      client: { onFatal },
+    })
 
     const inFlight = client.hang()
     await vi.waitFor(() => expect(client.state).toBe('ready'))

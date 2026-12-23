@@ -70,7 +70,9 @@ export function startStubProviderEntry(options: StubProviderEntryOptions): Drive
     state,
     mounts,
     driverId: options.driverId,
-    ...(options.publishEmpty !== undefined ? { publishEmpty: options.publishEmpty } : {}),
+    ...(options.publishEmpty !== undefined
+      ? { publishEmpty: options.publishEmpty }
+      : {}),
   })
 
   let services: HostServices | undefined

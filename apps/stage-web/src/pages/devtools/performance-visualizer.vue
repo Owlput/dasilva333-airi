@@ -14,29 +14,21 @@ const hasRecording = computed(() => !!lastRecording.value)
 const allEnabled = computed(() => enabled.value.fps && enabled.value.frameDuration && enabled.value.longtask && enabled.value.memory)
 
 const magicKeys = useMagicKeys()
-whenever(magicKeys['ctrl+alt+l'], () => toggleAll(true))
-whenever(magicKeys['ctrl+alt+k'], () => toggleAll(false))
-
-function toggleAll(on: boolean) {
-  lagStore.toggleAll(on)
-}
-
-function exportCsv() {
-  lagStore.exportCsv()
-}
+whenever(magicKeys['ctrl+alt+l'], () => lagStore.toggleAll(true))
+whenever(magicKeys['ctrl+alt+k'], () => lagStore.toggleAll(false))
 </script>
 
 <template>
   <div flex="~ col gap-4" pb-6>
     <div flex="~ col gap-2">
-      <div flex="~ row items-center gap-2">
+      <div flex="~ row gap-2 items-center">
         <CheckBar
           :model-value="allEnabled"
           icon-on="i-solar:sledgehammer-bold-duotone"
           icon-off="i-solar:sledgehammer-bold-duotone"
           text="Enable all metrics"
           description="Toggle all lag metrics (FPS, frame time, long task, memory)"
-          @update:model-value="value => toggleAll(Boolean(value))"
+          @update:model-value="value => lagStore.toggleAll(Boolean(value))"
         />
         <ButtonBar
           :icon="recording ? 'i-solar:stop-circle-bold-duotone' : 'i-solar:recive-bold-duotone'"
@@ -49,7 +41,7 @@ function exportCsv() {
           icon="i-solar:export-bold-duotone"
           text="Export CSV"
           :disabled="!hasRecording"
-          @click="exportCsv"
+          @click="lagStore.exportCsv()"
         >
           Export last recording
         </ButtonBar>
@@ -87,7 +79,7 @@ function exportCsv() {
       </div>
     </div>
 
-    <div v-if="hasRecording" flex="~ col gap-2" rounded="lg" border="1 dashed neutral-700" p-3>
+    <div v-if="hasRecording" flex="~ col gap-2" rounded="lg" border="1 neutral-700 dashed" p-3>
       <div text="sm neutral-200">
         Last recording
       </div>

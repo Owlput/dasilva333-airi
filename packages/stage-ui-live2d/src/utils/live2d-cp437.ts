@@ -25,7 +25,9 @@ export function decodeCp437Mojibake(str: string): string | null {
 
   try {
     const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    return decoded !== str ? decoded : null
+    return decoded !== str
+      ? decoded
+      : null
   }
   catch {
     return null
@@ -46,7 +48,9 @@ export function encodeUtf8ToCp437(str: string): string | null {
     for (let i = 0; i < bytes.length; i++) {
       res += CP437[bytes[i]]
     }
-    return res !== str ? res : null
+    return res !== str
+      ? res
+      : null
   }
   catch {
     return null

@@ -1,3 +1,4 @@
+import type { Browser, Page } from 'puppeteer-core'
 /**
  * Cleanroom RWKV engine — honest Node→Brave WebGPU bridge.
  *
@@ -14,15 +15,14 @@
  * Runner used: `/index.html?engine=1` → `runner.js` (persistent warm session).
  */
 
-import type { Browser, Page } from 'puppeteer-core'
-
-import type { ServedDir } from './server.js'
+import type { ServedDir } from './server'
 
 import path from 'node:path'
+import process from 'node:process'
 
 import puppeteer from 'puppeteer-core'
 
-import { startStaticServer } from './server.js'
+import { startStaticServer } from './server'
 
 export interface RwkvGenerationOptions {
   prompt: string
@@ -148,7 +148,7 @@ export class RwkvWebGpuBridge {
     // Poll for boot completion (model download + wasm init + session build).
     const deadline = Date.now() + 10 * 60 * 1000
     for (;;) {
-      const res = await this.page.evaluate(() => (window as any).__RWkvBootResult || null).catch(() => null)
+      const res = await this.page.evaluate(() => (window as unknown).__RWkvBootResult || null).catch(() => null)
       if (res) {
         if (!res.ok)
           throw new Error(`runner boot failed: ${res.error}`)
@@ -166,12 +166,14 @@ export class RwkvWebGpuBridge {
     if (!this.page || !this.bootInfo)
       throw new Error('call boot() before generate()')
     // Pass small args via a global to avoid a giant CDP-serialized arg list.
-    await this.page.evaluate((o) => { (window as any).__RWkvNextGen = o }, opts)
+    await this.page.evaluate((o) => {
+      (window as unknown).__RWkvNextGen = o
+    }, opts)
     const result = await this.page.evaluate(async (fnName) => {
-      const g = (window as any)[fnName]
+      const g = (window as unknown)[fnName]
       if (!g)
         throw new Error(`runner not ready: ${fnName} missing`)
-      return await g((window as any).__RWkvNextGen)
+      return await g((window as unknown).__RWkvNextGen)
     }, fn)
     return result as RwkvGenerationResult
   }
@@ -197,12 +199,14 @@ export class RwkvWebGpuBridge {
   async makeState(spec: { name: string, texts: string[], appendTo?: string }): Promise<MakeStateResult> {
     if (!this.page || !this.bootInfo)
       throw new Error('call boot() before makeState()')
-    await this.page.evaluate((s) => { (window as any).__RWkvNextMakeState = s }, spec)
+    await this.page.evaluate((s) => {
+      (window as unknown).__RWkvNextMakeState = s
+    }, spec)
     const result = await this.page.evaluate(async () => {
-      const g = (window as any).__rwkvMakeState
+      const g = (window as unknown).__rwkvMakeState
       if (!g)
         throw new Error('runner not ready: __rwkvMakeState missing')
-      return await g((window as any).__RWkvNextMakeState)
+      return await g((window as unknown).__RWkvNextMakeState)
     })
     return result as MakeStateResult
   }
@@ -218,7 +222,9 @@ export class RwkvWebGpuBridge {
   async resetStateChain(): Promise<void> {
     if (!this.page || !this.bootInfo)
       throw new Error('call boot() before resetStateChain()')
-    await this.page.evaluate(() => { (window as any).__rwkvResetState?.() })
+    await this.page.evaluate(() => {
+      (window as unknown).__rwkvResetState?.()
+    })
   }
 
   /** One turn's state delta: aggregate plus per-layer breakdown. */
@@ -234,12 +240,14 @@ export class RwkvWebGpuBridge {
   }>> {
     if (!this.page || !this.bootInfo)
       throw new Error('call boot() before measureStateDelta()')
-    await this.page.evaluate((t) => { (window as any).__RWkvNextTurns = t }, turns)
+    await this.page.evaluate((t) => {
+      (window as unknown).__RWkvNextTurns = t
+    }, turns)
     const result = await this.page.evaluate(async () => {
-      const g = (window as any).__rwkvStateDelta
+      const g = (window as unknown).__rwkvStateDelta
       if (!g)
         throw new Error('runner not ready: __rwkvStateDelta missing')
-      return await g((window as any).__RWkvNextTurns)
+      return await g((window as unknown).__RWkvNextTurns)
     })
     return result
   }

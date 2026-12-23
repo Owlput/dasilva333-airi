@@ -124,7 +124,9 @@ export function buildCanvasUserPrompt(scene: string, opts: { fewShot?: boolean }
   return `${rules(scene)}
 
 ${P5_BRUSH_API_REFERENCE}
-${fewShot ? `\nSTYLE EXAMPLE (study it, do not copy):\n\`\`\`js\n${EXAMPLE_SKETCH_FLOWER}\n\`\`\`` : ''}
+${fewShot
+  ? `\nSTYLE EXAMPLE (study it, do not copy):\n\`\`\`js\n${EXAMPLE_SKETCH_FLOWER}\n\`\`\``
+  : ''}
 
 Now paint "${scene}".`
 }

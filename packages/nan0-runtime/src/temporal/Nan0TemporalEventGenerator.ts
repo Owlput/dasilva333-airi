@@ -23,9 +23,24 @@ const MAX_RHYTHMS = 16
 const MAX_EVIDENCE_KEYS = 256
 
 const IDLE_THRESHOLDS = [
-  { id: 'quiet', durationMs: 5 * 60_000, severity: 'informational' as const, impact: { boredom: 0.04 } },
-  { id: 'deep', durationMs: 30 * 60_000, severity: 'notable' as const, impact: { boredom: 0.08, curiosity: 0.03 } },
-  { id: 'extended', durationMs: 2 * 60 * 60_000, severity: 'significant' as const, impact: { boredom: 0.1, attachment: 0.03 } },
+  {
+    id: 'quiet',
+    durationMs: 5 * 60_000,
+    severity: 'informational' as const,
+    impact: { boredom: 0.04 },
+  },
+  {
+    id: 'deep',
+    durationMs: 30 * 60_000,
+    severity: 'notable' as const,
+    impact: { boredom: 0.08, curiosity: 0.03 },
+  },
+  {
+    id: 'extended',
+    durationMs: 2 * 60 * 60_000,
+    severity: 'significant' as const,
+    impact: { boredom: 0.1, attachment: 0.03 },
+  },
 ] as const
 
 const MILESTONES = [
@@ -48,7 +63,9 @@ export interface Nan0LivedTemporalEvaluation {
 }
 
 function finite(value: unknown, fallback = 0): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : fallback
 }
 
 function clamp(value: unknown, fallback = 0): number {
@@ -56,11 +73,15 @@ function clamp(value: unknown, fallback = 0): number {
 }
 
 function unique(values: readonly unknown[], limit = MAX_EVIDENCE_KEYS): string[] {
-  return [...new Set(values.filter((value): value is string => typeof value === 'string' && Boolean(value)))].slice(-limit)
+  return [
+    ...new Set(values.filter((value): value is string => typeof value === 'string' && Boolean(value))),
+  ].slice(-limit)
 }
 
 function bounded(value: unknown, limit = 240): string {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, limit) : ''
+  return typeof value === 'string'
+    ? value.trim().replace(/\s+/g, ' ').slice(0, limit)
+    : ''
 }
 
 export function createEmptyTemporalTrackingState(): Nan0TemporalTrackingState {
@@ -112,8 +133,12 @@ function normalizePromise(value: Partial<Nan0TrackedPromise>): Nan0TrackedPromis
     sourceObservationId: bounded(value.sourceObservationId, 180),
     sourceMemoryId: bounded(value.sourceMemoryId, 180) || null,
     status: value.status ?? 'active',
-    fulfilledAt: Number.isFinite(value.fulfilledAt) ? Number(value.fulfilledAt) : null,
-    brokenAt: Number.isFinite(value.brokenAt) ? Number(value.brokenAt) : null,
+    fulfilledAt: Number.isFinite(value.fulfilledAt)
+      ? Number(value.fulfilledAt)
+      : null,
+    brokenAt: Number.isFinite(value.brokenAt)
+      ? Number(value.brokenAt)
+      : null,
     crossedThresholdIds: unique(value.crossedThresholdIds ?? [], 12),
   }
 }
@@ -126,7 +151,9 @@ function normalizeRhythm(value: Partial<Nan0DetectedRhythm>): Nan0DetectedRhythm
     actorId: bounded(value.actorId, 180),
     eventType: bounded(value.eventType, 80),
     typicalHour: Math.max(0, Math.min(23, Math.floor(finite(value.typicalHour)))),
-    typicalDay: Number.isFinite(value.typicalDay) ? Math.max(0, Math.min(6, Math.floor(Number(value.typicalDay)))) : null,
+    typicalDay: Number.isFinite(value.typicalDay)
+      ? Math.max(0, Math.min(6, Math.floor(Number(value.typicalDay))))
+      : null,
     consistencyScore: clamp(value.consistencyScore),
     evidenceEventIds: unique(value.evidenceEventIds ?? [], 24),
     lastOccurrenceAt: finite(value.lastOccurrenceAt),
@@ -153,7 +180,9 @@ export function normalizeTemporalTrackingState(
         intervalId: bounded(item.intervalId, 180),
         actorId: 'kyo' as const,
         leftAt: finite(item.leftAt),
-        returnedAt: Number.isFinite(item.returnedAt) ? Number(item.returnedAt) : null,
+        returnedAt: Number.isFinite(item.returnedAt)
+          ? Number(item.returnedAt)
+          : null,
         lastWordsMemoryId: bounded(item.lastWordsMemoryId, 180) || null,
         crossedThresholdIds: unique(item.crossedThresholdIds ?? [], 12),
         returnEventEmitted: Boolean(item.returnEventEmitted),
@@ -168,9 +197,15 @@ export function normalizeTemporalTrackingState(
     crossedIdleThresholdIds: unique(value?.crossedIdleThresholdIds ?? [], 12),
     crossedMilestoneIds: unique(value?.crossedMilestoneIds ?? [], 12),
     crossedGoalDeadlineKeys: unique(value?.crossedGoalDeadlineKeys ?? [], 64),
-    lastExternalInputAt: Number.isFinite(value?.lastExternalInputAt) ? Number(value?.lastExternalInputAt) : null,
-    lastRhythmCheckAt: Number.isFinite(value?.lastRhythmCheckAt) ? Number(value?.lastRhythmCheckAt) : null,
-    lastReflectionAt: Number.isFinite(value?.lastReflectionAt) ? Number(value?.lastReflectionAt) : null,
+    lastExternalInputAt: Number.isFinite(value?.lastExternalInputAt)
+      ? Number(value?.lastExternalInputAt)
+      : null,
+    lastRhythmCheckAt: Number.isFinite(value?.lastRhythmCheckAt)
+      ? Number(value?.lastRhythmCheckAt)
+      : null,
+    lastReflectionAt: Number.isFinite(value?.lastReflectionAt)
+      ? Number(value?.lastReflectionAt)
+      : null,
     departureAcknowledged: Boolean(value?.departureAcknowledged),
   }
 }
@@ -181,12 +216,19 @@ function mergeById<T>(
   id: (item: T) => string,
   merge: (left: T, right: T) => T = (_left, right) => right,
 ): T[] {
-  const byId = new Map(left.map(item => [id(item), item]))
+  const byId = new Map(left.map(item => [
+    id(item),
+    item,
+  ]))
   for (const item of right) {
     const existing = byId.get(id(item))
-    byId.set(id(item), existing ? merge(existing, item) : item)
+    byId.set(id(item), existing
+      ? merge(existing, item)
+      : item)
   }
-  return [...byId.values()]
+  return [
+    ...byId.values(),
+  ]
 }
 
 export function mergeTemporalTrackingStates(
@@ -195,7 +237,9 @@ export function mergeTemporalTrackingStates(
 ): Nan0TemporalTrackingState {
   const left = normalizeTemporalTrackingState(persisted)
   const right = normalizeTemporalTrackingState(candidate)
-  const primary = right.revision >= left.revision ? right : left
+  const primary = right.revision >= left.revision
+    ? right
+    : left
   return normalizeTemporalTrackingState({
     ...primary,
     revision: Math.max(left.revision, right.revision),
@@ -203,35 +247,86 @@ export function mergeTemporalTrackingStates(
       ...older,
       ...newer,
       returnedAt: Math.max(older.returnedAt ?? 0, newer.returnedAt ?? 0) || null,
-      crossedThresholdIds: unique([...older.crossedThresholdIds, ...newer.crossedThresholdIds], 12),
+      crossedThresholdIds: unique([
+        ...older.crossedThresholdIds,
+        ...newer.crossedThresholdIds,
+      ], 12),
       returnEventEmitted: older.returnEventEmitted || newer.returnEventEmitted,
     })),
     waitingStates: mergeById(left.waitingStates, right.waitingStates, item => item.waitId, (older, newer) => {
-      const statusRank = (status: Nan0WaitingState['status']) => status === 'active' ? 1 : 2
-      const primary = statusRank(newer.status) >= statusRank(older.status) ? newer : older
-      return { ...older, ...primary, crossedThresholdIds: unique([...older.crossedThresholdIds, ...newer.crossedThresholdIds], 12), provenance: unique([...older.provenance, ...newer.provenance], 12) }
-    }),
-    trackedPromises: mergeById(left.trackedPromises, right.trackedPromises, item => item.promiseId, (older, newer) => {
-      const terminalAt = (item: Nan0TrackedPromise) => Math.max(item.fulfilledAt ?? 0, item.brokenAt ?? 0)
-      const primary = older.status === 'active' ? newer : newer.status === 'active' ? older : terminalAt(newer) >= terminalAt(older) ? newer : older
-      return { ...older, ...primary, crossedThresholdIds: unique([...older.crossedThresholdIds, ...newer.crossedThresholdIds], 12) }
-    }),
-    detectedRhythms: mergeById(left.detectedRhythms, right.detectedRhythms, item => item.rhythmId, (older, newer) => {
-      const primary = newer.lastOccurrenceAt >= older.lastOccurrenceAt ? newer : older
+      const statusRank = (status: Nan0WaitingState['status']) => status === 'active'
+        ? 1
+        : 2
+      const primary = statusRank(newer.status) >= statusRank(older.status)
+        ? newer
+        : older
       return {
         ...older,
         ...primary,
-        evidenceEventIds: unique([...older.evidenceEventIds, ...newer.evidenceEventIds], 24),
+        crossedThresholdIds: unique([
+          ...older.crossedThresholdIds,
+          ...newer.crossedThresholdIds,
+        ], 12),
+        provenance: unique([
+          ...older.provenance,
+          ...newer.provenance,
+        ], 12),
+      }
+    }),
+    trackedPromises: mergeById(left.trackedPromises, right.trackedPromises, item => item.promiseId, (older, newer) => {
+      const terminalAt = (item: Nan0TrackedPromise) => Math.max(item.fulfilledAt ?? 0, item.brokenAt ?? 0)
+      const primary = older.status === 'active'
+        ? newer
+        : newer.status === 'active'
+          ? older
+          : terminalAt(newer) >= terminalAt(older)
+            ? newer
+            : older
+      return {
+        ...older,
+        ...primary,
+        crossedThresholdIds: unique([
+          ...older.crossedThresholdIds,
+          ...newer.crossedThresholdIds,
+        ], 12),
+      }
+    }),
+    detectedRhythms: mergeById(left.detectedRhythms, right.detectedRhythms, item => item.rhythmId, (older, newer) => {
+      const primary = newer.lastOccurrenceAt >= older.lastOccurrenceAt
+        ? newer
+        : older
+      return {
+        ...older,
+        ...primary,
+        evidenceEventIds: unique([
+          ...older.evidenceEventIds,
+          ...newer.evidenceEventIds,
+        ], 24),
         announced: older.announced || newer.announced,
         brokenEventEmitted: older.brokenEventEmitted || newer.brokenEventEmitted,
         missedOccurrences: Math.max(older.missedOccurrences, newer.missedOccurrences),
       }
     }),
-    emittedEvidenceKeys: unique([...left.emittedEvidenceKeys, ...right.emittedEvidenceKeys]),
-    emotionallyAppliedEvidenceKeys: unique([...left.emotionallyAppliedEvidenceKeys, ...right.emotionallyAppliedEvidenceKeys]),
-    crossedIdleThresholdIds: unique([...left.crossedIdleThresholdIds, ...right.crossedIdleThresholdIds], 12),
-    crossedMilestoneIds: unique([...left.crossedMilestoneIds, ...right.crossedMilestoneIds], 12),
-    crossedGoalDeadlineKeys: unique([...left.crossedGoalDeadlineKeys, ...right.crossedGoalDeadlineKeys], 64),
+    emittedEvidenceKeys: unique([
+      ...left.emittedEvidenceKeys,
+      ...right.emittedEvidenceKeys,
+    ]),
+    emotionallyAppliedEvidenceKeys: unique([
+      ...left.emotionallyAppliedEvidenceKeys,
+      ...right.emotionallyAppliedEvidenceKeys,
+    ]),
+    crossedIdleThresholdIds: unique([
+      ...left.crossedIdleThresholdIds,
+      ...right.crossedIdleThresholdIds,
+    ], 12),
+    crossedMilestoneIds: unique([
+      ...left.crossedMilestoneIds,
+      ...right.crossedMilestoneIds,
+    ], 12),
+    crossedGoalDeadlineKeys: unique([
+      ...left.crossedGoalDeadlineKeys,
+      ...right.crossedGoalDeadlineKeys,
+    ], 64),
     lastExternalInputAt: Math.max(left.lastExternalInputAt ?? 0, right.lastExternalInputAt ?? 0) || null,
     lastRhythmCheckAt: Math.max(left.lastRhythmCheckAt ?? 0, right.lastRhythmCheckAt ?? 0) || null,
     lastReflectionAt: Math.max(left.lastReflectionAt ?? 0, right.lastReflectionAt ?? 0) || null,
@@ -252,8 +347,12 @@ export function computeLivedDuration(input: {
   const curiosity = clamp(input.emotionalState.curiosity)
   const multiplier = 1
     + boredom * 0.35
-    + (input.waiting ? attachment * 0.25 + irritation * 0.15 : 0)
-    - (input.focused ? curiosity * 0.2 : 0)
+    + (input.waiting
+      ? attachment * 0.25 + irritation * 0.15
+      : 0)
+    - (input.focused
+      ? curiosity * 0.2
+      : 0)
   return objective * Math.min(1.8, Math.max(0.6, multiplier))
 }
 
@@ -286,7 +385,11 @@ function explicitReturnPromise(
     if (numMatch && numMatch[1] && numMatch[2]) {
       const amount = Number(numMatch[1])
       const unit = numMatch[2].toLowerCase()
-      const unitMs = unit.startsWith('s') ? 1_000 : unit.startsWith('m') ? 60_000 : 3_600_000
+      const unitMs = unit.startsWith('s')
+        ? 1_000
+        : unit.startsWith('m')
+          ? 60_000
+          : 3_600_000
       const parsedMs = amount * unitMs
       if (Number.isFinite(parsedMs) && parsedMs >= 5_000 && parsedMs <= 7 * DAY_MS) {
         durationMs = parsedMs
@@ -305,7 +408,10 @@ function explicitReturnPromise(
       durationMs = 60_000
     }
 
-    return { description: bounded(text, 200), dueAt: at + durationMs }
+    return {
+      description: bounded(text, 200),
+      dueAt: at + durationMs,
+    }
   }
 
   // 2. Offline / regex floor when System 1 is unavailable
@@ -330,13 +436,20 @@ function explicitReturnPromise(
   else if (matched[1] && matched[2]) {
     const amount = Number(matched[1])
     const unit = matched[2].toLowerCase()
-    const unitMs = unit.startsWith('s') ? 1_000 : unit.startsWith('m') ? 60_000 : 3_600_000
+    const unitMs = unit.startsWith('s')
+      ? 1_000
+      : unit.startsWith('m')
+        ? 60_000
+        : 3_600_000
     durationMs = amount * unitMs
   }
 
   if (!Number.isFinite(durationMs) || durationMs < 5_000 || durationMs > 7 * DAY_MS)
     return null
-  return { description: bounded(text, 200), dueAt: at + durationMs }
+  return {
+    description: bounded(text, 200),
+    dueAt: at + durationMs,
+  }
 }
 
 function promiseBreakAt(promise: Readonly<Nan0TrackedPromise>): number {
@@ -378,8 +491,14 @@ function temporalEvent(input: {
     thresholdMs: input.thresholdMs ?? null,
     phase: null,
     confidence: 1,
-    significance: clamp(input.significance, input.severity === 'significant' ? 0.75 : input.severity === 'notable' ? 0.58 : 0.35),
-    status: input.severity === 'informational' ? 'recorded' : 'eligible',
+    significance: clamp(input.significance, input.severity === 'significant'
+      ? 0.75
+      : input.severity === 'notable'
+        ? 0.58
+        : 0.35),
+    status: input.severity === 'informational'
+      ? 'recorded'
+      : 'eligible',
     reasonCodes: input.reasonCodes,
     evidenceKey: input.evidenceKey,
     evaluationCount: 0,
@@ -403,7 +522,14 @@ function internalFromEvent(event: Nan0TemporalEvent, createId: () => string, pri
     temporalEventId: event.temporalEventId,
     triggerType: 'metabolism-event',
     priority,
-    provenance: { schemaVersion: 1, ownerActorId: 'nan0', producer: 'temporal', sourceId: event.temporalEventId, evidenceKey: event.evidenceKey, references: [event.temporalEventId, ...event.relatedGoalIds] },
+    provenance: {
+      schemaVersion: 1,
+      ownerActorId: 'nan0',
+      producer: 'temporal',
+      sourceId: event.temporalEventId,
+      evidenceKey: event.evidenceKey,
+      references: [event.temporalEventId, ...event.relatedGoalIds],
+    },
   }
 }
 
@@ -415,13 +541,22 @@ function appendCandidate(
   const lived = normalizeTemporalTrackingState(engine.lived)
   if (lived.emittedEvidenceKeys.includes(input.event.evidenceKey) || engine.events.some(event => event.evidenceKey === input.event.evidenceKey))
     return engine
-  const candidate = { event: input.event, emotionalImpact: input.emotionalImpact, internalObservation: internalFromEvent(input.event, input.createId, input.priority), priority: input.priority }
+  const candidate = {
+    event: input.event,
+    emotionalImpact: input.emotionalImpact,
+    internalObservation: internalFromEvent(input.event, input.createId, input.priority),
+    priority: input.priority,
+  }
   created.push(candidate)
   return {
     ...engine,
     revision: engine.revision + 1,
     events: [...engine.events, input.event].slice(-320),
-    lived: { ...lived, revision: lived.revision + 1, emittedEvidenceKeys: unique([...lived.emittedEvidenceKeys, input.event.evidenceKey]) },
+    lived: {
+      ...lived,
+      revision: lived.revision + 1,
+      emittedEvidenceKeys: unique([...lived.emittedEvidenceKeys, input.event.evidenceKey]),
+    },
   }
 }
 
@@ -434,7 +569,27 @@ function updateRhythm(lived: Nan0TemporalTrackingState, observation: Readonly<Na
   const rhythmId = 'rhythm:kyo:daily-input'
   const existing = lived.detectedRhythms.find(item => item.rhythmId === rhythmId)
   if (!existing) {
-    return { ...lived, detectedRhythms: [...lived.detectedRhythms, { rhythmId, actorId: 'kyo', eventType: 'daily-input', typicalHour: hour, typicalDay: day, consistencyScore: 0, evidenceEventIds: [observation.id], lastOccurrenceAt: at, expectedNextAt: at + DAY_MS, missedOccurrences: 0, isActive: false, announced: false, brokenEventEmitted: false }] }
+    return {
+      ...lived,
+      detectedRhythms: [
+        ...lived.detectedRhythms,
+        {
+          rhythmId,
+          actorId: 'kyo',
+          eventType: 'daily-input',
+          typicalHour: hour,
+          typicalDay: day,
+          consistencyScore: 0,
+          evidenceEventIds: [observation.id],
+          lastOccurrenceAt: at,
+          expectedNextAt: at + DAY_MS,
+          missedOccurrences: 0,
+          isActive: false,
+          announced: false,
+          brokenEventEmitted: false,
+        },
+      ],
+    }
   }
   if (Math.floor(existing.lastOccurrenceAt / DAY_MS) === Math.floor(at / DAY_MS))
     return lived
@@ -450,10 +605,15 @@ function updateRhythm(lived: Nan0TemporalTrackingState, observation: Readonly<Na
     lastOccurrenceAt: at,
     expectedNextAt: at + DAY_MS,
     missedOccurrences: 0,
-    isActive: existing.isActive || evidence.length >= 3 && consistency >= 0.45,
+    isActive: existing.isActive || (evidence.length >= 3 && consistency >= 0.45),
     brokenEventEmitted: false,
   }
-  return { ...lived, detectedRhythms: lived.detectedRhythms.map(item => item.rhythmId === rhythmId ? updated : item) }
+  return {
+    ...lived,
+    detectedRhythms: lived.detectedRhythms.map(item => item.rhythmId === rhythmId
+      ? updated
+      : item),
+  }
 }
 
 export function recordLivedTemporalObservation(input: {
@@ -464,7 +624,10 @@ export function recordLivedTemporalObservation(input: {
   createId: () => string
   systemOneAnswers?: Record<string, { choice: string, confidence?: number }>
 }): Nan0LivedTemporalEvaluation {
-  let engine: Nan0TemporalEngineState = { ...input.engine, lived: normalizeTemporalTrackingState(input.engine.lived) }
+  let engine: Nan0TemporalEngineState = {
+    ...input.engine,
+    lived: normalizeTemporalTrackingState(input.engine.lived),
+  }
   const created: Nan0LivedTemporalCandidate[] = []
   const at = input.observation.timestamp
   let lived = normalizeTemporalTrackingState(engine.lived)
@@ -475,14 +638,46 @@ export function recordLivedTemporalObservation(input: {
     const duration = at - input.previousKyoInteractionAt
     const intervalId = engine.absence.intervalId ?? `absence:${input.previousKyoInteractionAt}`
     if (duration >= 30 * 60_000 && !lived.absenceHistory.some(item => item.intervalId === intervalId && item.returnEventEmitted)) {
-      lived = { ...lived, absenceHistory: [...lived.absenceHistory, { intervalId, actorId: 'kyo' as const, leftAt: input.previousKyoInteractionAt, returnedAt: at, lastWordsMemoryId: null, crossedThresholdIds: [...engine.absence.crossedThresholdIds], returnEventEmitted: true }].slice(-MAX_ABSENCES) }
+      lived = {
+        ...lived,
+        absenceHistory: [
+          ...lived.absenceHistory,
+          {
+            intervalId,
+            actorId: 'kyo' as const,
+            leftAt: input.previousKyoInteractionAt,
+            returnedAt: at,
+            lastWordsMemoryId: null,
+            crossedThresholdIds: [...engine.absence.crossedThresholdIds],
+            returnEventEmitted: true,
+          },
+        ].slice(-MAX_ABSENCES),
+      }
       engine = { ...engine, lived }
       const evidenceKey = `absence-returned:${intervalId}:${at}`
       engine = appendCandidate(engine, created, {
-        event: temporalEvent({ createId: input.createId, at, type: 'absence-returned', severity: duration >= DAY_MS ? 'significant' : 'notable', subjectActorId: 'kyo', evidenceKey, reasonCodes: ['temporal.absence-returned'], observedDurationMs: duration, thresholdMs: 30 * 60_000, metadata: { intervalId, returnedAt: at } }),
-        emotionalImpact: { attachment: Math.min(0.1, duration / DAY_MS * 0.05), boredom: -0.08 },
+        event: temporalEvent({
+          createId: input.createId,
+          at,
+          type: 'absence-returned',
+          severity: duration >= DAY_MS
+            ? 'significant'
+            : 'notable',
+          subjectActorId: 'kyo',
+          evidenceKey,
+          reasonCodes: ['temporal.absence-returned'],
+          observedDurationMs: duration,
+          thresholdMs: 30 * 60_000,
+          metadata: { intervalId, returnedAt: at },
+        }),
+        emotionalImpact: {
+          attachment: Math.min(0.1, duration / DAY_MS * 0.05),
+          boredom: -0.08,
+        },
         createId: input.createId,
-        priority: duration >= DAY_MS ? 0.82 : 0.62,
+        priority: duration >= DAY_MS
+          ? 0.82
+          : 0.62,
       })
     }
   }
@@ -491,7 +686,7 @@ export function recordLivedTemporalObservation(input: {
   const isAbsenceReturn = Boolean(input.previousKyoInteractionAt && at - input.previousKyoInteractionAt >= 30_000)
   const hasTaskEvidence = Boolean(
     input.observation.metadata?.taskCompletion
-    || (input.observation.metadata?.trustedObservations as any[])?.some((obs: any) => obs.status === 'completed' && obs.matchesRecordedCommitment !== false),
+    || (input.observation.metadata?.trustedObservations as Array<{ status: string, matchesRecordedCommitment?: boolean }> | undefined)?.some(obs => obs.status === 'completed' && obs.matchesRecordedCommitment !== false),
   )
 
   const promises = lived.trackedPromises.map((promise) => {
@@ -502,7 +697,18 @@ export function recordLivedTemporalObservation(input: {
     const fulfilled = { ...promise, status: 'fulfilled' as const, fulfilledAt: at }
     const evidenceKey = `promise-kept:${promise.promiseId}`
     engine = appendCandidate(engine, created, {
-      event: temporalEvent({ createId: input.createId, at, type: 'promise-kept', severity: 'notable', subjectActorId: 'kyo', evidenceKey, reasonCodes: ['temporal.promise-kept'], observedDurationMs: at - promise.madeAt, thresholdMs: promise.dueAt - promise.madeAt, metadata: { promiseId: promise.promiseId, dueAt: promise.dueAt } }),
+      event: temporalEvent({
+        createId: input.createId,
+        at,
+        type: 'promise-kept',
+        severity: 'notable',
+        subjectActorId: 'kyo',
+        evidenceKey,
+        reasonCodes: ['temporal.promise-kept'],
+        observedDurationMs: at - promise.madeAt,
+        thresholdMs: promise.dueAt - promise.madeAt,
+        metadata: { promiseId: promise.promiseId, dueAt: promise.dueAt },
+      }),
       emotionalImpact: { attachment: 0.05, distrust: -0.05, warmth: 0.04 },
       createId: input.createId,
       priority: 0.58,
@@ -511,9 +717,17 @@ export function recordLivedTemporalObservation(input: {
   })
   const returnScope = input.systemOneAnswers?.temporal_return_scope?.choice
   const departureAcknowledged = returnScope === 'unspecified_away'
-  lived = { ...normalizeTemporalTrackingState(engine.lived), trackedPromises: promises, lastExternalInputAt: at, crossedIdleThresholdIds: [], departureAcknowledged }
+  lived = {
+    ...normalizeTemporalTrackingState(engine.lived),
+    trackedPromises: promises,
+    lastExternalInputAt: at,
+    crossedIdleThresholdIds: [],
+    departureAcknowledged,
+  }
   lived = updateRhythm(lived, input.observation, input.clock, at)
-  const text = typeof input.observation.content === 'string' ? input.observation.content : ''
+  const text = typeof input.observation.content === 'string'
+    ? input.observation.content
+    : ''
   const hasCommitment = input.systemOneAnswers
     ? (input.systemOneAnswers.commitment_pledge?.choice === 'direct_future_commitment'
       || input.systemOneAnswers.commitment_pledge?.choice === 'conditional_commitment'
@@ -521,12 +735,32 @@ export function recordLivedTemporalObservation(input: {
         && input.systemOneAnswers.temporal_return_scope?.choice !== 'none'
         && input.systemOneAnswers.temporal_return_scope?.choice !== 'unspecified_away'))
     : false
-  const promise = hasCommitment ? explicitReturnPromise(text, at, input.systemOneAnswers) : null
+  const promise = hasCommitment
+    ? explicitReturnPromise(text, at, input.systemOneAnswers)
+    : null
   if (promise && !lived.trackedPromises.some(item => item.sourceObservationId === input.observation.id)) {
-    lived.trackedPromises.push({ promiseId: `promise_${input.createId()}`, actorId: 'kyo', description: promise.description, madeAt: at, dueAt: promise.dueAt, sourceObservationId: input.observation.id, sourceMemoryId: null, status: 'active', fulfilledAt: null, brokenAt: null, crossedThresholdIds: [] })
+    lived.trackedPromises.push({
+      promiseId: `promise_${input.createId()}`,
+      actorId: 'kyo',
+      description: promise.description,
+      madeAt: at,
+      dueAt: promise.dueAt,
+      sourceObservationId: input.observation.id,
+      sourceMemoryId: null,
+      status: 'active',
+      fulfilledAt: null,
+      brokenAt: null,
+      crossedThresholdIds: [],
+    })
   }
-  engine = { ...engine, revision: engine.revision + 1, lived: normalizeTemporalTrackingState({ ...lived, revision: lived.revision + 1 }) }
-  const nextEvaluationAt = lived.trackedPromises.filter(item => item.status === 'active').reduce<number | null>((minimum, item) => minimum == null ? item.dueAt : Math.min(minimum, item.dueAt), null)
+  engine = {
+    ...engine,
+    revision: engine.revision + 1,
+    lived: normalizeTemporalTrackingState({ ...lived, revision: lived.revision + 1 }),
+  }
+  const nextEvaluationAt = lived.trackedPromises.filter(item => item.status === 'active').reduce<number | null>((minimum, item) => minimum == null
+    ? item.dueAt
+    : Math.min(minimum, item.dueAt), null)
   return { engine, created, nextEvaluationAt }
 }
 
@@ -536,11 +770,25 @@ function syncWaitingStates(lived: Nan0TemporalTrackingState, goals: readonly Nan
       return wait
     if (wait.sourceType === 'expectation') {
       const expectation = expectations.find(item => item.expectationId === wait.sourceId)
-      return expectation && expectation.status === 'active' ? wait : { ...wait, status: expectation?.status === 'confirmed' ? 'completed' as const : 'abandoned' as const }
+      return expectation && expectation.status === 'active'
+        ? wait
+        : {
+            ...wait,
+            status: expectation?.status === 'confirmed'
+              ? 'completed' as const
+              : 'abandoned' as const,
+          }
     }
     if (wait.sourceType === 'goal') {
       const goal = goals.find(item => item.goalId === wait.sourceId)
-      return goal?.status === 'active' ? wait : { ...wait, status: goal?.status === 'completed' ? 'completed' as const : 'abandoned' as const }
+      return goal?.status === 'active'
+        ? wait
+        : {
+            ...wait,
+            status: goal?.status === 'completed'
+              ? 'completed' as const
+              : 'abandoned' as const,
+          }
     }
     return wait
   })
@@ -548,8 +796,20 @@ function syncWaitingStates(lived: Nan0TemporalTrackingState, goals: readonly Nan
     if (expectation.status !== 'active' || expectation.expectedBy == null)
       continue
     const waitId = `wait:expectation:${expectation.expectationId}`
-    if (!waits.some(item => item.waitId === waitId))
-      waits.push({ waitId, description: expectation.description, startedAt: expectation.formedAt, expectedAt: expectation.expectedBy, sourceType: 'expectation', sourceId: expectation.expectationId, sustainingEmotion: 'curiosity', status: 'active', crossedThresholdIds: [], provenance: [expectation.formedFromObservationId] })
+    if (!waits.some(item => item.waitId === waitId)) {
+      waits.push({
+        waitId,
+        description: expectation.description,
+        startedAt: expectation.formedAt,
+        expectedAt: expectation.expectedBy,
+        sourceType: 'expectation',
+        sourceId: expectation.expectationId,
+        sustainingEmotion: 'curiosity',
+        status: 'active',
+        crossedThresholdIds: [],
+        provenance: [expectation.formedFromObservationId],
+      })
+    }
   }
   for (const goal of goals) {
     const raw = goal.metadata.metabolism as { deadlineAt?: unknown } | undefined
@@ -557,10 +817,25 @@ function syncWaitingStates(lived: Nan0TemporalTrackingState, goals: readonly Nan
     if (goal.status !== 'active' || deadlineAt <= at)
       continue
     const waitId = `wait:goal:${goal.goalId}`
-    if (!waits.some(item => item.waitId === waitId))
-      waits.push({ waitId, description: goal.title, startedAt: goal.createdAt, expectedAt: deadlineAt, sourceType: 'goal', sourceId: goal.goalId, sustainingEmotion: 'curiosity', status: 'active', crossedThresholdIds: [], provenance: [goal.goalId] })
+    if (!waits.some(item => item.waitId === waitId)) {
+      waits.push({
+        waitId,
+        description: goal.title,
+        startedAt: goal.createdAt,
+        expectedAt: deadlineAt,
+        sourceType: 'goal',
+        sourceId: goal.goalId,
+        sustainingEmotion: 'curiosity',
+        status: 'active',
+        crossedThresholdIds: [],
+        provenance: [goal.goalId],
+      })
+    }
   }
-  return { ...lived, waitingStates: waits.slice(-MAX_WAITS) }
+  return {
+    ...lived,
+    waitingStates: waits.slice(-MAX_WAITS),
+  }
 }
 
 export function evaluateLivedTemporalEvents(input: {
@@ -574,13 +849,21 @@ export function evaluateLivedTemporalEvents(input: {
   createId: () => string
 }): Nan0LivedTemporalEvaluation {
   const at = input.clock.utcNow()
-  let engine: Nan0TemporalEngineState = { ...input.engine, lived: normalizeTemporalTrackingState(input.engine.lived) }
+  let engine: Nan0TemporalEngineState = {
+    ...input.engine,
+    lived: normalizeTemporalTrackingState(input.engine.lived),
+  }
   const created: Nan0LivedTemporalCandidate[] = []
   let lived = syncWaitingStates(normalizeTemporalTrackingState(engine.lived), input.goals, input.expectations, at)
   engine = { ...engine, lived }
 
   const append = (event: Nan0TemporalEvent, emotionalImpact: Record<string, number>, priority: number) => {
-    engine = appendCandidate(engine, created, { event, emotionalImpact, createId: input.createId, priority })
+    engine = appendCandidate(engine, created, {
+      event,
+      emotionalImpact,
+      createId: input.createId,
+      priority,
+    })
   }
 
   for (const promise of lived.trackedPromises) {
@@ -588,18 +871,47 @@ export function evaluateLivedTemporalEvents(input: {
       continue
     if (!promise.crossedThresholdIds.includes('overdue')) {
       const overdueEvidenceKey = `promise-overdue:${promise.promiseId}`
-      append(temporalEvent({ createId: input.createId, at, type: 'promise-overdue', severity: 'notable', subjectActorId: 'kyo', evidenceKey: overdueEvidenceKey, reasonCodes: ['temporal.promise-overdue'], observedDurationMs: at - promise.madeAt, thresholdMs: promise.dueAt - promise.madeAt, metadata: { promiseId: promise.promiseId, dueAt: promise.dueAt } }), { irritation: 0.03, suspicion: 0.02 }, 0.56)
+      append(temporalEvent({
+        createId: input.createId,
+        at,
+        type: 'promise-overdue',
+        severity: 'notable',
+        subjectActorId: 'kyo',
+        evidenceKey: overdueEvidenceKey,
+        reasonCodes: ['temporal.promise-overdue'],
+        observedDurationMs: at - promise.madeAt,
+        thresholdMs: promise.dueAt - promise.madeAt,
+        metadata: { promiseId: promise.promiseId, dueAt: promise.dueAt },
+      }), { irritation: 0.03, suspicion: 0.02 }, 0.56)
       lived = normalizeTemporalTrackingState(engine.lived)
-      lived.trackedPromises = lived.trackedPromises.map(item => item.promiseId === promise.promiseId ? { ...item, crossedThresholdIds: unique([...item.crossedThresholdIds, 'overdue'], 12) } : item)
+      lived.trackedPromises = lived.trackedPromises.map(item => item.promiseId === promise.promiseId
+        ? {
+            ...item,
+            crossedThresholdIds: unique([...item.crossedThresholdIds, 'overdue'], 12),
+          }
+        : item)
       engine = { ...engine, lived }
     }
     const breakAt = promiseBreakAt(promise)
     if (at < breakAt)
       continue
     const evidenceKey = `promise-broken:${promise.promiseId}`
-    append(temporalEvent({ createId: input.createId, at, type: 'promise-broken', severity: 'significant', subjectActorId: 'kyo', evidenceKey, reasonCodes: ['temporal.promise-broken'], observedDurationMs: at - promise.madeAt, thresholdMs: breakAt - promise.madeAt, metadata: { promiseId: promise.promiseId, dueAt: promise.dueAt, breakAt } }), { distrust: 0.1, irritation: 0.06, attachment: -0.03 }, 0.78)
+    append(temporalEvent({
+      createId: input.createId,
+      at,
+      type: 'promise-broken',
+      severity: 'significant',
+      subjectActorId: 'kyo',
+      evidenceKey,
+      reasonCodes: ['temporal.promise-broken'],
+      observedDurationMs: at - promise.madeAt,
+      thresholdMs: breakAt - promise.madeAt,
+      metadata: { promiseId: promise.promiseId, dueAt: promise.dueAt, breakAt },
+    }), { distrust: 0.1, irritation: 0.06, attachment: -0.03 }, 0.78)
     lived = normalizeTemporalTrackingState(engine.lived)
-    lived.trackedPromises = lived.trackedPromises.map(item => item.promiseId === promise.promiseId ? { ...item, status: 'broken', brokenAt: at } : item)
+    lived.trackedPromises = lived.trackedPromises.map(item => item.promiseId === promise.promiseId
+      ? { ...item, status: 'broken', brokenAt: at }
+      : item)
     engine = { ...engine, lived }
   }
 
@@ -608,9 +920,30 @@ export function evaluateLivedTemporalEvents(input: {
       continue
     const thresholdId = 'due'
     const evidenceKey = `waiting-overdue:${wait.waitId}:${wait.expectedAt}`
-    append(temporalEvent({ createId: input.createId, at, type: wait.sourceType === 'expectation' ? 'expectation-overdue' : 'waiting-overdue', severity: 'notable', evidenceKey, reasonCodes: ['temporal.waiting-overdue'], observedDurationMs: at - wait.startedAt, thresholdMs: wait.expectedAt - wait.startedAt, relatedGoalIds: wait.sourceType === 'goal' ? [wait.sourceId] : [], conditionId: wait.waitId, metadata: { waitId: wait.waitId, sourceType: wait.sourceType, sourceId: wait.sourceId } }), { irritation: 0.04, boredom: 0.04 }, 0.58)
+    append(temporalEvent({
+      createId: input.createId,
+      at,
+      type: wait.sourceType === 'expectation'
+        ? 'expectation-overdue'
+        : 'waiting-overdue',
+      severity: 'notable',
+      evidenceKey,
+      reasonCodes: ['temporal.waiting-overdue'],
+      observedDurationMs: at - wait.startedAt,
+      thresholdMs: wait.expectedAt - wait.startedAt,
+      relatedGoalIds: wait.sourceType === 'goal'
+        ? [wait.sourceId]
+        : [],
+      conditionId: wait.waitId,
+      metadata: { waitId: wait.waitId, sourceType: wait.sourceType, sourceId: wait.sourceId },
+    }), { irritation: 0.04, boredom: 0.04 }, 0.58)
     lived = normalizeTemporalTrackingState(engine.lived)
-    lived.waitingStates = lived.waitingStates.map(item => item.waitId === wait.waitId ? { ...item, crossedThresholdIds: unique([...item.crossedThresholdIds, thresholdId], 12) } : item)
+    lived.waitingStates = lived.waitingStates.map(item => item.waitId === wait.waitId
+      ? {
+          ...item,
+          crossedThresholdIds: unique([...item.crossedThresholdIds, thresholdId], 12),
+        }
+      : item)
     engine = { ...engine, lived }
   }
 
@@ -622,7 +955,9 @@ export function evaluateLivedTemporalEvents(input: {
     const deadlineAt = finite(raw?.deadlineAt, -1)
     if (deadlineAt <= 0)
       continue
-    const thresholdId = at >= deadlineAt ? 'passed' : 'approach'
+    const thresholdId = at >= deadlineAt
+      ? 'passed'
+      : 'approach'
     if (thresholdId === 'approach' && deadlineAt - at > 60 * 60_000)
       continue
     const marker = `${goal.goalId}:${deadlineAt}:${thresholdId}`
@@ -631,8 +966,12 @@ export function evaluateLivedTemporalEvents(input: {
     append(temporalEvent({
       createId: input.createId,
       at,
-      type: thresholdId === 'passed' ? 'goal-deadline-passed' : 'goal-deadline-approach',
-      severity: thresholdId === 'passed' ? 'significant' : 'notable',
+      type: thresholdId === 'passed'
+        ? 'goal-deadline-passed'
+        : 'goal-deadline-approach',
+      severity: thresholdId === 'passed'
+        ? 'significant'
+        : 'notable',
       evidenceKey: `goal-deadline:${marker}`,
       reasonCodes: [`temporal.goal-deadline-${thresholdId}`],
       observedDurationMs: Math.max(0, at - goal.createdAt),
@@ -640,7 +979,11 @@ export function evaluateLivedTemporalEvents(input: {
       relatedGoalIds: [goal.goalId],
       conditionId: `goal-deadline:${goal.goalId}:${deadlineAt}`,
       metadata: { goalId: goal.goalId, deadlineAt, thresholdId },
-    }), thresholdId === 'passed' ? { irritation: 0.06, fear: 0.04 } : { curiosity: 0.03 }, thresholdId === 'passed' ? 0.76 : 0.58)
+    }), thresholdId === 'passed'
+      ? { irritation: 0.06, fear: 0.04 }
+      : { curiosity: 0.03 }, thresholdId === 'passed'
+      ? 0.76
+      : 0.58)
     lived = normalizeTemporalTrackingState(engine.lived)
     lived.crossedGoalDeadlineKeys = unique([...lived.crossedGoalDeadlineKeys, marker], 64)
     engine = { ...engine, lived }
@@ -651,12 +994,29 @@ export function evaluateLivedTemporalEvents(input: {
   if (lastInput != null && !lived.departureAcknowledged) {
     const objective = Math.max(0, at - lastInput)
     const waiting = lived.waitingStates.some(item => item.status === 'active') || lived.trackedPromises.some(item => item.status === 'active')
-    const livedDuration = computeLivedDuration({ objectiveDurationMs: objective, emotionalState: input.emotionalState, focused: input.focused, waiting })
+    const livedDuration = computeLivedDuration({
+      objectiveDurationMs: objective,
+      emotionalState: input.emotionalState,
+      focused: input.focused,
+      waiting,
+    })
     for (const threshold of IDLE_THRESHOLDS) {
       if (objective < threshold.durationMs || lived.crossedIdleThresholdIds.includes(threshold.id))
         continue
       const evidenceKey = `idle:${lastInput}:${threshold.id}`
-      append(temporalEvent({ createId: input.createId, at, type: 'idle-deepening', severity: threshold.severity, evidenceKey, reasonCodes: ['temporal.idle-deepening', `temporal.idle.${threshold.id}`], observedDurationMs: objective, thresholdMs: threshold.durationMs, metadata: { lastExternalInputAt: lastInput, livedDurationMs: livedDuration } }), threshold.impact, threshold.severity === 'significant' ? 0.66 : 0.42)
+      append(temporalEvent({
+        createId: input.createId,
+        at,
+        type: 'idle-deepening',
+        severity: threshold.severity,
+        evidenceKey,
+        reasonCodes: ['temporal.idle-deepening', `temporal.idle.${threshold.id}`],
+        observedDurationMs: objective,
+        thresholdMs: threshold.durationMs,
+        metadata: { lastExternalInputAt: lastInput, livedDurationMs: livedDuration },
+      }), threshold.impact, threshold.severity === 'significant'
+        ? 0.66
+        : 0.42)
       lived = normalizeTemporalTrackingState(engine.lived)
       lived.crossedIdleThresholdIds = unique([...lived.crossedIdleThresholdIds, threshold.id], 12)
       engine = { ...engine, lived }
@@ -668,7 +1028,19 @@ export function evaluateLivedTemporalEvents(input: {
     if (at - input.kernelCreatedAt < milestone.durationMs || lived.crossedMilestoneIds.includes(milestone.id))
       continue
     const evidenceKey = `milestone:${input.kernelCreatedAt}:${milestone.id}`
-    append(temporalEvent({ createId: input.createId, at, type: 'milestone-passed', severity: milestone.durationMs >= 7 * DAY_MS ? 'notable' : 'informational', evidenceKey, reasonCodes: ['temporal.milestone-passed'], observedDurationMs: at - input.kernelCreatedAt, thresholdMs: milestone.durationMs, metadata: { milestoneId: milestone.id, kernelCreatedAt: input.kernelCreatedAt } }), { pride: 0.03, curiosity: 0.02 }, 0.4)
+    append(temporalEvent({
+      createId: input.createId,
+      at,
+      type: 'milestone-passed',
+      severity: milestone.durationMs >= 7 * DAY_MS
+        ? 'notable'
+        : 'informational',
+      evidenceKey,
+      reasonCodes: ['temporal.milestone-passed'],
+      observedDurationMs: at - input.kernelCreatedAt,
+      thresholdMs: milestone.durationMs,
+      metadata: { milestoneId: milestone.id, kernelCreatedAt: input.kernelCreatedAt },
+    }), { pride: 0.03, curiosity: 0.02 }, 0.4)
     lived = normalizeTemporalTrackingState(engine.lived)
     lived.crossedMilestoneIds = unique([...lived.crossedMilestoneIds, milestone.id], 12)
     engine = { ...engine, lived }
@@ -678,9 +1050,20 @@ export function evaluateLivedTemporalEvents(input: {
   for (const rhythm of lived.detectedRhythms) {
     if (rhythm.isActive && !rhythm.announced) {
       const evidenceKey = `rhythm-detected:${rhythm.rhythmId}:${rhythm.evidenceEventIds.length}`
-      append(temporalEvent({ createId: input.createId, at, type: 'rhythm-detected', severity: 'notable', subjectActorId: rhythm.actorId, evidenceKey, reasonCodes: ['temporal.rhythm-detected'], metadata: { rhythmId: rhythm.rhythmId, typicalHour: rhythm.typicalHour, evidenceCount: rhythm.evidenceEventIds.length } }), { curiosity: 0.05, attachment: 0.03 }, 0.52)
+      append(temporalEvent({
+        createId: input.createId,
+        at,
+        type: 'rhythm-detected',
+        severity: 'notable',
+        subjectActorId: rhythm.actorId,
+        evidenceKey,
+        reasonCodes: ['temporal.rhythm-detected'],
+        metadata: { rhythmId: rhythm.rhythmId, typicalHour: rhythm.typicalHour, evidenceCount: rhythm.evidenceEventIds.length },
+      }), { curiosity: 0.05, attachment: 0.03 }, 0.52)
       lived = normalizeTemporalTrackingState(engine.lived)
-      lived.detectedRhythms = lived.detectedRhythms.map(item => item.rhythmId === rhythm.rhythmId ? { ...item, announced: true } : item)
+      lived.detectedRhythms = lived.detectedRhythms.map(item => item.rhythmId === rhythm.rhythmId
+        ? { ...item, announced: true }
+        : item)
       engine = { ...engine, lived }
     }
     const updatedRhythm = normalizeTemporalTrackingState(engine.lived).detectedRhythms.find(item => item.rhythmId === rhythm.rhythmId)
@@ -688,13 +1071,28 @@ export function evaluateLivedTemporalEvents(input: {
       continue
     const missed = Math.max(updatedRhythm.missedOccurrences + 1, Math.floor((at - updatedRhythm.expectedNextAt) / DAY_MS) + 1)
     lived = normalizeTemporalTrackingState(engine.lived)
-    lived.detectedRhythms = lived.detectedRhythms.map(item => item.rhythmId === rhythm.rhythmId ? { ...item, missedOccurrences: missed, expectedNextAt: item.expectedNextAt + Math.max(1, missed - item.missedOccurrences) * DAY_MS } : item)
+    lived.detectedRhythms = lived.detectedRhythms.map(item => item.rhythmId === rhythm.rhythmId
+      ? { ...item, missedOccurrences: missed, expectedNextAt: item.expectedNextAt + Math.max(1, missed - item.missedOccurrences) * DAY_MS }
+      : item)
     engine = { ...engine, lived }
     if (missed >= 2 && !updatedRhythm.brokenEventEmitted) {
       const evidenceKey = `rhythm-broken:${rhythm.rhythmId}:${updatedRhythm.lastOccurrenceAt}`
-      append(temporalEvent({ createId: input.createId, at, type: 'rhythm-broken', severity: 'notable', subjectActorId: rhythm.actorId, evidenceKey, reasonCodes: ['temporal.rhythm-broken'], observedDurationMs: at - updatedRhythm.lastOccurrenceAt, thresholdMs: 2 * DAY_MS, metadata: { rhythmId: rhythm.rhythmId, missedOccurrences: missed } }), { suspicion: 0.04, attachment: 0.03 }, 0.57)
+      append(temporalEvent({
+        createId: input.createId,
+        at,
+        type: 'rhythm-broken',
+        severity: 'notable',
+        subjectActorId: rhythm.actorId,
+        evidenceKey,
+        reasonCodes: ['temporal.rhythm-broken'],
+        observedDurationMs: at - updatedRhythm.lastOccurrenceAt,
+        thresholdMs: 2 * DAY_MS,
+        metadata: { rhythmId: rhythm.rhythmId, missedOccurrences: missed },
+      }), { suspicion: 0.04, attachment: 0.03 }, 0.57)
       lived = normalizeTemporalTrackingState(engine.lived)
-      lived.detectedRhythms = lived.detectedRhythms.map(item => item.rhythmId === rhythm.rhythmId ? { ...item, isActive: false, brokenEventEmitted: true } : item)
+      lived.detectedRhythms = lived.detectedRhythms.map(item => item.rhythmId === rhythm.rhythmId
+        ? { ...item, isActive: false, brokenEventEmitted: true }
+        : item)
       engine = { ...engine, lived }
     }
   }
@@ -703,29 +1101,64 @@ export function evaluateLivedTemporalEvents(input: {
   if (lived.lastReflectionAt == null || at - lived.lastReflectionAt >= 6 * 60 * 60_000) {
     const anchor = lived.lastReflectionAt ?? input.kernelCreatedAt
     const evidenceKey = `reflection:${anchor}`
-    append(temporalEvent({ createId: input.createId, at, type: 'self-reflection-time', severity: 'informational', evidenceKey, reasonCodes: ['temporal.self-reflection-time'], observedDurationMs: at - anchor, thresholdMs: 6 * 60 * 60_000 }), { curiosity: 0.02 }, 0.3)
+    append(temporalEvent({
+      createId: input.createId,
+      at,
+      type: 'self-reflection-time',
+      severity: 'informational',
+      evidenceKey,
+      reasonCodes: ['temporal.self-reflection-time'],
+      observedDurationMs: at - anchor,
+      thresholdMs: 6 * 60 * 60_000,
+    }), { curiosity: 0.02 }, 0.3)
     lived = normalizeTemporalTrackingState(engine.lived)
-    engine = { ...engine, lived: { ...lived, lastReflectionAt: at } }
+    engine = {
+      ...engine,
+      lived: { ...lived, lastReflectionAt: at },
+    }
   }
 
   lived = normalizeTemporalTrackingState(engine.lived)
-  engine = { ...engine, revision: engine.revision + 1, lastEvaluationAt: at, lived: { ...lived, revision: lived.revision + 1, lastRhythmCheckAt: at } }
+  engine = {
+    ...engine,
+    revision: engine.revision + 1,
+    lastEvaluationAt: at,
+    lived: { ...lived, revision: lived.revision + 1, lastRhythmCheckAt: at },
+  }
   const future = [
-    ...(lived.lastExternalInputAt == null || lived.departureAcknowledged ? [] : IDLE_THRESHOLDS.filter(item => !lived.crossedIdleThresholdIds.includes(item.id)).map(item => lived.lastExternalInputAt! + item.durationMs)),
-    ...lived.trackedPromises.filter(item => item.status === 'active').map(item => item.crossedThresholdIds.includes('overdue') ? promiseBreakAt(item) : item.dueAt),
+    ...(lived.lastExternalInputAt == null || lived.departureAcknowledged
+      ? []
+      : IDLE_THRESHOLDS.filter(item => !lived.crossedIdleThresholdIds.includes(item.id)).map(item => lived.lastExternalInputAt! + item.durationMs)),
+    ...lived.trackedPromises.filter(item => item.status === 'active').map(item => item.crossedThresholdIds.includes('overdue')
+      ? promiseBreakAt(item)
+      : item.dueAt),
     ...lived.waitingStates.filter(item => item.status === 'active').map(item => item.expectedAt),
     ...lived.detectedRhythms.filter(item => item.isActive).map(item => item.expectedNextAt + 6 * 60 * 60_000),
     ...MILESTONES.filter(item => !lived.crossedMilestoneIds.includes(item.id)).map(item => input.kernelCreatedAt + item.durationMs),
     (lived.lastReflectionAt ?? at) + 6 * 60 * 60_000,
   ].filter(value => value > at)
-  return { engine, created, nextEvaluationAt: future.length ? Math.min(...future) : null }
+  return {
+    engine,
+    created,
+    nextEvaluationAt: future.length
+      ? Math.min(...future)
+      : null,
+  }
 }
 
 export function markTemporalEmotionApplied(engine: Nan0TemporalEngineState, evidenceKey: string): Nan0TemporalEngineState {
   const lived = normalizeTemporalTrackingState(engine.lived)
   if (lived.emotionallyAppliedEvidenceKeys.includes(evidenceKey))
     return engine
-  return { ...engine, revision: engine.revision + 1, lived: { ...lived, revision: lived.revision + 1, emotionallyAppliedEvidenceKeys: unique([...lived.emotionallyAppliedEvidenceKeys, evidenceKey]) } }
+  return {
+    ...engine,
+    revision: engine.revision + 1,
+    lived: {
+      ...lived,
+      revision: lived.revision + 1,
+      emotionallyAppliedEvidenceKeys: unique([...lived.emotionallyAppliedEvidenceKeys, evidenceKey]),
+    },
+  }
 }
 
 export function composeLivedTemporalContext(engine: Readonly<Nan0TemporalEngineState>, at: number): string {
@@ -737,7 +1170,14 @@ export function composeLivedTemporalContext(engine: Readonly<Nan0TemporalEngineS
     activePromises: lived.trackedPromises.filter(item => item.status === 'active').slice(-5),
     rhythms: lived.detectedRhythms.filter(item => item.isActive).slice(-3),
     recentAbsences: lived.absenceHistory.slice(-3),
-    sinceExternalInputMs: lived.lastExternalInputAt == null ? null : Math.max(0, at - lived.lastExternalInputAt),
-    recentEvents: engine.events.slice(-6).map(event => ({ type: event.eventType, evidenceKey: event.evidenceKey, at: event.createdAt, significance: event.significance })),
+    sinceExternalInputMs: lived.lastExternalInputAt == null
+      ? null
+      : Math.max(0, at - lived.lastExternalInputAt),
+    recentEvents: engine.events.slice(-6).map(event => ({
+      type: event.eventType,
+      evidenceKey: event.evidenceKey,
+      at: event.createdAt,
+      significance: event.significance,
+    })),
   })
 }

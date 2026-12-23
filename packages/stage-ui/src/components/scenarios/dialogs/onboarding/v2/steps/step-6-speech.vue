@@ -93,7 +93,9 @@ watch(apiKeyInput, (val) => {
 })
 
 const showHfTokenInput = ref(false)
-const hfTokenInput = ref(typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || '' : '')
+const hfTokenInput = ref(typeof localStorage !== 'undefined'
+  ? localStorage.getItem('settings/connection/hf-token') || ''
+  : '')
 
 function saveHfToken() {
   if (typeof localStorage !== 'undefined') {
@@ -111,12 +113,14 @@ const resolvedPersona = computed(() => {
   const userName = userProfileStore.name || 'Manager'
 
   if (persona.importedCardDraft) {
-    const rawData = persona.importedCardDraft as any
+    const rawData = persona.importedCardDraft as unknown
     const data = rawData.data || rawData
     const greeting = data.first_mes || data.greetings?.[0]
     return {
       name: data.nickname || data.name || 'Companion',
-      greeting: greeting ? greeting.replace(USER_TOKEN_REGEX, userName) : '',
+      greeting: greeting
+        ? greeting.replace(USER_TOKEN_REGEX, userName)
+        : '',
     }
   }
 
@@ -204,7 +208,7 @@ const availableModels = computed(() => {
   if (declared.length > 0)
     return declared.map(model => ({ id: model.id, label: model.name }))
 
-  return providerModels.value.map((model: any) => ({ id: model.id, label: model.name || model.id }))
+  return providerModels.value.map((model: unknown) => ({ id: model.id, label: model.name || model.id }))
 })
 const availableVoices = computed(() => {
   const providerId = selectedProvider.value
@@ -213,9 +217,13 @@ const availableVoices = computed(() => {
 
   // The voices the provider has listed win: they include its cloned and remote voices.
   if (providerVoices.value.length > 0) {
-    return providerVoices.value.map((voice: any) => ({
+    return providerVoices.value.map((voice: unknown) => ({
       id: voice.id,
-      label: voice.name ? `${voice.name}${voice.lang ? ` (${voice.lang})` : ''}` : voice.id,
+      label: voice.name
+        ? `${voice.name}${voice.lang
+          ? ` (${voice.lang})`
+          : ''}`
+        : voice.id,
     }))
   }
 
@@ -255,7 +263,9 @@ watch([selectedUserVoice, userSpeed, userPitch], ([val, rate, pitch]) => {
 async function checkEngineReadiness() {
   // The definition names the engine; a provider with none needs no weights.
   const engineId = getProviderDefinition(selectedProvider.value)?.engine
-  isEngineReady.value = engineId ? await isEngineLoaded(engineId) : true
+  isEngineReady.value = engineId
+    ? await isEngineLoaded(engineId)
+    : true
 }
 
 async function activateAndDownloadEngine() {
@@ -275,8 +285,10 @@ async function activateAndDownloadEngine() {
     await activateEngine(engineId, {
       profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: selectedModel.value,
-      onProgress: (p: any) => {
-        downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total ? (p.loaded / p.total) * 100 : 0))
+      onProgress: (p: unknown) => {
+        downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total
+          ? (p.loaded / p.total) * 100
+          : 0))
         downloadStatusText.value = p.file || p.name || p.message || 'Downloading voice weights...'
       },
     })
@@ -285,7 +297,7 @@ async function activateAndDownloadEngine() {
     downloadProgress.value = 100
     toast.success('Speech engine ready!')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[Step 6 Speech] Download error:', err)
     downloadError.value = err?.message || 'Failed to download TTS weights'
     toast.error(downloadError.value)
@@ -307,7 +319,7 @@ async function refreshVoices() {
       toast.info('Voice catalog loaded')
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Could not load voices')
   }
 }
@@ -331,7 +343,9 @@ function openConsole() {
 const audioPlayer = ref<HTMLAudioElement | null>(null)
 
 async function togglePreview(target: 'companion' | 'user' = 'companion') {
-  const isTargetPlaying = target === 'user' ? isPlayingUser : isPlayingCompanion
+  const isTargetPlaying = target === 'user'
+    ? isPlayingUser
+    : isPlayingCompanion
 
   if (isTargetPlaying.value) {
     if (audioPlayer.value) {
@@ -383,9 +397,11 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
       return
     }
 
-    toast.info(`Synthesizing ${target === 'user' ? userName.value : companionName.value}'s voice audio preview...`)
+    toast.info(`Synthesizing ${target === 'user'
+      ? userName.value
+      : companionName.value}'s voice audio preview...`)
     const audioData = await speechStore.speech(
-      providerInstance as any,
+      providerInstance as unknown,
       modelId,
       textToSpeak,
       voiceId,
@@ -412,7 +428,7 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
 
     await audio.play()
   }
-  catch (error: any) {
+  catch (error: unknown) {
     console.error('[Step 6 Speech] Preview error:', error)
     const msg: string = error?.message || ''
     const isGated = msg.includes('HTTP 401') || msg.includes('gated') || msg.includes('HF token') || msg.includes('huggingface')

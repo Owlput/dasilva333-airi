@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter } from 'vue'
 
-import { merge } from '@moeru/std'
+import { errorMessageFrom, merge } from '@moeru/std'
 import { createVAD, createVADStates } from '@proj-airi/vad'
 import { ref, toRef, watch } from 'vue'
 
@@ -67,7 +67,12 @@ export function useVAD(workerUrl: string, options?: UseVADOptions) {
       })
 
       createdVad.on('debug', ({ data }) => {
-        if (data?.probability !== undefined) {
+        if (
+          typeof data === 'object'
+          && data !== null
+          && 'probability' in data
+          && typeof data.probability === 'number'
+        ) {
           isSpeechProb.value = data.probability
 
           // Update VAD history for visualization
@@ -114,8 +119,9 @@ export function useVAD(workerUrl: string, options?: UseVADOptions) {
 
     const settledInitialization = currentInitialization
       .catch((error) => {
-        if (generation === currentGeneration)
-          inferenceError.value = error instanceof Error ? error.message : String(error)
+        if (generation === currentGeneration) {
+          inferenceError.value = errorMessageFrom(error) ?? (String(error))
+        }
       })
       .finally(() => {
         if (initialization === settledInitialization)

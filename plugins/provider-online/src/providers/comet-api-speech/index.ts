@@ -19,8 +19,12 @@ const cometApiSpeechFields = {
 } satisfies ProviderFormFields<CometApiSpeechConfig>
 
 function resolveBaseUrl(config: CometApiSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
-  return raw.endsWith('/') ? raw : `${raw}/`
+  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
+  return raw.endsWith('/')
+    ? raw
+    : `${raw}/`
 }
 
 export const providerCometApiSpeech = defineProvider<CometApiSpeechConfig>({
@@ -40,7 +44,9 @@ export const providerCometApiSpeech = defineProvider<CometApiSpeechConfig>({
 
   // Model discovery plus the OpenAI speech surface.
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     const baseURL = resolveBaseUrl(config)
 
     return merge(

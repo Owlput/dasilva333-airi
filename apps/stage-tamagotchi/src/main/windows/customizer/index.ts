@@ -73,18 +73,23 @@ export function setupCustomizerWindowManager(params: {
     currentWindow = window
     const { context } = createContext(ipcMain, window)
 
-    await setupBaseWindowElectronInvokes({ context, window, serverChannel: params.serverChannel, i18n: params.i18n })
+    await setupBaseWindowElectronInvokes({
+      context,
+      window,
+      serverChannel: params.serverChannel,
+      i18n: params.i18n,
+    })
 
     window.on('show', () => {
       emitVisibilityChanged()
-      console.log('[@proj-airi/stage-tamagotchi] [Main] Customizer window shown, broadcasting state')
+      console.info('[@proj-airi/stage-tamagotchi] [Main] Customizer window shown, broadcasting state')
       if (params.mainWindow && !params.mainWindow.isDestroyed()) {
         params.mainWindow.webContents.send('customizer-window-state', true)
       }
     })
     window.on('hide', () => {
       emitVisibilityChanged()
-      console.log('[@proj-airi/stage-tamagotchi] [Main] Customizer window hidden, broadcasting state')
+      console.info('[@proj-airi/stage-tamagotchi] [Main] Customizer window hidden, broadcasting state')
       if (params.mainWindow && !params.mainWindow.isDestroyed()) {
         params.mainWindow.webContents.send('customizer-window-state', false)
       }
@@ -97,7 +102,7 @@ export function setupCustomizerWindowManager(params: {
         currentWindow = undefined
       }
       emitVisibilityChanged()
-      console.log('[@proj-airi/stage-tamagotchi] [Main] Customizer window closed, broadcasting state')
+      console.info('[@proj-airi/stage-tamagotchi] [Main] Customizer window closed, broadcasting state')
       if (params.mainWindow && !params.mainWindow.isDestroyed()) {
         params.mainWindow.webContents.send('customizer-window-state', false)
       }
@@ -111,8 +116,12 @@ export function setupCustomizerWindowManager(params: {
   }
 
   async function toggleVisibility(payload?: boolean | { enabled?: boolean, group?: string }) {
-    const enabled = typeof payload === 'object' ? payload.enabled : payload
-    const group = typeof payload === 'object' ? payload.group : undefined
+    const enabled = typeof payload === 'object'
+      ? payload.enabled
+      : payload
+    const group = typeof payload === 'object'
+      ? payload.group
+      : undefined
 
     if (enabled === undefined) {
       if (isVisible()) {

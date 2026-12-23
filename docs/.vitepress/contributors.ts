@@ -28,7 +28,9 @@ export const contributors = (contributorNames as string[]).reduce((acc, name) =>
   return acc
 }, [] as Contributor[])
 function createLinks(tm: CoreTeam): CoreTeam {
-  tm.links = [{ icon: 'github', link: `https://github.com/${tm.github}` }]
+  tm.links = [
+    { icon: 'github', link: `https://github.com/${tm.github}` },
+  ]
   if (tm.mastodon)
     tm.links.push({ icon: 'mastodon', link: tm.mastodon })
 

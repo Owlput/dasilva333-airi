@@ -179,7 +179,9 @@ describe('phase 5: upstream migration compatibility & defensive validation', () 
 
     it('returns false when apiKey is present but whitespace-only', () => {
       const s = createProvidersConfigSelectors(makeSelectorState({
-        credentials: { 'openrouter-ai': { apiKey: '   ' } },
+        credentials: {
+          'openrouter-ai': { apiKey: '   ' },
+        },
       }))
       expect(s.isProviderConfigured('openrouter-ai')).toBe(false)
     })
@@ -197,7 +199,9 @@ describe('phase 5: upstream migration compatibility & defensive validation', () 
 
     it('returns true when a non-empty apiKey is persisted', () => {
       const s = createProvidersConfigSelectors(makeSelectorState({
-        credentials: { 'openrouter-ai': { apiKey: 'sk-or-live-key' } },
+        credentials: {
+          'openrouter-ai': { apiKey: 'sk-or-live-key' },
+        },
       }))
       expect(s.isProviderConfigured('openrouter-ai')).toBe(true)
     })
@@ -249,7 +253,9 @@ describe('phase 5: upstream migration compatibility & defensive validation', () 
 
     it('throws a localized client error when apiKey is present but whitespace-only', async () => {
       const deps = makeDeps({
-        getProviderCredentials: () => ({ 'openrouter-ai': { apiKey: '   ' } }),
+        getProviderCredentials: () => ({
+          'openrouter-ai': { apiKey: '   ' },
+        }),
       })
       const { getProviderInstance } = createProviderInstances(deps)
       const createProviderSpy = deps.providerMetadata['openrouter-ai'].createProvider
@@ -269,7 +275,9 @@ describe('phase 5: upstream migration compatibility & defensive validation', () 
 
     it('instantiates the provider when a live apiKey is persisted', async () => {
       const deps = makeDeps({
-        getProviderCredentials: () => ({ 'openrouter-ai': { apiKey: 'sk-or-live-key' } }),
+        getProviderCredentials: () => ({
+          'openrouter-ai': { apiKey: 'sk-or-live-key' },
+        }),
       })
       const { getProviderInstance } = createProviderInstances(deps)
       const instance = await getProviderInstance('openrouter-ai')

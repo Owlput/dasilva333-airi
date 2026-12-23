@@ -17,9 +17,15 @@
  * main's mediation wrapper), and after `service.start()` the hook `reconcile`s derived flags against
  * `policy.isAllowed` so a stale `model-drivers.host-state` can never outvote an explicit disable.
  */
-import type { ContractResult, CueAck, ModelDriverId, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
-import type { HostClient, ModelDriverEntryRequest } from '@proj-airi/stage-renderer-sdk'
-import type { ModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
+import type {
+  ContractResult,
+  CueAck,
+  HostClient,
+  ModelDriverAdapter,
+  ModelDriverEntryRequest,
+  ModelDriverId,
+  ModelPromptPublication,
+} from '@proj-airi/stage-renderer-sdk'
 import type { HostPromptService, ModelDriverHostPush } from '@proj-airi/stage-renderer-sdk/host'
 
 import type { ServedPluginLane } from '../plugin-host'
@@ -82,8 +88,12 @@ export function startWebModelDriverHost(lane: ServedPluginLane): Promise<WebMode
                 requestId: push.requestId,
                 driverId: push.driverId,
                 specifier: push.specifier,
-                ...(push.surface !== undefined ? { surface: push.surface } : {}),
-                ...(push.purpose !== undefined ? { purpose: push.purpose } : {}),
+                ...(push.surface !== undefined
+                  ? { surface: push.surface }
+                  : {}),
+                ...(push.purpose !== undefined
+                  ? { purpose: push.purpose }
+                  : {}),
               })
             }
             return
@@ -108,7 +118,9 @@ export function startWebModelDriverHost(lane: ServedPluginLane): Promise<WebMode
       state: {
         read: async () => {
           const raw = await hostStorage.port.get<{ version?: unknown }>(HOST_STATE_KEY)
-          return raw && typeof raw === 'object' && raw.version === 1 ? (raw as never) : undefined
+          return raw && typeof raw === 'object' && raw.version === 1
+            ? (raw as never)
+            : undefined
         },
         write: async snapshot => hostStorage.port.set(HOST_STATE_KEY, snapshot),
       },

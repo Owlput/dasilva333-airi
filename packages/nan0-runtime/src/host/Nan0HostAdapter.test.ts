@@ -12,13 +12,21 @@ describe('nan0HostAdapter metabolism lifecycle', () => {
     const kernel = new Nan0Kernel({
       stateStore: new InMemoryStateStore(),
       clock: new ControllableNan0Clock({ wallTime: 1 }),
-      reasoningClient: { async generate() { return { text: '' } } },
+      reasoningClient: {
+        async generate() { return { text: '' } },
+      },
       createId: () => 'id',
     })
     const originalBoot = kernel.boot.bind(kernel)
     const originalShutdown = kernel.shutdown.bind(kernel)
-    kernel.boot = async () => { order.push('kernel.boot'); await originalBoot() }
-    kernel.shutdown = async () => { order.push('kernel.shutdown'); await originalShutdown() }
+    kernel.boot = async () => {
+      order.push('kernel.boot')
+      await originalBoot()
+    }
+    kernel.shutdown = async () => {
+      order.push('kernel.shutdown')
+      await originalShutdown()
+    }
     const heartbeat = {
       start: vi.fn(() => order.push('heartbeat.start')),
       notify: vi.fn(),

@@ -10,19 +10,48 @@ import type {
 interface WorkflowTemplate {
   id: string
   name: string
-  workflow: Record<string, any>
+  workflow: Record<string, unknown>
   exposedFields: Record<string, string[]>
+}
+
+interface ComfyWorkflowNode {
+  _meta?: { title?: string }
+  inputs: Record<string, unknown>
+}
+
+interface ComfyImage {
+  filename?: string
+  subfolder?: string
+  type?: string
+}
+
+interface ComfyHistoryEntry {
+  outputs?: Record<string, { images?: ComfyImage[] }>
 }
 
 const DEFAULT_SERVER_URL = 'http://localhost:8188'
 const POLL_INTERVAL_MS = 5000
 /** Node inputs the prompt text may land in, most specific first. */
-const PROMPT_FIELDS = ['text', 'value', 'prompt', 'string', 'positive']
-const RESERVED_OPTION_KEYS = ['template', 'internalJobId', 'remixId', 'options', 'image']
+const PROMPT_FIELDS = [
+  'text',
+  'value',
+  'prompt',
+  'string',
+  'positive',
+]
+const RESERVED_OPTION_KEYS = [
+  'template',
+  'internalJobId',
+  'remixId',
+  'options',
+  'image',
+]
 
 function stringSetting(settings: ArtistryJobSettings, key: string): string {
   const value = settings[key]
-  return typeof value === 'string' ? value.trim() : ''
+  return typeof value === 'string'
+    ? value.trim()
+    : ''
 }
 
 function serverUrl(settings: ArtistryJobSettings): string {
@@ -31,7 +60,9 @@ function serverUrl(settings: ArtistryJobSettings): string {
 
 function savedWorkflows(settings: ArtistryJobSettings): WorkflowTemplate[] {
   const value = settings.workflows
-  return Array.isArray(value) ? value as WorkflowTemplate[] : []
+  return Array.isArray(value)
+    ? value as WorkflowTemplate[]
+    : []
 }
 
 /** Deep clone: a stored template is shared, and every job mutates its own copy. */
@@ -67,8 +98,8 @@ function replacePlaceholders(value: unknown, replacements: Record<string, string
 function applyOverrides(
   template: WorkflowTemplate,
   input: ArtistryJobInput,
-): Record<string, any> {
-  const graph = clone(template.workflow)
+): Record<string, ComfyWorkflowNode> {
+  const graph = clone(template.workflow) as Record<string, ComfyWorkflowNode>
   const overrides: Record<string, Record<string, unknown>> = {}
   const options = (input.options ?? {}) as Record<string, unknown>
   const usesPromptPlaceholder = JSON.stringify(options).includes('{{PROMPT}}')
@@ -87,8 +118,12 @@ function applyOverrides(
   for (const [key, value] of Object.entries(options)) {
     if (RESERVED_OPTION_KEYS.includes(key))
       continue
-    if (typeof value === 'object' && value !== null && !Array.isArray(value))
-      overrides[key] = { ...(overrides[key] ?? {}), ...(value as Record<string, unknown>) }
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      overrides[key] = {
+        ...(overrides[key] ?? {}),
+        ...(value as Record<string, unknown>),
+      }
+    }
   }
 
   for (const node of Object.values(graph)) {
@@ -129,19 +164,22 @@ function base64Bytes(base64: string): Uint8Array {
 
 function findTemplate(input: ArtistryJobInput, settings: ArtistryJobSettings): WorkflowTemplate | undefined {
   const templates = savedWorkflows(settings)
-  const requested = (typeof input.options?.template === 'string' ? input.options.template : '')
-    || input.model
-    || stringSetting(settings, 'activeWorkflow')
+  const requested = (typeof input.options?.template === 'string'
+    ? input.options.template
+    : '')
+  || input.model
+  || stringSetting(settings, 'activeWorkflow')
   return templates.find(template => template.id === requested)
 }
 
 /** The first image any node produced, as an address the node server will serve. */
 function imageOf(payload: unknown, jobId: string, settings: ArtistryJobSettings): ArtistryArtifact | undefined {
-  const outputs = (payload as Record<string, any>)?.[jobId]?.outputs
+  const history = (payload as Record<string, ComfyHistoryEntry> | null)?.[jobId]
+  const outputs = history?.outputs
   if (!outputs)
     return undefined
 
-  for (const nodeOutput of Object.values<any>(outputs)) {
+  for (const nodeOutput of Object.values(outputs)) {
     const image = nodeOutput?.images?.[0]
     if (!image?.filename)
       continue
@@ -219,19 +257,21 @@ const declaration: ArtistryDriverDeclaration = {
     },
     jobId(payload) {
       const id = (payload as { prompt_id?: unknown })?.prompt_id
-      return typeof id === 'string' ? id : undefined
+      return typeof id === 'string'
+        ? id
+        : undefined
     },
     poll(jobId, _input, settings) {
       return { url: `${serverUrl(settings)}/history/${jobId}` }
     },
     settle(payload, jobId): ArtistrySettlement {
-      const history = (payload as Record<string, any>)?.[jobId]
+      const history = (payload as Record<string, ComfyHistoryEntry> | null)?.[jobId]
       if (!history)
         return { state: 'running', actionLabel: 'Generating' }
 
       const outputs = history.outputs
       const hasImages = outputs
-        && Object.values<any>(outputs).some(nodeOutput => nodeOutput?.images?.length > 0)
+        && Object.values(outputs).some(nodeOutput => (nodeOutput?.images?.length ?? 0) > 0)
 
       if (hasImages)
         return { state: 'succeeded' }

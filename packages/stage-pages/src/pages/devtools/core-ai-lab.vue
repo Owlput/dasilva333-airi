@@ -110,7 +110,7 @@ async function fetchTelemetry() {
     const data = await NativeAI.getHardwareTelemetry()
     telemetry.value = data
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CoreAILab] Failed to load telemetry:', err)
     error.value = String(err?.message || err)
   }
@@ -132,7 +132,7 @@ async function runPing() {
         pingHistory.value.shift()
     }
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CoreAILab] Ping failed:', err)
   }
   finally {
@@ -180,7 +180,7 @@ async function handleDownloadModel() {
       },
     )
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CoreAILab] Download failed:', err)
     downloadProgress.value = {
       modelId: selectedModel.value.id,
@@ -279,7 +279,7 @@ async function runOnDeviceInference() {
 
         if (event.isFinished) {
           isGenerating.value = false
-          inferenceMetrics.value.status = (event.finishReason as any) || 'finished'
+          inferenceMetrics.value.status = (event.finishReason as unknown) || 'finished'
           stopInferenceFn = null
         }
       },
@@ -287,7 +287,7 @@ async function runOnDeviceInference() {
 
     stopInferenceFn = streamHandle.stop
   }
-  catch (err: any) {
+  catch (err: unknown) {
     console.error('[CoreAILab] Generation error:', err)
     isGenerating.value = false
     inferenceMetrics.value.status = 'error'

@@ -1,6 +1,4 @@
-// @ts-ignore
-import initModule from './SpineSkeletonDataConverter.js'
-// @ts-ignore
+import initModule from './SpineSkeletonDataConverter'
 import wasmUrl from './SpineSkeletonDataConverter.wasm?url'
 
 /**
@@ -17,30 +15,35 @@ export async function convertSpineSkeleton(
   filename: string,
   targetVersion = '4.1.20',
 ): Promise<Uint8Array> {
-  console.log(`[Spine-Wasm-Converter] Instantiating SpineSkeletonDataConverter WebAssembly for ${filename}...`)
-  const Module = (await initModule({
+  console.info(`[Spine-Wasm-Converter] Instantiating SpineSkeletonDataConverter WebAssembly for ${filename}...`)
+  const Module = await initModule({
     locateFile: (path: string) => {
       if (path.endsWith('.wasm')) {
-        console.log(`[Spine-Wasm-Converter] Loading Wasm from: ${wasmUrl}`)
+        console.info(`[Spine-Wasm-Converter] Loading Wasm from: ${wasmUrl}`)
         return wasmUrl
       }
       return path
     },
-  })) as any
+  })
 
   const inputPath = `/${filename}`
   const outputPath = `/output_${Date.now()}_${filename}`
 
-  console.log(`[Spine-Wasm-Converter] Writing file ${filename} to MEMFS...`)
+  console.info(`[Spine-Wasm-Converter] Writing file ${filename} to MEMFS...`)
   Module.FS.writeFile(inputPath, inputBytes)
 
   try {
-    console.log(`[Spine-Wasm-Converter] Calling callMain conversion for version: ${targetVersion}`)
-    Module.callMain([inputPath, outputPath, '-v', targetVersion])
+    console.info(`[Spine-Wasm-Converter] Calling callMain conversion for version: ${targetVersion}`)
+    Module.callMain([
+      inputPath,
+      outputPath,
+      '-v',
+      targetVersion,
+    ])
 
-    console.log(`[Spine-Wasm-Converter] Reading output file from MEMFS...`)
+    console.info(`[Spine-Wasm-Converter] Reading output file from MEMFS...`)
     const outputBytes = Module.FS.readFile(outputPath)
-    console.log(`[Spine-Wasm-Converter] Successfully converted skeleton: ${outputBytes.length} bytes.`)
+    console.info(`[Spine-Wasm-Converter] Successfully converted skeleton: ${outputBytes.length} bytes.`)
     return outputBytes
   }
   finally {

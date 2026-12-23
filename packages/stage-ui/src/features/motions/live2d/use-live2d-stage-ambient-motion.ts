@@ -111,7 +111,9 @@ export function useLive2DStageAmbientMotion(options?: UseLive2DStageAmbientMotio
     try {
       const { idleModel, speakingModel } = getOrCreateModels()
       const initialModel = isSpeaking.value ? speakingModel : idleModel
-      driver.start(initialModel.toGenerator({ seed: Math.floor(Math.random() * 100000) }))
+      driver.start(initialModel.toGenerator({
+        seed: Math.floor(Math.random() * 100000),
+      }))
       motionControl.setBreath(ownerId, defaultLive2DBreathControlOptions)
       isRunning = true
     }
@@ -137,7 +139,9 @@ export function useLive2DStageAmbientMotion(options?: UseLive2DStageAmbientMotio
     try {
       const { idleModel, speakingModel } = getOrCreateModels()
       const targetModel = isSpeaking.value ? speakingModel : idleModel
-      driver.replace(targetModel.toGenerator({ seed: Math.floor(Math.random() * 100000) }))
+      driver.replace(targetModel.toGenerator({
+        seed: Math.floor(Math.random() * 100000),
+      }))
     }
     catch (err) {
       console.error('[Live2D Ambient Motion] Failed to switch generator:', err)

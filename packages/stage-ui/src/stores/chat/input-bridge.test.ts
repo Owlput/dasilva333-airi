@@ -102,7 +102,12 @@ describe('chat input-bridge seams', () => {
 
     it('strips tools from options to prevent BroadcastChannel clone errors', () => {
       const options = {
-        tools: [{ type: 'function', execute: () => {} }],
+        tools: [
+          {
+            type: 'function',
+            execute: () => {},
+          },
+        ],
         model: 'claude-3-5-sonnet',
       }
       const payload = buildBridgeMessagePayload('Hello', options, 'sess-1')
@@ -120,13 +125,23 @@ describe('chat input-bridge seams', () => {
 
     it('normalizes non-string or missing chatProvider IDs to undefined', () => {
       // Numeric id
-      expect(buildBridgeMessagePayload('Hello', { chatProvider: { id: 123 } }).options?.chatProvider).toBeUndefined()
+      expect(buildBridgeMessagePayload('Hello', {
+        chatProvider: { id: 123 },
+      }).options?.chatProvider).toBeUndefined()
       // Object-valued id
-      expect(buildBridgeMessagePayload('Hello', { chatProvider: { id: { name: 'nested' } } }).options?.chatProvider).toBeUndefined()
+      expect(buildBridgeMessagePayload('Hello', {
+        chatProvider: {
+          id: { name: 'nested' },
+        },
+      }).options?.chatProvider).toBeUndefined()
       // Whitespace or empty string id
-      expect(buildBridgeMessagePayload('Hello', { chatProvider: { id: '   ' } }).options?.chatProvider).toBeUndefined()
+      expect(buildBridgeMessagePayload('Hello', {
+        chatProvider: { id: '   ' },
+      }).options?.chatProvider).toBeUndefined()
       // Missing id
-      expect(buildBridgeMessagePayload('Hello', { chatProvider: { name: 'no-id' } }).options?.chatProvider).toBeUndefined()
+      expect(buildBridgeMessagePayload('Hello', {
+        chatProvider: { name: 'no-id' },
+      }).options?.chatProvider).toBeUndefined()
       // Null / boolean provider
       expect(buildBridgeMessagePayload('Hello', { chatProvider: null }).options?.chatProvider).toBeUndefined()
       expect(buildBridgeMessagePayload('Hello', { chatProvider: true }).options?.chatProvider).toBeUndefined()
@@ -305,7 +320,11 @@ describe('chat input-bridge seams', () => {
     it('allows empty message when attachments are present', () => {
       const payload = {
         sendingMessage: '',
-        options: { attachments: [{ type: 'image', url: 'blob:test' }] },
+        options: {
+          attachments: [
+            { type: 'image', url: 'blob:test' },
+          ],
+        },
         targetSessionId: 'sess-1',
       }
       const result = evaluateBridgeInboundAction(payload, 'sess-1')
@@ -342,7 +361,9 @@ describe('chat input-bridge seams', () => {
       expect(unwatchSpy).not.toHaveBeenCalled()
 
       // Simulate matching message appearing in history
-      watcherCb!([{ id: 'msg-1', clientMessageId: 'cmid-target', role: 'user' }])
+      watcherCb!([
+        { id: 'msg-1', clientMessageId: 'cmid-target', role: 'user' },
+      ])
 
       await expect(ackPromise).resolves.toBeUndefined()
       expect(unwatchSpy).toHaveBeenCalledOnce()
@@ -357,7 +378,9 @@ describe('chat input-bridge seams', () => {
 
       const ackPromise = createBridgedIngestionAcknowledgment({
         clientMessageId: 'cmid-existing',
-        getSessionMessages: () => [{ id: 'msg-existing', clientMessageId: 'cmid-existing', role: 'user' }],
+        getSessionMessages: () => [
+          { id: 'msg-existing', clientMessageId: 'cmid-existing', role: 'user' },
+        ],
         watchMessages: (getter, cb) => {
           // Immediately trigger callback like watch with { immediate: true }
           cb(getter())
@@ -454,13 +477,19 @@ describe('chat input-bridge seams', () => {
       })
 
       // Send unrelated message
-      watcherCb!([{ id: 'msg-other', clientMessageId: 'cmid-unrelated', role: 'user' }])
+      watcherCb!([
+        { id: 'msg-other', clientMessageId: 'cmid-unrelated', role: 'user' },
+      ])
       expect(unwatchSpy).not.toHaveBeenCalled()
 
       // Now send matching message
       watcherCb!([
         { id: 'msg-other', clientMessageId: 'cmid-unrelated', role: 'user' },
-        { id: 'msg-matched', metadata: { clientMessageId: 'cmid-target' }, role: 'user' },
+        {
+          id: 'msg-matched',
+          metadata: { clientMessageId: 'cmid-target' },
+          role: 'user',
+        },
       ])
 
       await expect(ackPromise).resolves.toBeUndefined()

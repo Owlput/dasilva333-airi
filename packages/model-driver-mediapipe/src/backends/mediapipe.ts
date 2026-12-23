@@ -123,7 +123,9 @@ export function createMediaPipeBackend(): MocapBackend {
             const mostLikelyCategory = handedness[i]?.[0]
             const categoryName = mostLikelyCategory?.categoryName
             const score = mostLikelyCategory?.score
-            const handed = categoryName === 'Left' || categoryName === 'Right' ? categoryName : 'Right'
+            const handed = categoryName === 'Left' || categoryName === 'Right'
+              ? categoryName
+              : 'Right'
             return {
               handedness: handed,
               landmarks2d: lm,

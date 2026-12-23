@@ -27,7 +27,9 @@ export function createLagSampler(tracer: PerfTracer) {
     const loop = (ts: number) => {
       if (lastTs !== undefined) {
         const delta = ts - lastTs
-        const fps = delta > 0 ? 1000 / delta : 0
+        const fps = delta > 0
+          ? 1000 / delta
+          : 0
 
         tracer.emit({
           tracerId: 'lag',

@@ -1,6 +1,7 @@
 import type { SerializableDesktopCapturerSource } from '@proj-airi/multimodal-sdk'
 import type { SourcesOptions } from 'electron'
 
+import { errorMessageFrom } from '@moeru/std'
 import { defineInvokeEventa } from '@moeru/eventa'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { computed, onBeforeUnmount, ref } from 'vue'
@@ -33,7 +34,7 @@ function toObjectUrl(buffer: Uint8Array, mimeType: string): string {
 }
 
 export function useVisionSources(options?: { autoFetch?: boolean }) {
-  const isElectron = typeof window !== 'undefined' && !!(window as any).electron
+  const isElectron = typeof window !== 'undefined' && 'electron' in window && Boolean(window.electron)
   const getSourcesInvoke = isElectron
     ? useElectronEventaInvoke(screenCaptureGetSources)
     : null
@@ -92,9 +93,9 @@ export function useVisionSources(options?: { autoFetch?: boolean }) {
         }
       })
     }
-    catch (err: any) {
+    catch (err: unknown) {
       console.warn('[useVisionSources] Failed to fetch screen capture sources:', err)
-      error.value = err?.message || String(err)
+      error.value = errorMessageFrom(err) ?? String(err)
       if (sources.value.length === 0) {
         sources.value = [...FALLBACK_SOURCES]
       }

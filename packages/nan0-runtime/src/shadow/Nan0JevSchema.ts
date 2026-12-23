@@ -409,7 +409,11 @@ export function mapJevAnswersToProposal(
     status,
     reason,
     suspicionDeltaSteps: suspDelta,
-    suspicionLabel: suspDelta === 1 ? 'spike_suspicion' : suspDelta === -1 ? 'decrease_one' : 'neutral',
+    suspicionLabel: suspDelta === 1
+      ? 'spike_suspicion'
+      : suspDelta === -1
+        ? 'decrease_one'
+        : 'neutral',
     attachmentDeltaSteps: attDelta,
     gremlinPrideAction: gremlinPride,
     wouldApply: suspDelta !== 0 || attDelta !== 0 || gremlinPride !== 'none',

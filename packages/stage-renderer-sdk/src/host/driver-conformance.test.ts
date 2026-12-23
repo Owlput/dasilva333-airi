@@ -16,7 +16,12 @@ import { createDriverRegistry } from './core/registry'
 import { assertDriverContribution, driverKitManifest, driverKitNamespace, kitDriverId } from './driver-conformance'
 import { createDriversSdkHook } from './drivers-sdk-hook'
 
-const silentLogger: HostLogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const silentLogger: HostLogger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+}
 
 const frozenRendererHost: RendererHostPort = {
   liveWindows: () => [],
@@ -29,7 +34,9 @@ function realLane() {
   const registry = createDriverRegistry({
     // The kit battery never asks the registry to reach a renderer; these ports
     // are inert by design (`requestRenderer` refuses, no windows exist).
-    mounts: { snapshot: () => [] } as unknown as Parameters<typeof createDriverRegistry>[0]['mounts'],
+    mounts: {
+      snapshot: () => [],
+    } as unknown as Parameters<typeof createDriverRegistry>[0]['mounts'],
     rendererHost: frozenRendererHost,
     logger: silentLogger,
   })
@@ -50,15 +57,25 @@ function realLane() {
     enabled: driverId => registry.isEnabled(driverId),
     valid: () => {
       const driverId = kitDriverId('driver')
-      return { address: `kit:${driverId}`, driverId, namespace: driverKitNamespace(driverKitManifest({ id: driverId })) }
+      return {
+        address: `kit:${driverId}`,
+        driverId,
+        namespace: driverKitNamespace(driverKitManifest({ id: driverId })),
+      }
     },
-    junk: () => ({ address: `kit:junk-${kitDriverId('junk')}`, namespace: { note: 'right shape, no contribution' } }),
+    junk: () => ({
+      address: `kit:junk-${kitDriverId('junk')}`,
+      namespace: { note: 'right shape, no contribution' },
+    }),
     staleApi: () => {
       const driverId = kitDriverId('stale')
       return {
         address: `kit:${driverId}`,
         driverId,
-        namespace: driverKitNamespace(driverKitManifest({ id: driverId, contractVersion: { major: 99, minor: 0, patch: 0 } })),
+        namespace: driverKitNamespace(driverKitManifest({
+          id: driverId,
+          contractVersion: { major: 99, minor: 0, patch: 0 },
+        })),
       }
     },
     // No `hanging` maker: this lane's install path buffers before load and flips a flag
@@ -106,7 +123,12 @@ describe('kit sabotage lanes (the battery is not vacuous)', () => {
       install: async (address, namespace, id) => {
         const pair = (namespace as { manifest?: unknown })?.manifest !== undefined && id !== null
           ? { namespace, id }
-          : { namespace: driverKitNamespace(driverKitManifest({ id: kitDriverId('forged') })), id: null as string | null }
+          : {
+              namespace: driverKitNamespace(driverKitManifest({
+                id: kitDriverId('forged'),
+              })),
+              id: null as string | null,
+            }
         await handle.hook.onHandoffInProcess(pair.namespace, { address, id: pair.id })
       },
     }
@@ -115,7 +137,10 @@ describe('kit sabotage lanes (the battery is not vacuous)', () => {
 
   it('a destination whose disable is a no-op fails the kit', async () => {
     const { harness } = realLane()
-    const sabotaged: DriverContributionHarness = { ...harness, withdraw: async () => {} }
+    const sabotaged: DriverContributionHarness = {
+      ...harness,
+      withdraw: async () => {},
+    }
     await expect(assertDriverContribution(sabotaged)).rejects.toThrow(/conformance/)
   })
 })

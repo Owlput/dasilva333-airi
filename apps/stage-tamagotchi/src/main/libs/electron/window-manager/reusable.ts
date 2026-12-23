@@ -21,7 +21,7 @@ export function createReusableWindow(setupFn: () => BrowserWindow | Promise<Brow
     windowSetupFnPromise = Promise.resolve(setupFn()).then((created) => {
       window = created
       windowSetupFnPromise = undefined
-      ;(created as any).__created_at = Date.now()
+      ;(created as unknown).__created_at = Date.now()
 
       created.on?.('closed', () => {
         if (window === created)
@@ -38,7 +38,9 @@ export function createReusableWindow(setupFn: () => BrowserWindow | Promise<Brow
   }
 
   const hasWindow = () => Boolean(window && !isRendererUnavailable(window))
-  const getExistingWindow = () => hasWindow() ? window : undefined
+  const getExistingWindow = () => hasWindow()
+    ? window
+    : undefined
   const isVisible = () => Boolean(hasWindow() && window?.isVisible())
 
   return {

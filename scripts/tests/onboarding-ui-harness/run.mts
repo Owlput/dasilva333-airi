@@ -1,6 +1,3 @@
-// Printing progress is this CLI's interface, and the DOM reads below run inside
-// `page.evaluate`, where `innerText` is the rendered text a user would see.
-/* eslint-disable no-console, node/prefer-global/buffer, node/prefer-global/process, unicorn/prefer-dom-node-text-content */
 /**
  * Drive the real onboarding panel in a real browser through Playwright.
  *
@@ -19,6 +16,9 @@
  */
 import type { Browser, BrowserContext, Page, Route } from 'playwright'
 
+// Printing progress is this CLI's interface, and the DOM reads below run inside
+// `page.evaluate`, where `innerText` is the rendered text a user would see.
+/* eslint-disable no-console, node/prefer-global/buffer, node/prefer-global/process, unicorn/prefer-dom-node-text-content */
 import type { OnboardingV3DraftState } from '../../../packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/stores/useOnboardingV3Draft'
 import type { HarnessApi, HarnessCard, HarnessProvider, HarnessSession, HarnessStep } from './src/host/harness'
 
@@ -26,8 +26,15 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { errorMessageFrom } from '@moeru/std'
 import { chromium } from 'playwright'
 import { createServer as createViteServer } from 'vite'
+
+declare global {
+  interface Window {
+    __onboarding: HarnessApi
+  }
+}
 
 const harnessDir = fileURLToPath(new URL('.', import.meta.url))
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
@@ -54,7 +61,9 @@ const NETWORK_NOISE = /ERR_INTERNET_DISCONNECTED|ERR_FAILED|ERR_BLOCKED|Failed t
 
 function check(scenario: string, name: string, ok: boolean, detail?: string): boolean {
   checks.push({ scenario, name, ok, detail })
-  console.log(`  ${ok ? 'PASS' : 'FAIL'} ${name}${detail ? `  — ${detail}` : ''}`)
+  console.log(`  ${ok ? 'PASS' : 'FAIL'} ${name}${detail
+    ? `  — ${detail}`
+    : ''}`)
   return ok
 }
 
@@ -154,44 +163,44 @@ class Panel {
   }
 
   ready(): Promise<boolean> {
-    return this.page.evaluate(() => Boolean((window as unknown as { __onboarding?: { ready?: boolean } }).__onboarding?.ready))
+    return this.page.evaluate(() => Boolean(window.__onboarding?.ready))
   }
 
   steps(): Promise<HarnessStep[]> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.steps())
+    return this.page.evaluate(() => window.__onboarding.steps())
   }
 
   draft(): Promise<Partial<OnboardingV3DraftState>> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.draft())
+    return this.page.evaluate(() => window.__onboarding.draft())
   }
 
   cards(): Promise<HarnessCard[]> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.cards())
+    return this.page.evaluate(() => window.__onboarding.cards())
   }
 
   providers(): Promise<HarnessProvider[]> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.providers())
+    return this.page.evaluate(() => window.__onboarding.providers())
   }
 
   session(): Promise<HarnessSession | null> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.session())
+    return this.page.evaluate(() => window.__onboarding.session())
   }
 
   events(): Promise<string[]> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.events.slice())
+    return this.page.evaluate(() => window.__onboarding.events.slice())
   }
 
   uncaught(): Promise<string[]> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.errors.slice())
+    return this.page.evaluate(() => window.__onboarding.errors.slice())
   }
 
   consoleErrors(): Promise<string[]> {
-    return this.page.evaluate(() => (window as unknown as { __onboarding: HarnessApi }).__onboarding.consoleErrors.slice())
+    return this.page.evaluate(() => window.__onboarding.consoleErrors.slice())
   }
 
   translate(key: string): Promise<string> {
     return this.page.evaluate(
-      k => (window as unknown as { __onboarding: HarnessApi }).__onboarding.translate(k),
+      k => window.__onboarding.translate(k),
       key,
     )
   }
@@ -217,12 +226,15 @@ async function openPanel(host: Host, options: { viewport?: { width: number, heig
     console.log(`  [navigate] attempt ${attempt}`)
     await page.goto(host.origin, { waitUntil: 'domcontentloaded' })
     const ready = await page.waitForFunction(
-      () => Boolean((window as unknown as { __onboarding?: { ready?: boolean } }).__onboarding?.ready),
+      () => Boolean(window.__onboarding?.ready),
       null,
       { timeout: 180_000 },
     ).then(() => true).catch(() => false)
-    if (ready)
-      return Object.assign(panel, { close: () => context.close() })
+    if (ready) {
+      return Object.assign(panel, {
+        close: () => context.close(),
+      })
+    }
   }
 
   await context.close()
@@ -368,7 +380,7 @@ const DRAFT_KEY = 'onboarding/v3-draft'
 async function remount(page: Page): Promise<boolean> {
   await page.reload({ waitUntil: 'domcontentloaded' })
   return page.waitForFunction(
-    () => Boolean((window as unknown as { __onboarding?: { ready?: boolean } }).__onboarding?.ready),
+    () => Boolean(window.__onboarding?.ready),
     null,
     { timeout: 180_000 },
   ).then(() => true).catch(() => false)
@@ -381,7 +393,10 @@ async function remount(page: Page): Promise<boolean> {
 async function seedDraft(page: Page, draft: Partial<OnboardingV3DraftState>): Promise<boolean> {
   await page.evaluate(
     ([key, value]: [string, string]) => localStorage.setItem(key, value),
-    [DRAFT_KEY, JSON.stringify(draft)],
+    [
+      DRAFT_KEY,
+      JSON.stringify(draft),
+    ],
   )
   return remount(page)
 }
@@ -504,7 +519,7 @@ async function chooseSwissArmy(page: Page, copy: Copy): Promise<boolean> {
   if (!await clickText(page, swissArmy))
     fail('experience has no Swiss Army card')
   return page.waitForFunction(
-    expected => (window as unknown as { __onboarding: HarnessApi }).__onboarding.steps().map(step => step.id).join(',') === expected,
+    expected => window.__onboarding.steps().map(step => step.id).join(',') === expected,
     SWISS_ARMY_JOURNEY.join(','),
     { timeout: 10_000 },
   ).then(() => true).catch(() => false)
@@ -565,7 +580,7 @@ const LEGS: Leg[] = [
 
       // The panel recomputes the journey from the archetype's module bundle.
       const after = await page.waitForFunction(
-        expected => (window as unknown as { __onboarding: HarnessApi }).__onboarding.steps().map(step => step.id).join(',') === expected,
+        expected => window.__onboarding.steps().map(step => step.id).join(',') === expected,
         SWISS_ARMY_JOURNEY.join(','),
         { timeout: 10_000 },
       ).then(() => true).catch(() => false)
@@ -737,7 +752,7 @@ const LEGS: Leg[] = [
 
       // The atomic commit: a card, its Turn 0 session, and the finish event.
       const finished = await page.waitForFunction(
-        () => (window as unknown as { __onboarding: HarnessApi }).__onboarding.events.includes('finish'),
+        () => window.__onboarding.events.includes('finish'),
         null,
         { timeout: 120_000 },
       ).then(() => true).catch(() => false)
@@ -771,7 +786,9 @@ async function tourScenario(host: Host, offline: { blocked: string[] }): Promise
       const context: TourContext = { page, panel, copy }
       const at = `tour:${leg.id}`
 
-      const title = leg.titleKey ? await copy.text(leg.titleKey) : leg.title
+      const title = leg.titleKey
+        ? await copy.text(leg.titleKey)
+        : leg.title
       if (title) {
         const text = await bodyText(page)
         if (!text.includes(title)) {
@@ -789,7 +806,7 @@ async function tourScenario(host: Host, offline: { blocked: string[] }): Promise
         await leg.act(context)
       }
       catch (error) {
-        check(at, `${leg.id} advances`, false, error instanceof Error ? error.message : String(error))
+        check(at, `${leg.id} advances`, false, errorMessageFrom(error) ?? (String(error)))
         console.log(`  [dump] step=${await drawnStep(page)} buttons=${(await visibleButtons(page)).join(' | ')}`)
         return
       }
@@ -798,7 +815,9 @@ async function tourScenario(host: Host, offline: { blocked: string[] }): Promise
       const next = LEGS[index + 1]
       if (next) {
         const arrived = await waitForStep(page, next.id, 60_000)
-        check(at, `${leg.id} hands over to ${next.id}`, arrived, arrived ? '' : `still on ${await drawnStep(page)}`)
+        check(at, `${leg.id} hands over to ${next.id}`, arrived, arrived
+          ? ''
+          : `still on ${await drawnStep(page)}`)
         if (!arrived)
           return
       }
@@ -831,7 +850,9 @@ async function tourScenario(host: Host, offline: { blocked: string[] }): Promise
     // Nothing the walkthrough needed lives on the network. What it did reach for is
     // reported rather than asserted: card artwork and one provider model list are drawn
     // from third-party origins, and their absence is cosmetic.
-    const hosts = [...new Set(offline.blocked.map(url => new URL(url).hostname))].sort()
+    const hosts = [
+      ...new Set(offline.blocked.map(url => new URL(url).hostname)),
+    ].sort()
     console.log(`  [offline] ${offline.blocked.length} request(s) refused from ${hosts.join(', ') || 'no origin'}`)
     const consoleErrors = await panel.consoleErrors()
     console.log(`  [console] ${consoleErrors.length} error-level message(s)`)
@@ -877,7 +898,7 @@ async function quickstartScenario(host: Host): Promise<void> {
       return
     }
     const finished = await page.waitForFunction(
-      () => (window as unknown as { __onboarding: HarnessApi }).__onboarding.events.includes('finish'),
+      () => window.__onboarding.events.includes('finish'),
       null,
       { timeout: 120_000 },
     ).then(() => true).catch(() => false)
@@ -1021,7 +1042,7 @@ async function partialScenario(host: Host): Promise<void> {
     if (!await clickButton(page, launch))
       fail(`finale draws no "${launch}" button`)
     const finished = await page.waitForFunction(
-      () => (window as unknown as { __onboarding: HarnessApi }).__onboarding.events.includes('finish'),
+      () => window.__onboarding.events.includes('finish'),
       null,
       { timeout: 120_000 },
     ).then(() => true).catch(() => false)
@@ -1089,7 +1110,7 @@ async function cockpitPartialScenario(host: Host): Promise<void> {
       return
     }
     const finished = await page.waitForFunction(
-      () => (window as unknown as { __onboarding: HarnessApi }).__onboarding.events.includes('finish'),
+      () => window.__onboarding.events.includes('finish'),
       null,
       { timeout: 120_000 },
     ).then(() => true).catch(() => false)
@@ -1158,7 +1179,7 @@ async function legacyScenario(host: Host): Promise<void> {
   try {
     // 1. A draft that remembers only a name.
     check('legacy', 'a draft with only a name mounts', await seedDraft(page, { userName: 'Rin' }))
-    let draft = await panel.draft() as Record<string, any>
+    let draft = await panel.draft() as Record<string, unknown>
     let journey = (await panel.steps()).map(step => step.id)
     check('legacy', 'it keeps the name it has', draft.userName === 'Rin', String(draft.userName))
     check('legacy', 'its missing bundle comes from the default archetype', journey.join(',') === CASUAL_JOURNEY.join(','), journey.join(','))
@@ -1167,9 +1188,18 @@ async function legacyScenario(host: Host): Promise<void> {
     // 2. A draft from before the sensory module was split, naming the retired archetype.
     check('legacy', 'a pre-split draft mounts', await seedDraft(page, {
       experienceArchetype: 'performer',
-      modules: { hearing: true, speech: true, thinking: true, emotions: true, memory: true, vision: true, sensory: true, tools: false },
+      modules: {
+        hearing: true,
+        speech: true,
+        thinking: true,
+        emotions: true,
+        memory: true,
+        vision: true,
+        sensory: true,
+        tools: false,
+      },
     }))
-    draft = await panel.draft() as Record<string, any>
+    draft = await panel.draft() as Record<string, unknown>
     journey = (await panel.steps()).map(step => step.id)
     check('legacy', 'the retired archetype resolves to the one that replaced it', draft.experienceArchetype === 'swiss-army', String(draft.experienceArchetype))
     check(
@@ -1189,9 +1219,20 @@ async function legacyScenario(host: Host): Promise<void> {
     check('legacy', 'a draft with a stored vessel mounts', await seedDraft(page, {
       experienceArchetype: 'performer',
       vesselDisplayModelId: 'preset-vrm-2',
-      modules: { hearing: true, speech: true, thinking: true, emotions: true, memory: true, vision: true, screen: false, proactivity: false, artistry: false, tools: false },
+      modules: {
+        hearing: true,
+        speech: true,
+        thinking: true,
+        emotions: true,
+        memory: true,
+        vision: true,
+        screen: false,
+        proactivity: false,
+        artistry: false,
+        tools: false,
+      },
     }))
-    draft = await panel.draft() as Record<string, any>
+    draft = await panel.draft() as Record<string, unknown>
     check('legacy', 'a stored vessel survives migration', draft.vesselDisplayModelId === 'preset-vrm-2', String(draft.vesselDisplayModelId))
     check('legacy', 'the retired archetype is rewritten, not kept', draft.experienceArchetype === 'swiss-army', String(draft.experienceArchetype))
 
@@ -1275,7 +1316,7 @@ async function staleScenario(host: Host): Promise<void> {
     if (!await clickButton(page, launch))
       fail(`finale draws no "${launch}" button`)
     const finished = await page.waitForFunction(
-      () => (window as unknown as { __onboarding: HarnessApi }).__onboarding.events.includes('finish'),
+      () => window.__onboarding.events.includes('finish'),
       null,
       { timeout: 120_000 },
     ).then(() => true).catch(() => false)
@@ -1405,7 +1446,7 @@ async function pruneScenario(host: Host): Promise<void> {
 
     const pruned = await page.waitForFunction(
       () => {
-        const ids = (window as unknown as { __onboarding: HarnessApi }).__onboarding.steps().map(step => step.id)
+        const ids = window.__onboarding.steps().map(step => step.id)
         return !ids.includes('hearing') && !ids.includes('speech')
       },
       null,
@@ -1440,7 +1481,9 @@ async function pruneScenario(host: Host): Promise<void> {
 /** The pocket build renders the same panel at 390×844; it must fit and still advance. */
 async function narrowScenario(host: Host): Promise<void> {
   console.log('\n[narrow] the panel at phone width')
-  const panel = await openPanel(host, { viewport: { width: 390, height: 844 } })
+  const panel = await openPanel(host, {
+    viewport: { width: 390, height: 844 },
+  })
   const { page } = panel
   const copy = new Copy(panel)
 
@@ -1547,7 +1590,18 @@ async function abandonScenario(host: Host): Promise<void> {
 const requested = process.argv.slice(2).filter(arg => !arg.startsWith('-'))
 const scenarios = requested.length
   ? requested
-  : ['tour', 'quickstart', 'partial', 'cockpit-partial', 'legacy', 'stale', 'resume', 'prune', 'narrow', 'abandon']
+  : [
+      'tour',
+      'quickstart',
+      'partial',
+      'cockpit-partial',
+      'legacy',
+      'stale',
+      'resume',
+      'prune',
+      'narrow',
+      'abandon',
+    ]
 
 await mkdir(outputDir, { recursive: true })
 
@@ -1580,7 +1634,9 @@ try {
 }
 catch (error) {
   // Write the summary even when a scenario throws.
-  console.error(`\n[harness] scenario failed: ${error instanceof Error ? error.stack ?? error.message : String(error)}`)
+  console.error(`\n[harness] scenario failed: ${error instanceof Error
+    ? error.stack ?? error.message
+    : String(error)}`)
   process.exitCode = 1
 }
 finally {
@@ -1601,7 +1657,10 @@ await writeFile(resolve(outputDir, 'summary.json'), JSON.stringify(summary, null
 console.log(`\n${summary.passed}/${checks.length} checks passed`)
 if (failed.length) {
   console.log(`\n${failed.length} failed:`)
-  for (const entry of failed)
-    console.log(`  [${entry.scenario}] ${entry.name}${entry.detail ? `  — ${entry.detail}` : ''}`)
+  for (const entry of failed) {
+    console.log(`  [${entry.scenario}] ${entry.name}${entry.detail
+      ? `  — ${entry.detail}`
+      : ''}`)
+  }
   process.exitCode = 1
 }

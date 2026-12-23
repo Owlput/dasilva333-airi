@@ -13,13 +13,15 @@ const DATE_PATTERN = /\b(?:(\d{1,2})\s+)?(January|February|March|April|May|June|
  * Extracts date components from question string.
  *
  * @param {string} question
- * @returns {Array<{ text: string, day?: string, month: string, year?: string }>}
+ * @returns {Array<{ text: string, day?: string, month: string, year?: string }>} Date fragments extracted from the question.
  */
 export function extractQuestionDates(question) {
   if (!question || typeof question !== 'string')
     return []
 
-  const matches = [...question.matchAll(DATE_PATTERN)]
+  const matches = [
+    ...question.matchAll(DATE_PATTERN),
+  ]
   return matches
     .filter(m => m[2] && (m[1] || m[3] || m[4]))
     .map(m => ({
@@ -35,14 +37,16 @@ export function extractQuestionDates(question) {
  *
  * @param {string} question
  * @param {Map<string, object>|Array<object>} documents
- * @returns {Array<{ sessionKey: string, timestamp: string, matchType: 'exact_day'|'month_year' }>}
+ * @returns {Array<{ sessionKey: string, timestamp: string, matchType: 'exact_day'|'month_year' }>} Sessions whose timestamps match the question's dates.
  */
 export function detectTemporalDateSessions(question, documents) {
   const dates = extractQuestionDates(question)
   if (dates.length === 0)
     return []
 
-  const docs = documents instanceof Map ? Array.from(documents.values()) : documents
+  const docs = documents instanceof Map
+    ? Array.from(documents.values())
+    : documents
   const sessionDates = new Map() // sessionKey -> timestamp
 
   for (const doc of docs) {
@@ -85,7 +89,7 @@ export function detectTemporalDateSessions(question, documents) {
  * @param {Map<string, object>} documents
  * @param {Array<object>} candidates
  * @param {number} [maxInject=3]
- * @returns {Array<object>}
+ * @returns {Array<object>} Candidate list with matching temporal sessions injected.
  */
 export function injectTemporalDateCandidates(question, documents, candidates, maxInject = 3) {
   const matchedSessions = detectTemporalDateSessions(question, documents)
@@ -129,5 +133,8 @@ export function injectTemporalDateCandidates(question, documents, candidates, ma
     return candidates
 
   // Append high-scoring date-hook candidates so they supplement rather than displace hybrid hits
-  return [...candidates, ...injectedTurns.slice(0, maxInject)]
+  return [
+    ...candidates,
+    ...injectedTurns.slice(0, maxInject),
+  ]
 }

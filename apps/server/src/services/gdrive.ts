@@ -30,7 +30,7 @@ export function createGoogleDriveService(db: Database, env: Env) {
 
     // Attempt to refresh if we have a refresh token
     if (refreshToken) {
-      console.log(`[GDrive] Access token expired, attempting to refresh for user ${userId}...`)
+      console.info(`[GDrive] Access token expired, attempting to refresh for user ${userId}...`)
       try {
         const res = await fetch('https://oauth2.googleapis.com/token', {
           method: 'POST',
@@ -60,12 +60,14 @@ export function createGoogleDriveService(db: Database, env: Env) {
           .set({
             accessToken: data.access_token,
             accessTokenExpiresAt: newExpiresAt,
-            ...(data.refresh_token ? { refreshToken: data.refresh_token } : {}),
+            ...(data.refresh_token
+              ? { refreshToken: data.refresh_token }
+              : {}),
             updatedAt: new Date(),
           })
           .where(eq(accountsSchema.account.id, acc.id))
 
-        console.log('[GDrive] Successfully refreshed Google OAuth access token.')
+        console.info('[GDrive] Successfully refreshed Google OAuth access token.')
         return data.access_token
       }
       catch (err) {
@@ -104,7 +106,7 @@ export function createGoogleDriveService(db: Database, env: Env) {
   /**
    * Reads the manifest file from the user's AppData sandbox.
    */
-  async function readManifest(userId: string): Promise<any> {
+  async function readManifest(userId: string): Promise<unknown> {
     const token = await getGoogleToken(userId)
     const fileId = await findManifestFile(token)
 
@@ -127,7 +129,7 @@ export function createGoogleDriveService(db: Database, env: Env) {
   /**
    * Writes the manifest file to the user's AppData sandbox.
    */
-  async function writeManifest(userId: string, manifestContent: any): Promise<void> {
+  async function writeManifest(userId: string, manifestContent: unknown): Promise<void> {
     const token = await getGoogleToken(userId)
     const fileId = await findManifestFile(token)
     const fileBody = JSON.stringify(manifestContent, null, 2)

@@ -36,6 +36,7 @@ import type {
 import type { Live2DInspectableRenderer } from '../authoring/live'
 import type { Live2DMountBinding } from '../session'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   ContractFailureCode,
   RendererMountReadinessState as Readiness,
@@ -61,14 +62,14 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (event: 'state-change', state: RendererMountReadinessState): void
-  (event: 'first-frame'): void
+  (event: 'stateChange', state: RendererMountReadinessState): void
+  (event: 'firstFrame'): void
   (event: 'context-change', valid: boolean): void
   (event: 'disposed'): void
   (event: 'error', failure: ContractFailure): void
-  (event: 'hit-area-change', change: RendererMountHitAreaChange): void
-  (event: 'animation-finished', nonce: number): void
-  (event: 'cue-rejected', payload: { nonce: number, index: number, kind: CueKind, reason: CueRejection }): void
+  (event: 'hitAreaChange', change: RendererMountHitAreaChange): void
+  (event: 'animationFinished', nonce: number): void
+  (event: 'cueRejected', payload: { nonce: number, index: number, kind: CueKind, reason: CueRejection }): void
 }>()
 
 const root = ref<HTMLElement>()
@@ -102,8 +103,8 @@ const sink: CueSink = {
     }
     return applyCueEnvelope(current, envelope, {
       mountId: props.mountId,
-      onCueRejected: payload => emit('cue-rejected', payload),
-      onAnimationFinished: nonce => emit('animation-finished', nonce),
+      onCueRejected: payload => emit('cueRejected', payload),
+      onAnimationFinished: nonce => emit('animationFinished', nonce),
     })
   },
 }
@@ -136,9 +137,8 @@ onMounted(() => {
 
   const services = live2dSession.hostServices()
   if (!services) {
-    // A mount is mounted by a window whose provider entry is already running, so this is a broken boot rather than a
-    // transient: the renderer cannot read the model it is about to be told to load, and saying so is better than an
-    // empty box that answers every cue with a refusal.
+    // The provider entry should already be running in this window. This is a broken
+    // boot, not a transient: report it instead of showing an empty box that refuses cues.
     emit('error', { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: 'The Live2D provider entry is not running in this window' })
     return
   }
@@ -149,14 +149,14 @@ onMounted(() => {
       element,
       // The renderer starts in `mounting` and reaches `ready-for-model` on its own; before that the host has no mount
       // to address, which is why nothing here can be called by the host first.
-      onStateChange: state => emit('state-change', state.readiness),
-      onFirstFrame: () => emit('first-frame'),
-      onHitAreaChange: change => emit('hit-area-change', change),
+      onStateChange: state => emit('stateChange', state.readiness),
+      onFirstFrame: () => emit('firstFrame'),
+      onHitAreaChange: change => emit('hitAreaChange', change),
       onModelListChanged: () => live2dSession.notifyModelsChanged(),
     })
   }
   catch (error) {
-    emit('error', { code: ContractFailureCode.INTERNAL, message: `The Live2D renderer could not start: ${error instanceof Error ? error.message : String(error)}` })
+    emit('error', { code: ContractFailureCode.INTERNAL, message: `The Live2D renderer could not start: ${errorMessageFrom(error) ?? (String(error))}` })
     return
   }
 

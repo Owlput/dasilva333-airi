@@ -1,3 +1,5 @@
+import type { AnimationState, AnimationStateData, AnimationStateListener, AssetManager, Downloader, Physics, Skeleton, SpineCanvasApp, TrackEntry } from '@esotericsoftware/spine-webgl'
+
 import type { SpineProfileBody } from '../profile'
 import type { SpineViewSettings } from '../settings'
 import type { StoredSpine } from '../storage'
@@ -51,14 +53,46 @@ interface MotionSlot {
   settle: (finished: boolean) => void
 }
 
+interface LegacySkeleton {
+  setToSetupPose: () => void
+  setSlotsToSetupPose: () => void
+}
+
+interface LegacyAnimationState {
+  getCurrent: (trackIndex: number) => TrackEntry | null
+}
+
+function setupSkeletonPose(skeleton: Skeleton): void {
+  const legacy = skeleton as Skeleton & Partial<LegacySkeleton>
+  if (typeof skeleton.setupPose === 'function')
+    skeleton.setupPose()
+  else
+    legacy.setToSetupPose?.()
+}
+
+function setupSkeletonSlots(skeleton: Skeleton): void {
+  const legacy = skeleton as Skeleton & Partial<LegacySkeleton>
+  if (typeof skeleton.setupPoseSlots === 'function')
+    skeleton.setupPoseSlots()
+  else
+    legacy.setSlotsToSetupPose?.()
+}
+
+function currentTrack(state: AnimationState, trackIndex: number): TrackEntry | null {
+  const legacy = state as AnimationState & Partial<LegacyAnimationState>
+  if (typeof legacy.getCurrent === 'function')
+    return legacy.getCurrent(trackIndex)
+  return state.getTrack(trackIndex)
+}
+
 export class SpineView {
   readonly canvasElement: HTMLCanvasElement
 
   private spine: SpineRuntime | undefined
   private spineCanvas: { dispose: () => void } | undefined
-  private skeleton: any
-  private animationState: any
-  private stateData: any
+  private skeleton: Skeleton | undefined
+  private animationState: AnimationState | undefined
+  private stateData: AnimationStateData | undefined
   private assets: LoadedAssets | undefined
 
   private settings: SpineViewSettings = DEFAULT_VIEW_SETTINGS
@@ -162,7 +196,9 @@ export class SpineView {
     this.model0ScaleFactor = 1
     this.model0 = undefined
     const model0Str = rawData['model0.json']
-    const parsed = typeof model0Str === 'string' ? parseModel0(model0Str) : undefined
+    const parsed = typeof model0Str === 'string'
+      ? parseModel0(model0Str)
+      : undefined
     if (parsed) {
       this.model0 = parsed
       if (parsed.scaleFactor !== undefined)
@@ -171,8 +207,8 @@ export class SpineView {
 
     await new Promise<void>((resolve, reject) => {
       let settled = false
-      const app = {
-        loadAssets: (sc: any) => {
+      const app: SpineCanvasApp = {
+        loadAssets: (sc) => {
           // NOTICE: patch BEFORE any load call — SpineCanvas runs loadAssets synchronously in its
           // constructor and each load dispatches immediately; patching later lets the request hit the
           // network. The full hazard write-up is at `Model.vue:648-662` (Downloader.rawDataUris treats
@@ -184,17 +220,18 @@ export class SpineView {
             sc.assetManager.loadJson(layout.skeletonPath)
           sc.assetManager.loadTextureAtlas(layout.atlasPath)
         },
-        initialize: (sc: any) => {
+        initialize: (sc) => {
           try {
             const am = sc.assetManager
-            const atlas = am.require(layout.atlasPath)
+            const atlas = am.require(layout.atlasPath) as import('@esotericsoftware/spine-webgl').TextureAtlas
             const attachmentLoader = new spine.AtlasAttachmentLoader(atlas)
+            const skeletonAsset = am.require(layout.skeletonPath)
             const data = layout.skeletonFormat === 'binary'
-              ? new spine.SkeletonBinary(attachmentLoader).readSkeletonData(am.require(layout.skeletonPath))
-              : new spine.SkeletonJson(attachmentLoader).readSkeletonData(am.require(layout.skeletonPath))
+              ? new spine.SkeletonBinary(attachmentLoader).readSkeletonData(skeletonAsset as Uint8Array)
+              : new spine.SkeletonJson(attachmentLoader).readSkeletonData(skeletonAsset as string)
 
             this.skeleton = new spine.Skeleton(data)
-            this.skeleton.setToSetupPose()
+            setupSkeletonPose(this.skeleton)
             this.applyTransform()
 
             this.stateData = new spine.AnimationStateData(data)
@@ -211,14 +248,16 @@ export class SpineView {
           catch (error) {
             if (!settled) {
               settled = true
-              reject(error instanceof Error ? error : new Error(String(error)))
+              reject(error instanceof Error
+                ? error
+                : new Error(String(error)))
             }
           }
         },
-        update: (_sc: any, delta: number) => {
+        update: (_sc, delta) => {
           this.tick(delta)
         },
-        render: (sc: any) => {
+        render: (sc) => {
           if (!this.skeleton)
             return
           const renderer = sc.renderer
@@ -230,14 +269,20 @@ export class SpineView {
           sc.gl.clearColor(0, 0, 0, 0)
           sc.gl.clear(sc.gl.COLOR_BUFFER_BIT)
           renderer.begin()
-          renderer.drawSkeleton(this.skeleton, this.premultipliedAlpha)
+          if (this.detectedVersion === '4.3') {
+            renderer.drawSkeleton(this.skeleton)
+          }
+          else {
+            // Spine 4.0–4.2 take (skeleton, premultipliedAlpha); 4.3 uses the newer overload.
+            Reflect.apply(renderer.drawSkeleton, renderer, [this.skeleton, this.premultipliedAlpha])
+          }
           renderer.end()
           if (!this.firstFrameFired) {
             this.firstFrameFired = true
             this.hooks.onFirstFrame?.()
           }
         },
-        error: (_sc: any, errors: Record<string, string>) => {
+        error: (_sc, errors) => {
           if (!settled) {
             settled = true
             reject(new Error(Object.values(errors).join('; ') || 'The Spine canvas failed to initialize'))
@@ -249,7 +294,7 @@ export class SpineView {
         app,
         pathPrefix: '',
         webglConfig: { alpha: true, premultipliedAlpha: this.premultipliedAlpha, preserveDrawingBuffer: true },
-      }) as unknown as { dispose: () => void }
+      }) as { dispose: () => void }
     })
   }
 
@@ -312,12 +357,13 @@ export class SpineView {
    * by full path AND bare filename), textures register their blob URLs in `rawDataUris` under both keys.
    */
   private patchDownloader(
-    assetManager: any,
+    assetManager: AssetManager,
     blobUrls: Record<string, string>,
     rawData: Record<string, Uint8Array | string>,
     texturePaths: string[],
   ): void {
-    const downloader = assetManager?.downloader
+    // AssetManagerBase keeps its Downloader private; the ZIP-backed loader patches it in place.
+    const downloader = Reflect.get(assetManager, 'downloader') as Downloader | undefined
     if (!downloader)
       return
 
@@ -337,7 +383,7 @@ export class SpineView {
 
     const origText = downloader.downloadText.bind(downloader)
     const origBinary = downloader.downloadBinary.bind(downloader)
-    downloader.downloadText = (url: string, success: (data: string) => void, error: unknown) => {
+    downloader.downloadText = (url, success, error) => {
       const data = textLookup.get(url)
       if (data !== undefined) {
         queueMicrotask(() => success(data))
@@ -345,7 +391,7 @@ export class SpineView {
       }
       origText(url, success, error)
     }
-    downloader.downloadBinary = (url: string, success: (data: Uint8Array) => void, error: unknown) => {
+    downloader.downloadBinary = (url, success, error) => {
       const data = binaryLookup.get(url)
       if (data !== undefined) {
         queueMicrotask(() => success(data))
@@ -368,7 +414,7 @@ export class SpineView {
   // ------------------------------------------------------------------------- animation model
 
   private animationNames(): string[] {
-    return this.skeleton?.data?.animations?.map((a: { name: string }) => a.name) ?? []
+    return this.skeleton?.data.animations.map(animation => animation.name) ?? []
   }
 
   private mixSeconds(): number {
@@ -379,15 +425,15 @@ export class SpineView {
   private attachListeners(): void {
     if (!this.animationState)
       return
-    this.animationState.addListener({
-      complete: (entry: any) => {
-        // The one-shot lane (emotions and motions share it, like the legacy tool's `oneShot` mode): reverting
-        // IS the legacy behavior, and it is what frees the model for the next cue.
-        // NOTICE: the name guard is load-bearing — `setEmptyAnimation` completes too, and without the guard
-        // the revert would ping-pong forever (the legacy manager removed its listener before emptying instead,
-        // animation-manager.ts:114).
+    const animationState = this.animationState
+    animationState.addListener({
+      complete: (entry) => {
+        // The one-shot lane (emotions and motions share it, like the legacy `oneShot`) reverts
+        // on completion and frees the model for the next cue.
+        // NOTICE: the name guard is load-bearing — `setEmptyAnimation` completes too, and
+        // without it the revert ping-pongs forever (legacy manager: animation-manager.ts:114).
         if (entry.trackIndex === SPINE_EMOTION_TRACK && entry.animation?.name) {
-          this.animationState.setEmptyAnimation(SPINE_EMOTION_TRACK, this.mixSeconds())
+          animationState.setEmptyAnimation(SPINE_EMOTION_TRACK, this.mixSeconds())
           this.clearEmotionTimer()
         }
         if (entry.trackIndex === SPINE_IDLE_TRACK) {
@@ -396,7 +442,7 @@ export class SpineView {
             this.playIdleCycle()
         }
       },
-      end: (entry: any) => {
+      end: (entry) => {
         // A replaced motion never "finished" (D-2 honesty: only completions echo).
         if (this.motionSlot && entry === this.motionEntryRef) {
           const slot = this.motionSlot
@@ -407,7 +453,7 @@ export class SpineView {
     })
   }
 
-  private motionEntryRef: any
+  private motionEntryRef: TrackEntry | undefined
 
   private clearEmotionTimer(): void {
     if (this.emotionHoldTimer !== undefined) {
@@ -434,7 +480,7 @@ export class SpineView {
     if (entry && options?.holdMs !== undefined && options.holdMs > 0) {
       this.emotionHoldTimer = globalThis.setTimeout(() => {
         this.emotionHoldTimer = undefined
-        if (this.animationState?.getCurrent(SPINE_EMOTION_TRACK) === entry)
+        if (this.animationState && currentTrack(this.animationState, SPINE_EMOTION_TRACK) === entry)
           this.animationState.setEmptyAnimation(SPINE_EMOTION_TRACK, this.mixSeconds())
       }, options.holdMs)
     }
@@ -449,8 +495,11 @@ export class SpineView {
   playMotion(key: string, loop: boolean): { finished: Promise<boolean> } {
     const names = this.animationNames()
     const resolved = resolveAnimation(names, key)
-    if (resolved === undefined || !this.animationState)
-      return { finished: Promise.resolve(false) }
+    if (resolved === undefined || !this.animationState) {
+      return {
+        finished: Promise.resolve(false),
+      }
+    }
 
     // A new motion replaces the previous one; its promise settles false through the `end` listener.
     this.clearEmotionTimer()
@@ -464,15 +513,15 @@ export class SpineView {
         settle(false)
       }
     })
-    const listener = {
-      complete: (completed: any) => {
+    const listener: AnimationStateListener = {
+      complete: (completed) => {
         if (completed !== entry || !this.motionSlot)
           return
         const slot = this.motionSlot
         this.motionSlot = undefined
         slot.settle(true)
       },
-      end: (ended: any) => {
+      end: (ended) => {
         if (ended !== entry || !this.motionSlot)
           return
         const slot = this.motionSlot
@@ -481,10 +530,10 @@ export class SpineView {
       },
     }
     this.animationState.addListener(listener)
-    // NOTICE: the listener is per-play and never removed — spine's AnimationState holds weak-ish lists and
-    // the closures are tiny (one settle each); the legacy manager removed its listener on complete, and this
-    // keeps behavior identical by settling on the FIRST of complete/end. Removal condition: a runtime-off
-    // way to detach one entry's listener.
+    // NOTICE: the listener is per-play and never removed — AnimationState holds weak-ish
+    // lists and the closures are tiny. The legacy manager removed its listener on
+    // completion; settling on the FIRST of complete/end keeps behavior identical.
+    // Removal condition: a runtime-off way to detach one entry's listener.
     return { finished }
   }
 
@@ -512,7 +561,9 @@ export class SpineView {
   }
 
   private currentIdleName(): string | undefined {
-    return this.animationState?.getCurrent(SPINE_IDLE_TRACK)?.animation?.name
+    return this.animationState
+      ? currentTrack(this.animationState, SPINE_IDLE_TRACK)?.animation?.name
+      : undefined
   }
 
   /** Back to the resting face: clear the emotion track and re-assert the profile idle. */
@@ -583,13 +634,12 @@ export class SpineView {
   private setSkinInternal(name: string): void {
     if (!this.skeleton)
       return
-    // NOTICE: the legacy `applySkin` visual fallback (Normal → first) is resolved by the CALLER through
-    // `resolveSkinName`; whatever the caller ends up showing is never written back to the profile (`Model.vue:898`).
-    // Spine 4.3 accepts a name and resolves the skin through the data; 4.0–4.2 expect the Skin object
-    // (passing a string reaches `newSkin.getAttachment`, which older runtimes do not have). Resolving it
-    // here is the one call shape all four runtimes take.
+    // NOTICE: the caller resolves the legacy skin fallback (Normal → first) through
+    // `resolveSkinName`; the displayed skin is never written back to the profile
+    // (`Model.vue:898`). Spine 4.3 accepts a name; 4.0–4.2 need a Skin object, so resolve
+    // through the data here for one call shape across all runtimes.
     this.skeleton.setSkin(this.skeleton.data.findSkin(name))
-    this.skeleton.setSlotsToSetupPose()
+    setupSkeletonSlots(this.skeleton)
   }
 
   /** Exact-name skin swap. The store-visible name is the caller's (panels write the profile). */
@@ -617,11 +667,14 @@ export class SpineView {
     this.animationState.update(delta * speed)
     this.animationState.apply(this.skeleton)
     // Spine 4.2 added Physics to the world-transform update; older runtimes take no argument (`Model.vue:568-572`).
-    const physics = (this.spine as unknown as { Physics?: { update?: unknown } })?.Physics
-    if (physics && typeof physics.update === 'number')
+    const physics: { update?: Physics } | undefined = this.spine?.Physics
+    if (physics?.update !== undefined) {
       this.skeleton.updateWorldTransform(physics.update)
-    else
-      this.skeleton.updateWorldTransform()
+    }
+    else {
+      const update = this.skeleton.updateWorldTransform as (physics?: Physics) => void
+      update()
+    }
   }
 
   resize(): void {
@@ -661,17 +714,20 @@ export class SpineView {
   }
 
   skinNames(): string[] {
-    return this.skeleton?.data?.skins?.map((s: { name: string }) => s.name) ?? []
+    return this.skeleton?.data.skins.map(skin => skin.name) ?? []
   }
 
   animationEntries(): Array<{ name: string, durationMs?: number }> {
     if (!this.skeleton)
       return []
-    const entries: Array<{ name: string, durationMs?: number }> = (this.skeleton.data.animations as Array<{ name: string, duration: number }>)
-      .map(animation => ({ name: animation.name, durationMs: Math.round(animation.duration * 1000) }))
+    const entries: Array<{ name: string, durationMs?: number }> = this.skeleton.data.animations
+      .map(animation => ({
+        name: animation.name,
+        durationMs: Math.round(animation.duration * 1000),
+      }))
     // model0 motion keys are playable names the animation list does not carry (`Model.vue:454-461`).
     for (const key of this.model0?.motionKeys ?? []) {
-      if (key !== 'idle' && !entries.find(entry => entry.name === key))
+      if (key !== 'idle' && !entries.some(entry => entry.name === key))
         entries.push({ name: key })
     }
     return entries
@@ -760,7 +816,7 @@ export class SpineView {
 function measureImages(blobUrls: Record<string, string>): Promise<Record<string, { width: number, height: number }>> {
   const dimensions: Record<string, { width: number, height: number }> = {}
   const jobs = Object.entries(blobUrls)
-    .filter(([path]) => /\.(png|jpe?g|webp)$/i.test(path))
+    .filter(([path]) => /\.(?:png|jpe?g|webp)$/i.test(path))
     .map(([path, url]) => new Promise<void>((resolve) => {
       const img = new Image()
       img.onload = () => {

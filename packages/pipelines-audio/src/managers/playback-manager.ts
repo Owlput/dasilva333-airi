@@ -6,6 +6,8 @@ import type {
   PlaybackStartEvent,
 } from '../types'
 
+import { errorMessageFrom } from '@moeru/std'
+
 export type OverflowPolicy = 'queue' | 'reject' | 'steal-oldest' | 'steal-lowest-priority'
 export type OwnerOverflowPolicy = 'reject' | 'steal-oldest'
 
@@ -55,17 +57,27 @@ export function createPlaybackManager<TAudio>(options: PlaybackManagerOptions<TA
   }
 
   function emitStart(item: PlaybackItem<TAudio>) {
-    const event = { item, startedAt: Date.now() }
+    const event = {
+      item,
+      startedAt: Date.now(),
+    }
     listeners.start.forEach(listener => listener(event))
   }
 
   function emitEnd(item: PlaybackItem<TAudio>) {
-    const event = { item, endedAt: Date.now() }
+    const event = {
+      item,
+      endedAt: Date.now(),
+    }
     listeners.end.forEach(listener => listener(event))
   }
 
   function emitInterrupt(item: PlaybackItem<TAudio>, reason: string) {
-    const event = { item, reason, interruptedAt: Date.now() }
+    const event = {
+      item,
+      reason,
+      interruptedAt: Date.now(),
+    }
     listeners.interrupt.forEach(listener => listener(event))
   }
 
@@ -141,7 +153,7 @@ export function createPlaybackManager<TAudio>(options: PlaybackManagerOptions<TA
         if (!active.has(item.id))
           return
         active.delete(item.id)
-        emitInterrupt(item, err instanceof Error ? err.message : 'playback-error')
+        emitInterrupt(item, errorMessageFrom(err) ?? ('playback-error'))
         void tryStartWaiting()
       })
   }
@@ -185,7 +197,10 @@ export function createPlaybackManager<TAudio>(options: PlaybackManagerOptions<TA
       const victim = chooseVictimOldest(item.ownerId)
       if (victim) {
         stopActive(victim, 'owner-overflow')
-        waiting.push({ item, enqueuedAt: Date.now() })
+        waiting.push({
+          item,
+          enqueuedAt: Date.now(),
+        })
         void tryStartWaiting()
         return
       }
@@ -196,13 +211,19 @@ export function createPlaybackManager<TAudio>(options: PlaybackManagerOptions<TA
         emitReject(item, 'overflow')
         break
       case 'queue':
-        waiting.push({ item, enqueuedAt: Date.now() })
+        waiting.push({
+          item,
+          enqueuedAt: Date.now(),
+        })
         break
       case 'steal-oldest': {
         const victim = chooseVictimOldest()
         if (victim)
           stopActive(victim, 'steal-oldest')
-        waiting.push({ item, enqueuedAt: Date.now() })
+        waiting.push({
+          item,
+          enqueuedAt: Date.now(),
+        })
         void tryStartWaiting()
         break
       }
@@ -210,7 +231,10 @@ export function createPlaybackManager<TAudio>(options: PlaybackManagerOptions<TA
         const victim = chooseVictimByPriority()
         if (victim && victim.item.priority <= item.priority) {
           stopActive(victim, 'steal-lowest-priority')
-          waiting.push({ item, enqueuedAt: Date.now() })
+          waiting.push({
+            item,
+            enqueuedAt: Date.now(),
+          })
           void tryStartWaiting()
         }
         else {

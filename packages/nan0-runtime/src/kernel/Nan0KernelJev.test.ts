@@ -31,7 +31,9 @@ function createTestHarness(options: {
   let id = 0
   const client = {
     async generate(_req: Nan0ReasoningRequest) {
-      return { text: modelThought('SPEAK') }
+      return {
+        text: modelThought('SPEAK'),
+      }
     },
   }
 

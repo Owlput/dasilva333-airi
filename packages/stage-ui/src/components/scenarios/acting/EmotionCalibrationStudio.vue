@@ -30,26 +30,6 @@ import { getProviderDefinition } from '../../../stores/providers/catalog'
 import { providerDefaultModel } from '../../../stores/providers/derived'
 import { useSettings } from '../../../stores/settings'
 
-// NOTICE: the live preview canvas is optional UI (a static fallback renders while it
-// is absent) and RendererStage statically reaches every legacy renderer package.
-// Async-loading it keeps three/pixi out of this chunk until the preview mounts.
-const RendererStage = defineAsyncComponent(() => import('../../scenes/RendererStage.vue'))
-
-export interface CueAllowlist {
-  version: 1
-  emotions: Record<string, { rawKey: string, label: string }>
-}
-
-export type CompiledWhitelist = CueAllowlist
-
-export interface EmotionStudioSyncPayload {
-  emotionsCurated: boolean
-  expressionMappings: Record<string, string>
-  actingModelExpressionPrompt: string
-  cueAllowlist: CueAllowlist
-  compiledWhitelist: CueAllowlist
-}
-
 const props = withDefaults(defineProps<{
   modelId: string
   initialMappings?: Record<string, string>
@@ -90,9 +70,29 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'sync', payload: EmotionStudioSyncPayload): void
   (e: 'applied'): void
-  (e: 'request-model', modelId: string): void
+  (e: 'requestModel', modelId: string): void
   (e: 'finish'): void
 }>()
+
+// NOTICE: the live preview canvas is optional UI (a static fallback renders while it
+// is absent) and RendererStage statically reaches every legacy renderer package.
+// Async-loading it keeps three/pixi out of this chunk until the preview mounts.
+const RendererStage = defineAsyncComponent(() => import('../../scenes/RendererStage.vue'))
+
+export interface CueAllowlist {
+  version: 1
+  emotions: Record<string, { rawKey: string, label: string }>
+}
+
+export type CompiledWhitelist = CueAllowlist
+
+export interface EmotionStudioSyncPayload {
+  emotionsCurated: boolean
+  expressionMappings: Record<string, string>
+  actingModelExpressionPrompt: string
+  cueAllowlist: CueAllowlist
+  compiledWhitelist: CueAllowlist
+}
 
 const settingsStore = useSettings()
 const displayModelsStore = useDisplayModelsStore()
@@ -155,7 +155,11 @@ const modelType = computed<'live2d' | 'vrm' | 'mmd' | 'spine' | 'unknown'>(() =>
 const modelFormatLabel = computed(() => {
   const type = modelType.value
   const name = currentModel.value?.name
-    || (props.modelId === 'preset-live2d-2' ? 'Hiyori' : props.modelId === 'preset-vrm-2' ? 'Seed Girl' : 'AvatarSample_A')
+    || (props.modelId === 'preset-live2d-2'
+      ? 'Hiyori'
+      : props.modelId === 'preset-vrm-2'
+        ? 'Seed Girl'
+        : 'AvatarSample_A')
   if (type === 'vrm')
     return `VRM (3D) - ${name}`
   if (type === 'live2d')
@@ -189,6 +193,7 @@ const stageState = ref<'pending' | 'loading' | 'mounted'>('pending')
 const previewXOffset = ref(0)
 const previewYOffset = ref(0)
 const previewScale = ref(1)
+const faceFramed = ref(false)
 
 function resetPreviewPosition() {
   previewXOffset.value = 0
@@ -200,8 +205,6 @@ function resetPreviewPosition() {
 // Face-level framing preset (VRM): zoom in and lift the head into frame so
 // expression test-fires are visible. Starting values — tune live if the head
 // sits high/low on a given rig. Any manual drag keeps custom values.
-const faceFramed = ref(false)
-
 function toggleFaceFrame() {
   if (faceFramed.value) {
     resetPreviewPosition()
@@ -246,22 +249,51 @@ async function loadModelCapabilities() {
     const caps = await displayModelsStore.getOrLoadModelCapabilities(props.modelId)
     const expCaps = caps.expressionCapabilities || []
     const motCaps = caps.motionCapabilities || []
-    rawMotions.value = motCaps.length > 0 ? motCaps.map(m => m.rawKey) : []
+    rawMotions.value = motCaps.length > 0
+      ? motCaps.map(m => m.rawKey)
+      : []
     if (expCaps.length > 0) {
       rawExpressions.value = expCaps.map(e => e.rawKey)
       const usable = expCaps.filter(e => e.usable).map(e => e.rawKey)
-      candidateExpressions.value = usable.length > 0 ? usable : expCaps.map(e => e.rawKey)
+      candidateExpressions.value = usable.length > 0
+        ? usable
+        : expCaps.map(e => e.rawKey)
     }
     else {
       // Fallback candidate vocabulary for uninstantiated or remote models
       rawMotions.value = []
       if (modelType.value === 'live2d') {
-        const fallbackLive2D = ['exp_01', 'exp_02', 'exp_03', 'exp_04', 'exp_05', 'exp_06', 'f01', 'f02', 'f03', 'f04', 'f05']
+        const fallbackLive2D = [
+          'exp_01',
+          'exp_02',
+          'exp_03',
+          'exp_04',
+          'exp_05',
+          'exp_06',
+          'f01',
+          'f02',
+          'f03',
+          'f04',
+          'f05',
+        ]
         rawExpressions.value = fallbackLive2D
         candidateExpressions.value = fallbackLive2D
       }
       else {
-        const fallbackVRM = ['happy', 'surprised', 'angry', 'relaxed', 'sad', 'neutral', 'blink', 'blink_l', 'blink_r', 'wink', 'shy', 'joy']
+        const fallbackVRM = [
+          'happy',
+          'surprised',
+          'angry',
+          'relaxed',
+          'sad',
+          'neutral',
+          'blink',
+          'blink_l',
+          'blink_r',
+          'wink',
+          'shy',
+          'joy',
+        ]
         rawExpressions.value = fallbackVRM
         candidateExpressions.value = fallbackVRM
       }
@@ -269,7 +301,16 @@ async function loadModelCapabilities() {
   }
   catch (e) {
     console.warn('[EmotionCalibrationStudio] Failed to load model capabilities:', e)
-    const fallback = ['happy', 'surprised', 'angry', 'relaxed', 'sad', 'neutral', 'blink', 'wink']
+    const fallback = [
+      'happy',
+      'surprised',
+      'angry',
+      'relaxed',
+      'sad',
+      'neutral',
+      'blink',
+      'wink',
+    ]
     rawExpressions.value = fallback
     candidateExpressions.value = fallback
     rawMotions.value = []
@@ -289,12 +330,48 @@ export interface CanonicalEmotionSlot {
 }
 
 const CANONICAL_EMOTIONS: CanonicalEmotionSlot[] = [
-  { id: 'smile', name: 'Smile', emoji: '😊', actToken: 'smile', matchRegex: /happy|joy|smile|fun|laugh|exp_01|f01/i },
-  { id: 'blush', name: 'Blush', emoji: '😳', actToken: 'blush', matchRegex: /relaxed|blush|dere|shy|joy|exp_02|f02/i },
-  { id: 'pout', name: 'Pout', emoji: '😠', actToken: 'pout', matchRegex: /angry|pout|rage|irritated|displeased|exp_03|f03/i },
-  { id: 'surprise', name: 'Surprise', emoji: '😲', actToken: 'surprise', matchRegex: /surprised|surprise|shock|wide_eye|exp_04|f04/i },
-  { id: 'wink', name: 'Wink', emoji: '😉', actToken: 'wink', matchRegex: /wink|blink_l|blink_r|wink_l|wink_r|exp_05|f05/i },
-  { id: 'shy', name: 'Shy', emoji: '🙈', actToken: 'shy', matchRegex: /shy|sad|sorrow|troubled|down|cry|tear|exp_06|f06/i },
+  {
+    id: 'smile',
+    name: 'Smile',
+    emoji: '😊',
+    actToken: 'smile',
+    matchRegex: /happy|joy|smile|fun|laugh|exp_01|f01/i,
+  },
+  {
+    id: 'blush',
+    name: 'Blush',
+    emoji: '😳',
+    actToken: 'blush',
+    matchRegex: /relaxed|blush|dere|shy|joy|exp_02|f02/i,
+  },
+  {
+    id: 'pout',
+    name: 'Pout',
+    emoji: '😠',
+    actToken: 'pout',
+    matchRegex: /angry|pout|rage|irritated|displeased|exp_03|f03/i,
+  },
+  {
+    id: 'surprise',
+    name: 'Surprise',
+    emoji: '😲',
+    actToken: 'surprise',
+    matchRegex: /surprised|surprise|shock|wide_eye|exp_04|f04/i,
+  },
+  {
+    id: 'wink',
+    name: 'Wink',
+    emoji: '😉',
+    actToken: 'wink',
+    matchRegex: /wink|blink_l|blink_r|exp_05|f05/i,
+  },
+  {
+    id: 'shy',
+    name: 'Shy',
+    emoji: '🙈',
+    actToken: 'shy',
+    matchRegex: /shy|sad|sorrow|troubled|down|cry|tear|exp_06|f06/i,
+  },
 ]
 
 // Built-in starter models hand-tuned semantic maps (100% verified working out of the box)
@@ -372,7 +449,7 @@ function triggerModelEmotion(type: string, key: string) {
       }, 2000)
     }
     else if (type === 'spine') {
-      const match = key.match(/^(.+?)\s*\[(.+?)\]$/)
+      const match = key.match(/^([^[]+)\[([^\]]+)\]$/)
       if (match)
         spineStore.selectVariantAndSkin(match[1].trim(), match[2].trim())
       else
@@ -391,7 +468,7 @@ function triggerPreview(emotionId: string) {
     triggerModelEmotion(modelType.value, 'neutral')
     activePlayingEmotion.value = 'neutral'
     activePlayingBlendshape.value = 'neutral'
-    window.setTimeout(() => triggerPreview(emotionId), 350)
+    window.setTimeout(triggerPreview, 350, emotionId)
     return
   }
 
@@ -407,7 +484,9 @@ function triggerPreview(emotionId: string) {
   const keyToTrigger = mappedKey || emotionId
   activePlayingBlendshape.value = keyToTrigger
   triggerModelEmotion(modelType.value, keyToTrigger)
-  toast.success(`Previewing ${emotionId}${mappedKey ? ` (${mappedKey})` : ''}`)
+  toast.success(`Previewing ${emotionId}${mappedKey
+    ? ` (${mappedKey})`
+    : ''}`)
 }
 
 function handleResetNeutral() {
@@ -437,7 +516,9 @@ function shouldAutoCalibrate(): boolean {
   if (!isCalibrated.value || mappedSlotsCount.value < 4)
     return true
 
-  const candidates = candidateExpressions.value.length > 0 ? candidateExpressions.value : rawExpressions.value
+  const candidates = candidateExpressions.value.length > 0
+    ? candidateExpressions.value
+    : rawExpressions.value
   if (candidates.length === 0)
     return false
 
@@ -452,7 +533,9 @@ function shouldAutoCalibrate(): boolean {
 }
 
 function runAutoCalibration(silent = false, force = false) {
-  const candidates = candidateExpressions.value.length > 0 ? candidateExpressions.value : rawExpressions.value
+  const candidates = candidateExpressions.value.length > 0
+    ? candidateExpressions.value
+    : rawExpressions.value
   if (candidates.length === 0)
     return
 
@@ -514,22 +597,20 @@ function runAutoCalibration(silent = false, force = false) {
 const isDirectivesModalOpen = ref(false)
 const tempDirectivesText = ref('')
 
-// Live template: derives ONLY from currently mapped slots, so unmapped cues
-// (e.g. wink with nothing bound) are never taught. Re-rendered on mapping
-// changes and Remaps entry — unless the text went bespoke this session
-// (hand-saved or Enhanced), which locks it against accidental clobbering.
-// Anything else (including a pre-existing card prompt) is diverged text, so
-// mounting never touches it.
+// Live template derives only from mapped slots, so cues without a binding are never
+// taught. Mapping changes and Remaps re-render it unless this session's text is
+// bespoke (hand-saved or Enhanced). Any other text, including a card prompt, is
+// treated as diverged and left untouched on mount.
 const sessionBespoke = ref(false)
 const lastRenderedTemplate = ref('')
-
-const templatedDirectives = computed(() => {
-  return buildDefaultActingDirectives(templateTokens.value)
-})
 
 // Template vocabulary: keys of the compiled whitelist (single source —
 // template and classifier can never disagree on the vocabulary again).
 const templateTokens = computed(() => Object.keys(buildCompiledWhitelist().emotions))
+
+const templatedDirectives = computed(() => {
+  return buildDefaultActingDirectives(templateTokens.value)
+})
 
 function refreshTemplatedDirectives() {
   actingDirectivesPrompt.value = templatedDirectives.value
@@ -556,6 +637,8 @@ function restoreDefaultDirectives() {
   tempDirectivesText.value = buildDefaultActingDirectives(validTokens)
   toast.info('Restored default acting template.')
 }
+
+const curationItems = ref<CuratedExpressionItem[]>([])
 
 async function handleEnhanceWithAI() {
   const companionName = props.companionName || 'Companion'
@@ -660,7 +743,6 @@ function emitSync() {
 }
 
 // --- 10. Name step: stats, AI gate, curation trigger ---
-const curationItems = ref<CuratedExpressionItem[]>([])
 const curationDone = ref(false)
 
 const rawCount = computed(() => rawExpressions.value.length)
@@ -682,18 +764,18 @@ const motionCount = computed(() => {
 // name. (Raw morphs may exist, but none are usable expressions.)
 const zeroExpressions = computed(() => candidateCount.value === 0)
 
+// Step-scoped director override: snapshot of the global consciousness pair at
+// setup. Picking here never touches the global store — it only affects this step.
+const directorProvider = ref(consciousnessStore.activeProvider || '')
+const directorModel = ref(consciousnessStore.activeModel || '')
+
+const directorModelShort = computed(() => directorModel.value?.split('/').pop() || directorModel.value)
+
 const directorLabel = computed(() => {
   if (!directorProvider.value || !directorModel.value)
     return ''
   return `${directorProvider.value} · ${directorModelShort.value}`
 })
-
-const directorModelShort = computed(() => directorModel.value?.split('/').pop() || directorModel.value)
-
-// Step-scoped director override: snapshot of the global consciousness pair at
-// setup. Picking here never touches the global store — it only affects this step.
-const directorProvider = ref(consciousnessStore.activeProvider || '')
-const directorModel = ref(consciousnessStore.activeModel || '')
 
 const directorIsGlobal = computed(() => directorProvider.value === (consciousnessStore.activeProvider || '')
   && directorModel.value === (consciousnessStore.activeModel || ''))
@@ -735,6 +817,8 @@ async function handleNameTrigger() {
   }
 }
 
+const remapsAutoApplied = ref(false)
+
 function resetCuration() {
   curationItems.value = []
   curationDone.value = false
@@ -749,10 +833,10 @@ const remapOptions = computed(() => {
   if (curationDone.value && keepers.length > 0) {
     return keepers
   }
-  return candidateExpressions.value.length > 0 ? candidateExpressions.value : rawExpressions.value
+  return candidateExpressions.value.length > 0
+    ? candidateExpressions.value
+    : rawExpressions.value
 })
-
-const remapsAutoApplied = ref(false)
 
 function autoApplyKeepersToSlots() {
   if (!curationDone.value || remapsAutoApplied.value) {
@@ -776,7 +860,9 @@ function autoApplyKeepersToSlots() {
   remapsAutoApplied.value = true
   if (filled > 0) {
     emitSync()
-    toast.success(`Auto-mapped ${filled} keeper${filled === 1 ? '' : 's'} onto preset cues — adjust freely.`)
+    toast.success(`Auto-mapped ${filled} keeper${filled === 1
+      ? ''
+      : 's'} onto preset cues — adjust freely.`)
   }
 }
 
@@ -791,7 +877,7 @@ function previewCurationItem(item: CuratedExpressionItem) {
   // click visibly replays instead of no-op'ing on the current emotion.
   if (lastPreviewKey.value === item.rawKey) {
     triggerModelEmotion(modelType.value, 'neutral')
-    window.setTimeout(() => previewCurationItem(item), 350)
+    window.setTimeout(previewCurationItem, 350, item)
     return
   }
   lastPreviewKey.value = item.rawKey
@@ -847,7 +933,7 @@ function skipGuide() {
 }
 
 function requestDemoModel() {
-  emit('request-model', props.demoModelId)
+  emit('requestModel', props.demoModelId)
 }
 
 const demoSurpriseKey = computed(() => expressionMappings.value.surprise || '')
@@ -888,9 +974,13 @@ const GUIDE_ORDER: Exclude<GuideStep, null>[] = ['meet', 'name', 'verify', 'rema
 // Compact avatar panel for the Meet leg only: the viewport caps at 300px so
 // the footer stays glued to content instead of a stretched full-body frame.
 // Name/Verify/Remaps keep the tall frame (Verify matches Name's height).
-const viewportCapClass = computed(() => guideStep.value === 'meet' ? 'max-h-[300px]' : '')
+const viewportCapClass = computed(() => guideStep.value === 'meet'
+  ? 'max-h-[300px]'
+  : '')
 
-const guideStepIndex = computed(() => guideStep.value ? GUIDE_ORDER.indexOf(guideStep.value) : -1)
+const guideStepIndex = computed(() => guideStep.value
+  ? GUIDE_ORDER.indexOf(guideStep.value)
+  : -1)
 
 // Finish celebration: warm handoff once the whitelist is real. Sync already
 // applied everything continuously — this is pure ceremony + tally.
@@ -902,7 +992,7 @@ const enableAutoCues = ref(false)
 const showProviderPicker = ref(false)
 
 const isCardAutoCuesInitiallyEnabled = computed(() => {
-  return Boolean((activeCard.value as any)?.extensions?.airi?.acting?.autoCuesEnabled)
+  return Boolean((activeCard.value as unknown)?.extensions?.airi?.acting?.autoCuesEnabled)
 })
 
 const shouldShowAutoCuesPitch = computed(() => {
@@ -924,7 +1014,9 @@ const systemOneProviderBadge = computed(() => {
     return { label: 'None', tone: 'neutral' as const }
   return {
     label: metadata?.localizedName || metadata?.name || systemOneStore.activeProvider,
-    tone: metadata?.deployment === 'local' ? 'emerald' as const : 'sky' as const,
+    tone: metadata?.deployment === 'local'
+      ? 'emerald' as const
+      : 'sky' as const,
   }
 })
 
@@ -947,7 +1039,7 @@ function handleFinish() {
 async function confirmFinish() {
   if (shouldShowAutoCuesPitch.value && enableAutoCues.value && activeCard.value && activeCardId.value) {
     try {
-      const currentCard = activeCard.value as any
+      const currentCard = activeCard.value as unknown
       const extensions = JSON.parse(JSON.stringify(currentCard.extensions || {}))
       if (!extensions.airi)
         extensions.airi = {}
@@ -997,10 +1089,6 @@ watch(expressionMappings, () => {
     refreshTemplatedDirectives()
   }
 }, { deep: true })
-
-function handleMappingChange() {
-  emitSync()
-}
 
 watch(() => props.modelId, async (newId) => {
   if (newId) {
@@ -1757,7 +1845,7 @@ onBeforeUnmount(() => {
                 <select
                   v-model="expressionMappings[slot.id]"
                   :class="['w-full text-xs py-1 px-2 rounded-lg border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200 outline-none focus:border-primary-500 transition-colors cursor-pointer font-mono']"
-                  @change="handleMappingChange"
+                  @change="emitSync"
                 >
                   <option value="">
                     -- Unmapped --

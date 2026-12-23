@@ -11,7 +11,7 @@ export function createMockSystemOneProvider(
     const text = typeof state === 'string'
       ? state
       : (typeof state === 'object' && state !== null && 'target_turn' in state)
-          ? String((state as any).target_turn?.text ?? '')
+          ? String((state as { target_turn?: { text?: string } }).target_turn?.text ?? '')
           : ''
 
     const defaultAnswers: Nan0SystemOneResponse['answers'] = {

@@ -62,8 +62,12 @@ export function stepBlink(
   const dt = Math.max(0, dtMs)
   if (state.phase === 'idle') {
     state.delayMs -= dt
-    if (state.delayMs > 0)
-      return { eyeLOpen: clamp01(baseLeft), eyeROpen: clamp01(baseRight) }
+    if (state.delayMs > 0) {
+      return {
+        eyeLOpen: clamp01(baseLeft),
+        eyeROpen: clamp01(baseRight),
+      }
+    }
 
     state.phase = 'closing'
     state.progress = 0

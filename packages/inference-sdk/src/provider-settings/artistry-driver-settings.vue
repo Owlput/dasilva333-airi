@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import type { ArtistryJobSettings, ArtistryModelOption, ArtistrySettingField } from '@proj-airi/stage-shared'
+import type { ArtistryDriverDeclaration, ArtistryJobSettings, ArtistryModelOption, ArtistrySettingField } from '@proj-airi/stage-shared'
 
+import type { ArtistryProviderSettingsStore, ArtistryStore } from './host-types'
+
+import { errorMessageFrom } from '@moeru/std'
 import { Button, FieldInput, FieldSelect } from '@proj-airi/ui'
 import { computed, ref, watch } from 'vue'
 
 interface WorkflowTemplate {
   id: string
   name: string
-  workflow: Record<string, any>
+  workflow: Record<string, unknown>
   exposedFields: Record<string, string[]>
 }
 
@@ -18,12 +21,18 @@ interface ParsedNode {
   inputs: Record<string, unknown>
 }
 
+interface WorkflowNode {
+  inputs?: unknown
+  _meta?: { title?: string }
+  class_type?: string
+}
+
 const props = defineProps<{
   driverId: string
   /** Host-owned catalog lookup and settings stores. */
-  getArtistryDriver: (driverId: string) => any
-  artistryStore: any
-  settingsStore: any
+  getArtistryDriver: (driverId: string) => ArtistryDriverDeclaration | undefined
+  artistryStore: ArtistryStore
+  settingsStore: ArtistryProviderSettingsStore
 }>()
 
 const artistryStore = props.artistryStore
@@ -116,9 +125,7 @@ async function refreshModels() {
     discoveredModels.value = await current.listModels(values.value)
   }
   catch (error) {
-    modelError.value = `Could not read the model list (${error instanceof Error
-      ? error.message
-      : String(error)}). Showing what the provider ships with.`
+    modelError.value = `Could not read the model list (${errorMessageFrom(error) ?? (String(error))}). Showing what the provider ships with.`
     discoveredModels.value = current.models ?? []
   }
   finally {
@@ -136,7 +143,7 @@ const workflows = computed<WorkflowTemplate[]>(() =>
 const activeWorkflow = computed(() => String(values.value.activeWorkflow ?? ''))
 
 const pendingName = ref('')
-const pendingGraph = ref<Record<string, any> | null>(null)
+const pendingGraph = ref<Record<string, unknown> | null>(null)
 const pendingNodes = ref<ParsedNode[]>([])
 const promptNodeId = ref('')
 const promptProperty = ref('')
@@ -182,7 +189,7 @@ async function onGraphChosen(event: Event) {
     pendingGraph.value = graph
     pendingName.value = file.name.replace(/\.json$/, '')
 
-    pendingNodes.value = Object.entries(graph as Record<string, any>)
+    pendingNodes.value = Object.entries(graph as Record<string, WorkflowNode>)
       .filter(([, node]) => node?.inputs && typeof node.inputs === 'object')
       .map(([id, node]) => ({
         id,
@@ -192,9 +199,7 @@ async function onGraphChosen(event: Event) {
       }))
   }
   catch (error) {
-    importError.value = `That file is not a workflow graph: ${error instanceof Error
-      ? error.message
-      : String(error)}`
+    importError.value = `That file is not a workflow graph: ${errorMessageFrom(error) ?? (String(error))}`
   }
   finally {
     // Let the same file be chosen again after a mistake.

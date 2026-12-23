@@ -132,10 +132,18 @@ export function euclidean(
 ): number {
   if (!p1 || !p2)
     return Infinity
-  const x1 = Array.isArray(p1) ? p1[0] : (p1.x ?? 0)
-  const y1 = Array.isArray(p1) ? p1[1] : (p1.y ?? 0)
-  const x2 = Array.isArray(p2) ? p2[0] : (p2.x ?? 0)
-  const y2 = Array.isArray(p2) ? p2[1] : (p2.y ?? 0)
+  const x1 = Array.isArray(p1)
+    ? p1[0]
+    : (p1.x ?? 0)
+  const y1 = Array.isArray(p1)
+    ? p1[1]
+    : (p1.y ?? 0)
+  const x2 = Array.isArray(p2)
+    ? p2[0]
+    : (p2.x ?? 0)
+  const y2 = Array.isArray(p2)
+    ? p2[1]
+    : (p2.y ?? 0)
   const dx = x1 - x2
   const dy = y1 - y2
   return Math.sqrt(dx * dx + dy * dy)
@@ -153,7 +161,12 @@ export function trackTrajectories(
   if (!currClusters || currClusters.length === 0)
     return []
   if (!prevClusters || prevClusters.length === 0) {
-    return currClusters.map(c => ({ ...c, dx: 0, dy: 0, heading: 'STATIONARY' }))
+    return currClusters.map(c => ({
+      ...c,
+      dx: 0,
+      dy: 0,
+      heading: 'STATIONARY',
+    }))
   }
 
   const prevAvailable = new Set(prevClusters.map((_, i) => i))
@@ -223,7 +236,9 @@ export function correlateInput(
     return null
   if (!keys || keys.length === 0) {
     const moving = clusters.filter(c => c.heading !== 'STATIONARY')
-    return moving.length > 0 ? moving[0] : clusters[0]
+    return moving.length > 0
+      ? moving[0]
+      : clusters[0]
   }
 
   const hasUp = keys.includes('ArrowUp') || keys.includes('w') || keys.includes('W')
@@ -261,7 +276,9 @@ export function correlateInput(
     }
   }
 
-  return bestScore > 0 ? bestCluster : clusters[0]
+  return bestScore > 0
+    ? bestCluster
+    : clusters[0]
 }
 
 /**

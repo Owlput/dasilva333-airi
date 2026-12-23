@@ -4,6 +4,7 @@ import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 import type { StartupMilestoneId, StartupMilestoneStatus } from '../shared/eventa'
 import type { ModelDriverAdapter } from './libs/model-drivers'
 
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { themeColorFromValue, useThemeColor } from '@proj-airi/stage-layouts/composables/theme-color'
 import { debug } from '@proj-airi/stage-shared'
@@ -212,7 +213,9 @@ watch(dark, () => updateThemeColor(), { immediate: true })
 watch(route, () => updateThemeColor(), { immediate: true })
 onMounted(() => updateThemeColor())
 
-const initialHash = typeof window !== 'undefined' ? window.location.hash : ''
+const initialHash = typeof window !== 'undefined'
+  ? window.location.hash
+  : ''
 
 const isMainWindow = computed(() => {
   if (typeof window === 'undefined')
@@ -323,9 +326,9 @@ async function reportStartupMilestone(id: StartupMilestoneId, status: StartupMil
 async function runCoreServicesStep() {
   await reportStartupMilestone('core-services', 'loading')
   try {
-    const serverChannelConfig = await getServerChannelConfig().catch((err: any) => {
+    const serverChannelConfig = await getServerChannelConfig().catch((err: unknown) => {
       console.error('[PipelineTTS:App] FAILED server channel config:', err)
-      return {} as any
+      return {} as unknown
     })
     serverChannelSettingsStore.websocketTlsConfig = serverChannelConfig.websocketTlsConfig
     serverChannelSettingsStore.authToken = serverChannelConfig.authToken
@@ -340,8 +343,8 @@ async function runCoreServicesStep() {
     return serverChannelConfig
   }
   catch (err) {
-    await reportStartupMilestone('core-services', 'failed', err instanceof Error ? err.message : String(err))
-    return {} as any
+    await reportStartupMilestone('core-services', 'failed', errorMessageFrom(err) ?? (String(err)))
+    return {} as unknown
   }
 }
 
@@ -352,7 +355,7 @@ async function runSyncEngineStep() {
     await reportStartupMilestone('sync-engine', 'ready')
   }
   catch (err) {
-    await reportStartupMilestone('sync-engine', 'failed', err instanceof Error ? err.message : String(err))
+    await reportStartupMilestone('sync-engine', 'failed', errorMessageFrom(err) ?? (String(err)))
   }
 }
 
@@ -368,7 +371,7 @@ async function runCharacterCardStep() {
     await reportStartupMilestone('character-card', 'ready')
   }
   catch (err) {
-    await reportStartupMilestone('character-card', 'failed', err instanceof Error ? err.message : String(err))
+    await reportStartupMilestone('character-card', 'failed', errorMessageFrom(err) ?? (String(err)))
   }
 }
 
@@ -421,9 +424,11 @@ async function runStageActorStep() {
     }
     const stageDisabled = await getStageDisabled().catch(() => false)
     const displayModelId = activeCard.value?.extensions?.airi?.modules?.displayModelId
-      ?? (cardStore.activeCardId ? cardStore.getCardDisplayModelId(cardStore.activeCardId) : undefined)
+      ?? (cardStore.activeCardId
+        ? cardStore.getCardDisplayModelId(cardStore.activeCardId)
+        : undefined)
     if (!displayModelId || displayModelId === 'none' || stageDisabled) {
-      await releaseActorStage().catch((err: any) => console.warn('[App] Stage release failed.', err))
+      await releaseActorStage().catch((err: unknown) => console.warn('[App] Stage release failed.', err))
       await reportStartupMilestone('stage-actor', 'skipped')
       return
     }
@@ -437,9 +442,10 @@ async function runStageActorStep() {
       await reportStartupMilestone('stage-actor', 'skipped')
       return
     }
-    // NOTICE: The stage model is resolved by the window that draws it. The actor window selects and mounts it through
-    // the model-driver host; warming `initializeStageModel()` here made the Control Strip read the display-model
-    // catalog (and, for an imported model, the model binary) to mirror a renderer name it no longer renders.
+    // NOTICE: The actor window resolves and mounts the stage model through the
+    // model-driver host. Warming `initializeStageModel()` here made the Control
+    // Strip read the display-model catalog, and imported model bytes, only to
+    // mirror a renderer name it no longer renders.
 
     // Hold milestone completion until the 3D VRM/Live2D model finishes loading into WebGL
     await modelReadyPromise
@@ -448,7 +454,7 @@ async function runStageActorStep() {
   }
   catch (err) {
     console.error('[PipelineTTS:App] FAILED stage actor init:', err)
-    await reportStartupMilestone('stage-actor', 'failed', err instanceof Error ? err.message : String(err))
+    await reportStartupMilestone('stage-actor', 'failed', errorMessageFrom(err) ?? (String(err)))
   }
 }
 
@@ -485,11 +491,10 @@ onMounted(async () => {
 
   logStep('onMounted start')
 
-  // A stage window's first frame needs the card store (which loads itself), this window's adapter and its lifecycle
-  // bridge — none of the work below. So it waits for the model and then runs the same boot, instead of making the
-  // model wait for the boot (P3-D33). The signal is this window's own report (`stage-window-boot.ts`), not the
-  // app-wide `airi-stage-model-ready` broadcast: another window's mounted stage must not end this window's deferral.
-  // The cap matters for a card with no model, a failed load, or a window that renders no stage — those still boot.
+  // A stage window's first frame needs neither the card store, this window's
+  // adapter, nor its lifecycle bridge (P3-D33). Wait for the local model-ready
+  // report, not the app-wide broadcast, then run the same boot. The 5 s cap
+  // still boots cards with no model or a failed load.
   if (isStageWindow.value) {
     logStep('Stage window: deferring the boot the first frame does not need')
     void whenStageModelReady(5000).then(async (hadModel) => {
@@ -519,11 +524,9 @@ async function bootWindow(startupAt: number): Promise<void> {
   const serverChannelConfig = await runCoreServicesStep()
   logStep('Received server channel config')
 
-  // Safety net: if localStorage was wiped by an OOM crash or force-close, restore any
-  // missing keys from the IndexedDB backup before any store reads their values.
-  // This is non-destructive — it only writes keys that are currently absent.
-  // If sync was enabled and the /Volumes share is mounted, a background full reconcile
-  // will also run to pull back any IndexedDB-only data (airi-cards, chat sessions, etc.).
+  // Restore missing localStorage keys from the IndexedDB backup before any
+  // store reads them. This is non-destructive: only absent keys are written.
+  // A background reconcile can also recover IndexedDB-only data.
   logStep('Restoring missing settings from IndexedDB backup')
   await runSyncEngineStep()
 
@@ -532,7 +535,7 @@ async function bootWindow(startupAt: number): Promise<void> {
   // before any potentially blocking or slow subsystems (like models or server channels) are started.
   // This prevents a hang in a high-level service from "deafening" the window to token broadcasts.
   logStep('Initializing context bridge')
-  await contextBridgeStore.initialize().catch((err: any) => console.error('[PipelineTTS:App] FAILED context bridge init:', err))
+  await contextBridgeStore.initialize().catch((err: unknown) => console.error('[PipelineTTS:App] FAILED context bridge init:', err))
 
   if (isMainWindow.value) {
     proactivityStore.registerTools(builtinTools)
@@ -540,12 +543,10 @@ async function bootWindow(startupAt: number): Promise<void> {
 
   logStep('Initializing Analytics & Card stores')
   analyticsStore.initialize()
-  // NOTICE: The long-term text journal is deliberately not loaded here. Only the Control Strip reaches this branch,
-  // and the strip draws no journal surface — while `load()` is not a cheap read: it awaits `layeredMemory.init()`,
-  // which spawns the search worker and pulls transformers.js + onnxruntime-web into a window that never searches,
-  // then fires `backgroundIndexAll()` and loads the bge embedding model. That was 34.5 s of the splash on a cold dev
-  // start. Every journal reader (chat input, journal preview, the `text_journal` tool, dream-state promotion) calls
-  // `load()` itself, and it is idempotent per user.
+  // NOTICE: The long-term text journal is not loaded here. Only the Control Strip
+  // reaches this branch, and it draws no journal surface. `load()` starts the
+  // search worker, loads transformers/ONNX, and indexes memory (34.5 s cold).
+  // Journal readers call `load()` themselves, and it is idempotent.
   logStep('Initializing chat session')
   await runCharacterCardStep()
   logStep('Chat session initialized')
@@ -570,7 +571,7 @@ async function bootWindow(startupAt: number): Promise<void> {
   await serverChannelStore.initialize({
     possibleEvents: ['ui:configure'],
     token: serverChannelConfig.authToken || serverChannelSettingsStore.authToken,
-  }).catch((err: any) => console.error('[PipelineTTS:App] FAILED server channel store init:', err))
+  }).catch((err: unknown) => console.error('[PipelineTTS:App] FAILED server channel store init:', err))
 
   logStep('App Startup Complete')
   // Startup initialization complete
@@ -596,9 +597,9 @@ async function bootWindow(startupAt: number): Promise<void> {
     void backupStore.triggerBackup()
   }
 
-  if (typeof window !== 'undefined' && (window as any).electron) {
-    if (typeof (window as any).electron.ipcRenderer.removeAllListeners === 'function') {
-      ;(window as any).electron.ipcRenderer.removeAllListeners('dating-sim-toggle')
+  if (typeof window !== 'undefined' && (window as unknown).electron) {
+    if (typeof (window as unknown).electron.ipcRenderer.removeAllListeners === 'function') {
+      ;(window as unknown).electron.ipcRenderer.removeAllListeners('dating-sim-toggle')
     }
   }
 }
@@ -621,10 +622,10 @@ watch(
       const stageDisabled = await getStageDisabled().catch(() => false)
       const displayModelId = nextModelId ?? cardStore.getCardDisplayModelId(nextCardId)
       if (!displayModelId || displayModelId === 'none' || stageDisabled) {
-        await releaseActorStage().catch((err: any) => console.warn('[App] Stage release on card switch failed.', err))
+        await releaseActorStage().catch((err: unknown) => console.warn('[App] Stage release on card switch failed.', err))
       }
       else {
-        await ensureActorStage().catch((err: any) => console.warn('[App] Stage ensure on card switch failed.', err))
+        await ensureActorStage().catch((err: unknown) => console.warn('[App] Stage ensure on card switch failed.', err))
       }
     }
   },
@@ -638,9 +639,15 @@ watch(
     if (!route.path.startsWith('/settings'))
       return
 
-    const titleKey = typeof route.meta.titleKey === 'string' ? route.meta.titleKey : undefined
-    const rawTitle = typeof route.meta.title === 'string' ? route.meta.title : undefined
-    const resolvedTitle = titleKey ? i18n.t(titleKey) : rawTitle
+    const titleKey = typeof route.meta.titleKey === 'string'
+      ? route.meta.titleKey
+      : undefined
+    const rawTitle = typeof route.meta.title === 'string'
+      ? route.meta.title
+      : undefined
+    const resolvedTitle = titleKey
+      ? i18n.t(titleKey)
+      : rawTitle
     const parts = ['AIRI', 'Settings']
 
     if (resolvedTitle && resolvedTitle !== i18n.t('settings.title'))

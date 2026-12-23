@@ -11,7 +11,12 @@ describe('getChatHistoryItemCopyText', () => {
       content: 'Hi, how are you? I am great, thanks.',
       rawContent: '<|ACTOR:actor_one|>Hi, how are you?<|ACTOR:actor_two|>I am great, thanks.',
       slices: [
-        { type: 'text', text: 'Hi, how are you?', actorId: 'actor_one', startsActor: true },
+        {
+          type: 'text',
+          text: 'Hi, how are you?',
+          actorId: 'actor_one',
+          startsActor: true,
+        },
         {
           type: 'tool-call',
           toolCall: {
@@ -21,7 +26,12 @@ describe('getChatHistoryItemCopyText', () => {
             toolName: 'text_journal',
           },
         },
-        { type: 'text', text: 'I am great, thanks.', actorId: 'actor_two', startsActor: true },
+        {
+          type: 'text',
+          text: 'I am great, thanks.',
+          actorId: 'actor_two',
+          startsActor: true,
+        },
       ],
       tool_results: [],
     }

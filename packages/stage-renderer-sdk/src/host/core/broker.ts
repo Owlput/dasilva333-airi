@@ -172,7 +172,9 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     if (transactions.size <= TRANSACTION_TABLE_LIMIT)
       return
 
-    const terminal = [...transactions.values()]
+    const terminal = [
+      ...transactions.values(),
+    ]
       .filter(transaction => transaction.settled)
       .sort((left, right) => (left.settledAt ?? 0) - (right.settledAt ?? 0))
     for (const transaction of terminal) {
@@ -204,7 +206,9 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     modelDriverId: driverId,
     results: Array.from({ length: slotCount }, () => ({ status: 'rejected' as const, reason })),
     handled: false,
-    ...(message ? { message } : {}),
+    ...(message
+      ? { message }
+      : {}),
   })
 
   const failure = (code: ContractFailureCode, message: string): ContractResult<never> => ({
@@ -327,7 +331,9 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
       return false
     }
 
-    const selected = [...transactions.values()].filter(belongs).sort((left, right) => left.nonce - right.nonce)
+    const selected = [
+      ...transactions.values(),
+    ].filter(belongs).sort((left, right) => left.nonce - right.nonce)
 
     const cancelBeforeStart = (transaction: Transaction) => {
       results.push({ nonce: transaction.nonce, state: transaction.state, outcome: CueWithdrawalOutcome.CANCELLED })
@@ -341,7 +347,9 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
     if (request.kind === CueWithdrawalKind.POP || request.kind === CueWithdrawalKind.POP_ALL) {
       // "Newest that has not started" is a question about the queue, and the not-started set is the queue.
       const queued = selected.filter(transaction => transaction.state === CueTransactionState.QUEUED)
-      const targets = request.kind === CueWithdrawalKind.POP ? queued.slice(-1) : queued
+      const targets = request.kind === CueWithdrawalKind.POP
+        ? queued.slice(-1)
+        : queued
 
       if (targets.length === 0) {
         results.push({ outcome: CueWithdrawalOutcome.EMPTY })
@@ -430,13 +438,18 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
         ? forwardedPlaceholders
         : []
 
-    const merged = [...byNonce.values(), ...rest]
+    const merged = [
+      ...byNonce.values(),
+      ...rest,
+    ]
     const capped = merged.slice(0, CUE_WITHDRAWAL_LIMITS.maxReportEntries)
     return {
       kind: request.kind,
       results: capped,
       count: merged.length,
-      ...(merged.length > capped.length ? { truncated: true } : {}),
+      ...(merged.length > capped.length
+        ? { truncated: true }
+        : {}),
     }
   }
 
@@ -457,7 +470,11 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
       counter += 1
       const nonce = pinned ?? counter
 
-      const envelope = { ...input, nonce, at: scheduler.now() } as CueEnvelope
+      const envelope = {
+        ...input,
+        nonce,
+        at: scheduler.now(),
+      } as CueEnvelope
       const validated = validateCueEnvelope(envelope)
       if (!validated.ok)
         return validated
@@ -500,8 +517,16 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
 
       const candidates = matchingMounts(envelope)
 
-      if (candidates.length === 0)
-        return { ok: true, value: { nonce, envelope: validated.value, immediate: settleAsRefused(transaction, CueRejection.NO_TARGET, 'No mount matches this target') } }
+      if (candidates.length === 0) {
+        return {
+          ok: true,
+          value: {
+            nonce,
+            envelope: validated.value,
+            immediate: settleAsRefused(transaction, CueRejection.NO_TARGET, 'No mount matches this target'),
+          },
+        }
+      }
 
       if (!candidates.some(mountAcceptsCues)) {
         if (options.dropIfNotReady) {
@@ -518,7 +543,10 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
         // Wait for readiness, in the driver's FIFO order, until a mount is ready or the deadline passes.
         transaction.state = CueTransactionState.QUEUED
         enqueue(driverId, nonce)
-        return { ok: true, value: { nonce, envelope: validated.value } }
+        return {
+          ok: true,
+          value: { nonce, envelope: validated.value },
+        }
       }
 
       if (!tryDeliver(transaction)) {
@@ -526,7 +554,10 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
         enqueue(driverId, nonce)
       }
 
-      return { ok: true, value: { nonce, envelope: validated.value } }
+      return {
+        ok: true,
+        value: { nonce, envelope: validated.value },
+      }
     },
 
     async withdraw(request) {
@@ -557,7 +588,10 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
       if (!forward.ok)
         return forward
 
-      return { ok: true, value: mergeReports(value, applyLocalWithdrawal(value), forward.value) }
+      return {
+        ok: true,
+        value: mergeReports(value, applyLocalWithdrawal(value), forward.value),
+      }
     },
 
     windowClosed(input) {
@@ -609,7 +643,9 @@ export function createCueBroker(deps: BrokerDependencies): CueBroker {
 
     pump() {
       // One pass per driver in FIFO order; ordering is promised, not one-at-a-time execution.
-      for (const driverId of [...queues.keys()]) {
+      for (const driverId of [
+        ...queues.keys(),
+      ]) {
         const queue = queues.get(driverId)
         if (!queue)
           continue

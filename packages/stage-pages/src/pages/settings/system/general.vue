@@ -45,7 +45,7 @@ const languages = computed(() => {
       :enter="{ opacity: 1, y: 0 }"
       :duration="250 + (3 * 10)"
       :delay="3 * 50"
-      transition="all ease-in-out duration-250"
+      transition="all duration-250 ease-in-out"
       :label="t('settings.language.title')"
       :description="t('settings.language.description')"
       :options="languages as Array<{ value: string; label: string }>"
@@ -71,7 +71,7 @@ const languages = computed(() => {
       :enter="{ opacity: 1, y: 0 }"
       :duration="250 + (5 * 10)"
       :delay="5 * 50"
-      transition="all ease-in-out duration-250"
+      transition="all duration-250 ease-in-out"
       :label="t('settings.controls-island.icon-size.title')"
       :description="t('settings.controls-island.icon-size.description')"
       :options="[

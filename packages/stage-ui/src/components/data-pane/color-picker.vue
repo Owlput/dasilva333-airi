@@ -73,7 +73,9 @@ function parseColor(color: string) {
       h: hsv.h || 0,
       s: (hsv.s || 0) * 100,
       v: (hsv.v || 0) * 100,
-      a: values[3] !== undefined ? values[3] : 1,
+      a: values[3] !== undefined
+        ? values[3]
+        : 1,
     }
   }
 
@@ -180,8 +182,12 @@ function handleColorMapStart(event: MouseEvent | TouchEvent) {
   isDragging.value = true
   dragType.value = 'map'
 
-  const clientX = 'touches' in event ? event.touches[0].clientX : event.clientX
-  const clientY = 'touches' in event ? event.touches[0].clientY : event.clientY
+  const clientX = 'touches' in event
+    ? event.touches[0].clientX
+    : event.clientX
+  const clientY = 'touches' in event
+    ? event.touches[0].clientY
+    : event.clientY
   const rect = colorMapRef.value!.getBoundingClientRect()
 
   updateColorFromMap(clientX - rect.left, clientY - rect.top)
@@ -195,7 +201,9 @@ function handleHueStart(event: MouseEvent | TouchEvent) {
   isDragging.value = true
   dragType.value = 'hue'
 
-  const clientX = 'touches' in event ? event.touches[0].clientX : event.clientX
+  const clientX = 'touches' in event
+    ? event.touches[0].clientX
+    : event.clientX
   const rect = hueSliderRef.value!.getBoundingClientRect()
 
   updateHue(clientX - rect.left)
@@ -209,7 +217,9 @@ function handleAlphaStart(event: MouseEvent | TouchEvent) {
   isDragging.value = true
   dragType.value = 'alpha'
 
-  const clientX = 'touches' in event ? event.touches[0].clientX : event.clientX
+  const clientX = 'touches' in event
+    ? event.touches[0].clientX
+    : event.clientX
   const rect = alphaSliderRef.value!.getBoundingClientRect()
 
   updateAlpha(clientX - rect.left)
@@ -223,8 +233,12 @@ function handleGlobalMove(event: MouseEvent | TouchEvent) {
 
   event.preventDefault()
 
-  const clientX = 'touches' in event ? event.touches[0].clientX : event.clientX
-  const clientY = 'touches' in event ? event.touches[0].clientY : event.clientY
+  const clientX = 'touches' in event
+    ? event.touches[0].clientX
+    : event.clientX
+  const clientY = 'touches' in event
+    ? event.touches[0].clientY
+    : event.clientY
 
   switch (dragType.value) {
     case 'map': {
@@ -364,7 +378,7 @@ watch([hue, saturation, value, alphaValue], () => {
     <!-- Default wide-bar trigger (for data-pane grid usage) -->
     <PopoverTrigger v-else class="grid grid-col-span-3 grid-cols-3 h-fit items-center">
       <div :style="{ backgroundColor: modelValue }" grid-col-span-2 min-h-5 rounded-md />
-      <div grid-col-span-1 font-mono text="[10px] right">
+      <div grid-col-span-1 font-mono text="right [10px]">
         {{ modelValue }}
       </div>
     </PopoverTrigger>

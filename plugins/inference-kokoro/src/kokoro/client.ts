@@ -180,7 +180,7 @@ export function createKokoroProvider(): KokoroProvider {
           removeInferenceStatus(currentModelStatusId)
         currentModelStatusId = modelStatusId
 
-        updateInferenceStatus(modelStatusId, { state: 'downloading', device: effectiveDevice as any })
+        updateInferenceStatus(modelStatusId, { state: 'downloading', device: effectiveDevice })
 
         // Spawn the worker before entering the GPU slot (eager, matching the
         // pre-host provider): device-loss telemetry must work for a load that is
@@ -190,10 +190,17 @@ export function createKokoroProvider(): KokoroProvider {
         return host.runOnGpu(modelStatusId, GPU_PRIORITY.TTS_LOAD, options?.signal, async ({ crashSignal }) => {
           throwIfAborted(options?.signal)
 
-          const hfToken = typeof localStorage !== 'undefined' ? localStorage.getItem('settings/connection/hf-token') || undefined : undefined
+          const hfToken = typeof localStorage !== 'undefined'
+            ? localStorage.getItem('settings/connection/hf-token') || undefined
+            : undefined
           const stream = rpc.load(
-            { device: effectiveDevice as any, dtype: definition.quantization, hfToken },
-            { signal: AbortSignal.any([signalWithTimeout(options?.signal, LOAD_MODEL_TIMEOUT), crashSignal]) },
+            { device: effectiveDevice, dtype: definition.quantization, hfToken },
+            {
+              signal: AbortSignal.any([
+                signalWithTimeout(options?.signal, LOAD_MODEL_TIMEOUT),
+                crashSignal,
+              ]),
+            },
           )
 
           const info = await consumeLoadStream(stream, (progress) => {
@@ -202,8 +209,11 @@ export function createKokoroProvider(): KokoroProvider {
           }).catch((error) => {
             // Normalize caller-driven aborts to InferenceAbortError so the outer
             // catch (and callers) see it as CANCELLED.
-            if (options?.signal?.aborted)
-              throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            if (options?.signal?.aborted) {
+              throw new InferenceAbortError(typeof options.signal.reason === 'string'
+                ? options.signal.reason
+                : undefined)
+            }
             throw error
           })
 
@@ -221,7 +231,7 @@ export function createKokoroProvider(): KokoroProvider {
           lastActivation = { model: definition.id }
 
           host.setPhase('ready')
-          updateInferenceStatus(modelStatusId, { state: 'ready', device: info.device as any })
+          updateInferenceStatus(modelStatusId, { state: 'ready', device: info.device })
           host.recordSuccess()
           if (!voices)
             throw new Error('Kokoro worker did not return voice metadata')
@@ -239,9 +249,15 @@ export function createKokoroProvider(): KokoroProvider {
     }
     catch (error) {
       // Cancellation is not a worker failure and must not trigger restart logic.
-      if ((error as Error)?.name !== 'AbortError')
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'load') }
+      if ((error as Error)?.name !== 'AbortError') {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'load'),
+      }
     }
   }
 
@@ -251,11 +267,11 @@ export function createKokoroProvider(): KokoroProvider {
   ): Promise<ContractResult<AudioClip>> {
     const { text, voice } = input
 
-    // Load-on-demand recovery: a wedge/crash restart respawns a bare worker
-    // ('idle'). Rather than eagerly reloading the model (kokoro stays warm via
-    // the startup preload, not here), re-acquire it on the next invoke by
-    // replaying the last activation. Done before runExclusive — activate takes
-    // the same host mutex, so calling it inside this runExclusive would deadlock.
+    // Load-on-demand recovery: a restart respawns a bare worker ('idle').
+    // Rather than eagerly reloading (kokoro stays warm via the startup preload),
+    // re-acquire on the next invoke by replaying the last activation. Done before
+    // runExclusive — activate takes the same host mutex, so calling it inside
+    // runExclusive would deadlock.
     if (host.phase === 'idle' && lastActivation) {
       const activated = await activate({ profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, model: lastActivation.model, signal: options?.signal })
       if (!activated.ok)
@@ -296,7 +312,9 @@ export function createKokoroProvider(): KokoroProvider {
               signals.push(options.signal)
             const stream = host.rpc!.generate(
               { text, voice },
-              { signal: AbortSignal.any(signals) },
+              {
+                signal: AbortSignal.any(signals),
+              },
             )
             for await (const chunk of stream) {
               idle.reset()
@@ -314,26 +332,29 @@ export function createKokoroProvider(): KokoroProvider {
           // first so cancelling a wedged worker never restarts it.
           if (options?.signal?.aborted) {
             host.setPhase('ready')
-            throw new InferenceAbortError(typeof options.signal.reason === 'string' ? options.signal.reason : undefined)
+            throw new InferenceAbortError(typeof options.signal.reason === 'string'
+              ? options.signal.reason
+              : undefined)
           }
           // Inactivity timeout: the worker is wedged. Surface a TimeoutError so the
           // outer catch routes it through host.handleWorkerError (restart). Genuine
           // worker crashes also fall through to the outer catch.
-          if (idle.signal.aborted)
-            throw idle.signal.reason instanceof Error ? idle.signal.reason : new InferenceTimeoutError()
+          if (idle.signal.aborted) {
+            throw idle.signal.reason instanceof Error
+              ? idle.signal.reason
+              : new InferenceTimeoutError()
+          }
           throw error
         }
         finally {
           idle.clear()
         }
 
-        // NOTICE: A completed stream with no audio segments is a dropped result,
-        // not a valid empty waveform — `sampleRate` would still be 0, so the clip
-        // a consumer gets would be malformed (a WAV header, a resampler and a
-        // player all divide by it). The pre-streaming unary path always returned a
-        // sampled buffer; surface the failure at the request level instead, with
-        // the worker and loaded model intact (mirrors whisper's terminal-result
-        // guard) rather than routing through handleWorkerError.
+        // NOTICE: a completed stream with no audio segments is a dropped result,
+        // not a valid empty waveform — `sampleRate` would be 0, which a WAV header,
+        // resampler and player divide by. Surface the failure at request level
+        // with the worker and model intact (like whisper's terminal-result guard),
+        // not via handleWorkerError.
         if (chunks.length === 0) {
           host.setPhase('ready')
           throw emptyAudioError
@@ -341,8 +362,15 @@ export function createKokoroProvider(): KokoroProvider {
 
         host.setPhase('ready')
         host.recordSuccess()
-        return { samples: concatFloat32(chunks), sampleRate: samplingRate, channels: 1 }
-      }), { text: text.slice(0, 50), voice })
+        return {
+          samples: concatFloat32(chunks),
+          sampleRate: samplingRate,
+          channels: 1,
+        }
+      }), {
+        text: text.slice(0, 50),
+        voice,
+      })
 
       return { ok: true, value: clip }
     }
@@ -353,14 +381,20 @@ export function createKokoroProvider(): KokoroProvider {
       const requestLevel = error === notReadyError
         || error === emptyAudioError
         || (error as Error)?.name === 'AbortError'
-      if (!requestLevel)
-        host.handleWorkerError(error instanceof Error ? error : new Error(String(error)))
-      return { ok: false, error: toContractFailure(error, 'inference') }
+      if (!requestLevel) {
+        host.handleWorkerError(error instanceof Error
+          ? error
+          : new Error(String(error)))
+      }
+      return {
+        ok: false,
+        error: toContractFailure(error, 'inference'),
+      }
     }
   }
 
   function getVoices(): KokoroVoices {
-    return voices ?? (KOKORO_VOICES as unknown as KokoroVoices)
+    return voices ?? KOKORO_VOICES
   }
 
   async function unload(): Promise<ContractResult<void>> {
@@ -398,7 +432,11 @@ export function createKokoroProvider(): KokoroProvider {
     getVoices,
     terminate: host.terminate,
     get loaded() { return loaded },
-    get state() { return host.phase === 'busy' ? 'running' : host.phase },
+    get state() {
+      return host.phase === 'busy'
+        ? 'running'
+        : host.phase
+    },
     get deviceLossCount() { return host.deviceLossCount },
   }
 }

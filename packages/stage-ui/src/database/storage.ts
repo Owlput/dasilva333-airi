@@ -1,3 +1,5 @@
+import type { StorageValue, TransactionOptions } from 'unstorage'
+
 import indexedDbDriver from 'unstorage/drivers/indexedb'
 import memoryDriver from 'unstorage/drivers/memory'
 
@@ -63,7 +65,7 @@ async function enqueueSync(key: string, action: 'upsert' | 'delete') {
 
 // Wrap setItem to intercept writes
 const orgSetItem = storage.setItem
-storage.setItem = async function (key: string, value: any, opts?: any) {
+storage.setItem = async function (key: string, value: StorageValue, opts?: TransactionOptions) {
   const res = await orgSetItem.call(this, key, value, opts)
   await enqueueSync(key, 'upsert')
   return res
@@ -71,7 +73,7 @@ storage.setItem = async function (key: string, value: any, opts?: any) {
 
 // Wrap setItemRaw to intercept raw writes
 const orgSetItemRaw = storage.setItemRaw
-storage.setItemRaw = async function (key: string, value: any, opts?: any) {
+storage.setItemRaw = async function (key: string, value: unknown, opts?: TransactionOptions) {
   const res = await orgSetItemRaw.call(this, key, value, opts)
   await enqueueSync(key, 'upsert')
   return res
@@ -79,7 +81,7 @@ storage.setItemRaw = async function (key: string, value: any, opts?: any) {
 
 // Wrap removeItem to intercept deletes
 const orgRemoveItem = storage.removeItem
-storage.removeItem = async function (key: string, opts?: any) {
+storage.removeItem = async function (key: string, opts?: TransactionOptions & { removeMeta?: boolean }) {
   const res = await orgRemoveItem.call(this, key, opts)
   await enqueueSync(key, 'delete')
   return res

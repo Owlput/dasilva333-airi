@@ -18,12 +18,25 @@ function makeHost(initIntimacy = 0) {
       stopAllMotions: vi.fn(),
       setMotionGroupEnabled: vi.fn(),
     },
-    sound: { playSound: vi.fn(), stopSound: vi.fn() },
-    expression: { applyExpression: vi.fn(), clearExpressions: vi.fn() },
-    costume: { changeCostume: vi.fn() },
+    sound: {
+      playSound: vi.fn(),
+      stopSound: vi.fn(),
+    },
+    expression: {
+      applyExpression: vi.fn(),
+      clearExpressions: vi.fn(),
+    },
+    costume: {
+      changeCostume: vi.fn(),
+    },
     intimacy: intimacyStore,
-    tracking: { setMouseTracking: vi.fn(), setEyeBlink: vi.fn() },
-    texture: { replaceTexture: vi.fn() },
+    tracking: {
+      setMouseTracking: vi.fn(),
+      setEyeBlink: vi.fn(),
+    },
+    texture: {
+      replaceTexture: vi.fn(),
+    },
     events: {
       showChoices: vi.fn(),
       showText: vi.fn(),
@@ -45,8 +58,28 @@ describe('dSLVirutalMachine — guard/filtered dispatch & mutation', () => {
     const { host } = makeHost()
     const vm = new DSLVirtualMachine({ host })
     vm.loadGroups([
-      { name: 'A', entries: [{ VarFloats: [{ Name: 'var', Type: 1, Code: 'equal 1' }, { Name: 'var', Type: 2, Code: 'assign 0' }] }] },
-      { name: 'B', entries: [{ VarFloats: [{ Name: 'var', Type: 1, Code: 'equal 0' }, { Name: 'var', Type: 2, Code: 'assign 1' }] }] },
+      {
+        name: 'A',
+        entries: [
+          {
+            VarFloats: [
+              { Name: 'var', Type: 1, Code: 'equal 1' },
+              { Name: 'var', Type: 2, Code: 'assign 0' },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'B',
+        entries: [
+          {
+            VarFloats: [
+              { Name: 'var', Type: 1, Code: 'equal 0' },
+              { Name: 'var', Type: 2, Code: 'assign 1' },
+            ],
+          },
+        ],
+      },
     ])
     vm.vars.set('var', 1)
     expect(vm.dispatch('A')?.VarFloats?.[1].Code).toBe('assign 0')
@@ -63,12 +96,16 @@ describe('dSLVirutalMachine — guard/filtered dispatch & mutation', () => {
     vm.loadGroups([
       {
         name: 'Start',
-        entries: [{
-          FadeIn: 0,
-          FadeOut: 0,
-          Command: 'start_mtn B10;start_mtn Sound#1:011501_051_01_01;start_mtn Face#2:07;clear_exp',
-          VarFloats: [{ Name: 'act', Type: 2, Code: 'assign 1' }],
-        }],
+        entries: [
+          {
+            FadeIn: 0,
+            FadeOut: 0,
+            Command: 'start_mtn B10;start_mtn Sound#1:011501_051_01_01;start_mtn Face#2:07;clear_exp',
+            VarFloats: [
+              { Name: 'act', Type: 2, Code: 'assign 1' },
+            ],
+          },
+        ],
       },
     ])
     vm.dispatch('Start')
@@ -85,12 +122,14 @@ describe('dSLVirutalMachine — guard/filtered dispatch & mutation', () => {
     vm.loadGroups([
       {
         name: 'Sound#1',
-        entries: [{
-          Sound: 'Motions_Sound#1_0_Sound_0.wav',
-          SoundChannel: 1,
-          Expression: 'exp01.exp3',
-          Text: 'これは咲夜が着付けしてくれたの！',
-        }],
+        entries: [
+          {
+            Sound: 'Motions_Sound#1_0_Sound_0.wav',
+            SoundChannel: 1,
+            Expression: 'exp01.exp3',
+            Text: 'これは咲夜が着付けしてくれたの！',
+          },
+        ],
       },
     ])
     vm.dispatch('Sound#1')
@@ -108,8 +147,16 @@ describe('dSLVirtualMachine — intimacy gating + reward', () => {
       {
         name: 'Tapbody',
         entries: [
-          { Command: 'start_mtn B40', Intimacy: { Bonus: 1 }, Weight: 1 },
-          { Command: 'start_mtn B50', Intimacy: { Min: 100, Bonus: 1 }, Weight: 1 },
+          {
+            Command: 'start_mtn B40',
+            Intimacy: { Bonus: 1 },
+            Weight: 1,
+          },
+          {
+            Command: 'start_mtn B50',
+            Intimacy: { Min: 100, Bonus: 1 },
+            Weight: 1,
+          },
         ],
       },
     ])
@@ -126,8 +173,16 @@ describe('dSLVirtualMachine — intimacy gating + reward', () => {
       {
         name: 'Tapbody',
         entries: [
-          { Command: 'start_mtn B40', Intimacy: { Bonus: 1 }, Weight: 1 },
-          { Command: 'start_mtn B50', Intimacy: { Min: 100, Bonus: 1 }, Weight: 1 },
+          {
+            Command: 'start_mtn B40',
+            Intimacy: { Bonus: 1 },
+            Weight: 1,
+          },
+          {
+            Command: 'start_mtn B50',
+            Intimacy: { Min: 100, Bonus: 1 },
+            Weight: 1,
+          },
         ],
       },
     ])
@@ -144,14 +199,16 @@ describe('dSLVirtualMachine — intimacy gating + reward', () => {
 describe('dSLVirtualMachine — choices menu + selectChoice', () => {
   const menu: DslMotionGroup = {
     name: 'Tapchange',
-    entries: [{
-      Text: '菜单',
-      TextDuration: 5000,
-      Choices: [
-        { Text: '更换造型：原版皮肤', NextMtn: 'Next:cos' },
-        { Text: '放置动作', NextMtn: 'Leave60_70_80' },
-      ],
-    }],
+    entries: [
+      {
+        Text: '菜单',
+        TextDuration: 5000,
+        Choices: [
+          { Text: '更换造型：原版皮肤', NextMtn: 'Next:cos' },
+          { Text: '放置动作', NextMtn: 'Leave60_70_80' },
+        ],
+      },
+    ],
   }
 
   it('presents an interpolated Choices menu through the event bus and suspends the chain', () => {
@@ -159,7 +216,12 @@ describe('dSLVirtualMachine — choices menu + selectChoice', () => {
     const vm = new DSLVirtualMachine({ host })
     vm.loadGroups([
       menu,
-      { name: 'Next', entries: [{ Command: 'change_cos model1.json', VarFloats: [] }] },
+      {
+        name: 'Next',
+        entries: [
+          { Command: 'change_cos model1.json', VarFloats: [] },
+        ],
+      },
     ])
     vm.dispatch('Tapchange')
     expect(vm.hasPendingChoices()).toBe(true)
@@ -178,7 +240,12 @@ describe('dSLVirtualMachine — choices menu + selectChoice', () => {
     vm.loadGroups([
       menu,
       // Next group holds the cos swap command (item-selected).
-      { name: 'Next', entries: [{ Command: 'change_cos model1.json' }] },
+      {
+        name: 'Next',
+        entries: [
+          { Command: 'change_cos model1.json' },
+        ],
+      },
     ])
     vm.vars.set('KeepMe', 7)
     vm.dispatch('Tapchange')
@@ -207,16 +274,29 @@ describe('dSLVirtualMachine — double-click guard (3626567931)', () => {
     vm.loadGroups([
       {
         name: 'DoubliClick',
-        entries: [{
-          Text: '菜单{$br}好感度: {$vi_IntimacyVI}',
-          Choices: [{ Text: '送礼', NextMtn: '送礼菜单#99' }],
-          VarFloats: [
-            { Name: 'DoubleClickTimer', Type: 1, Code: 'greater 0' },
-            { Name: 'DoubleClickTimer', Type: 2, Code: 'assign 0' },
-          ],
-        }],
+        entries: [
+          {
+            Text: '菜单{$br}好感度: {$vi_IntimacyVI}',
+            Choices: [
+              { Text: '送礼', NextMtn: '送礼菜单#99' },
+            ],
+            VarFloats: [
+              { Name: 'DoubleClickTimer', Type: 1, Code: 'greater 0' },
+              { Name: 'DoubleClickTimer', Type: 2, Code: 'assign 0' },
+            ],
+          },
+        ],
       },
-      { name: 'DoubliClickAdd', entries: [{ VarFloats: [{ Name: 'DoubleClickTimer', Type: 2, Code: 'add 1' }] }] },
+      {
+        name: 'DoubliClickAdd',
+        entries: [
+          {
+            VarFloats: [
+              { Name: 'DoubleClickTimer', Type: 2, Code: 'add 1' },
+            ],
+          },
+        ],
+      },
     ])
     // First tap: timer=0, guard fails, menu should NOT open.
     expect(vm.dispatch('DoubliClick')).toBeUndefined()
@@ -238,9 +318,11 @@ describe('dSLVirtualMachine — features + NextMtn chain', () => {
     vm.loadGroups([
       {
         name: 'ctl',
-        entries: [{
-          Command: 'motions disable Leave60_70_80;mouse_tracking enable;stop_sound 2;replace_tex 0 base.png',
-        }],
+        entries: [
+          {
+            Command: 'motions disable Leave60_70_80;mouse_tracking enable;stop_sound 2;replace_tex 0 base.png',
+          },
+        ],
       },
     ])
     vm.dispatch('ctl')
@@ -255,7 +337,12 @@ describe('dSLVirtualMachine — features + NextMtn chain', () => {
     const { host } = makeHost()
     const vm = new DSLVirtualMachine({ host, maxHops: 5 })
     vm.loadGroups([
-      { name: 'Loop', entries: [{ NextMtn: 'Loop' }] },
+      {
+        name: 'Loop',
+        entries: [
+          { NextMtn: 'Loop' },
+        ],
+      },
     ])
     // Should not hang; returns after bail.
     const r = vm.dispatch('Loop')
@@ -269,7 +356,12 @@ describe('dSLVirtualMachine — features + NextMtn chain', () => {
     const { host } = makeHost()
     const vm = new DSLVirtualMachine({ host })
     vm.loadGroups([
-      { name: 'Open', entries: [{ NextMtn: '送礼#99:2' }] },
+      {
+        name: 'Open',
+        entries: [
+          { NextMtn: '送礼#99:2' },
+        ],
+      },
       {
         name: '送礼',
         entries: [
@@ -290,7 +382,11 @@ describe('dSLVirtualMachine — features + NextMtn chain', () => {
       {
         name: 'choice',
         entries: [
-          { Choices: [{ Text: 'Option A', NextMtn: 'A' }] },
+          {
+            Choices: [
+              { Text: 'Option A', NextMtn: 'A' },
+            ],
+          },
         ],
       },
     ])

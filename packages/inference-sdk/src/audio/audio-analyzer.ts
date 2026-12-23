@@ -1,3 +1,4 @@
+import { errorMessageFrom } from '@moeru/std'
 import { onUnmounted, ref } from 'vue'
 
 export function useAudioAnalyzer() {
@@ -71,9 +72,7 @@ export function useAudioAnalyzer() {
     }
     catch (err) {
       console.error('Error setting up audio monitoring:', err)
-      error.value = err instanceof Error
-        ? err.message
-        : String(err)
+      error.value = errorMessageFrom(err) ?? (String(err))
     }
   }
 

@@ -104,7 +104,10 @@ const availableOptions = computed<ConceptOption[]>(() => {
 
   // Multi-model setup: list assigned concepts, and unassigned concepts if toggle is enabled
   if (showAllConcepts.value) {
-    return [...assignedConcepts.value, ...unassignedConcepts.value]
+    return [
+      ...assignedConcepts.value,
+      ...unassignedConcepts.value,
+    ]
   }
   return assignedConcepts.value
 })
@@ -165,13 +168,13 @@ async function handleConfirmAssignment() {
       },
     }
 
-    const currentModule = (card.extensions.airi.modules as Record<string, any>)?.[conceptKey] || {}
+    const currentModule = (card.extensions.airi.modules as Record<string, unknown>)?.[conceptKey] || {}
     const updatedModules = {
       ...card.extensions.airi.modules,
       [conceptKey]: {
         ...currentModule,
         manifestation: {
-          ...(currentModule as any)?.manifestation,
+          ...(currentModule as unknown)?.manifestation,
           modelId: targetModelId,
         },
       },
@@ -193,7 +196,9 @@ async function handleConfirmAssignment() {
   // Also sync to character-bindings in localStorage for AnimaDex/Guided wizard
   try {
     const raw = localStorage.getItem('settings/airi-card/character-bindings')
-    const map = raw ? JSON.parse(raw) : {}
+    const map = raw
+      ? JSON.parse(raw)
+      : {}
     const triggerKey = card.name?.toLowerCase().trim()
     if (triggerKey) {
       map[triggerKey] = {

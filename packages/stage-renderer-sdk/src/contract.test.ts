@@ -216,8 +216,11 @@ describe('no size reaches a driver', () => {
       visible: true,
       surface: RendererMountSurfaceKind.STAGE,
     }
-    // @ts-expect-error the container is the viewport; the host passes no size
-    expectType<RendererMountProps>({ ...base, viewport: { width: 640, height: 480 } })
+    expectType<RendererMountProps>({
+      ...base,
+      // @ts-expect-error the container is the viewport; the host passes no size
+      viewport: { width: 640, height: 480 },
+    })
   })
 })
 
@@ -228,7 +231,13 @@ describe('the declaration names the manager only', () => {
   })
 
   it('addresses every entry kind the manager can resolve', () => {
-    expect(Object.values(ModelDriverEntryKind)).toEqual(['provider', 'mount', 'panels', 'picker', 'import'])
+    expect(Object.values(ModelDriverEntryKind)).toEqual([
+      'provider',
+      'mount',
+      'panels',
+      'picker',
+      'import',
+    ])
   })
 })
 
@@ -276,7 +285,13 @@ describe('model states and pending payloads', () => {
 describe('prompt publication is an atomic pair', () => {
   it('a snapshot always carries its token list', () => {
     // @ts-expect-error text never exists without the tokens it was written against
-    expectType<ModelPromptSnapshot>({ modelId: 'm', profileId: 'p', text: 't', version: 1, publishedAt: 0 })
+    expectType<ModelPromptSnapshot>({
+      modelId: 'm',
+      profileId: 'p',
+      text: 't',
+      version: 1,
+      publishedAt: 0,
+    })
   })
 
   it('the publication names the driver, the model and the profile', () => {

@@ -110,7 +110,12 @@ describe('detectAtlasPma', () => {
 
 describe('rewriteAtlasPageReferences', () => {
   it('collapses known page lines to bare filenames and leaves regions alone', () => {
-    const layout = { skeletonPath: 'd/b.skel', skeletonFormat: 'binary' as const, atlasPath: 'd/b.atlas', texturePaths: ['d/sub/body.png'] }
+    const layout = {
+      skeletonPath: 'd/b.skel',
+      skeletonFormat: 'binary' as const,
+      atlasPath: 'd/b.atlas',
+      texturePaths: ['d/sub/body.png'],
+    }
     const atlas = 'sub/body.png\nsize:2,2\nhead\n  bounds: 0,0,1,1\n'
     const patched = rewriteAtlasPageReferences(atlas, layout, new Set(['d/sub/body.png']))
     expect(patched.split('\n')[0]).toBe('body.png')

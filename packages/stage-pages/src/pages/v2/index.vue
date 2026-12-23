@@ -11,7 +11,9 @@ const coverImage = new URL('../../../../stage-ui/src/components/menu/relu.avif',
 const characterAvatarImage = new URL('../../../../stage-ui/src/assets/live2d/models/hiyori/preview.png', import.meta.url).href
 
 function formatCount(value: number | string) {
-  const num = typeof value === 'string' ? Number.parseInt(value) : value
+  const num = typeof value === 'string'
+    ? Number.parseInt(value)
+    : value
   if (Number.isNaN(num))
     return '0'
 
@@ -26,7 +28,9 @@ function formatCount(value: number | string) {
   for (const unit of units) {
     if (num >= unit.value) {
       const scaled = num / unit.value
-      const digits = scaled >= 10 ? 0 : 1
+      const digits = scaled >= 10
+        ? 0
+        : 1
       return `${scaled.toFixed(digits)}${unit.suffix}`
     }
   }

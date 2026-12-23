@@ -61,11 +61,33 @@ interface BeatStyleConfig {
 }
 
 const defaultStyles: Record<BeatSyncStyleName, BeatStyleConfig> = {
-  'punchy-v': { topYaw: 10, topRoll: 8, bottomDip: 4, pattern: 'v' },
-  'balanced-v': { topYaw: 6, topRoll: 0, bottomDip: 6, pattern: 'v' },
-  'swing-lr': { topYaw: 8, topRoll: 0, bottomDip: 6, swingLift: 8, pattern: 'swing' },
+  'punchy-v': {
+    topYaw: 10,
+    topRoll: 8,
+    bottomDip: 4,
+    pattern: 'v',
+  },
+  'balanced-v': {
+    topYaw: 6,
+    topRoll: 0,
+    bottomDip: 6,
+    pattern: 'v',
+  },
+  'swing-lr': {
+    topYaw: 8,
+    topRoll: 0,
+    bottomDip: 6,
+    swingLift: 8,
+    pattern: 'swing',
+  },
   // sway uses a three-point path per beat: side A -> side B -> center (A-shape arcs)
-  'sway-sine': { topYaw: 10, topRoll: 0, bottomDip: 0, swingLift: 10, pattern: 'sway' },
+  'sway-sine': {
+    topYaw: 10,
+    topRoll: 0,
+    bottomDip: 0,
+    swingLift: 10,
+    pattern: 'sway',
+  },
 }
 
 export function createBeatSyncController(options: CreateBeatSyncControllerOptions): BeatSyncController {
@@ -78,7 +100,10 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
     autoStyleShift = false,
   } = options
 
-  const styleMap = { ...defaultStyles, ...styles }
+  const styleMap = {
+    ...defaultStyles,
+    ...styles,
+  }
 
   const targetX = ref<number>(0)
   const targetY = ref<number>(0)
@@ -111,9 +136,15 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
 
   function getTopPose(side: 'left' | 'right') {
     const { topYaw, topRoll, swingLift, pattern } = getStyleConfig()
-    const direction = side === 'left' ? -1 : 1
-    const zOffset = (pattern === 'swing' || pattern === 'sway') ? (swingLift ?? topRoll) : topRoll
-    const z = baseAngles.value.z + (pattern === 'swing' || pattern === 'sway' ? zOffset : direction * zOffset)
+    const direction = side === 'left'
+      ? -1
+      : 1
+    const zOffset = (pattern === 'swing' || pattern === 'sway')
+      ? (swingLift ?? topRoll)
+      : topRoll
+    const z = baseAngles.value.z + (pattern === 'swing' || pattern === 'sway'
+      ? zOffset
+      : direction * zOffset)
     return {
       y: baseAngles.value.y + (direction * topYaw),
       z,
@@ -137,10 +168,8 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
       currentZ = baseAngles.value.z
     }
 
-    if (currentY == null)
-      currentY = baseAngles.value.y
-    if (currentZ == null)
-      currentZ = baseAngles.value.z
+    currentY ??= baseAngles.value.y
+    currentZ ??= baseAngles.value.z
 
     while (segments.value.length) {
       const segment = segments.value[0]
@@ -165,7 +194,9 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
     }
 
     const lastBeat = lastBeatTimestamp.value
-    const timeSinceBeat = primed.value && lastBeat != null ? (now - lastBeat) : Infinity
+    const timeSinceBeat = primed.value && lastBeat != null
+      ? (now - lastBeat)
+      : Infinity
     const shouldRelease = primed.value && !segments.value.length && timeSinceBeat > releaseDelayMs
 
     if (shouldRelease) {
@@ -187,7 +218,9 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
   function scheduleBeat(timestamp?: number | null) {
     const now = timestamp != null && Number.isFinite(timestamp)
       ? Number(timestamp)
-      : (typeof performance !== 'undefined' ? performance.now() : Date.now())
+      : (typeof performance !== 'undefined'
+          ? performance.now()
+          : Date.now())
     updateTargets(now)
 
     if (!primed.value) {
@@ -196,13 +229,21 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
       return
     }
 
-    const interval = Math.min(2000, Math.max(220, lastBeatTimestamp.value != null ? (now - lastBeatTimestamp.value) : defaultIntervalMs))
+    const interval = Math.min(2000, Math.max(220, lastBeatTimestamp.value != null
+      ? (now - lastBeatTimestamp.value)
+      : defaultIntervalMs))
     lastBeatTimestamp.value = now
     lastInterval.value = interval
-    avgInterval.value = avgInterval.value == null ? interval : (avgInterval.value * 0.7 + interval * 0.3)
+    avgInterval.value = avgInterval.value == null
+      ? interval
+      : (avgInterval.value * 0.7 + interval * 0.3)
     if (autoShift.value && avgInterval.value) {
       const bpm = 60000 / avgInterval.value
-      const targetStyle: BeatSyncStyleName = bpm < 120 ? 'swing-lr' : bpm < 180 ? 'balanced-v' : 'punchy-v'
+      const targetStyle: BeatSyncStyleName = bpm < 120
+        ? 'swing-lr'
+        : bpm < 180
+          ? 'balanced-v'
+          : 'punchy-v'
       if (targetStyle !== style.value)
         style.value = targetStyle
     }
@@ -212,7 +253,9 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
     segments.value = []
 
     const styleConfig = getStyleConfig()
-    const nextSide = currentTopSide.value === 'left' ? 'right' : 'left'
+    const nextSide = currentTopSide.value === 'left'
+      ? 'right'
+      : 'left'
 
     if (styleConfig.pattern === 'v') {
       if (!patternStarted.value) {
@@ -353,7 +396,9 @@ export function createBeatSyncController(options: CreateBeatSyncControllerOption
       lastBeatTimestamp: lastBeatTimestamp.value,
       lastInterval: lastInterval.value,
       avgInterval: avgInterval.value,
-      bpm: avgInterval.value ? 60000 / avgInterval.value : null,
+      bpm: avgInterval.value
+        ? 60000 / avgInterval.value
+        : null,
       style: style.value,
       segments: [...segments.value],
     }),

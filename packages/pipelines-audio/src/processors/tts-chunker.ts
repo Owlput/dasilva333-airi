@@ -88,14 +88,16 @@ export async function* chunkTtsInput(
     const hard = hardPunctuations.has(value)
     const soft = softPunctuations.has(value)
     const kept = keptPunctuations.has(value)
-    let next: IteratorResult<string, any> | undefined
-    let afterNext: IteratorResult<string, any> | undefined
+    let next: IteratorResult<string, unknown> | undefined
+    let afterNext: IteratorResult<string, unknown> | undefined
 
     if (flush || special || hard || soft) {
       if (special) {
         const precedingText = (chunk + buffer).trim()
         if (precedingText.length > 0) {
-          const words = [...segmenter.segment(precedingText)].filter(w => w.isWordLike)
+          const words = [
+            ...segmenter.segment(precedingText),
+          ].filter(w => w.isWordLike)
           yield {
             text: precedingText,
             words: words.length,
@@ -151,10 +153,14 @@ export async function* chunkTtsInput(
         continue
       }
 
-      const words = [...segmenter.segment(buffer)].filter(w => w.isWordLike)
+      const words = [
+        ...segmenter.segment(buffer),
+      ].filter(w => w.isWordLike)
 
       if (chunkWordsCount > minimumWords && chunkWordsCount + words.length > maximumWords) {
-        const text = kept ? chunk.trim() + value : chunk.trim()
+        const text = kept
+          ? chunk.trim() + value
+          : chunk.trim()
         yield {
           text,
           words: chunkWordsCount,
@@ -175,7 +181,13 @@ export async function* chunkTtsInput(
         yield {
           text,
           words: chunkWordsCount,
-          reason: flush ? 'flush' : hard ? 'hard' : chunkWordsCount > maximumWords ? 'limit' : 'boost',
+          reason: flush
+            ? 'flush'
+            : hard
+              ? 'hard'
+              : chunkWordsCount > maximumWords
+                ? 'limit'
+                : 'boost',
         }
         yieldCount++
         chunk = ''
@@ -210,7 +222,9 @@ export async function* chunkTtsInput(
     const text = (chunk + buffer).trim()
     yield {
       text,
-      words: chunkWordsCount + [...segmenter.segment(buffer)].filter(w => w.isWordLike).length,
+      words: chunkWordsCount + [
+        ...segmenter.segment(buffer),
+      ].filter(w => w.isWordLike).length,
       reason: 'flush',
     }
   }
@@ -239,7 +253,9 @@ export async function chunkEmitter(
     // but punctuation-only remnants must be silently discarded here rather than
     // dispatched to the TTS API where they produce audible artifacts.
     if (cleanedText.length > 0) {
-      const words = [...sanitizeSegmenter.segment(cleanedText)].filter(w => w.isWordLike)
+      const words = [
+        ...sanitizeSegmenter.segment(cleanedText),
+      ].filter(w => w.isWordLike)
       if (words.length === 0)
         return ''
     }
@@ -337,7 +353,9 @@ export function createTtsSegmentStream(
         if (!special)
           return null
         const match = /<\|ACTOR:\s*([\w-]+)\s*(?:\|>|>)/i.exec(special)
-        return match ? match[1].trim() : null
+        return match
+          ? match[1].trim()
+          : null
       }
 
       await chunkEmitter(reader, pendingSpecials, options, async (chunk) => {

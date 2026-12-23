@@ -22,7 +22,12 @@ export interface BlinkState {
 }
 
 export function initialBlinkState(rng: () => number = Math.random): BlinkState {
-  return { sinceBlink: 0, nextBlink: randomInterval(rng), active: false, phase: 0 }
+  return {
+    sinceBlink: 0,
+    nextBlink: randomInterval(rng),
+    active: false,
+    phase: 0,
+  }
 }
 
 export function randomInterval(rng: () => number = Math.random): number {
@@ -31,7 +36,11 @@ export function randomInterval(rng: () => number = Math.random): number {
 
 /** The blink morph weight for a swing position: up and down on a half sine, so the seam is smooth. */
 export function blinkWeight(phase: number): number {
-  const t = phase < 0 ? 0 : phase > 1 ? 1 : phase
+  const t = phase < 0
+    ? 0
+    : phase > 1
+      ? 1
+      : phase
   return Math.sin(Math.PI * t)
 }
 
@@ -48,18 +57,54 @@ export interface BlinkStep {
  * matching the legacy composable's stop path.
  */
 export function advanceBlink(state: BlinkState, delta: number, enabled: boolean, rng: () => number = Math.random): BlinkStep {
-  if (!enabled)
-    return { state: { ...initialBlinkState(rng), sinceBlink: 0 }, weight: 0, started: false }
+  if (!enabled) {
+    return {
+      state: {
+        ...initialBlinkState(rng),
+        sinceBlink: 0,
+      },
+      weight: 0,
+      started: false,
+    }
+  }
 
   if (state.active) {
     const phase = state.phase + delta / BLINK_DURATION_S
-    if (phase >= 1)
-      return { state: { sinceBlink: 0, nextBlink: randomInterval(rng), active: false, phase: 0 }, weight: 0, started: false }
-    return { state: { ...state, phase }, weight: blinkWeight(phase), started: false }
+    if (phase >= 1) {
+      return {
+        state: {
+          sinceBlink: 0,
+          nextBlink: randomInterval(rng),
+          active: false,
+          phase: 0,
+        },
+        weight: 0,
+        started: false,
+      }
+    }
+    return {
+      state: { ...state, phase },
+      weight: blinkWeight(phase),
+      started: false,
+    }
   }
 
   const sinceBlink = state.sinceBlink + delta
-  if (sinceBlink < state.nextBlink)
-    return { state: { ...state, sinceBlink }, weight: 0, started: false }
-  return { state: { ...state, sinceBlink: 0, active: true, phase: 0 }, weight: 0, started: true }
+  if (sinceBlink < state.nextBlink) {
+    return {
+      state: { ...state, sinceBlink },
+      weight: 0,
+      started: false,
+    }
+  }
+  return {
+    state: {
+      ...state,
+      sinceBlink: 0,
+      active: true,
+      phase: 0,
+    },
+    weight: 0,
+    started: true,
+  }
 }

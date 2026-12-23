@@ -21,8 +21,12 @@ const xaiAudioSpeechFields = {
 } satisfies ProviderFormFields<XaiAudioSpeechConfig>
 
 function resolveBaseUrl(config: XaiAudioSpeechConfig): string {
-  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim() ? config.baseUrl.trim() : defaultBaseUrl
-  return raw.endsWith('/') ? raw : `${raw}/`
+  const raw = typeof config.baseUrl === 'string' && config.baseUrl.trim()
+    ? config.baseUrl.trim()
+    : defaultBaseUrl
+  return raw.endsWith('/')
+    ? raw
+    : `${raw}/`
 }
 
 export const providerXaiAudioSpeech = defineProvider<XaiAudioSpeechConfig>({
@@ -42,7 +46,9 @@ export const providerXaiAudioSpeech = defineProvider<XaiAudioSpeechConfig>({
 
   // Merges model discovery with the speech surface, as `comet-api-speech` does.
   createProvider(config) {
-    const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+    const apiKey = typeof config.apiKey === 'string'
+      ? config.apiKey.trim()
+      : ''
     const baseURL = resolveBaseUrl(config)
 
     return merge(
@@ -55,12 +61,53 @@ export const providerXaiAudioSpeech = defineProvider<XaiAudioSpeechConfig>({
     // xAI ships six voices for TTS and no listing endpoint.
     // https://docs.x.ai/docs/guides/voice
     listVoices: async (): Promise<VoiceInfo[]> => [
-      { id: 'Ara', name: 'Ara', provider: 'xai-audio-speech', description: 'Female voice (default)', gender: 'female', languages: [] },
-      { id: 'Rex', name: 'Rex', provider: 'xai-audio-speech', description: 'Male voice', gender: 'male', languages: [] },
-      { id: 'Sal', name: 'Sal', provider: 'xai-audio-speech', description: 'Voice', languages: [] },
-      { id: 'Eve', name: 'Eve', provider: 'xai-audio-speech', description: 'Female voice', gender: 'female', languages: [] },
-      { id: 'Una', name: 'Una', provider: 'xai-audio-speech', description: 'Female voice', gender: 'female', languages: [] },
-      { id: 'Leo', name: 'Leo', provider: 'xai-audio-speech', description: 'Male voice', gender: 'male', languages: [] },
+      {
+        id: 'Ara',
+        name: 'Ara',
+        provider: 'xai-audio-speech',
+        description: 'Female voice (default)',
+        gender: 'female',
+        languages: [],
+      },
+      {
+        id: 'Rex',
+        name: 'Rex',
+        provider: 'xai-audio-speech',
+        description: 'Male voice',
+        gender: 'male',
+        languages: [],
+      },
+      {
+        id: 'Sal',
+        name: 'Sal',
+        provider: 'xai-audio-speech',
+        description: 'Voice',
+        languages: [],
+      },
+      {
+        id: 'Eve',
+        name: 'Eve',
+        provider: 'xai-audio-speech',
+        description: 'Female voice',
+        gender: 'female',
+        languages: [],
+      },
+      {
+        id: 'Una',
+        name: 'Una',
+        provider: 'xai-audio-speech',
+        description: 'Female voice',
+        gender: 'female',
+        languages: [],
+      },
+      {
+        id: 'Leo',
+        name: 'Leo',
+        provider: 'xai-audio-speech',
+        description: 'Male voice',
+        gender: 'male',
+        languages: [],
+      },
     ],
     // A single TTS endpoint without model selection.
     listModels: async (): Promise<ModelInfo[]> => [

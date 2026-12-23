@@ -36,6 +36,7 @@ import type {
 import type { MMDManagerCall, MMDProviderReply } from './protocol'
 import type { StoredMMD } from './storage'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   ActTokenKind,
   ContractFailureCode,
@@ -69,7 +70,12 @@ import {
 } from './storage'
 
 const ok = <T>(value: T): ContractResult<T> => ({ ok: true, value })
-const fail = (code: ContractFailureCode, message: string): ContractResult<never> => ({ ok: false, error: { code, message } })
+function fail(code: ContractFailureCode, message: string): ContractResult<never> {
+  return {
+    ok: false,
+    error: { code, message },
+  }
+}
 
 const NO_STORAGE = 'The MMD provider entry is not activated in this window'
 
@@ -102,7 +108,9 @@ function rowsFor(records: StoredMMD[]): ModelSummary[] {
     name: record.name,
     profileName: profile.name,
     // The mount wrote this once it had rendered the model (D-8); a row without one is a model nobody has seen yet.
-    ...(record.preview ? { preview: record.preview } : {}),
+    ...(record.preview
+      ? { preview: record.preview }
+      : {}),
     byteSize: record.byteSize,
     importedAt: record.importedAt,
   })))
@@ -120,8 +128,16 @@ function capabilitiesFor(record: StoredMMD): ModelCapabilityDescriptor[] {
     ...record.morphs.map(morph => ({
       key: morph.slot ?? morph.name,
       kind: ModelCapabilityKind.EXPRESSION,
-      label: morph.slot ? slotLabel(morph.slot) : morph.name,
-      ...(morph.slot ? { group: ['slot'] } : { group: ['raw'] }),
+      label: morph.slot
+        ? slotLabel(morph.slot)
+        : morph.name,
+      ...(morph.slot
+        ? {
+            group: ['slot'],
+          }
+        : {
+            group: ['raw'],
+          }),
     })),
     ...record.motions.map(motion => ({
       key: motion.key,
@@ -242,7 +258,9 @@ const provider: ModelProvider = {
     if (!store)
       return fail(ContractFailureCode.DRIVER_UNAVAILABLE, NO_STORAGE)
     const record = await readModelRecord(store, modelId)
-    return ok(record ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name })) : [])
+    return ok(record
+      ? record.profiles.map(profile => ({ profileId: profile.profileId, name: profile.name }))
+      : [])
   },
 
   async saveProfile(modelId, profileId, options: ModelProfileSaveOptions) {
@@ -318,7 +336,7 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
       answer = await target.sink.handle(envelope)
     }
     catch (error) {
-      return fail(ContractFailureCode.INTERNAL, `MMD mount \`${target.mountId}\` threw while handling a cue: ${error instanceof Error ? error.message : String(error)}`)
+      return fail(ContractFailureCode.INTERNAL, `MMD mount \`${target.mountId}\` threw while handling a cue: ${errorMessageFrom(error) ?? (String(error))}`)
     }
     if (!answer.ok) {
       lastError = answer.error
@@ -337,7 +355,9 @@ async function deliver(envelope: CueEnvelope): Promise<ContractResult<CueAck>> {
   return ok({
     nonce: envelope.nonce,
     modelDriverId: MMD_DRIVER_ID,
-    ...(targets.length === 1 ? { mountId: targets[0].mountId } : {}),
+    ...(targets.length === 1
+      ? { mountId: targets[0].mountId }
+      : {}),
     results: merged,
     handled: merged.every(outcome => outcome.status === 'resolved'),
   })
@@ -364,11 +384,25 @@ async function queryMount(selection: MountSelection, query: MountQuery): Promise
   return mmdSession.allMounts()
     .filter(mount => matches(mount, selection))
     .map((mount) => {
-      if (query.kind === 'readiness')
-        return { kind: 'readiness' as const, mountId: mount.mountId, readiness: mount.readiness() }
-      if (query.kind === 'occupiesPoint')
-        return { kind: 'occupiesPoint' as const, mountId: mount.mountId, occupies: mount.occupiesPoint(query.point) }
-      return { kind: 'hitTest' as const, mountId: mount.mountId, area: mount.hitTest(query.point) }
+      if (query.kind === 'readiness') {
+        return {
+          kind: 'readiness' as const,
+          mountId: mount.mountId,
+          readiness: mount.readiness(),
+        }
+      }
+      if (query.kind === 'occupiesPoint') {
+        return {
+          kind: 'occupiesPoint' as const,
+          mountId: mount.mountId,
+          occupies: mount.occupiesPoint(query.point),
+        }
+      }
+      return {
+        kind: 'hitTest' as const,
+        mountId: mount.mountId,
+        area: mount.hitTest(query.point),
+      }
     })
 }
 
@@ -422,11 +456,19 @@ async function handleCall(call: MMDManagerCall, reply: (message: MMDProviderRepl
       case 'list-models': {
         const store = storage()
         if (!store) {
-          reply({ type: 'error', id: call.id, error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE } })
+          reply({
+            type: 'error',
+            id: call.id,
+            error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: NO_STORAGE },
+          })
           return
         }
         const records = await listModelRecords(store)
-        reply({ type: 'result', id: call.id, value: rowsFor(records) })
+        reply({
+          type: 'result',
+          id: call.id,
+          value: rowsFor(records),
+        })
         return
       }
 
@@ -437,7 +479,9 @@ async function handleCall(call: MMDManagerCall, reply: (message: MMDProviderRepl
         reply({
           type: 'result',
           id: call.id,
-          value: answer.ok ? answer.value : { failure: answer.error },
+          value: answer.ok
+            ? answer.value
+            : { failure: answer.error },
         })
         return
       }
@@ -465,7 +509,7 @@ async function handleCall(call: MMDManagerCall, reply: (message: MMDProviderRepl
       id: call.id,
       error: {
         code: ContractFailureCode.INTERNAL,
-        message: `The MMD driver failed to answer \`${call.method}\`: ${error instanceof Error ? error.message : String(error)}`,
+        message: `The MMD driver failed to answer \`${call.method}\`: ${errorMessageFrom(error) ?? (String(error))}`,
       },
     })
   }
@@ -495,7 +539,10 @@ function createRuntime(): ModelDriverRuntime {
       const records = await listModelRecords(services.storage)
       await publishAllMMDPrompts(services, records, modelId => listMotionRecords(services.storage, modelId))
 
-      return { ok: true, value: { warnings: [] } }
+      return {
+        ok: true,
+        value: { warnings: [] },
+      }
     },
 
     async deactivate() {

@@ -57,7 +57,9 @@ export function createMountRegistry(options: MountRegistryOptions = {}): LiveMou
   let counter = 0
 
   const snapshot = (): RendererMountDescriptor[] =>
-    [...mounts.values()].sort((left, right) => left.mountId.localeCompare(right.mountId))
+    [
+      ...mounts.values(),
+    ].sort((left, right) => left.mountId.localeCompare(right.mountId))
 
   const emit = () => {
     const current = snapshot()
@@ -98,9 +100,15 @@ export function createMountRegistry(options: MountRegistryOptions = {}): LiveMou
         windowId: input.windowId,
         readiness: RendererMountReadinessState.UNMOUNTED,
         updatedAt: now(),
-        ...(input.modelId ? { modelId: input.modelId } : {}),
-        ...(input.profileId ? { profileId: input.profileId } : {}),
-        ...(input.characterId ? { characterId: input.characterId } : {}),
+        ...(input.modelId
+          ? { modelId: input.modelId }
+          : {}),
+        ...(input.profileId
+          ? { profileId: input.profileId }
+          : {}),
+        ...(input.characterId
+          ? { characterId: input.characterId }
+          : {}),
       }
       mounts.set(descriptor.mountId, descriptor)
       emit()
@@ -172,7 +180,9 @@ export function createMountRegistry(options: MountRegistryOptions = {}): LiveMou
     },
 
     listWindows() {
-      return [...new Set(snapshot().map(mount => mount.windowId))]
+      return [
+        ...new Set(snapshot().map(mount => mount.windowId)),
+      ]
     },
 
     snapshot,

@@ -3,6 +3,7 @@ import type { Tool } from '@xsai/shared-chat'
 import type { ChatAssistantMessage, ChatStreamEventContext, StreamingAssistantMessage } from '../../types/chat'
 import type { LatestTurnUsage } from './gemini-live-seams'
 
+import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { debug } from '@proj-airi/stage-shared'
 import { useBroadcastChannel, useLocalStorage } from '@vueuse/core'
@@ -68,7 +69,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
   const latestTurnUsage = useLocalStorage<LatestTurnUsage | null>('airi:live-session:latest-turn-usage', null)
   const { post: postUsageTelemetry } = useBroadcastChannel<LatestTurnUsage, LatestTurnUsage>({ name: 'airi:usage-telemetry' })
   const totalTokens = computed(() => sanitizeTokenCount(voiceTokens.value) + sanitizeTokenCount(inferenceTokens.value))
-  const tokenDetails = ref<any[]>([])
+  const tokenDetails = ref<unknown[]>([])
   const voiceName = ref<'Leda' | 'Zephyr' | 'Achernar' | 'Algenib' | 'Fenrir'>('Leda')
   const isGroundingEnabled = useLocalStorage('settings/gemini/grounding', false)
   const outputMode = useLocalStorage<'gemini' | 'custom'>('settings/gemini/output-mode', 'gemini')
@@ -94,6 +95,17 @@ export const useLiveSessionStore = defineStore('live-session', () => {
   let sessionTokenHighWaterMark = 0
   const activeAudioSources = new Set<AudioBufferSourceNode>()
 
+  // Streaming State for hooking into the Chat Orchestrator's TTS
+  let currentStreamingMessage: StreamingAssistantMessage | null = null
+  let currentStreamContext: ChatStreamEventContext | null = null
+  let currentCategoriser: ReturnType<typeof createStreamingCategorizer> | null = null
+  let currentMarkerParser: ReturnType<typeof useLlmmarkerParser> | null = null
+  let streamPosition = 0
+
+  // Rate limiter: counts tool-call invocations within the current turn chain.
+  // Resets on every new user utterance (voice or text).
+  let toolCallCounter = 0
+
   watch(isGroundingEnabled, (enabled) => {
     if (isActive.value && socket.value?.readyState === WebSocket.OPEN) {
       debug(`[LiveSession] Grounding toggled to ${enabled}. Restarting connection...`)
@@ -102,7 +114,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
       // We must close the current socket because tools can only be provided
       // in the initial setup message of a Bidi session.
       stop()
-      setTimeout(() => start(), 500)
+      setTimeout(start, 500)
     }
   })
 
@@ -155,7 +167,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
           currentStreamingMessage.slices = []
         // TypeScript complains slice needs to be cast as any because types don't exactly align locally,
         // but ChatSlicesToolCall matches what we need for presentation layer here.
-        ;(currentStreamingMessage.slices as any[]).push({
+        ;(currentStreamingMessage.slices as unknown[]).push({
           type: 'tool-call',
           state: 'executing',
           toolCall: {
@@ -171,8 +183,8 @@ export const useLiveSessionStore = defineStore('live-session', () => {
         args || {},
         {
           toolCallId: callId || nanoid(),
-          messages: chatSession.messages as any,
-          abortSignal: undefined as any,
+          messages: chatSession.messages as unknown,
+          abortSignal: undefined as unknown,
         },
       )
 
@@ -186,18 +198,20 @@ export const useLiveSessionStore = defineStore('live-session', () => {
 
       // Inscribe tool result into the streaming message for history and update the slice state
       if (currentStreamingMessage) {
-        const resultString = typeof result === 'string' ? result : JSON.stringify(result)
+        const resultString = typeof result === 'string'
+          ? result
+          : JSON.stringify(result)
 
         if (!currentStreamingMessage.tool_results)
           currentStreamingMessage.tool_results = []
-        ;(currentStreamingMessage.tool_results as any[]).push({
+        ;(currentStreamingMessage.tool_results as unknown[]).push({
           toolCallId: callId,
           toolName: name,
           result: resultString,
         })
 
         // Find the slice we just pushed and mark it 'done'
-        const executingSlice = (currentStreamingMessage.slices as any[]).find(
+        const executingSlice = (currentStreamingMessage.slices as unknown[]).find(
           s => s.type === 'tool-call' && s.toolCall?.toolCallId === callId,
         )
         if (executingSlice) {
@@ -210,17 +224,19 @@ export const useLiveSessionStore = defineStore('live-session', () => {
       console.error(`[LiveSession] ❌ Tool "${name}" execution failed:`, err)
 
       if (currentStreamingMessage) {
-        const executingSlice = (currentStreamingMessage.slices as any[]).find(
+        const executingSlice = (currentStreamingMessage.slices as unknown[]).find(
           s => s.type === 'tool-call' && s.toolCall?.toolCallId === callId,
         )
         if (executingSlice) {
           executingSlice.state = 'error'
-          executingSlice.result = err instanceof Error ? err.message : String(err)
+          executingSlice.result = errorMessageFrom(err) ?? (String(err))
         }
       }
 
       if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(formatToolResponsePayload(callId, name, err instanceof Error ? err : new Error(String(err)))))
+        ws.send(JSON.stringify(formatToolResponsePayload(callId, name, err instanceof Error
+          ? err
+          : new Error(String(err)))))
       }
     }
   }
@@ -242,23 +258,14 @@ export const useLiveSessionStore = defineStore('live-session', () => {
     // This handles UI slices, proactivity registry lookup, and result feedback.
     await executeToolCall(ws, {
       name: toolName,
-      args: Object.keys(args).length > 0 ? args : undefined,
+      args: Object.keys(args).length > 0
+        ? args
+        : undefined,
       id: `bridge-${nanoid()}`,
     })
 
     return true
   }
-
-  // Streaming State for hooking into the Chat Orchestrator's TTS
-  let currentStreamingMessage: StreamingAssistantMessage | null = null
-  let currentStreamContext: ChatStreamEventContext | null = null
-  let currentCategoriser: ReturnType<typeof createStreamingCategorizer> | null = null
-  let currentMarkerParser: ReturnType<typeof useLlmmarkerParser> | null = null
-  let streamPosition = 0
-
-  // Rate limiter: counts tool-call invocations within the current turn chain.
-  // Resets on every new user utterance (voice or text).
-  let toolCallCounter = 0
 
   // Cached resolved tools for the active session (resolved on connect, used for execution)
   let resolvedToolRegistry: Tool[] = []
@@ -266,7 +273,9 @@ export const useLiveSessionStore = defineStore('live-session', () => {
   /** The key the provider that declares the live audio session holds. */
   function getApiKey(providerId: string): string {
     const creds = providersStore.getProviderConfig(providerId)
-    return typeof creds?.apiKey === 'string' ? creds.apiKey.trim() : ''
+    return typeof creds?.apiKey === 'string'
+      ? creds.apiKey.trim()
+      : ''
   }
 
   function start() {
@@ -276,9 +285,13 @@ export const useLiveSessionStore = defineStore('live-session', () => {
     // The provider declaring the live audio session is the one this surface speaks to and
     // the one holding the key; no vendor is named here.
     const liveProviderId = providerDeclaring(PROVIDER_SERVICES.liveAudioSession)
-    const apiKey = liveProviderId ? getApiKey(liveProviderId) : ''
+    const apiKey = liveProviderId
+      ? getApiKey(liveProviderId)
+      : ''
     if (!liveProviderId || !apiKey) {
-      const providerName = liveProviderId ? getProviderDefinition(liveProviderId)?.name : undefined
+      const providerName = liveProviderId
+        ? getProviderDefinition(liveProviderId)?.name
+        : undefined
       error.value = `No API key found for "${providerName ?? 'the live voice provider'}". Please configure it under Settings → Providers.`
       console.error('[LiveSession]', error.value)
       return
@@ -312,7 +325,9 @@ export const useLiveSessionStore = defineStore('live-session', () => {
     }
 
     ws.onmessage = async (event) => {
-      const data = typeof event.data === 'string' ? event.data : await (event.data as Blob).text()
+      const data = typeof event.data === 'string'
+        ? event.data
+        : await (event.data as Blob).text()
       try {
         const response = JSON.parse(data)
 
@@ -325,8 +340,12 @@ export const useLiveSessionStore = defineStore('live-session', () => {
           const history = chatSession.messages.filter(m => m.role === 'user' || m.role === 'assistant')
           if (history.length > 0) {
             const rawTurns = history.map(m => ({
-              role: m.role === 'assistant' ? 'model' : 'user',
-              parts: [{ text: m.content || '' }],
+              role: m.role === 'assistant'
+                ? 'model'
+                : 'user',
+              parts: [
+                { text: m.content || '' },
+              ],
             }))
 
             // Strict role alternation: merge consecutive turns of the same role
@@ -378,7 +397,10 @@ export const useLiveSessionStore = defineStore('live-session', () => {
             // Fake a context snapshot so standard chat hooks don't break
             currentStreamContext = {
               message: currentStreamingMessage,
-              input: { type: 'input:text', data: { text: '' } },
+              input: {
+                type: 'input:text',
+                data: { text: '' },
+              },
               contexts: chatContext.getContextsSnapshot(),
               composedMessage: [],
             }
@@ -411,12 +433,12 @@ export const useLiveSessionStore = defineStore('live-session', () => {
                 // Update the in-memory streaming message content
                 if (speechOnly) {
                   currentStreamingMessage!.content = (currentStreamingMessage!.content as string) + speechOnly
-                  const lastSlice = (currentStreamingMessage as any).slices.at(-1)
+                  const lastSlice = (currentStreamingMessage as unknown).slices.at(-1)
                   if (lastSlice?.type === 'text') {
                     lastSlice.text += speechOnly
                   }
                   else {
-                    ;(currentStreamingMessage as any).slices.push({ type: 'text', text: speechOnly })
+                    ;(currentStreamingMessage as unknown).slices.push({ type: 'text', text: speechOnly })
                   }
                 }
 
@@ -429,9 +451,9 @@ export const useLiveSessionStore = defineStore('live-session', () => {
                   // to the orchestrator to set `currentChatIntentReceivedLiteral = true` in Stage.vue.
                   // Otherwise, Stage.vue sees the turn end with 0 literals and assumes it was a non-streaming
                   // failure, triggering a full-text TTS fallback (the "double playback" bug).
-                  if (!(currentStreamContext as any)._geminiLiteralHandled) {
+                  if (!(currentStreamContext as unknown)._geminiLiteralHandled) {
                     await chatOrchestrator.emitTokenLiteralHooks('', currentStreamContext!)
-                    ;(currentStreamContext as any)._geminiLiteralHandled = true
+                    ;(currentStreamContext as unknown)._geminiLiteralHandled = true
                   }
 
                   // Log occasionally to confirm suppression is working without spamming
@@ -485,11 +507,10 @@ export const useLiveSessionStore = defineStore('live-session', () => {
             }
           }
 
-          // NOTICE: In the raw WebSocket format (not the Google SDK), tool calls can arrive
-          // as `functionCall` parts INSIDE `serverContent.modelTurn.parts[]`.
-          // This is the format verified in our POC (03-function-calling.ts, line 82).
-          // The model may first emit text parts, then follow with a functionCall part
-          // in the same modelTurn — we must scan for both.
+          // NOTICE: raw WebSocket tool calls can arrive as `functionCall` parts inside
+          // `serverContent.modelTurn.parts[]`, the format verified in our POC.
+          // A model may emit text parts first and a functionCall part in the same turn;
+          // scan for both.
           if (content.modelTurn?.parts) {
             for (const part of content.modelTurn.parts) {
               // Check both camelCase and snake_case variants (API inconsistency)
@@ -509,8 +530,8 @@ export const useLiveSessionStore = defineStore('live-session', () => {
             const userText = content.inputTranscription.text
             const logMsg = `[LiveSession] 🎙️ Intercepted User Speech Transcription: "${userText}" - Inscribing into active chat session.`
             debug(logMsg)
-            if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-              (window as any).electron.ipcRenderer.send('logger:write', 'info', logMsg)
+            if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+              (window as unknown).electron.ipcRenderer.send('logger:write', 'info', logMsg)
             }
 
             chatSession.inscribeTurn({
@@ -520,7 +541,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
               createdAt: Date.now(),
               slices: [],
               tool_results: [],
-            } as any)
+            } as unknown)
           }
 
           if (content.turnComplete) {
@@ -538,15 +559,15 @@ export const useLiveSessionStore = defineStore('live-session', () => {
                 id: currentStreamingMessage.id,
                 role: 'assistant',
                 content: fullText,
-                slices: currentStreamingMessage.slices as any,
-                tool_results: currentStreamingMessage.tool_results as any,
+                slices: currentStreamingMessage.slices as unknown,
+                tool_results: currentStreamingMessage.tool_results as unknown,
                 createdAt: currentStreamingMessage.createdAt,
               } as ChatAssistantMessage)
 
               const logMsg = `[LiveSession] 🤖 Intercepted Assistant Response: "${fullText}" - Inscribing into active chat session.`
               debug(logMsg)
-              if (typeof window !== 'undefined' && (window as any).electron?.ipcRenderer) {
-                (window as any).electron.ipcRenderer.send('logger:write', 'info', logMsg)
+              if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+                (window as unknown).electron.ipcRenderer.send('logger:write', 'info', logMsg)
               }
 
               await chatOrchestrator.emitStreamEndHooks(currentStreamContext)
@@ -555,14 +576,14 @@ export const useLiveSessionStore = defineStore('live-session', () => {
               // --- AUTONOMOUS ARTISTRY HOOK (ASSISTANT-CENTRIC) ---
               const artistry = airiCard.activeCard?.extensions?.airi?.artistry
               if (artistry?.autonomousEnabled && artistry?.autonomousTarget === 'assistant') {
-                void artistryAutonomousStore.runArtistTask(fullText, chatSession.messages as any)
+                void artistryAutonomousStore.runArtistTask(fullText, chatSession.messages as unknown)
               }
               // ---------------------------------------------------
 
               // If the turn was initiated from Discord, notify the main process
               // that the Gemini response is complete so it can finalize the AudioPlayer stream.
               if (activeInputSource.value === 'discord') {
-                const ipcRenderer = (window as any).electron?.ipcRenderer
+                const ipcRenderer = (window as unknown).electron?.ipcRenderer
                 if (ipcRenderer) {
                   ipcRenderer.send('gemini-audio-end')
                   debug('[LiveSession] Sent gemini-audio-end to main process (turn complete).')
@@ -585,7 +606,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
 
             // Extract chunks/sources if available
             const chunks = content.groundingMetadata.groundingChunks || []
-            const searchQueries = content.groundingMetadata.searchEntryPoints?.map((sep: any) => sep.renderedContent).filter(Boolean) || []
+            const searchQueries = content.groundingMetadata.searchEntryPoints?.map((sep: unknown) => sep.renderedContent).filter(Boolean) || []
 
             if (currentStreamingMessage) {
               if (!currentStreamingMessage.grounding) {
@@ -602,7 +623,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
               })
 
               // Add chunks (sources)
-              chunks.forEach((chunk: any) => {
+              chunks.forEach((chunk: unknown) => {
                 if (chunk.web) {
                   currentStreamingMessage!.grounding!.chunks.push({
                     title: chunk.web.title,
@@ -642,7 +663,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
           }
 
           tokenDetails.value = usage.responseTokensDetails ?? []
-          console.debug(
+          console.info(
             `[LiveSession] usageMetadata: delta=+${delta}, voiceTokens=${voiceTokens.value}, inferenceTokens=${inferenceTokens.value}, totalTokens=${totalTokens.value}`,
             tokenDetails.value,
           )
@@ -719,14 +740,14 @@ export const useLiveSessionStore = defineStore('live-session', () => {
       createdAt: Date.now(),
       slices: [],
       tool_results: [],
-    } as any)
+    } as unknown)
 
     // --- AUTONOMOUS ARTISTRY HOOK ---
     // Trigger the parallel artist task for Gemini Live text inputs.
     // We use chatSession.messages to provide history for context.
     const autonomousTarget = airiCard.activeCard?.extensions?.airi?.artistry?.autonomousTarget || 'user'
     if (autonomousTarget === 'user') {
-      void artistryAutonomousStore.runArtistTask(text, chatSession.messages as any)
+      void artistryAutonomousStore.runArtistTask(text, chatSession.messages as unknown)
     }
     // --------------------------------
   }
@@ -780,7 +801,13 @@ export const useLiveSessionStore = defineStore('live-session', () => {
   }
 
   function cycleVoice() {
-    const voices: Array<typeof voiceName.value> = ['Leda', 'Zephyr', 'Achernar', 'Algenib', 'Fenrir']
+    const voices: Array<typeof voiceName.value> = [
+      'Leda',
+      'Zephyr',
+      'Achernar',
+      'Algenib',
+      'Fenrir',
+    ]
     const currentIndex = voices.indexOf(voiceName.value)
     const nextIndex = (currentIndex + 1) % voices.length
     voiceName.value = voices[nextIndex]
@@ -796,9 +823,13 @@ export const useLiveSessionStore = defineStore('live-session', () => {
   }
 
   function toggleOutputMode() {
-    outputMode.value = outputMode.value === 'gemini' ? 'custom' : 'gemini'
+    outputMode.value = outputMode.value === 'gemini'
+      ? 'custom'
+      : 'gemini'
     debug('[LiveSession] Output mode toggled to:', outputMode.value)
-    toast.info(`Output: ${outputMode.value === 'gemini' ? 'Gemini Native' : 'Custom TTS'}`)
+    toast.info(`Output: ${outputMode.value === 'gemini'
+      ? 'Gemini Native'
+      : 'Custom TTS'}`)
   }
 
   /**
@@ -814,7 +845,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
     // the main process for Discord voice playback instead of local speakers.
     if (activeInputSource.value === 'discord') {
       try {
-        const ipcRenderer = (window as any).electron?.ipcRenderer
+        const ipcRenderer = (window as unknown).electron?.ipcRenderer
         if (ipcRenderer) {
           ipcRenderer.send('gemini-audio-chunk', base64Data)
           return
@@ -880,7 +911,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
         postUsageTelemetry(payload)
       }
       catch {}
-      console.log('[LiveSession:Usage] Inference tokens recorded:', payload)
+      console.info('[LiveSession:Usage] Inference tokens recorded:', payload)
       // Sanitize the persisted operand too: a previously-tainted localStorage value
       // (a string from an old session) must not turn this addition into concatenation.
       inferenceTokens.value = sanitizeTokenCount(inferenceTokens.value) + payload.total
@@ -941,13 +972,13 @@ export const useLiveSessionStore = defineStore('live-session', () => {
   })
 
   // ── Discord Voice → Gemini Live IPC Bridge (Always Active) ──────────────
-  const ipcRenderer = (window as any).electron?.ipcRenderer
+  const ipcRenderer = (window as unknown).electron?.ipcRenderer
   if (ipcRenderer) {
     const hash = window.location.hash || '#/'
     const isStage = hash === '#/' || hash.startsWith('#/stage')
 
     if (isStage) {
-      const onDiscordAudioChunk = (_event: any, base64Pcm: string) => {
+      const onDiscordAudioChunk = (_event: unknown, base64Pcm: string) => {
         const discordStore = useDiscordStore()
 
         debug(`[LiveSession] 📥 IPC Received discord-audio-chunk (${base64Pcm.length} chars). voiceCall setting: "${discordStore.voiceCall}"`)
@@ -975,7 +1006,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
         }
       }
 
-      const onDiscordAudioEnd = (_event: any, _payload: any) => {
+      const onDiscordAudioEnd = (_event: unknown, _payload: unknown) => {
         const discordStore = useDiscordStore()
         debug(`[LiveSession] 📥 IPC Received discord-audio-end. voiceCall setting: "${discordStore.voiceCall}"`)
 
@@ -994,7 +1025,7 @@ export const useLiveSessionStore = defineStore('live-session', () => {
         }
       }
 
-      const onDiscordVoiceDisconnected = (_event: any, _payload: any) => {
+      const onDiscordVoiceDisconnected = (_event: unknown, _payload: unknown) => {
       // Auto-stop: if the voice call is terminated, cleanly close the Gemini Live session
         if (isActive.value || isConnecting.value) {
           debug('[LiveSession] 🛑 Discord voice call disconnected. Auto-stopping Gemini session...')

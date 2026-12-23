@@ -50,13 +50,17 @@ function fakeStorage(): FakeStorage {
     },
     async getBytes(key: string) {
       const value = rows.get(key)
-      return value instanceof Uint8Array ? value : undefined
+      return value instanceof Uint8Array
+        ? value
+        : undefined
     },
     async setBytes(key: string, value: Uint8Array) {
       rows.set(key, value)
     },
     async keys() {
-      return [...rows.keys()]
+      return [
+        ...rows.keys(),
+      ]
     },
     watch<T>(_key: string, _handler: (value: T | undefined) => void) {
       return () => {}
@@ -72,9 +76,20 @@ const RECORD = {
   name: 'Alicia',
   importedAt: 1000,
   byteSize: 42,
-  profiles: [{ profileId: 'profile_1', name: 'Default' }],
-  expressions: [{ key: 'happy', label: 'happy' }],
-  animations: [{ key: 'clip#0', label: 'Idle', source: 'clip' as const, clipIndex: 0 }],
+  profiles: [
+    { profileId: 'profile_1', name: 'Default' },
+  ],
+  expressions: [
+    { key: 'happy', label: 'happy' },
+  ],
+  animations: [
+    {
+      key: 'clip#0',
+      label: 'Idle',
+      source: 'clip' as const,
+      clipIndex: 0,
+    },
+  ],
   meshes: ['Face'],
 }
 
@@ -82,7 +97,11 @@ describe('vrm storage', () => {
   it('round-trips a record through the namespaced key', async () => {
     const storage = fakeStorage()
     await writeModelRecord(storage, RECORD)
-    expect([...storage.rows.keys()]).toEqual([modelRecordKey('model_1')])
+    expect([
+      ...storage.rows.keys(),
+    ]).toEqual([
+      modelRecordKey('model_1'),
+    ])
     const read = await readModelRecord(storage, 'model_1')
     expect(read?.name).toBe('Alicia')
   })
@@ -101,15 +120,21 @@ describe('vrm storage', () => {
     const storage = fakeStorage()
     await writeModelBytes(storage, 'model_1', new Uint8Array([0, 127, 255]))
     const direct = await readModelBytes(storage, 'model_1')
-    expect([...(direct ?? [])]).toEqual([0, 127, 255])
+    expect([
+      ...(direct ?? []),
+    ]).toEqual([0, 127, 255])
 
     // Replace the binary row with its base64 twin, as a BYOS replica written before `setBytes` existed would.
     storage.rows.delete(modelBytesKey('model_1'))
     storage.rows.set(modelBytesKey('model_1'), bytesToBase64(new Uint8Array([0, 127, 255])))
     const fallback = await readModelBytes(storage, 'model_1')
-    expect([...(fallback ?? [])]).toEqual([0, 127, 255])
+    expect([
+      ...(fallback ?? []),
+    ]).toEqual([0, 127, 255])
 
-    expect([...base64ToBytes(bytesToBase64(new Uint8Array([9, 8, 7])))]).toEqual([9, 8, 7])
+    expect([
+      ...base64ToBytes(bytesToBase64(new Uint8Array([9, 8, 7]))),
+    ]).toEqual([9, 8, 7])
   })
 
   it('attaches a preview to an existing record and answers false for a missing one (D-8)', async () => {
@@ -142,13 +167,25 @@ describe('vrm storage', () => {
 
   it('scans VRMAs per model without crossing into another model or the byte rows', async () => {
     const storage = fakeStorage()
-    await writeVrmaRecord(storage, 'model_1', { vrmaId: 'wave', name: 'Wave', byteSize: 10, createdAt: 1 })
+    await writeVrmaRecord(storage, 'model_1', {
+      vrmaId: 'wave',
+      name: 'Wave',
+      byteSize: 10,
+      createdAt: 1,
+    })
     await writeVrmaBytes(storage, 'model_1', 'wave', new Uint8Array([5]))
-    await writeVrmaRecord(storage, 'model_2', { vrmaId: 'bow', name: 'Bow', byteSize: 12, createdAt: 2 })
+    await writeVrmaRecord(storage, 'model_2', {
+      vrmaId: 'bow',
+      name: 'Bow',
+      byteSize: 12,
+      createdAt: 2,
+    })
     const first = await listVrmaRecords(storage, 'model_1')
     expect(first.map(record => record.vrmaId)).toEqual(['wave'])
     const bytes = await readVrmaBytes(storage, 'model_1', 'wave')
-    expect([...(bytes ?? [])]).toEqual([5])
+    expect([
+      ...(bytes ?? []),
+    ]).toEqual([5])
     // The record keys are namespaced by model, so a listing for model_2 never sees model_1's row.
     expect((await listVrmaRecords(storage, 'model_2')).map(record => record.vrmaId)).toEqual(['bow'])
     expect(storage.rows.has(vrmaRecordKey('model_1', 'wave'))).toBe(true)

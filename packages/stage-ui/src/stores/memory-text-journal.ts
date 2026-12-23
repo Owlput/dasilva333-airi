@@ -1,6 +1,12 @@
-import type { ChatStreamEvent } from '../types/chat'
-import type { TextJournalEntry, TextJournalEntrySource } from '../types/text-journal'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
 
+import type { LayeredSearchOptions } from '../libs/search/layered-memory'
+import type { TriageDecision } from '../libs/search/query-analyzer'
+import type { ChatHistoryItem, ChatStreamEvent } from '../types/chat'
+import type { TextJournalEntry, TextJournalEntrySource, TextJournalEntryType } from '../types/text-journal'
+
+import { errorMessageFrom } from '@moeru/std'
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { useBroadcastChannel } from '@vueuse/core'
 import { nanoid } from 'nanoid'
@@ -44,14 +50,22 @@ function normalizeEntry(entry: TextJournalEntry): TextJournalEntry {
     elapsed_days: Number(entry.elapsed_days ?? 0),
     scheduled_days: Number(entry.scheduled_days ?? 0),
     last_review: Number(entry.last_review ?? entry.createdAt ?? Date.now()),
-    surprise: entry.surprise !== undefined ? Number(entry.surprise) : undefined,
+    surprise: entry.surprise !== undefined
+      ? Number(entry.surprise)
+      : undefined,
 
     // Search
-    embedding: Array.isArray(entry.embedding) ? entry.embedding : undefined,
+    embedding: Array.isArray(entry.embedding)
+      ? entry.embedding
+      : undefined,
     version: entry.version,
 
-    createdAt: Number.isFinite(entry.createdAt) ? Number(entry.createdAt) : Date.now(),
-    updatedAt: Number.isFinite(entry.updatedAt) ? Number(entry.updatedAt) : Date.now(),
+    createdAt: Number.isFinite(entry.createdAt)
+      ? Number(entry.createdAt)
+      : Date.now(),
+    updatedAt: Number.isFinite(entry.updatedAt)
+      ? Number(entry.updatedAt)
+      : Date.now(),
     universeId: entry.universeId,
     sessionId: entry.sessionId,
   }
@@ -59,6 +73,41 @@ function normalizeEntry(entry: TextJournalEntry): TextJournalEntry {
 
 function normalizeEntries(entries: TextJournalEntry[]) {
   return entries.map(normalizeEntry)
+}
+
+export interface TextJournalSearchEntry {
+  id: string
+  userId?: string
+  characterId?: string
+  characterName?: string
+  title: string
+  content: string
+  kind: string
+  score?: number
+  source?: string
+  type?: TextJournalEntryType
+  createdAt?: number
+  updatedAt?: number
+  timestamp?: string
+  triage?: TriageDecision
+  subGoal?: string
+  isKgClaim?: boolean
+  subject?: string
+  predicate?: string
+  object?: string
+  dateInfo?: unknown
+  claimId?: string
+  evidence?: string[]
+}
+
+interface TextJournalIndexDocument {
+  id: string
+  characterId: string
+  fact: string
+  kind: string
+  timestamp: string
+  source: string
+  embedding?: number[]
 }
 
 function isMainWindow(): boolean {
@@ -78,14 +127,14 @@ export const useTextJournalStore = defineStore('text-journal', () => {
 
   // BroadcastChannel for cross-window intrusion staging
   const { post: postIntrusionStaging } = useBroadcastChannel<
-    { type: 'journal' | 'artistry', data: any },
-    { type: 'journal' | 'artistry', data: any }
+    { type: 'journal' | 'artistry', data: unknown },
+    { type: 'journal' | 'artistry', data: unknown }
   >({ name: 'airi-intrusion-staging' })
 
   const entries = ref<TextJournalEntry[]>([])
   const loading = ref(false)
   const initializedForUserId = ref<string | null>(null)
-  const lastSearchTriage = ref<any>(null)
+  const lastSearchTriage = ref<unknown>(null)
   const lastSearchMode = ref<'pass11' | 'baseline'>('baseline')
 
   function getCurrentUserId() {
@@ -135,7 +184,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
     }
   }
 
-  function extractTextContent(content: any): string {
+  function extractTextContent(content: unknown): string {
     if (typeof content === 'string')
       return content
     if (Array.isArray(content)) {
@@ -190,7 +239,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
         }))
 
         // 2. STMM
-        let stmm: any[] = []
+        let stmm: TextJournalIndexDocument[] = []
         try {
           const stmmRaw = await shortTermMemoryRepo.getAll(userId) ?? []
           stmm = stmmRaw.filter(b => b.characterId === cardId && (b.universeId || 'global') === currentUniverseId).map(b => ({
@@ -212,24 +261,24 @@ export const useTextJournalStore = defineStore('text-journal', () => {
         // Cap to the most recent sessions/turns; older turns remain in IndexedDB.
         const MAX_INDEX_SESSIONS = 8
         const MAX_RAW_DOCS = 250
-        const raw: any[] = []
+        const raw: TextJournalIndexDocument[] = []
         try {
           const index = await chatSessionsRepo.getIndex(userId)
           if (index && index.characters[cardId]) {
             const characterSessions = index.characters[cardId]
             const sessions = Object.values(characterSessions.sessions)
               .filter(s => (s.universeId || 'global') === currentUniverseId)
-              .sort((a: any, b: any) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
+              .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
               .slice(0, MAX_INDEX_SESSIONS)
 
-            const uniqueRaw = new Map<string, any>()
+            const uniqueRaw = new Map<string, TextJournalIndexDocument>()
 
             for (const s of sessions) {
               if (uniqueRaw.size >= MAX_RAW_DOCS)
                 break
               const session = await chatSessionsRepo.getSession(s.sessionId)
               if (session) {
-                const ordered = [...session.messages].sort((a: any, b: any) => (b.createdAt || 0) - (a.createdAt || 0))
+                const ordered = [...session.messages].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
                 for (const m of ordered) {
                   if (uniqueRaw.size >= MAX_RAW_DOCS)
                     break
@@ -238,7 +287,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
                     if (text.length > 10) {
                       if (!uniqueRaw.has(text)) {
                         uniqueRaw.set(text, {
-                          id: m.id,
+                          id: m.id ?? `raw-${s.sessionId}-${uniqueRaw.size}`,
                           characterId: cardId,
                           fact: text,
                           kind: 'raw_turn',
@@ -259,7 +308,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
         }
 
         // 4. Echo Chips (Dreamstate)
-        let echoes: any[] = []
+        let echoes: TextJournalIndexDocument[] = []
         try {
           const echoRaw = await echoChipsRepo.getAll(userId) ?? []
           echoes = echoRaw.filter(c => c.characterId === cardId && (c.universeId || 'global') === currentUniverseId).map(c => ({
@@ -276,7 +325,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
         }
 
         // 5. Lifetime Memory (Eternal Thread)
-        const lifetime: any[] = []
+        const lifetime: TextJournalIndexDocument[] = []
         try {
           const lifetimeRaw = await lifetimeMemoryRepo.getByCharacter(cardId, currentUniverseId)
           if (lifetimeRaw) {
@@ -299,8 +348,14 @@ export const useTextJournalStore = defineStore('text-journal', () => {
         // NOTICE: hard cap on total indexed docs per cycle so the search worker
         // Map + embedding cache cannot grow with lifetime history.
         const MAX_TOTAL_DOCS = 600
-        const allDocs = [...ltmm, ...stmm, ...raw, ...echoes, ...lifetime]
-          .sort((a: any, b: any) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+        const allDocs = [
+          ...ltmm,
+          ...stmm,
+          ...raw,
+          ...echoes,
+          ...lifetime,
+        ]
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
           .slice(0, MAX_TOTAL_DOCS)
         await layeredMemory.indexDocuments(allDocs)
       }
@@ -333,7 +388,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
       await load()
     }
     catch (err) {
-      throw new Error(`text_journal: failed to load entries before creating: ${err instanceof Error ? err.message : String(err)}`)
+      throw new Error(`text_journal: failed to load entries before creating: ${errorMessageFrom(err) ?? (String(err))}`)
     }
 
     const targetCard = input.characterId
@@ -354,8 +409,12 @@ export const useTextJournalStore = defineStore('text-journal', () => {
           : chatSessionStore.activeSessionId)
     const activeSessionMeta = chatSessionStore.getSessionMeta(activeSessionId)
 
-    const resolvedUniverseId = input.universeId !== undefined ? input.universeId : (activeSessionMeta?.universeId || 'global')
-    const resolvedSessionId = input.sessionId !== undefined ? input.sessionId : activeSessionId
+    const resolvedUniverseId = input.universeId !== undefined
+      ? input.universeId
+      : (activeSessionMeta?.universeId || 'global')
+    const resolvedSessionId = input.sessionId !== undefined
+      ? input.sessionId
+      : activeSessionId
 
     const nextEntry: TextJournalEntry = {
       id: nanoid(),
@@ -430,7 +489,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
       })
     }
     catch (err) {
-      throw new Error(`text_journal: failed to persist new entry "${nextEntry.title}": ${err instanceof Error ? err.message : String(err)}`)
+      throw new Error(`text_journal: failed to persist new entry "${nextEntry.title}": ${errorMessageFrom(err) ?? (String(err))}`)
     }
     return nextEntry
   }
@@ -453,7 +512,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
   // NOTICE: single-flight search coalescing — a nan0 turn fans out to chat-tier
   // RAG + Nan0 memoryRetriever for the same query; without dedup each fires its
   // own bge-small-en ONNX embedding + Jev triage/rerank, doubling WebGPU pressure.
-  const inFlightSearches = new Map<string, Promise<(TextJournalEntry & { kind: string, score?: number })[]>>()
+  const inFlightSearches = new Map<string, Promise<TextJournalSearchEntry[]>>()
 
   async function searchEntries(input: {
     query: string
@@ -462,7 +521,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
     previousTurn?: string
     anaphoraEnabled?: boolean
     signal?: AbortSignal
-  }): Promise<(TextJournalEntry & { kind: string, score?: number })[]> {
+  }): Promise<TextJournalSearchEntry[]> {
     const query = input.query.trim()
     if (!query)
       return []
@@ -473,12 +532,12 @@ export const useTextJournalStore = defineStore('text-journal', () => {
     if (inFlight)
       return inFlight
 
-    const task = (async (): Promise<(TextJournalEntry & { kind: string, score?: number })[]> => {
+    const task = (async (): Promise<TextJournalSearchEntry[]> => {
       try {
         await load()
       }
       catch (err) {
-        throw new Error(`text_journal: failed to load entries before searching: ${err instanceof Error ? err.message : String(err)}`)
+        throw new Error(`text_journal: failed to load entries before searching: ${errorMessageFrom(err) ?? (String(err))}`)
       }
 
       let entityLedgerStore: ReturnType<typeof useEntityLedgerStore> | undefined
@@ -493,13 +552,20 @@ export const useTextJournalStore = defineStore('text-journal', () => {
       catch {}
 
       let results: Awaited<ReturnType<typeof layeredMemory.search>> = []
+      const systemOneSearchStore: LayeredSearchOptions['systemOneStore'] = systemOneStore
+        ? {
+            configured: systemOneStore.configured,
+            runTriage: (q, options) => systemOneStore.runTriage(q, options),
+            runRerank: (q, candidates, options) => systemOneStore.runRerank(q, candidates, options),
+          }
+        : undefined
       try {
         input.signal?.throwIfAborted?.()
         results = await layeredMemory.search(query, input.limit ?? 3, targetCharacterId, {
           previousTurn: input.previousTurn,
           anaphoraEnabled: input.anaphoraEnabled,
           ledger: entityLedgerStore?.activeLedger,
-          systemOneStore,
+          systemOneStore: systemOneSearchStore,
           signal: input.signal,
         })
       }
@@ -541,7 +607,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
               evidence: res.evidence,
               isKgClaim: true,
               triage: res.triage,
-            } as unknown as TextJournalEntry & { kind: string, score?: number, isKgClaim?: boolean, subject?: string, predicate?: string, object?: string, dateInfo?: any, claimId?: string }
+            }
           }
 
           const existing = entries.value.find(e => e.id === res.id)
@@ -572,7 +638,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
             timestamp: res.timestamp,
             triage: res.triage,
             subGoal: res.subGoal,
-          } as unknown as TextJournalEntry & { kind: string, score?: number, triage?: any, subGoal?: string, timestamp?: string }
+          }
         })
       }
 
@@ -597,7 +663,11 @@ export const useTextJournalStore = defineStore('text-journal', () => {
         })
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score)
-        .map(({ entry, score }) => ({ ...entry, kind: 'ltmm' as string, score: Number((score / 7).toFixed(3)) }))
+        .map(({ entry, score }) => ({
+          ...entry,
+          kind: 'ltmm' as string,
+          score: Number((score / 7).toFixed(3)),
+        }))
 
       const limit = Math.max(1, Math.min(input.limit ?? 10, 10))
       return ranked.slice(0, limit)
@@ -624,7 +694,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
   })
 
   async function createJournalMoment(input: {
-    messages: any[]
+    messages: unknown[]
     instructions?: string
     promptTemplate?: string
     modelId: string
@@ -645,7 +715,7 @@ export const useTextJournalStore = defineStore('text-journal', () => {
       throw new Error('No active character')
     }
 
-    const chatProvider = await providersStore.getProviderInstance(input.providerId) as any
+    const chatProvider = await providersStore.getProviderInstance<ChatProvider>(input.providerId)
     if (!chatProvider) {
       console.error(`[JournalMoment] Provider not found: ${input.providerId}`)
       throw new Error(`Provider not found: ${input.providerId}`)
@@ -664,8 +734,12 @@ export const useTextJournalStore = defineStore('text-journal', () => {
     const sensorPayload = groundingEnabled ? proactivityStore.sensorPayload : ''
 
     const validModuleEntries = Object.entries(contextsSnapshot).map(([key, messages]) => {
-      const messageTexts = (Array.isArray(messages) ? messages : [messages])
-        .map(m => m && typeof m === 'object' && 'text' in m ? m.text : String(m))
+      const messageTexts = (Array.isArray(messages)
+        ? messages
+        : [messages])
+        .map(m => m && typeof m === 'object' && 'text' in m
+          ? m.text
+          : String(m))
         .filter(t => t && t.trim() && !t.includes('No special expressions or props currently active') && !t.includes('No stickers are currently available') && !t.includes('Current Scene: Unknown Location'))
       return [key, messageTexts] as const
     }).filter(([_, texts]) => texts.length > 0)
@@ -688,19 +762,24 @@ export const useTextJournalStore = defineStore('text-journal', () => {
     }
 
     // Build the system messages list
-    const systemMessages: any[] = []
+    const systemMessages: Message[] = []
     if (baseSystemPrompt) {
       systemMessages.push({ role: 'system', content: baseSystemPrompt })
     }
     if (contextContent.trim()) {
-      systemMessages.push({ role: 'system', content: contextContent.trim() })
+      systemMessages.push({
+        role: 'system',
+        content: contextContent.trim(),
+      })
     }
 
     // Format chat history turns accurately preserving raw tokens (RawContent)
-    const formattedHistory = input.messages.map((m) => {
-      let content = m.role === 'assistant' ? (m.rawContent || m.content) : m.content
+    const formattedHistory = (input.messages as ChatHistoryItem[]).map((m) => {
+      let content = m.role === 'assistant'
+        ? (m.rawContent || m.content)
+        : m.content
       if (Array.isArray(content)) {
-        content = content.map((part: any) => {
+        content = content.map((part: unknown) => {
           if (typeof part === 'string')
             return part
           if (part && typeof part === 'object') {
@@ -722,14 +801,18 @@ export const useTextJournalStore = defineStore('text-journal', () => {
 
     let instructionSuffix = ''
     if (input.promptTemplate) {
-      const additionalIns = input.instructions ? `\nAdditional Instructions: ${input.instructions}\n` : ''
+      const additionalIns = input.instructions
+        ? `\nAdditional Instructions: ${input.instructions}\n`
+        : ''
       instructionSuffix = input.promptTemplate
         .replaceAll('{characterName}', activeCard.value.name)
         .replaceAll('{instructions}', additionalIns)
     }
     else {
       instructionSuffix = `You are a cognitive memory system. Write a journal entry about the preceding conversation history in the first person as ${activeCard.value.name}. Reflect on the highlights, jokes, and relationship dynamics.
-${input.instructions ? `\nAdditional Instructions: ${input.instructions}\n` : ''}`
+${input.instructions
+  ? `\nAdditional Instructions: ${input.instructions}\n`
+  : ''}`
     }
 
     // Always append the fixed JSON schema rules at the end to ensure syntax stability
@@ -760,7 +843,7 @@ ${input.instructions ? `\nAdditional Instructions: ${input.instructions}\n` : ''
           }),
         },
       )
-      const object = res as unknown as { title: string, content: string }
+      const object = res as { title: string, content: string }
       console.info('[JournalMoment] LLM returned object:', object)
 
       return await createEntry({
@@ -781,7 +864,7 @@ ${input.instructions ? `\nAdditional Instructions: ${input.instructions}\n` : ''
       await load()
     }
     catch (err) {
-      throw new Error(`text_journal: failed to load entries before deleting: ${err instanceof Error ? err.message : String(err)}`)
+      throw new Error(`text_journal: failed to load entries before deleting: ${errorMessageFrom(err) ?? (String(err))}`)
     }
 
     const target = entries.value.find(e => e.id === entryId)

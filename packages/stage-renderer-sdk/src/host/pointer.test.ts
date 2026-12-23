@@ -67,8 +67,18 @@ describe('pointer conversion', () => {
     hub.setBox('mount_a', box(10, 10))
     hub.service.subscribe('mount_a', event => points.push(event.point))
 
-    hub.dispatch('mount_a', raw({ clientX: 0, clientY: 0, phase: RendererPointerPhase.MOVE, buttons: 1 }))
-    hub.dispatch('mount_a', raw({ clientX: 500, clientY: 400, phase: RendererPointerPhase.MOVE, buttons: 1 }))
+    hub.dispatch('mount_a', raw({
+      clientX: 0,
+      clientY: 0,
+      phase: RendererPointerPhase.MOVE,
+      buttons: 1,
+    }))
+    hub.dispatch('mount_a', raw({
+      clientX: 500,
+      clientY: 400,
+      phase: RendererPointerPhase.MOVE,
+      buttons: 1,
+    }))
 
     expect(points[0]).toEqual({ x: -10, y: -10 })
     expect(points[1]).toEqual({ x: 490, y: 390 })
@@ -159,7 +169,10 @@ describe('pointer subscriptions', () => {
     const failures: Array<[string, string]> = []
     const hub = createPointerHub({
       onError: (mountId, error) => {
-        failures.push([mountId, String(error)])
+        failures.push([
+          mountId,
+          String(error),
+        ])
       },
     })
     let survived = 0
@@ -205,8 +218,12 @@ describe('the platform cursor', () => {
 
     hub.setPlatformCursor({ x: 420, y: 30 })
 
-    expect(left.map(event => event.point)).toEqual([{ x: 420, y: 30 }])
-    expect(right.map(event => event.point)).toEqual([{ x: 20, y: 30 }])
+    expect(left.map(event => event.point)).toEqual([
+      { x: 420, y: 30 },
+    ])
+    expect(right.map(event => event.point)).toEqual([
+      { x: 20, y: 30 },
+    ])
   })
 
   it('names the source, so a renderer can follow one measurement instead of both', () => {
@@ -236,7 +253,9 @@ describe('the platform cursor', () => {
     hub.service.subscribe('mount_a', event => seeded.push(event))
 
     // Without the seed a mount under a resting cursor hears nothing until the cursor moves.
-    expect(seeded.map(event => event.point)).toEqual([{ x: 30, y: 30 }])
+    expect(seeded.map(event => event.point)).toEqual([
+      { x: 30, y: 30 },
+    ])
     expect(seeded[0]?.source).toBe(RendererPointerSource.PLATFORM)
 
     hub.setPlatformCursor({ x: 130, y: 80 })
@@ -252,7 +271,9 @@ describe('the platform cursor', () => {
     hub.setPlatformCursor({ x: 40, y: 20 })
 
     // The renderer clamps what it draws; a conversion that clamped would hide how far outside the cursor really is.
-    expect(points).toEqual([{ x: -60, y: -80 }])
+    expect(points).toEqual([
+      { x: -60, y: -80 },
+    ])
   })
 
   it('dispatches nothing when the platform forgets the position or the mount has no box', () => {
@@ -300,20 +321,31 @@ describe('the translated event', () => {
 
   it('carries wheel deltas with the platform\'s unit, and nothing at all on other phases', () => {
     const pixel = toRendererEvent(
-      raw({ phase: RendererPointerPhase.WHEEL, wheel: { deltaX: 1, deltaY: -2, deltaMode: 0 } }),
+      raw({
+        phase: RendererPointerPhase.WHEEL,
+        wheel: { deltaX: 1, deltaY: -2, deltaMode: 0 },
+      }),
       { x: 0, y: 0 },
       () => 0,
       RendererPointerSource.ELEMENT,
     )
     const page = toRendererEvent(
-      raw({ phase: RendererPointerPhase.WHEEL, wheel: { deltaX: 0, deltaY: 3, deltaMode: 2 } }),
+      raw({
+        phase: RendererPointerPhase.WHEEL,
+        wheel: { deltaX: 0, deltaY: 3, deltaMode: 2 },
+      }),
       { x: 0, y: 0 },
       () => 0,
       RendererPointerSource.ELEMENT,
     )
     const move = toRendererEvent(raw(), { x: 0, y: 0 }, () => 0, RendererPointerSource.ELEMENT)
 
-    expect(pixel.wheel).toEqual({ deltaX: 1, deltaY: -2, deltaZ: 0, mode: RendererWheelMode.PIXEL })
+    expect(pixel.wheel).toEqual({
+      deltaX: 1,
+      deltaY: -2,
+      deltaZ: 0,
+      mode: RendererWheelMode.PIXEL,
+    })
     expect(page.wheel?.mode).toBe(RendererWheelMode.PAGE)
     expect(move.wheel).toBeUndefined()
   })
@@ -321,7 +353,12 @@ describe('the translated event', () => {
   it('reports modifiers as absent rather than guessed, and times an event from the platform clock', () => {
     const event = toRendererEvent(raw({ timeStamp: 1_234 }), { x: 0, y: 0 }, () => 9_999, RendererPointerSource.ELEMENT)
 
-    expect(event.modifiers).toEqual({ alt: false, ctrl: false, meta: false, shift: false })
+    expect(event.modifiers).toEqual({
+      alt: false,
+      ctrl: false,
+      meta: false,
+      shift: false,
+    })
     expect(event.at).toBe(1_234)
 
     const untimed = toRendererEvent(raw(), { x: 0, y: 0 }, () => 9_999, RendererPointerSource.ELEMENT)

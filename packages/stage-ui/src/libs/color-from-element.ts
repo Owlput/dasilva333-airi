@@ -19,7 +19,9 @@ export function patchThemeSamplingHtml2CanvasClone(doc: Document) {
     const waveEl = wave as HTMLElement
     const isDark = document.documentElement.classList.contains('dark')
     const hue = getComputedStyle(document.documentElement).getPropertyValue('--chromatic-hue') || '200'
-    waveEl.style.background = isDark ? `hsl(${hue} 60% 32%)` : `hsl(${hue} 75% 78%)`
+    waveEl.style.background = isDark
+      ? `hsl(${hue} 60% 32%)`
+      : `hsl(${hue} 75% 78%)`
   })
 }
 
@@ -113,7 +115,9 @@ export async function colorFromElement(element: HTMLElement, options: ColorFromE
 
 async function extractWithVibrant(element: HTMLElement, options: ColorFromElementOptions['vibrant']): Promise<ColorFromElementResult['vibrant']> {
   const sampleTopRatio = options?.sampleTopRatio ?? 0.2
-  const imageSource = options?.imageSource ?? (element instanceof HTMLImageElement ? (element.currentSrc || element.src) : undefined)
+  const imageSource = options?.imageSource ?? (element instanceof HTMLImageElement
+    ? (element.currentSrc || element.src)
+    : undefined)
 
   if (!imageSource) {
     return { palette: [], dominant: undefined }
@@ -199,7 +203,9 @@ async function extractWithHtml2Canvas(element: HTMLElement, options: ColorFromEl
   }
 
   const averaged = average(colors as [Color, ...Color[]])
-  const averageColor = averaged ? `rgb(${averaged.r}, ${averaged.g}, ${averaged.b})` : undefined
+  const averageColor = averaged
+    ? `rgb(${averaged.r}, ${averaged.g}, ${averaged.b})`
+    : undefined
 
   return {
     canvas,

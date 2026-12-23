@@ -15,12 +15,11 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
+import ConfirmationDialog from '../../../misc/confirmation-dialog.vue'
+
 import { useCloudflareStore } from '../../../../stores/modules/cloudflare'
 import { useSyncEngineStore } from '../../../../stores/sync-engine'
 
-const emit = defineEmits<{
-  (e: 'open-connect'): void
-}>()
 const showDialog = defineModel<boolean>({ default: false })
 const router = useRouter()
 const cloudflareStore = useCloudflareStore()
@@ -45,6 +44,7 @@ const isTestingCors = ref(false)
 const corsStatus = ref<'idle' | 'online' | 'offline'>('idle')
 const isSelectiveModalOpen = ref(false)
 const isRestoringVault = ref(false)
+const showDisconnectConfirm = ref(false)
 
 async function handleAutoRestore(silent = false) {
   if (isRestoringVault.value)
@@ -61,7 +61,7 @@ async function handleAutoRestore(silent = false) {
       toast.error(res.error || 'No S3 credentials found in Cloudflare Edge Vault')
     }
   }
-  catch (e: any) {
+  catch (e: unknown) {
     if (!silent) {
       toast.error(e?.message || 'Failed to restore credentials from Edge Vault')
     }
@@ -108,7 +108,7 @@ async function handleSyncNow() {
     await syncStore.triggerSync()
     toast.success('Sync complete!')
   }
-  catch (err: any) {
+  catch (err: unknown) {
     toast.error(err?.message || 'Sync failed')
   }
 }
@@ -143,11 +143,13 @@ async function testCorsProxy() {
 }
 
 function handleDisconnect() {
-  if (confirm('Are you sure you want to disconnect your Cloudflare account? Your local data will remain safe.')) {
-    cloudflareStore.logout()
-    toast.info('Cloudflare account disconnected')
-    showDialog.value = false
-  }
+  showDisconnectConfirm.value = true
+}
+
+function confirmDisconnect() {
+  cloudflareStore.logout()
+  toast.info('Cloudflare account disconnected')
+  showDialog.value = false
 }
 
 function navigateTo(path: string) {
@@ -455,4 +457,13 @@ async function onSaveSelectiveSync(checkedIds: string[]) {
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
+
+  <ConfirmationDialog
+    v-model="showDisconnectConfirm"
+    title="Disconnect Cloudflare account?"
+    description="Are you sure you want to disconnect your Cloudflare account? Your local data will remain safe."
+    confirm-label="Disconnect"
+    variant="danger"
+    @confirm="confirmDisconnect"
+  />
 </template>

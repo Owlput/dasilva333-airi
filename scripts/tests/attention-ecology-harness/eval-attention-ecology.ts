@@ -15,37 +15,32 @@
  * Usage: pnpm harness:attention
  */
 
-import type { OcrEvidence } from './engine/stage2-ocr.js'
-import type { SalienceDecision, ZeroShotResult } from './engine/stage2-salience-eval.js'
+import type { OcrEvidence } from './engine/stage2-ocr'
+import type { SalienceDecision, ZeroShotResult } from './engine/stage2-salience-eval'
 
 import path from 'node:path'
 import process from 'node:process'
 
-import { computeImageDelta } from './engine/stage0-phash.js'
-import { calculateCosineDistance, centroidOf, disposeVisionEncoder, getVisionEmbedding } from './engine/stage1-vision-embed.js'
-import { analyzeDeltaRegion, disposeOcrEngine } from './engine/stage2-ocr.js'
-import { classifyZeroShot, computeRedAlertRatio, disposeTextEncoder, evaluateSalience } from './engine/stage2-salience-eval.js'
-import { disposeVlmForwarder, runForwarder } from './engine/stage3-vlm-forwarder.js'
+import { computeImageDelta } from './engine/stage0-phash'
+import { calculateCosineDistance, centroidOf, disposeVisionEncoder, getVisionEmbedding } from './engine/stage1-vision-embed'
+import { analyzeDeltaRegion, disposeOcrEngine } from './engine/stage2-ocr'
+import { classifyZeroShot, computeRedAlertRatio, disposeTextEncoder, evaluateSalience } from './engine/stage2-salience-eval'
+import { disposeVlmForwarder, runForwarder } from './engine/stage3-vlm-forwarder'
 
 const SCREENSHOT_DIR = path.resolve(import.meta.dirname, 'test-screenshots')
 
 // ---------------------------------------------------------------------------
-// Thresholds (calibrated against measured values — see benchmark output).
+// Thresholds calibrated against measured values; see benchmark output.
 //
-// NOTICE: Measured Stage-0 distances on this dataset: 01->02 = 0.0010 (reject),
-// 03->04 = 0.0029 (must pass — the error event is a tiny visual delta),
-// 05a->05b = 0.0088, 02->03 = 0.0225, 04->05a = 0.4316. The separating band
-// is narrow (1-3 bits of a 1024-bit hash) because the dataset screenshots are
-// pristine; a noisier real-world capture pipeline would need a secondary
-// fine-grained signal for small-region changes.
+// NOTICE: Stage-0 distances: 01->02 = 0.0010 (reject), 03->04 = 0.0029 (pass),
+// 05a->05b = 0.0088, 02->03 = 0.0225, 04->05a = 0.4316. This narrow band reflects
+// pristine dataset screenshots; noisier captures would need another signal.
 const STAGE0_HAMMING_MIN = 0.0015
 //
-// NOTICE: Proposal §5 targets a novelty spike of > 0.45 for 02->03. Measured
-// reality of global CLIP embeddings on same-desktop screenshots: same-app
-// context switch (02->03) = 0.0086; full application switch (04->05a) =
-// 0.3982. The 0.45 target exceeds even a total app switch and is unattainable
-// in this embedding geometry — the floor below is calibrated to the measured
-// same-app switch value.
+// NOTICE: Proposal §5 targets a novelty spike > 0.45 for 02->03. Measured
+// same-desktop CLIP novelty: same-app switch (02->03) = 0.0086; full app switch
+// (04->05a) = 0.3982. The 0.45 target exceeds even a full switch; the floor
+// below uses the measured same-app value.
 const NOVELTY_SPIKE_MIN = 0.005
 const PROPOSAL_NOVELTY_TARGET = 0.45
 const GATE_THRESHOLDS = {
