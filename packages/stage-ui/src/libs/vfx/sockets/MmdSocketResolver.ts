@@ -1,8 +1,8 @@
-import type { Bone, Object3D, SkinnedMesh, Vector4 } from 'three'
+import type { Object3D, SkinnedMesh, Vector4 } from 'three'
 
 import type { AvatarSocketName, AvatarSocketResolver, AvatarTransform } from './types'
 
-import { Box3, Quaternion, Vector3 } from 'three'
+import { Bone, Box3, Quaternion, Vector3 } from 'three'
 
 const MMD_BONE_DICTIONARY: Record<AvatarSocketName, string[]> = {
   head: ['頭', 'Head', 'head'],
@@ -171,8 +171,8 @@ export class MmdSocketResolver implements AvatarSocketResolver {
           }
         }
       }
-      else if ((child as unknown).isBone) {
-        this._bones.set(child.name, child as Bone)
+      else if (child instanceof Bone) {
+        this._bones.set(child.name, child)
       }
     })
   }

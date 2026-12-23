@@ -19,8 +19,17 @@ import { useAutonomousArtistryStore } from '../../../stores/modules/artistry-aut
 import { useSettingsChat } from '../../../stores/settings'
 import { chatScrollContainerKey } from './constants'
 
+interface ProducerSuggestionMessage {
+  type: 'producer-suggestion'
+  choices: Array<{ title: string, message: string }>
+  loading?: boolean
+  createdAt: number
+}
+
+type ChatHistoryEntry = ChatHistoryItem | DirectorNote | ProducerSuggestionMessage
+
 const props = withDefaults(defineProps<{
-  messages: unknown[]
+  messages: ChatHistoryEntry[]
   streamingMessage?: ChatAssistantMessage & { createdAt?: number }
   sending?: boolean
   assistantLabel?: string
@@ -70,17 +79,17 @@ function shouldShowPlaceholder(message: ChatHistoryItem) {
   return message.context?.createdAt === ts || message.createdAt === ts
 }
 
-const renderMessages = computed<(ChatHistoryItem | DirectorNote)[]>(() => {
-  const monitorEnabled = (cardStore.activeCard?.extensions?.airi?.artistry as unknown)?.autonomousMonitorEnabled ?? true
+const renderMessages = computed<ChatHistoryEntry[]>(() => {
+  const monitorEnabled = cardStore.activeCard?.extensions?.airi?.artistry?.autonomousMonitorEnabled ?? true
   const directorNotes = (monitorEnabled && chatSettings.showDirectorNotes)
     ? (artistryStore.directorNotes || []).filter(n => !n.isArchived)
     : []
 
-  let baseMessages: (ChatHistoryItem | DirectorNote)[] = props.messages
+  let baseMessages: ChatHistoryEntry[] = props.messages
 
   const streamTs = streamingTs.value
   if (props.sending && streamTs) {
-    const hasStreamAlready = props.messages.some(msg => msg?.role === 'assistant' && msg?.createdAt === streamTs)
+    const hasStreamAlready = props.messages.some(msg => 'role' in msg && msg.role === 'assistant' && msg.createdAt === streamTs)
     if (!hasStreamAlready) {
       baseMessages = [...props.messages, streaming.value]
     }
@@ -111,8 +120,8 @@ const renderMessages = computed<(ChatHistoryItem | DirectorNote)[]>(() => {
         return 1
     }
 
-    const idA = (a as unknown).id || ''
-    const idB = (b as unknown).id || ''
+    const idA = 'id' in a && typeof a.id === 'string' ? a.id : ''
+    const idB = 'id' in b && typeof b.id === 'string' ? b.id : ''
     return idA.localeCompare(idB)
   })
 })
@@ -126,7 +135,7 @@ let isInitialScrollSettled = false
 
 const hasMore = computed(() => renderMessages.value.length > visibleCount.value)
 
-const displayedMessages = computed<(ChatHistoryItem | DirectorNote)[]>(() => {
+const displayedMessages = computed<ChatHistoryEntry[]>(() => {
   if (!hasMore.value) {
     return renderMessages.value
   }
@@ -337,9 +346,9 @@ watch(() => props.sending, (val) => {
         <DirectorNoteBubble :note="message" />
       </div>
 
-      <div v-else-if="'type' in message && (message as any).type === 'producer-suggestion'">
+      <div v-else-if="'type' in message && message.type === 'producer-suggestion'">
         <ProducerChoiceBubble
-          :message="message as any"
+          :message="message"
           @choose="(choice, isPlaybackOnly) => emit('choose', choice, isPlaybackOnly)"
           @retry="emit('retryProducer')"
           @delete="emit('deleteProducer')"
@@ -357,16 +366,16 @@ watch(() => props.sending, (val) => {
 
       <div v-else-if="'role' in message && message.role === 'assistant'" :id="message.id ? `msg-${message.id}` : undefined">
         <ChatAssistantItem
-          :message="message as any"
+          :message="message"
           :label="labels.assistant"
-          :show-placeholder="shouldShowPlaceholder(message as any) && showStreamingPlaceholder"
+          :show-placeholder="shouldShowPlaceholder(message) && showStreamingPlaceholder"
           :variant="variant"
         />
       </div>
 
       <div v-else-if="'role' in message && message.role === 'user'" :id="message.id ? `msg-${message.id}` : undefined">
         <ChatUserItem
-          :message="message as any"
+          :message="message"
           :label="labels.user"
           :variant="variant"
         />

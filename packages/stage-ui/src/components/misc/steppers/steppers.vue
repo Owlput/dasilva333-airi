@@ -20,8 +20,10 @@ const isFirstStep = computed(() => value.value === 0)
 const isLastStep = computed(() => value.value === props.steps.length - 1)
 
 function getKey(step: T, index: number): string | number {
-  if (typeof step === 'object' && step !== null && props.stepKey in step) {
-    return (step as unknown)[props.stepKey]
+  if (typeof step === 'object' && step !== null) {
+    const key = (step as Record<PropertyKey, unknown>)[props.stepKey]
+    if (typeof key === 'string' || typeof key === 'number')
+      return key
   }
   return index // Fallback to index
 }

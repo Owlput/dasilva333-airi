@@ -21,6 +21,11 @@ const emits = defineEmits<{
 }>()
 
 const showDialog = defineModel('show', { type: Boolean, default: false, required: false })
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 const isDesktop = useMediaQuery('(min-width: 768px)')
 const screenSafeArea = useScreenSafeArea()
 
@@ -169,12 +174,15 @@ async function handleConfirmAssignment() {
     }
 
     const currentModule = (card.extensions.airi.modules as Record<string, unknown>)?.[conceptKey] || {}
+    const currentManifestation = isRecord(currentModule) && isRecord(currentModule.manifestation)
+      ? currentModule.manifestation
+      : {}
     const updatedModules = {
       ...card.extensions.airi.modules,
       [conceptKey]: {
         ...currentModule,
         manifestation: {
-          ...(currentModule as unknown)?.manifestation,
+          ...currentManifestation,
           modelId: targetModelId,
         },
       },

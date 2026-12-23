@@ -17,7 +17,7 @@ export function createScenesContext(): ContextMessage | null {
   const backgroundStore = useBackgroundStore()
   const airiCardStore = useAiriCardStore()
 
-  const card = unref(airiCardStore.activeCard) as unknown
+  const card = unref(airiCardStore.activeCard)
   const activeBackgroundId = card?.extensions?.airi?.modules?.activeBackgroundId
   const background = activeBackgroundId
     ? backgroundStore.entries.get(activeBackgroundId)

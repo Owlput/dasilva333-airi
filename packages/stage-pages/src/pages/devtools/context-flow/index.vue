@@ -21,6 +21,7 @@ import ContextFlowActions from './components/context-flow-actions.vue'
 import ContextFlowFilters from './components/context-flow-filters.vue'
 import ContextFlowStream from './components/context-flow-stream.vue'
 
+import { isRecord } from '../../shared/property-access'
 import { useContextFlowFormatters } from './composables/use-context-flow-formatters'
 
 type DirectionFilter = 'all' | FlowDirection
@@ -98,7 +99,8 @@ const filteredEntries = computed(() => {
 
 function normalizePayload(payload: unknown) {
   try {
-    return JSON.parse(JSON.stringify(payload)) as unknown
+    const normalized: unknown = JSON.parse(JSON.stringify(payload))
+    return normalized
   }
   catch {
     return payload
@@ -137,45 +139,46 @@ function updateSparkNotifyState(eventId: string, updater: (state: SparkNotifyEnt
   setSparkNotifyState(updater(current))
 }
 
-function summarizeServerEvent(event: { type: string, data: Record<string, unknown> }) {
+function summarizeServerEvent(event: { type: string, data: unknown }) {
+  const data = isRecord(event.data) ? event.data : {}
   switch (event.type) {
     case 'module:announce':
-      return `name=${event.data.name} events=${event.data.possibleEvents?.length ?? 0}`
+      return `name=${data.name} events=${Array.isArray(data.possibleEvents) ? data.possibleEvents.length : 0}`
     case 'spark:notify':
       return [
-        event.data.headline
-          ? `headline="${truncateText(String(event.data.headline), 120)}"`
+        data.headline
+          ? `headline="${truncateText(String(data.headline), 120)}"`
           : '',
-        event.data.destinations
-          ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"`
+        data.destinations
+          ? `destinations="${truncateText(formatDestinations(data.destinations), 120)}"`
           : '',
       ].filter(Boolean).join(' ')
     case 'spark:emit':
       return [
-        event.data.state
-          ? `state=${event.data.state}`
+        data.state
+          ? `state=${data.state}`
           : '',
-        event.data.destinations
-          ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"`
+        data.destinations
+          ? `destinations="${truncateText(formatDestinations(data.destinations), 120)}"`
           : '',
       ].filter(Boolean).join(' ')
     case 'spark:command':
       return [
-        event.data.intent
-          ? `intent=${event.data.intent}`
+        data.intent
+          ? `intent=${data.intent}`
           : '',
-        event.data.priority
-          ? `priority=${event.data.priority}`
+        data.priority
+          ? `priority=${data.priority}`
           : '',
-        event.data.destinations
-          ? `destinations="${truncateText(formatDestinations(event.data.destinations), 120)}"`
+        data.destinations
+          ? `destinations="${truncateText(formatDestinations(data.destinations), 120)}"`
           : '',
       ].filter(Boolean).join(' ')
     default:
-      if (event.data.text)
-        return `text="${truncateText(String(event.data.text), 120)}"`
-      if (event.data.transcription)
-        return `transcription="${truncateText(String(event.data.transcription), 120)}"`
+      if (data.text)
+        return `text="${truncateText(String(data.text), 120)}"`
+      if (data.transcription)
+        return `transcription="${truncateText(String(data.transcription), 120)}"`
       return ''
   }
 }
@@ -308,7 +311,7 @@ async function sendTestSparkNotify() {
     direction: 'incoming',
     channel: 'server',
     type: 'spark:notify',
-    summary: summarizeServerEvent(simulatedEvent as unknown),
+    summary: summarizeServerEvent(simulatedEvent),
     payload: simulatedEvent,
   })
 
@@ -413,7 +416,7 @@ onMounted(() => {
         direction: 'incoming',
         channel: 'server',
         type: event.type,
-        summary: summarizeServerEvent(event as unknown),
+        summary: summarizeServerEvent(event),
         payload: event,
       })
     }))
@@ -544,8 +547,8 @@ watch(incomingStreamEvent, (event) => {
         ? truncateText(event.special, 80)
         : event.type === 'assistant-message'
           ? truncateText(event.messageText ?? '', 120)
-          : `session=${'sessionId' in event
-            ? (event as unknown).sessionId
+          : `session=${'sessionId' in event && typeof event.sessionId === 'string'
+            ? event.sessionId
             : ''}`,
     payload: event,
   })

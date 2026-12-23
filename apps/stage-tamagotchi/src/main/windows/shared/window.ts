@@ -29,12 +29,12 @@ export function toggleWindowShow(window?: BrowserWindow | null): void {
   const isVisible = window.isVisible()
   console.info(`[Main Process] [toggleWindowShow] Current Window States -> isMinimized: ${isMinimized}, isVisible: ${isVisible}`)
 
-  const createdAt = (window as unknown).__created_at || 0
+  const createdAt = window.__created_at || 0
   const isJustCreated = Date.now() - createdAt < 1000
 
   if (isJustCreated) {
     console.info('[Main Process] [toggleWindowShow] Action: Window was just created. Ensuring it is shown and focused.')
-    ;(window as unknown).__created_at = 0
+    window.__created_at = 0
     if (isMinimized) {
       window.restore()
     }

@@ -1,4 +1,7 @@
-import type { DiscordCommandDefinition, DiscordEventLogEntry, DiscordInboundMessage, DiscordInteractionPayload, DiscordServiceStatus } from '@proj-airi/stage-shared'
+import type { DiscordCommandDefinition, DiscordEventLogEntry, DiscordInboundMessage, DiscordInteractionPayload, DiscordServiceStatus, DiscordSimulatePayload } from '@proj-airi/stage-shared'
+
+import type { ChatStreamEventContext, StreamingAssistantMessage } from '../../types/chat'
+import type { ChatImageSendAttachment } from '../chat/image-attachments'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
@@ -58,6 +61,68 @@ const INBOUND_MESSAGE_CHANNEL = 'eventa:event:electron:discord:inbound-message'
 const INTERACTION_CHANNEL = 'eventa:event:electron:discord:interaction'
 
 const MAX_EVENT_LOG_ENTRIES = 200
+
+interface DiscordSourceRef {
+  channelId: string
+  username?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function getDiscordSource(value: unknown): DiscordSourceRef | undefined {
+  if (!isRecord(value) || !isRecord(value._discordSource))
+    return undefined
+  const source = value._discordSource
+  if (typeof source.channelId !== 'string' || !source.channelId)
+    return undefined
+  return {
+    channelId: source.channelId,
+    username: typeof source.username === 'string' ? source.username : undefined,
+  }
+}
+
+function getErrorMessage(err: unknown): string {
+  if (isRecord(err) && typeof err.message === 'string' && err.message)
+    return err.message
+  return String(err)
+}
+
+function readStringOption(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined
+}
+
+function getCardSearchNames(card: unknown): { name: string, nickname: string } {
+  if (!isRecord(card))
+    return { name: '', nickname: '' }
+  const data = isRecord(card.data) ? card.data : undefined
+  return {
+    name: (typeof card.name === 'string' && card.name)
+      || (typeof data?.name === 'string' ? data.name : ''),
+    nickname: (typeof card.nickname === 'string' && card.nickname)
+      || (typeof data?.nickname === 'string' ? data.nickname : ''),
+  }
+}
+
+function getSavedWorkflowName(workflows: unknown, id: string): string | undefined {
+  if (!Array.isArray(workflows))
+    return undefined
+  for (const workflow of workflows) {
+    if (!isRecord(workflow) || workflow.id !== id)
+      continue
+    return typeof workflow.name === 'string' && workflow.name ? workflow.name : undefined
+  }
+  return undefined
+}
+
+function getDiscordChannelId(metadata: unknown): string | undefined {
+  if (!isRecord(metadata))
+    return undefined
+  return typeof metadata.discordChannelId === 'string' && metadata.discordChannelId
+    ? metadata.discordChannelId
+    : undefined
+}
 
 // ── Slash Command Definitions ──────────────────────────────────────────────────
 
@@ -282,7 +347,7 @@ export const useDiscordStore = defineStore('discord', () => {
   const visionEnabled = useLocalStorageManualReset<boolean>('settings/discord/visionEnabled', true)
   const dmsEnabled = useLocalStorageManualReset<boolean>('settings/discord/dmsEnabled', false)
 
-  const pendingCollectBatch = ref<{ formattedContent: string, attachments: unknown[], msg: DiscordInboundMessage }[]>([])
+  const pendingCollectBatch = ref<{ formattedContent: string, attachments: ChatImageSendAttachment[], msg: DiscordInboundMessage }[]>([])
   let collectTimer: ReturnType<typeof setTimeout> | null = null
 
   function flushCollectBatch() {
@@ -325,7 +390,7 @@ export const useDiscordStore = defineStore('discord', () => {
   const isConnecting = computed(() => serviceStatus.value.state === 'connecting')
 
   // ── IPC Invokers ───────────────────────────────────────────────────────────
-  const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+  const isElectron = typeof window !== 'undefined' && !!window.electron
 
   const invokeStart = isElectron
     ? useElectronEventaInvoke(discordServiceStart)
@@ -572,9 +637,9 @@ export const useDiscordStore = defineStore('discord', () => {
     }
   }
 
-  async function simulateEvent(payload?: { username?: string, content?: string }) {
+  async function simulateEvent(payload: DiscordSimulatePayload) {
     try {
-      await invokeSimulate?.(payload as unknown)
+      await invokeSimulate?.(payload)
     }
     catch (err) {
       console.error('[DiscordStore] Simulate failed:', err)
@@ -611,7 +676,7 @@ export const useDiscordStore = defineStore('discord', () => {
 
     try {
       // Signal the end of the voice stream to clear passthrough players
-      ;(window as unknown).electron?.ipcRenderer?.send('gemini-audio-end')
+      window.electron?.ipcRenderer?.send('gemini-audio-end')
 
       const channelName = 'eventa:invoke:electron:discord:send-voice-note'
 
@@ -620,7 +685,7 @@ export const useDiscordStore = defineStore('discord', () => {
       const buffers = audioTurnBuffer.value.map(buf => new Uint8Array(buf))
 
       // We send the array of buffers to the main process for merging and delivery
-      const result = await (window as unknown).electron?.ipcRenderer?.invoke(
+      const result = await window.electron?.ipcRenderer?.invoke(
         channelName,
         {
           channelId,
@@ -643,7 +708,7 @@ export const useDiscordStore = defineStore('discord', () => {
   function clearAudioTurn() {
     debug('[DiscordStore] Clearing audio turn bucket.')
     audioTurnBuffer.value = []
-    ;(window as unknown).electron?.ipcRenderer?.send('gemini-audio-end')
+    window.electron?.ipcRenderer?.send('gemini-audio-end')
   }
 
   async function sendImageToDiscord(channelId: string, base64: string, content?: string, filename?: string) {
@@ -660,7 +725,7 @@ export const useDiscordStore = defineStore('discord', () => {
       debug(`[DiscordStore] NATIVE BYPASS: Invoking ${channelName}. Shape: ${base64.substring(0, 50)}...`)
 
       // We bypass the wrapper and use the literal channel name to avoid "undefined" contract issues
-      const result = await (window as unknown).electron?.ipcRenderer?.invoke(
+      const result = await window.electron?.ipcRenderer?.invoke(
         channelName,
         toRaw({ channelId, base64, content, filename }),
       )
@@ -699,7 +764,7 @@ export const useDiscordStore = defineStore('discord', () => {
     if (!isElectron)
       return
 
-    const ipcRenderer = (window as unknown).electron?.ipcRenderer
+    const ipcRenderer = window.electron?.ipcRenderer
     if (!ipcRenderer)
       return
 
@@ -757,9 +822,9 @@ export const useDiscordStore = defineStore('discord', () => {
       const formattedContent = formatDiscordInboundMessage(msg.displayName, msg.content)
 
       const attachments = visionEnabled.value
-        ? (msg.attachments || []).map((att) => {
+        ? (msg.attachments || []).map((att): ChatImageSendAttachment | null => {
             const match = att.match(/^data:([^;]+);base64,(.*)$/)
-            if (match) {
+            if (match?.[1] && match[2]) {
               return {
                 type: 'image' as const,
                 mimeType: match[1],
@@ -767,7 +832,7 @@ export const useDiscordStore = defineStore('discord', () => {
               }
             }
             return null
-          }).filter(Boolean) as unknown[]
+          }).filter((attachment): attachment is ChatImageSendAttachment => attachment !== null)
         : []
 
       if (chatMode.value === 'collect') {
@@ -815,8 +880,11 @@ export const useDiscordStore = defineStore('discord', () => {
       })
     }
 
-    const onChatTurnComplete = async (chat: unknown, context: unknown) => {
-      const source = (context.message as unknown)?._discordSource
+    const onChatTurnComplete = async (
+      chat: { output: StreamingAssistantMessage, outputText: string },
+      context: ChatStreamEventContext,
+    ) => {
+      const source = getDiscordSource(context.message)
       if (!source?.channelId) {
         debug('[DiscordStore] onChatTurnComplete: No Discord source found in context.')
         return
@@ -835,7 +903,14 @@ export const useDiscordStore = defineStore('discord', () => {
         return
       }
 
-      const reply = formatDiscordOutboundReply(chat.output, chat.outputText)
+      const reply = formatDiscordOutboundReply({
+        rawContent: chat.output.rawContent,
+        content: typeof chat.output.content === 'string'
+          ? chat.output.content
+          : (chat.output.content ? String(chat.output.content) : undefined),
+        slices: chat.output.slices,
+        error: chat.output.error,
+      }, chat.outputText)
       if (!reply) {
         debug('[DiscordStore] onChatTurnComplete: ttsText is empty/falsy, skipping.')
         return
@@ -947,7 +1022,7 @@ export const useDiscordStore = defineStore('discord', () => {
         catch (err: unknown) {
           await invokeReplyInteraction?.({
             interactionId: payload.interactionId,
-            content: `❌ Failed to join voice channel: ${err.message || err}`,
+            content: `❌ Failed to join voice channel: ${getErrorMessage(err)}`,
           })
         }
         return
@@ -972,7 +1047,7 @@ export const useDiscordStore = defineStore('discord', () => {
         catch (err: unknown) {
           await invokeReplyInteraction?.({
             interactionId: payload.interactionId,
-            content: `❌ Failed to disconnect: ${err.message || err}`,
+            content: `❌ Failed to disconnect: ${getErrorMessage(err)}`,
           })
         }
         return
@@ -1125,13 +1200,15 @@ export const useDiscordStore = defineStore('discord', () => {
         const allCards = Array.from(airiCard.cards.entries())
         const target = allCards.find(([id]) => id === query || normalizeSearchText(id) === queryNorm)
           || allCards.find(([, card]) => {
-            const nameNorm = normalizeSearchText(card.name || (card as unknown).data?.name)
-            const nicknameNorm = normalizeSearchText(card.nickname || (card as unknown).data?.nickname)
+            const { name, nickname } = getCardSearchNames(card)
+            const nameNorm = normalizeSearchText(name)
+            const nicknameNorm = normalizeSearchText(nickname)
             return (nicknameNorm && nicknameNorm === queryNorm) || nameNorm === queryNorm
           })
           || allCards.find(([, card]) => {
-            const nameNorm = normalizeSearchText(card.name || (card as unknown).data?.name)
-            const nicknameNorm = normalizeSearchText(card.nickname || (card as unknown).data?.nickname)
+            const { name, nickname } = getCardSearchNames(card)
+            const nameNorm = normalizeSearchText(name)
+            const nicknameNorm = normalizeSearchText(nickname)
             return (nicknameNorm && nicknameNorm.includes(queryNorm)) || nameNorm.includes(queryNorm)
           })
 
@@ -1152,7 +1229,7 @@ export const useDiscordStore = defineStore('discord', () => {
       }
       else if (payload.commandName === 'button:characters') {
         const action = payload.options.action
-        const targetId = payload.options.id
+        const targetId = readStringOption(payload.options.id)
 
         const allCards = Array.from(airiCard.cards.entries())
 
@@ -1394,7 +1471,7 @@ export const useDiscordStore = defineStore('discord', () => {
       }
       else if (payload.commandName === 'button:timelines') {
         const action = payload.options.action
-        const targetId = payload.options.id
+        const targetId = readStringOption(payload.options.id)
         const characterId = airiCard.activeCardId || 'default'
 
         const characterIndex = chatSession.index?.characters?.[characterId]
@@ -1548,12 +1625,9 @@ export const useDiscordStore = defineStore('discord', () => {
           const artDriver = getArtistryDriver(artProvider)
           const artModelLabel = artDriver?.modelLabel ?? 'Model'
           if (artDriver?.workflows) {
-            const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
-            const wf = Array.isArray(saved)
-              ? saved.find((w: unknown) => w.id === artModelId)
-              : undefined
-            if (wf?.name)
-              artModelName = wf.name
+            const workflowName = getSavedWorkflowName(useArtistryProviderSettingsStore().get(artProvider).workflows, artModelId)
+            if (workflowName)
+              artModelName = workflowName
           }
 
           const sessionId = chatSession.activeSessionId
@@ -1680,12 +1754,9 @@ export const useDiscordStore = defineStore('discord', () => {
           const artDriver = getArtistryDriver(artProvider)
           const artModelLabel = artDriver?.modelLabel ?? 'Model'
           if (artDriver?.workflows) {
-            const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
-            const wf = Array.isArray(saved)
-              ? saved.find((w: unknown) => w.id === artModelId)
-              : undefined
-            if (wf?.name)
-              artModelName = wf.name
+            const workflowName = getSavedWorkflowName(useArtistryProviderSettingsStore().get(artProvider).workflows, artModelId)
+            if (workflowName)
+              artModelName = workflowName
           }
 
           const sessionId = chatSession.activeSessionId
@@ -1875,7 +1946,7 @@ export const useDiscordStore = defineStore('discord', () => {
       }
       else if (payload.commandName === 'button:manage') {
         const action = payload.options.action
-        const targetId = payload.options.id
+        const targetId = readStringOption(payload.options.id)
 
         // The widget re-renders through buildStatusContent below, which reads the lazy drivers.
         await pullArtistryDriversIfRegistered()
@@ -1898,12 +1969,9 @@ export const useDiscordStore = defineStore('discord', () => {
           const artDriver = getArtistryDriver(artProvider)
           const artModelLabel = artDriver?.modelLabel ?? 'Model'
           if (artDriver?.workflows) {
-            const saved = useArtistryProviderSettingsStore().get(artProvider).workflows
-            const wf = Array.isArray(saved)
-              ? saved.find((w: unknown) => w.id === artModelId)
-              : undefined
-            if (wf?.name)
-              artModelName = wf.name
+            const workflowName = getSavedWorkflowName(useArtistryProviderSettingsStore().get(artProvider).workflows, artModelId)
+            if (workflowName)
+              artModelName = workflowName
           }
 
           const sessionId = chatSession.activeSessionId
@@ -2090,19 +2158,16 @@ export const useDiscordStore = defineStore('discord', () => {
         }
 
         if (action === 'voicemode' && targetId) {
-          if (['puppet', 'voicenote', 'none'].includes(targetId)) {
-            voiceMode.value = targetId as unknown
-          }
+          if (targetId === 'puppet' || targetId === 'voicenote' || targetId === 'none')
+            voiceMode.value = targetId
         }
         else if (action === 'voicecall' && targetId) {
-          if (['gemini', 'classic', 'off'].includes(targetId)) {
-            voiceCall.value = targetId as unknown
-          }
+          if (targetId === 'gemini' || targetId === 'classic' || targetId === 'off')
+            voiceCall.value = targetId
         }
         else if (action === 'chatmode' && targetId) {
-          if (['followup', 'steer', 'collect'].includes(targetId)) {
-            chatMode.value = targetId as unknown
-          }
+          if (targetId === 'followup' || targetId === 'steer' || targetId === 'collect')
+            chatMode.value = targetId
         }
         else if (action === 'module' && targetId) {
           if (targetId === 'director' && airiCard.activeCardId) {
@@ -2168,7 +2233,7 @@ export const useDiscordStore = defineStore('discord', () => {
         })
 
         // Fire autonomous task with assistant target to force display
-        await artistryAutonomousStore.runArtistTask(prompt, chatSession.messages as unknown, 'assistant')
+        await artistryAutonomousStore.runArtistTask(prompt, chatSession.messages, 'assistant')
       }
       else if (payload.commandName === 'journalmoment') {
         const prompt = payload.options.prompt?.toString().trim()
@@ -2211,7 +2276,7 @@ export const useDiscordStore = defineStore('discord', () => {
           console.error('[DiscordStore] Failed to generate journal moment:', err)
           await invokeReplyInteraction?.({
             interactionId: payload.interactionId,
-            content: `❌ Failed to generate journal entry: ${err.message || String(err)}`,
+            content: `❌ Failed to generate journal entry: ${getErrorMessage(err)}`,
           })
         }
       }
@@ -2246,8 +2311,8 @@ export const useDiscordStore = defineStore('discord', () => {
 
       const initLog = `[DiscordStore/Classic] 🎙️ IPC Captured speech from ${payload.username}. Length: ${payload.pcmBase64.length} chars.`
       debug(initLog)
-      if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
-        (window as unknown).electron.ipcRenderer.send('logger:write', 'info', initLog)
+      if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+        window.electron.ipcRenderer.send('logger:write', 'info', initLog)
       }
 
       try {
@@ -2288,16 +2353,16 @@ export const useDiscordStore = defineStore('discord', () => {
 
         const procLog = `[DiscordStore/Classic] 🎙️ Processing transcription for ${payload.username} (${wavBlob.size} bytes)...`
         debug(procLog)
-        if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
-          (window as unknown).electron.ipcRenderer.send('logger:write', 'info', procLog)
+        if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+          window.electron.ipcRenderer.send('logger:write', 'info', procLog)
         }
 
         const text = await hearingPipeline.transcribeForRecording(wavBlob)
 
         const resultLog = `[Discord Classic STT Verification] User Said: "${text}"`
         debug(resultLog)
-        if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
-          (window as unknown).electron.ipcRenderer.send('logger:write', 'info', resultLog)
+        if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+          window.electron.ipcRenderer.send('logger:write', 'info', resultLog)
         }
 
         // Phase 2: Ingest the transcription into the active chat session,
@@ -2315,10 +2380,10 @@ export const useDiscordStore = defineStore('discord', () => {
         }
       }
       catch (err: unknown) {
-        const errLog = `[DiscordStore/Classic] Failed to transcribe classic speech: ${err.message}`
+        const errLog = `[DiscordStore/Classic] Failed to transcribe classic speech: ${getErrorMessage(err)}`
         console.error(errLog)
-        if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
-          (window as unknown).electron.ipcRenderer.send('logger:write', 'error', errLog)
+        if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+          window.electron.ipcRenderer.send('logger:write', 'error', errLog)
         }
       }
     }
@@ -2329,21 +2394,23 @@ export const useDiscordStore = defineStore('discord', () => {
     ipcRenderer.on(INTERACTION_CHANNEL, onInteraction)
     ipcRenderer.on('discord-classic-speech-captured', onClassicSpeechCaptured)
 
-    const onBeforeSend = async (_message: string, options: unknown) => {
+    const onBeforeSend = async (_message: string, options: ChatStreamEventContext) => {
+      const optionRecord = isRecord(options) ? options : undefined
+      const metadata = isRecord(optionRecord?.metadata) ? optionRecord.metadata : undefined
       // ── VERIFICATION LOGS ──
       // We log the structure to confirm where _discordSource actually lives
       debug('[DiscordStore] onBeforeSend triggered. Context Structure:', {
-        hasMessage: !!options?.message,
-        messageKeys: options?.message
+        hasMessage: !!options.message,
+        messageKeys: options.message
           ? Object.keys(options.message)
           : [],
-        hasMetadata: !!options?.metadata,
-        metadataKeys: options?.metadata
-          ? Object.keys(options.metadata)
+        hasMetadata: !!metadata,
+        metadataKeys: metadata
+          ? Object.keys(metadata)
           : [],
       })
 
-      const source = options?.message?._discordSource
+      const source = getDiscordSource(options.message)
       if (source?.channelId) {
         debug(`[DiscordStore] Discord Source Detected: channel=${source.channelId}, user=${source.username}`)
 
@@ -2404,7 +2471,7 @@ export const useDiscordStore = defineStore('discord', () => {
 
       debug('[DiscordStore] Candidate image for Discord routing found.')
 
-      const targetChannelId = entry.metadata?.discordChannelId || lastChannelId.value
+      const targetChannelId = getDiscordChannelId(entry.metadata) || lastChannelId.value
       // 2. Connection/Channel Check
       if (!isConnected.value || !targetChannelId) {
         debug(`[DiscordStore] Skipping image routing: isConnected=${isConnected.value}, targetChannelId=${targetChannelId}`)
@@ -2451,7 +2518,7 @@ export const useDiscordStore = defineStore('discord', () => {
         // Fetch the Director's reasoning to include in the caption (if enabled)
         const artistryStore = useAutonomousArtistryStore()
         const cardStore = useAiriCardStore()
-        const monitorDiscordEnabled = (cardStore.activeCard?.extensions?.airi?.artistry as unknown)?.autonomousMonitorDiscordEnabled ?? false
+        const monitorDiscordEnabled = cardStore.activeCard?.extensions?.airi?.artistry?.autonomousMonitorDiscordEnabled ?? false
         const recentNote = [...artistryStore.directorNotes].reverse().find(n => n.title === entry.title || n.prompt === entry.prompt)
 
         let caption = `🎨 **New Visual Manifestation: ${entry.title}**`
@@ -2466,7 +2533,7 @@ export const useDiscordStore = defineStore('discord', () => {
         const errLog: DiscordEventLogEntry = {
           timestamp: Date.now(),
           type: 'ERROR',
-          summary: `Image routing failed: ${err.message}`,
+          summary: `Image routing failed: ${getErrorMessage(err)}`,
         }
         eventLog.value = [
           ...eventLog.value.slice(-(MAX_EVENT_LOG_ENTRIES - 1)),

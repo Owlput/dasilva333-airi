@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
 import { errorMessageFrom } from '@moeru/std'
 import { storeToRefs } from 'pinia'
 import {
@@ -22,6 +24,7 @@ import { providerDefaultModel } from '../../../../../../stores/providers/derived
 import { useSettings } from '../../../../../../stores/settings'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { formatActorName } from '../../../../../markdown/actor-colors'
+import { getOnboardingAiriExtension, getVisualAssetName } from '../../card-data'
 import { useStarterCardCommit } from '../composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 
@@ -189,11 +192,11 @@ const greetingActorName = computed(() => {
     return undefined
 
   const rawCard = resolvedPersona.value.importedCardRaw
-  const airiExt = (rawCard as unknown)?.data?.extensions?.airi || (rawCard as unknown)?.extensions?.airi
+  const airiExt = getOnboardingAiriExtension(rawCard)
   const asset = airiExt?.visual_assets?.[actorId]
-  if (asset?.name) {
-    return asset.name
-  }
+  const assetName = getVisualAssetName(asset)
+  if (assetName)
+    return assetName
   return formatActorName(actorId)
 })
 
@@ -261,14 +264,14 @@ async function playGreetingVoice() {
     const modelId = draft.state.ttsModel || providerDefaultModel(providerId, 'text-to-speech')
     const voiceId = draft.state.ttsVoiceId || getProviderDefinition(providerId)?.taskVoices?.speech?.[0]?.id || ''
 
-    const rawProvider = await providersStore.getProviderInstance(providerId)
+    const rawProvider = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(providerId)
     const providerConfig = {
       pitch: draft.state.ttsPitch ?? 1.0,
       rate: draft.state.ttsRate ?? 1.0,
     }
 
     const audioData = await speechStore.speech(
-      rawProvider as unknown,
+      rawProvider,
       modelId,
       cleanGreeting.value,
       voiceId,

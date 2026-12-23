@@ -418,9 +418,9 @@ export const useSpeechStore = defineStore('speech', () => {
     let transformedInput = input
 
     if (profile) {
-      const rawProvider = await providersStore.getProviderInstance(profile.baseProvider)
+      const rawProvider = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(profile.baseProvider)
       if (rawProvider) {
-        targetProvider = rawProvider as unknown
+        targetProvider = rawProvider
         targetModel = profile.baseModel || (providersStore.getProviderConfig(profile.baseProvider)?.model as string) || ''
         targetVoice = profile.baseVoice
         targetConfig = profile.effects
@@ -441,9 +441,9 @@ export const useSpeechStore = defineStore('speech', () => {
           || providerProvides(activeProviderId, PROVIDER_SERVICES.silentSpeech)) {
           throw new ProviderNotConfiguredError('speech')
         }
-        const rawFallback = await providersStore.getProviderInstance(activeProviderId)
+        const rawFallback = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(activeProviderId)
         if (rawFallback) {
-          targetProvider = rawFallback as unknown
+          targetProvider = rawFallback
           targetModel = activeSpeechModel.value || (providersStore.getProviderConfig(activeProviderId)?.model as string) || ''
         }
       }

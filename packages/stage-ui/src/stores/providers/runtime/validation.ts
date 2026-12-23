@@ -97,7 +97,7 @@ export function createProviderValidation(deps: ProviderValidationDeps) {
       // Suppress logging and toasts for unconfigured providers unless forced
       const isUnconfigured = !validationResult.valid && !isConfigured
 
-      if ((window as unknown).electron?.ipcRenderer) {
+      if (window.electron?.ipcRenderer) {
         // Only send results to the main process if it's NOT unconfigured.
         // Even if forced (periodic check), we don't want terminal spam for things that aren't set up.
         if (!isUnconfigured) {
@@ -110,7 +110,7 @@ export function createProviderValidation(deps: ProviderValidationDeps) {
                 }))
               : undefined
 
-            ;(window as unknown).electron?.ipcRenderer?.send('provider-validation-result', {
+            window.electron?.ipcRenderer?.send('provider-validation-result', {
               providerId,
               valid: validationResult.valid,
               reason: validationResult.reason,

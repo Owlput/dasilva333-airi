@@ -2,6 +2,22 @@ import type { Tool } from '@xsai/shared-chat'
 
 import { useStickersStore } from '@proj-airi/stage-ui/stores/stickers'
 
+interface StickerToolArgs {
+  stickerId: string
+  x?: number
+  y?: number
+  duration?: number
+}
+
+function isStickerToolArgs(value: unknown): value is StickerToolArgs {
+  if (!value || typeof value !== 'object' || !('stickerId' in value))
+    return false
+  return typeof value.stickerId === 'string'
+    && (!('x' in value) || value.x === undefined || typeof value.x === 'number')
+    && (!('y' in value) || value.y === undefined || typeof value.y === 'number')
+    && (!('duration' in value) || value.duration === undefined || typeof value.duration === 'number')
+}
+
 /**
  * Tools for interacting with the sticker system.
  */
@@ -35,7 +51,11 @@ export function stickersTools(): Tool[] {
           required: ['stickerId'],
         },
       },
-      async execute({ stickerId, x, y, duration }: unknown) {
+      async execute(value: unknown) {
+        if (!isStickerToolArgs(value))
+          return 'Invalid sticker arguments. "stickerId" must be a string; "x", "y", and "duration" must be numbers when provided.'
+
+        const { stickerId, x, y, duration } = value
         const stickersStore = useStickersStore()
         const placement = stickersStore.spawnSticker(stickerId, { x, y, duration })
 
@@ -43,7 +63,7 @@ export function stickersTools(): Tool[] {
           const expirationInfo = duration
             ? ` for ${duration}s`
             : ''
-          return `Successfully spawned sticker "${stickerId}"${expirationInfo} at (${Math.round((placement as unknown).x)}%, ${Math.round((placement as unknown).y)}%).`
+          return `Successfully spawned sticker "${stickerId}"${expirationInfo} at (${Math.round(placement.x)}%, ${Math.round(placement.y)}%).`
         }
         else if (typeof placement === 'string') {
           // Store already provides a helpful message with available labels:

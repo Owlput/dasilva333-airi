@@ -80,7 +80,7 @@ async function measure(): Promise<void> {
     sizeBytes.value = sizes.reduce((sum, size) => sum + size, 0)
   }
   catch {
-    // A store that cannot answer is reported as unknown, not as empty.
+    // A store that cannot answer is reported as an unknown state, not as empty.
     sizeBytes.value = null
   }
 }

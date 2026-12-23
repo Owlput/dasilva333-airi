@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
 import { Capacitor } from '@capacitor/core'
+import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
@@ -184,7 +186,7 @@ async function startCoreAiDownload() {
   }
   catch (err: unknown) {
     coreAiState.value = 'error'
-    coreAiErrorMessage.value = err?.message || String(err)
+    coreAiErrorMessage.value = errorMessageFrom(err) ?? String(err)
     toast.error(`Model download failed: ${coreAiErrorMessage.value}`)
   }
 }
@@ -251,7 +253,8 @@ async function startEngineDownload() {
               ? (p.loaded / p.total) * 100
               : 0)
         downloadProgress.value = Math.min(100, Math.max(0, percent))
-        downloadStatusText.value = (p as unknown)?.status || (p as unknown)?.file || 'Downloading weight shards…'
+        const legacyStatus = 'status' in p && typeof p.status === 'string' ? p.status : ''
+        downloadStatusText.value = legacyStatus || p.file || 'Downloading weight shards…'
       },
     })
     if (!controller.signal.aborted) {
@@ -341,9 +344,11 @@ function onSelectProvider(provider: ProviderMetadata) {
   probeErrorMessage.value = ''
   probeResponseMessage.value = ''
 
-  apiKeyInput.value = (providersStore.providers[provider.id]?.apiKey as string) || ''
+  const storedConfig = providersStore.providers[provider.id]
+  apiKeyInput.value = typeof storedConfig?.apiKey === 'string' ? storedConfig.apiKey : ''
   const defaultOpts = provider.defaultOptions?.() || {}
-  baseUrlInput.value = (providersStore.providers[provider.id]?.baseUrl as string) || (defaultOpts as unknown).baseUrl || ''
+  const storedBaseUrl = typeof storedConfig?.baseUrl === 'string' ? storedConfig.baseUrl : ''
+  baseUrlInput.value = storedBaseUrl || (typeof defaultOpts.baseUrl === 'string' ? defaultOpts.baseUrl : '')
   recordDraft()
 
   // A provider the app loads itself starts its download; a bridged one asks the platform.
@@ -412,7 +417,7 @@ async function saveAndConnectInline() {
   }
   catch (err: unknown) {
     console.error('[Step 2 Save Credentials Error]:', err)
-    toast.error(err?.message || 'Failed to connect provider')
+    toast.error(errorMessageFrom(err) ?? 'Failed to connect provider')
   }
   finally {
     isSavingConfig.value = false
@@ -447,8 +452,8 @@ async function testBrainConnection() {
   probeResponseMessage.value = ''
 
   try {
-    const providerInstance = await providersStore.getProviderInstance(selectedProviderId.value)
-    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(selectedProviderId.value)
+    if (!providerInstance || typeof providerInstance.chat !== 'function') {
       throw new Error(`Provider "${selectedProviderId.value}" does not expose chat completions.`)
     }
 
@@ -457,7 +462,7 @@ async function testBrainConnection() {
 
     const { generateText } = await import('@xsai/generate-text')
     const result = await generateText({
-      ...(providerInstance as unknown).chat(selectedModelId.value.trim()),
+      ...providerInstance.chat(selectedModelId.value.trim()),
       messages: [
         { role: 'user', content: 'Say "Ready to assist!" in under 5 words.' },
       ],
@@ -476,7 +481,7 @@ async function testBrainConnection() {
   catch (err: unknown) {
     console.error('[Step 2 Consciousness] Probe failed:', err)
     probeState.value = 'error'
-    probeErrorMessage.value = err?.message || 'Connection test failed. Check API key, model ID, and network.'
+    probeErrorMessage.value = errorMessageFrom(err) ?? 'Connection test failed. Check API key, model ID, and network.'
     toast.error(probeErrorMessage.value)
   }
 }

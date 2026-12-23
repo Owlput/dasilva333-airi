@@ -66,8 +66,8 @@ function selectCharacterWizard(wizard: (typeof characterWizards)[number]) {
   if (wizard.action === 'companion') {
     onboardingStore.resetSetupState()
     onboardingStore.forceShowSetup()
-    if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
-      void (window as unknown).electron.ipcRenderer.invoke('eventa:invoke:electron:windows:onboarding:open').catch(() => {})
+    if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+      void window.electron.ipcRenderer.invoke('eventa:invoke:electron:windows:onboarding:open').catch(() => {})
     }
     return
   }

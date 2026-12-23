@@ -13,7 +13,7 @@
  * contract's `EFFECT` cue is not declared by any driver and neither AIRI nor the SDK may gain the interface.
  * The aura engine is the driver's to port (tracked in rosetta); until then this route benches cues, not VFX.
  */
-import type { ContractFailure, HostServices, ModelDriverAdapter, ModelImportCommitEntry, ModelSummary } from '@proj-airi/stage-renderer-sdk'
+import type { ContractFailure, Cue, HostServices, ModelDriverAdapter, ModelImportCommitEntry, ModelSummary } from '@proj-airi/stage-renderer-sdk'
 
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
@@ -103,7 +103,7 @@ const motionKey = ref('idle')
 const gazeX = ref(160)
 const gazeY = ref(140)
 const captionText = ref('stage-vfx bench caption')
-const resetScope = ref<`${ResetScope}`>(ResetScope.ALL)
+const resetScope = ref<ResetScope>(ResetScope.ALL)
 
 const QUICK_ACTS = [
   'angry',
@@ -116,7 +116,7 @@ const QUICK_ACTS = [
 
 // Every `ResetScope`, for the reset dropdown — a scope the driver cannot honor shows up as a logged refusal,
 // which is exactly what the harness is for.
-const RESET_SCOPES: `${ResetScope}`[] = Object.values(ResetScope)
+const RESET_SCOPES: ResetScope[] = Object.values(ResetScope)
 
 function target() {
   return {
@@ -130,12 +130,12 @@ function target() {
  * One send, both answers: acceptance (the broker's yes/no) and settlement (what the driver did). A settled
  * `NO_TARGET` is a successful settle with nothing addressed — worth logging distinctly from a failure.
  */
-async function sendCue(label: string, cue: Record<string, unknown>) {
+async function sendCue(label: string, cue: Cue) {
   const current = adapter.value
   if (!current)
     return
   const sent = await current.cues.send({
-    cues: [cue as unknown],
+    cues: [cue],
     source: CueSource.USER,
     override: true,
     target: target(),

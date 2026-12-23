@@ -48,9 +48,9 @@ if (versionBadge && version) {
 }
 
 // IPC & Eventa context
-const ipcRenderer = (window as { electron?: { ipcRenderer?: unknown } })?.electron?.ipcRenderer
+const ipcRenderer = window.electron?.ipcRenderer
 const eventaAdapter = ipcRenderer
-  ? createContext(ipcRenderer as unknown)
+  ? createContext(ipcRenderer)
   : undefined
 const context = eventaAdapter?.context
 

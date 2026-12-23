@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
+
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { FieldInput } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
@@ -7,7 +9,7 @@ import { computed } from 'vue'
 const airiCardStore = useAiriCardStore()
 const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 
-function updateDreamState(patch: Record<string, unknown>) {
+function updateDreamState(patch: Partial<NonNullable<AiriExtension['dreamState']>>) {
   const cardId = activeCardId.value
   const card = activeCard.value
   if (!cardId || !card)
@@ -24,7 +26,7 @@ function updateDreamState(patch: Record<string, unknown>) {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 const dreamStateEnabled = computed({

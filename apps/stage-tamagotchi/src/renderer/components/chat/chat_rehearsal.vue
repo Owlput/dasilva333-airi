@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { ChatHistoryItem, ChatStreamEventContext } from '@proj-airi/stage-ui/types'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import RendererStage from '@proj-airi/stage-ui/components/scenes/RendererStage.vue'
 
 import { errorMessageFrom } from '@moeru/std'
@@ -146,7 +149,7 @@ const onSetModels = computed(() => {
   if (list.length === 0) {
     const fallbackId = modules.displayModelId
     if (fallbackId) {
-      const displayName = (activeCard.value as unknown).nickname || activeCard.value.name || 'Primary Actor'
+      const displayName = activeCard.value.nickname || activeCard.value.name || 'Primary Actor'
       let avatarUrl = getModelPreviewUrl(fallbackId)
       if (!avatarUrl) {
         const rawPrompt = activeCard.value.systemPrompt || ''
@@ -204,11 +207,11 @@ const activeModelId = computed<string | null>(() => {
 // Experimental System1 auto-cues: tied directly to the character card's autoCuesEnabled state.
 // Armed only when enabled on the active character AND a System1 provider is configured globally.
 const autoCuesEnabled = computed({
-  get: () => Boolean((activeCard.value as unknown)?.extensions?.airi?.acting?.autoCuesEnabled),
+  get: () => Boolean(activeCard.value?.extensions?.airi?.acting?.autoCuesEnabled),
   set: async (val: boolean) => {
     if (!activeCard.value || !activeCardId.value)
       return
-    const currentCard = activeCard.value as unknown
+    const currentCard = activeCard.value
     const extensions = JSON.parse(JSON.stringify(currentCard.extensions || {}))
     if (!extensions.airi)
       extensions.airi = {}
@@ -346,8 +349,8 @@ catch (err) {
 
 async function resolveRehearsalEmotionOptions(modelId: string | null): Promise<{ options: string[], fallback: boolean }> {
   // Source 1: the card's compiled whitelist (Verify keepers + Remap slots union).
-  const whitelist = (activeCard.value as unknown)?.extensions?.airi?.acting?.cueAllowlist
-    || (activeCard.value as unknown)?.extensions?.airi?.acting?.compiledWhitelist
+  const whitelist = activeCard.value?.extensions?.airi?.acting?.cueAllowlist
+    || activeCard.value?.extensions?.airi?.acting?.compiledWhitelist
   const whitelisted = Object.keys(whitelist?.emotions || {})
   // DIAG: snapshot for DevTools inspection (window.__jevDebug.snapshot()).
   stashJevSnapshot({ whitelist, whitelisted, modelId })
@@ -407,8 +410,8 @@ async function resolveRehearsalEmotionOptions(modelId: string | null): Promise<{
 // window console to inspect the exact whitelist/criteria state per run.
 function stashJevSnapshot(extra: Record<string, unknown>) {
   try {
-    const card = activeCard.value as unknown
-    ;(window as unknown).__jevDebug = {
+    const card = activeCard.value
+    window.__jevDebug = {
       snapshot: () => JSON.parse(JSON.stringify({
         cardName: card?.name,
         cardId: activeCardId.value,
@@ -450,8 +453,8 @@ async function getRigExpressions(modelId: string | null): Promise<string[]> {
 // The legacy `window.expressionManager` live-map shortcut is gone with v24: the rig truth here is the
 // model's file capabilities, which `getRigExpressions` caches per model.
 async function resolveActToken(token: string, modelId: string | null): Promise<string | null> {
-  const allowlist = (activeCard.value as unknown)?.extensions?.airi?.acting?.cueAllowlist
-    || (activeCard.value as unknown)?.extensions?.airi?.acting?.compiledWhitelist
+  const allowlist = activeCard.value?.extensions?.airi?.acting?.cueAllowlist
+    || activeCard.value?.extensions?.airi?.acting?.compiledWhitelist
   const model = modelId
     ? await displayModelsStore.getDisplayModel(modelId)
     : null
@@ -531,7 +534,7 @@ async function dispatchSoloStride(sentence: string) {
     })
     const latencyMs = Math.round(performance.now() - t0)
     systemOneRequestCount.value += 1
-    const ans = (res.answers as unknown)?.emotion || {}
+    const ans = res.answers?.emotion || {}
     const emotion: string = ans.choice || 'none'
     const confidence: number = typeof ans.confidence === 'number'
       ? ans.confidence
@@ -623,7 +626,7 @@ async function runSystemOneSimulation(text: string) {
         })
         return
       }
-      const ansEmotion = (res.answers as unknown)?.[`s${i}_emotion`] || {}
+      const ansEmotion = res.answers?.[`s${i}_emotion`] || {}
       const emotion: string = ansEmotion.choice || 'none'
       const confidence: number = typeof ansEmotion.confidence === 'number'
         ? ansEmotion.confidence
@@ -756,7 +759,10 @@ async function playRehearsal() {
     console.info('[Rehearsal Playback] Streaming via Speech Runtime Intent:', text)
 
     const actorId = selectedModel.value?.key
-    const dummyContext = {
+    const dummyContext: ChatStreamEventContext & { characterId?: string, actorId?: string } = {
+      message: { role: 'user', content: '' } satisfies ChatHistoryItem,
+      contexts: {},
+      composedMessage: [],
       assistantMessageId: `rehearsal-${Date.now()}`,
       assistantMessageCreatedAt: Date.now(),
       characterId: activeCardId.value,
@@ -772,14 +778,14 @@ async function playRehearsal() {
     console.info('[Rehearsal System1] Act pressed', { mode: rehearsalSimMode.value })
 
     // Start of response
-    await orchestrator.emitBeforeSendHooks('', dummyContext as unknown)
+    await orchestrator.emitBeforeSendHooks('', dummyContext)
 
     // Prepend ACTOR tag if a specific actress/concept is selected on set
     if (selectedModel.value && !selectedModel.value.isFallback && actorId) {
       const actorToken = `<|ACTOR:${actorId}|>`
       console.info('[Rehearsal Playback] Emitting Selected Actor Tag:', actorToken)
       intent.writeSpecial(actorToken)
-      await orchestrator.emitTokenSpecialHooks(actorToken, dummyContext as unknown)
+      await orchestrator.emitTokenSpecialHooks(actorToken, dummyContext)
     }
 
     // Parse text and ACT/DELAY/ACTOR markers through canonical LLM marker parser
@@ -788,7 +794,7 @@ async function playRehearsal() {
         if (literal) {
           console.info('[Rehearsal Playback] Emitting Literal Text:', literal)
           intent?.writeLiteral(literal)
-          await orchestrator.emitTokenLiteralHooks(literal, dummyContext as unknown)
+          await orchestrator.emitTokenLiteralHooks(literal, dummyContext)
           if (dressModeArmed) {
             const complete = sentenceBuffer.feed(literal)
             for (const sentence of complete) {
@@ -801,7 +807,7 @@ async function playRehearsal() {
         if (special) {
           console.info('[Rehearsal Playback] Emitting Special Tag:', special)
           intent?.writeSpecial(special)
-          await orchestrator.emitTokenSpecialHooks(special, dummyContext as unknown)
+          await orchestrator.emitTokenSpecialHooks(special, dummyContext)
         }
       },
     })
@@ -823,10 +829,10 @@ async function playRehearsal() {
     intent.end()
 
     // End of stream
-    await orchestrator.emitStreamEndHooks(dummyContext as unknown)
+    await orchestrator.emitStreamEndHooks(dummyContext)
 
     const content = text.replace(/<\|ACT:[^|]+\|>/g, '').trim()
-    await orchestrator.emitAssistantResponseEndHooks(content, dummyContext as unknown)
+    await orchestrator.emitAssistantResponseEndHooks(content, dummyContext)
 
     toast.success('Rehearsal playback dispatched to Stage!')
 
@@ -859,7 +865,7 @@ async function suggestDialogue() {
   aiSuggestions.value = []
 
   try {
-    const providerInstance = await providersStore.getProviderInstance(activeProvider.value)
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(activeProvider.value)
     if (!providerInstance) {
       throw new Error('Failed to get active LLM provider instance.')
     }
@@ -894,9 +900,9 @@ Preset 2: Title: 'Fire Ignition', Dialogue: '<|ACT:vfx="fire"|> Stand back! <|AC
       ),
     })
 
-    const result = await llmStore.generateObject<unknown>(
+    const result = await llmStore.generateObject<v.InferOutput<typeof schema>>(
       activeModel.value,
-      providerInstance as unknown,
+      providerInstance,
       {
         messages: [
           { role: 'system', content: systemPrompt },

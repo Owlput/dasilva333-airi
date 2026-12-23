@@ -107,7 +107,7 @@ export function setupChatWindowReusableFunc(params: {
       console.info('[Main Process] [Chat Window] Event: "show" triggered.')
       isChatVisible = true
       const allWins = BrowserWindow.getAllWindows()
-      const mainWin = allWins.find(w => (w as unknown).__is_main_window === true)
+      const mainWin = allWins.find(w => w.__is_main_window === true)
       console.info(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         try {
@@ -123,7 +123,7 @@ export function setupChatWindowReusableFunc(params: {
       console.info('[Main Process] [Chat Window] Event: "hide" triggered.')
       isChatVisible = false
       const allWins = BrowserWindow.getAllWindows()
-      const mainWin = allWins.find(w => (w as unknown).__is_main_window === true)
+      const mainWin = allWins.find(w => w.__is_main_window === true)
       console.info(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         try {
@@ -139,7 +139,7 @@ export function setupChatWindowReusableFunc(params: {
       console.info('[Main Process] [Chat Window] Event: "closed" triggered.')
       isChatVisible = false
       const allWins = BrowserWindow.getAllWindows()
-      const mainWin = allWins.find(w => (w as unknown).__is_main_window === true)
+      const mainWin = allWins.find(w => w.__is_main_window === true)
       console.info(`[Main Process] [Chat Window] Searching for main window. Total windows: ${allWins.length}, Main window found: ${!!mainWin}`)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         try {

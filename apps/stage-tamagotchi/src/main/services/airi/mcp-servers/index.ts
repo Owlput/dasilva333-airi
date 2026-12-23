@@ -182,7 +182,7 @@ export function createMcpStdioManager(): McpStdioManager {
 
   const readConfigFile = async (path: string): Promise<ElectronMcpStdioConfigFile> => {
     const raw = await readFile(path, 'utf-8')
-    const parsed = JSON.parse(raw) as unknown
+    const parsed: unknown = JSON.parse(raw)
     const validated = mcpConfigSchema.safeParse(parsed)
     if (!validated.success) {
       throw new Error(validated.error.issues.map(issue => issue.message).join('; '))

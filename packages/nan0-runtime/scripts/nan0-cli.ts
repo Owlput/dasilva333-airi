@@ -12,6 +12,7 @@
  *   pnpm harness:nan0 --repl
  */
 
+import type { Nan0SystemOneTurnState } from '../src/shadow/Nan0ShadowTypes'
 import type {
   Nan0KernelState,
   Nan0Observation,
@@ -93,6 +94,33 @@ const c = {
 }
 
 // --- Provider Clients ---
+interface OpenCodeChatCompletionResponse {
+  choices?: Array<{
+    message?: { content?: string }
+    finish_reason?: string
+  }>
+}
+
+interface TypeSafeSystemOneResponse {
+  answers?: Record<string, {
+    choice?: string
+    confidence?: number
+    probabilities?: Record<string, number>
+  }>
+}
+
+interface PromptStringState {
+  toPromptString: () => string
+}
+
+function isPromptStringState(state: object): state is PromptStringState {
+  return 'toPromptString' in state && typeof state.toPromptString === 'function'
+}
+
+function isSystemOneTurnState(state: object): state is Nan0SystemOneTurnState {
+  return 'target_turn' in state
+}
+
 function createOpenCodeReasoningClient(options: {
   apiKey: string
   baseUrl: string
@@ -129,7 +157,7 @@ function createOpenCodeReasoningClient(options: {
         throw new Error(`OpenCode API error (${res.status}): ${errorText}`)
       }
 
-      const data = await res.json() as unknown
+      const data: OpenCodeChatCompletionResponse = await res.json()
       const choice = data.choices?.[0]
       const text = choice?.message?.content || ''
       if (process.env.DEBUG_THOUGHT) {
@@ -156,11 +184,11 @@ function createTypeSafeSystemOneProvider(options: {
     if (typeof state === 'string') {
       statePayload = state
     }
-    else if (state && typeof state === 'object' && typeof (state as unknown).toPromptString === 'function') {
-      statePayload = (state as unknown).toPromptString()
+    else if (state && typeof state === 'object' && isPromptStringState(state)) {
+      statePayload = state.toPromptString()
     }
-    else if (state && typeof state === 'object' && 'target_turn' in state) {
-      statePayload = formatSystemOnePromptState(state as unknown)
+    else if (state && typeof state === 'object' && isSystemOneTurnState(state)) {
+      statePayload = formatSystemOnePromptState(state)
     }
     else {
       statePayload = JSON.stringify(state)
@@ -185,16 +213,15 @@ function createTypeSafeSystemOneProvider(options: {
       throw new Error(`[TypeSafe AI] API error ${res.status}: ${errText}`)
     }
 
-    const data = await res.json() as unknown
+    const data: TypeSafeSystemOneResponse = await res.json()
     const latencyMs = Math.round(performance.now() - t0)
 
     const normalizedAnswers: Record<string, { choice: string, confidence?: number, probabilities?: Record<string, number> }> = {}
     for (const [k, ans] of Object.entries(data.answers || {})) {
-      const answerObj = ans as unknown
       normalizedAnswers[k] = {
-        choice: answerObj.choice || '',
-        confidence: answerObj.confidence,
-        probabilities: answerObj.probabilities,
+        choice: ans.choice || '',
+        confidence: ans.confidence,
+        probabilities: ans.probabilities,
       }
     }
 

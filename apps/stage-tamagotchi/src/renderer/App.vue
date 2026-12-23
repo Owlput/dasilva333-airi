@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 
-import type { StartupMilestoneId, StartupMilestoneStatus } from '../shared/eventa'
+import type { ElectronServerChannelConfig, StartupMilestoneId, StartupMilestoneStatus } from '../shared/eventa'
 import type { ModelDriverAdapter } from './libs/model-drivers'
 
 import { errorMessageFrom } from '@moeru/std'
@@ -323,12 +323,12 @@ async function reportStartupMilestone(id: StartupMilestoneId, status: StartupMil
   }
 }
 
-async function runCoreServicesStep() {
+async function runCoreServicesStep(): Promise<Partial<ElectronServerChannelConfig>> {
   await reportStartupMilestone('core-services', 'loading')
   try {
     const serverChannelConfig = await getServerChannelConfig().catch((err: unknown) => {
       console.error('[PipelineTTS:App] FAILED server channel config:', err)
-      return {} as unknown
+      return {}
     })
     serverChannelSettingsStore.websocketTlsConfig = serverChannelConfig.websocketTlsConfig
     serverChannelSettingsStore.authToken = serverChannelConfig.authToken
@@ -344,7 +344,7 @@ async function runCoreServicesStep() {
   }
   catch (err) {
     await reportStartupMilestone('core-services', 'failed', errorMessageFrom(err) ?? (String(err)))
-    return {} as unknown
+    return {}
   }
 }
 
@@ -597,9 +597,9 @@ async function bootWindow(startupAt: number): Promise<void> {
     void backupStore.triggerBackup()
   }
 
-  if (typeof window !== 'undefined' && (window as unknown).electron) {
-    if (typeof (window as unknown).electron.ipcRenderer.removeAllListeners === 'function') {
-      ;(window as unknown).electron.ipcRenderer.removeAllListeners('dating-sim-toggle')
+  if (typeof window !== 'undefined' && window.electron) {
+    if (typeof window.electron.ipcRenderer.removeAllListeners === 'function') {
+      window.electron.ipcRenderer.removeAllListeners('dating-sim-toggle')
     }
   }
 }

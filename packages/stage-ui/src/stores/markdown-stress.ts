@@ -336,9 +336,9 @@ export const useMarkdownStressStore = defineStore('markdownStress', () => {
           apiKey: '',
           headers: {},
           model,
-        } as unknown
+        }
       },
-    } as ChatProvider
+    }
 
     const originalStream = llm.stream
     llm.stream = async (_model, _provider, _messages, options) => {

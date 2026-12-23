@@ -4,6 +4,7 @@ import type { PrewarmProgressEvent } from '@proj-airi/stage-ui/libs/pacing'
 import type { SpeechCapabilitiesInfo } from '@proj-airi/stage-ui/stores/providers'
 import type { CharacterCueAllowlist } from '@proj-airi/stage-ui/types/card.schema'
 import type { PacingProfileId, ThinkingCategory, ThinkingFillerPhrase } from '@proj-airi/stage-ui/types/pacing'
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
 import { isModelCached } from '@proj-airi/inference-sdk/cache-utils'
 import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider } from '@proj-airi/inference-sdk/provider-contract'
@@ -507,10 +508,10 @@ async function handlePrewarm() {
       phrases: pacingFillers.value,
       voice: voiceConfig,
       synthesize: async (text: string) => {
-        const providerInstance = await providersStore.getProviderInstance(voiceConfig.provider)
+        const providerInstance = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(voiceConfig.provider)
         if (!providerInstance)
           throw new Error(`Speech provider "${voiceConfig.provider}" unavailable`)
-        return speechStore.speech(providerInstance as unknown, voiceConfig.model, text, voiceConfig.voiceId)
+        return speechStore.speech(providerInstance, voiceConfig.model, text, voiceConfig.voiceId)
       },
       onProgress: (evt) => {
         prewarmProgress.value = evt
@@ -626,10 +627,10 @@ async function togglePlayFiller(phrase: ThinkingFillerPhrase) {
   }
   else {
     try {
-      const providerInstance = await providersStore.getProviderInstance(voiceConfig.provider)
+      const providerInstance = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(voiceConfig.provider)
       if (!providerInstance)
         return
-      const buf = await speechStore.speech(providerInstance as unknown, voiceConfig.model, phrase.text, voiceConfig.voiceId)
+      const buf = await speechStore.speech(providerInstance, voiceConfig.model, phrase.text, voiceConfig.voiceId)
       audioBlob = new Blob([buf], { type: 'audio/wav' })
     }
     catch (err) {

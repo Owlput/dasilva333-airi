@@ -61,7 +61,7 @@ export interface ActorStageWindowManager {
   show: () => void
   hide: () => void
   showInactive: () => void
-  setAlwaysOnTop: (flag: boolean, level?: string, relativeLevel?: number) => void
+  setAlwaysOnTop: (flag: boolean, level?: Parameters<BrowserWindow['setAlwaysOnTop']>[1], relativeLevel?: number) => void
   setBounds: (bounds: Rectangle) => void
   getBounds: () => Rectangle | undefined
   on: (event: 'move' | 'resize', listener: () => void) => () => void
@@ -96,7 +96,7 @@ function ensureStageBoundsHandler() {
 }
 
 function notifyMainWindow(visible: boolean) {
-  const mainWin = ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
+  const mainWin = ElectronBrowserWindow.getAllWindows().find(w => w.__is_main_window === true)
   if (mainWin && !mainWin.isDestroyed()) {
     mainWin.webContents.send('stage-window-state', visible)
   }
@@ -135,7 +135,7 @@ export function setupActorStageWindowManager(params: {
     if (window.isDestroyed())
       return
 
-    if ((window as unknown).__is_programmatic_resize)
+    if (window.__is_programmatic_resize)
       return
 
     const config = getConfig()
@@ -167,7 +167,7 @@ export function setupActorStageWindowManager(params: {
     }
 
     // If dating sim is active, also save to 'actor-dating-sim'
-    if ((window as unknown).__is_dating_sim_active) {
+    if (window.__is_dating_sim_active) {
       const dsConfigIndex = config.windows.findIndex((w: unknown) => w.title === 'AIRI' && w.tag === 'actor-dating-sim')
       if (dsConfigIndex === -1) {
         config.windows.push({
@@ -242,7 +242,7 @@ export function setupActorStageWindowManager(params: {
     window.setMovable(true)
     window.setResizable(true)
 
-    ;(window as unknown).on('maximize', (e: unknown) => {
+    window.on('maximize', (e: Electron.Event) => {
       e.preventDefault()
       window.unmaximize()
     })
@@ -418,7 +418,7 @@ export function setupActorStageWindowManager(params: {
     setAlwaysOnTop: (flag, level = 'screen-saver', relativeLevel = 1) => {
       if (currentWindow && !currentWindow.isDestroyed()) {
         if (flag) {
-          currentWindow.setAlwaysOnTop(true, level as unknown, relativeLevel)
+          currentWindow.setAlwaysOnTop(true, level, relativeLevel)
         }
         else {
           currentWindow.setAlwaysOnTop(false)
@@ -435,16 +435,28 @@ export function setupActorStageWindowManager(params: {
       return undefined
     },
     on: (event, listener) => {
-      if (currentWindow && !currentWindow.isDestroyed())
-        currentWindow.on(event as unknown, listener as unknown)
+      if (currentWindow && !currentWindow.isDestroyed()) {
+        if (event === 'move')
+          currentWindow.on('move', listener)
+        else
+          currentWindow.on('resize', listener)
+      }
       return () => {
-        if (currentWindow && !currentWindow.isDestroyed())
-          currentWindow.removeListener(event as unknown, listener as unknown)
+        if (currentWindow && !currentWindow.isDestroyed()) {
+          if (event === 'move')
+            currentWindow.removeListener('move', listener)
+          else
+            currentWindow.removeListener('resize', listener)
+        }
       }
     },
     removeListener: (event, listener) => {
-      if (currentWindow && !currentWindow.isDestroyed())
-        currentWindow.removeListener(event as unknown, listener as unknown)
+      if (!currentWindow || currentWindow.isDestroyed())
+        return
+      if (event === 'move')
+        currentWindow.removeListener('move', listener)
+      else
+        currentWindow.removeListener('resize', listener)
     },
     onWindowCreated: (listener) => {
       createdListeners.add(listener)

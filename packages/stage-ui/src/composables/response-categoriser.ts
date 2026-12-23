@@ -255,9 +255,9 @@ export function categorizeResponse(
  * Counts words in a string according to Unicode segmentation when available.
  */
 export function countWords(text: string): number {
-  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
     try {
-      const segmenter = new (Intl as unknown).Segmenter(undefined, { granularity: 'word' })
+      const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
       let count = 0
       for (const seg of segmenter.segment(text)) {
         if (seg.isWordLike)

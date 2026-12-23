@@ -48,6 +48,20 @@ interface ShootoutCandidate {
   temperature?: number
 }
 
+interface ShootoutEntry {
+  slug: string
+  name: string
+  modelId: string
+  ok: boolean
+  error?: string
+  latencyMs?: number
+  inkCoverage?: number
+  uniqueColors?: number
+  structureScore?: number
+  blank?: boolean
+  previewRelPath?: string
+}
+
 const CANDIDATES: ShootoutCandidate[] = [
   {
     slug: '01-kimi-k3-max',
@@ -168,7 +182,7 @@ async function main() {
   await renderer.open(server.baseUrl)
   console.info('✓ CanvasRenderer tab ready\n')
 
-  const results: Array<Record<string, unknown>> = []
+  const results: ShootoutEntry[] = []
 
   try {
     for (let i = 0; i < CANDIDATES.length; i++) {
@@ -279,7 +293,7 @@ async function main() {
     md += `| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n`
 
     for (let i = 0; i < results.length; i++) {
-      const r = results[i] as unknown
+      const r = results[i]
       const timeSec = r.latencyMs
         ? `${(r.latencyMs / 1000).toFixed(1)}s`
         : 'N/A'

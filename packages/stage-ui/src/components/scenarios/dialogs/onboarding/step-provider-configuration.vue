@@ -62,7 +62,7 @@ function initializeForm() {
     return
 
   const defaultOptions = provider.defaultOptions?.() || {}
-  baseUrl.value = (defaultOptions as unknown)?.baseUrl || ''
+  baseUrl.value = typeof defaultOptions.baseUrl === 'string' ? defaultOptions.baseUrl : ''
   apiKey.value = ''
   accountId.value = ''
   accessKeyId.value = ''
@@ -140,6 +140,8 @@ async function validateConfiguration() {
 
     // Validate using provider's validator
     const metadata = providersStore.getProviderMetadata(props.selectedProvider.id)
+    if (!metadata)
+      throw new Error(`Provider metadata not found: ${props.selectedProvider.id}`)
     const validationResult = await metadata.validators.validateProviderConfig(config)
     validation.value = validationResult.valid ? 'succeed' : 'failed'
     if (validation.value === 'failed') {
@@ -192,7 +194,9 @@ function getApiKeyPlaceholder(providerId: string): string {
 
 function getBaseUrlPlaceholder(_providerId: string): string {
   const defaultOptions = props.selectedProvider?.defaultOptions?.() || {}
-  return (defaultOptions as unknown)?.baseUrl || 'https://api.example.com/v1/'
+  return typeof defaultOptions.baseUrl === 'string' && defaultOptions.baseUrl
+    ? defaultOptions.baseUrl
+    : 'https://api.example.com/v1/'
 }
 
 // Initialize on mount

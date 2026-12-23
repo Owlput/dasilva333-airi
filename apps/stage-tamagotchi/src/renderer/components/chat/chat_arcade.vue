@@ -124,16 +124,24 @@ const GAME_PRESETS: GamePreset[] = [
 // --- JS-DOS WebAssembly Engine State ---
 const dosContainerRef = ref<HTMLDivElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
-let dosPlayerInstance: unknown = null
-let currentCommandInterface: unknown = null
+type DosConstructor = NonNullable<Window['Dos']>
+type DosCommandInterface = NonNullable<Window['__AIRI_ARCADE_CI__']> & {
+  screenshot?: () => Promise<HTMLCanvasElement | ImageData | string>
+}
+type DosPlayerInstance = ReturnType<DosConstructor>
+
+let dosPlayerInstance: DosPlayerInstance | null = null
+let currentCommandInterface: DosCommandInterface | null = null
 let isJsDosLoaded = false
 
-async function ensureJsDosLoaded(): Promise<unknown> {
-  if (typeof (window as unknown).Dos === 'function') {
-    return (window as unknown).Dos
+async function ensureJsDosLoaded(): Promise<DosConstructor> {
+  if (typeof window.Dos === 'function') {
+    return window.Dos
   }
   if (isJsDosLoaded) {
-    return (window as unknown).Dos
+    if (typeof window.Dos === 'function')
+      return window.Dos
+    throw new Error('JS-DOS runtime did not expose a Dos constructor')
   }
 
   // Inject CSS
@@ -160,7 +168,9 @@ async function ensureJsDosLoaded(): Promise<unknown> {
     })
   }
 
-  return (window as unknown).Dos
+  if (typeof window.Dos !== 'function')
+    throw new Error('JS-DOS runtime did not expose a Dos constructor')
+  return window.Dos
 }
 
 // Download stream with percentage reporting
@@ -528,6 +538,9 @@ ${autoexecLines}
     || (document.querySelector('.dos-canvas-wrapper') as HTMLDivElement | null)
     || (document.querySelector('.cursor-crosshair') as HTMLDivElement | null)
 
+  if (!targetContainer)
+    throw new Error('Could not find a container for the DOS player.')
+
   console.info('[Arcade] Instantiating Dos player in container:', targetContainer)
 
   dosPlayerInstance = Dos(targetContainer, {
@@ -542,15 +555,14 @@ ${autoexecLines}
       local: true,
       urlToKey: async () => currentGameIdentifier.value,
     },
-    onEvent: (event: string, ci: unknown) => {
+    onEvent: (event, ci) => {
       console.info('[Arcade] Dos onEvent:', event)
       if (event === 'ci-ready') {
         currentCommandInterface = ci
         if (typeof window !== 'undefined') {
-          const win = window as unknown
-          win.__AIRI_ARCADE_CI__ = ci
-          win.__AIRI_ARCADE_CLICK__ = executeClick
-          win.__AIRI_ARCADE_DRAG__ = executeDrag
+          window.__AIRI_ARCADE_CI__ = ci
+          window.__AIRI_ARCADE_CLICK__ = executeClick
+          window.__AIRI_ARCADE_DRAG__ = executeDrag
         }
         isGameReady.value = true
         isDosEngineLoading.value = false
@@ -1112,6 +1124,23 @@ function handleDosContainerClick() {
 }
 
 // Savestates
+function savestateArrayBuffer(value: unknown): ArrayBuffer | undefined {
+  if (value instanceof ArrayBuffer)
+    return value
+  if (!value || typeof value !== 'object' || !('buffer' in value))
+    return undefined
+  return value.buffer instanceof ArrayBuffer ? value.buffer : undefined
+}
+
+function savestateBytes(value: unknown): Uint8Array | ArrayBuffer | undefined {
+  if (value instanceof Uint8Array)
+    return value
+  if (value instanceof ArrayBuffer)
+    return value
+  const buffer = savestateArrayBuffer(value)
+  return buffer ? new Uint8Array(buffer) : undefined
+}
+
 async function handleQuickSave() {
   if (activeEngine.value !== 'jsdos' || !currentCommandInterface) {
     triggerReactiveReaction('Savestates are currently supported for active DOS games!', 'thinking')
@@ -1173,30 +1202,24 @@ async function handleQuickLoad() {
 
     let rawBaseBuffer: ArrayBuffer
     if (baseBuffer instanceof Blob) {
-      rawBaseBuffer = await (baseBuffer as Blob).arrayBuffer()
-    }
-    else if ((baseBuffer as unknown) instanceof ArrayBuffer) {
-      rawBaseBuffer = baseBuffer as ArrayBuffer
-    }
-    else if ((baseBuffer as unknown).buffer instanceof ArrayBuffer) {
-      rawBaseBuffer = (baseBuffer as unknown).buffer
+      rawBaseBuffer = await baseBuffer.arrayBuffer()
     }
     else {
-      rawBaseBuffer = baseBuffer as unknown
+      const arrayBuffer = savestateArrayBuffer(baseBuffer)
+      if (!arrayBuffer)
+        throw new Error(`Base game bundle for ${currentGameTitle.value} is not a supported binary format`)
+      rawBaseBuffer = arrayBuffer
     }
 
     let stateBytes: Uint8Array | ArrayBuffer
     if (state instanceof Blob) {
-      stateBytes = await (state as Blob).arrayBuffer()
-    }
-    else if ((state as unknown) instanceof Uint8Array) {
-      stateBytes = state as Uint8Array
-    }
-    else if ((state as unknown).buffer instanceof ArrayBuffer) {
-      stateBytes = new Uint8Array((state as unknown).buffer)
+      stateBytes = await state.arrayBuffer()
     }
     else {
-      stateBytes = state as unknown
+      const bytes = savestateBytes(state)
+      if (!bytes)
+        throw new Error(`Saved snapshot for ${currentGameTitle.value} is not a supported binary format`)
+      stateBytes = bytes
     }
 
     // 2. Merge delta savegame files into base bundle
@@ -1320,7 +1343,9 @@ let audioCtx: AudioContext | null = null
 
 function getAudioContext(): AudioContext {
   if (!audioCtx) {
-    const AudioCtxClass = window.AudioContext || (window as unknown).webkitAudioContext
+    const AudioCtxClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtxClass)
+      throw new Error('Web Audio API is not available in this window')
     audioCtx = new AudioCtxClass()
   }
   if (audioCtx.state === 'suspended') {
@@ -1736,13 +1761,13 @@ async function captureCurrentGameFrame(options: { withGrid?: boolean } = {}): Pr
       if (currentCommandInterface && typeof currentCommandInterface.screenshot === 'function') {
         try {
           const shot = await currentCommandInterface.screenshot()
-          if (shot && typeof (shot as HTMLCanvasElement).getContext === 'function') {
-            const burned = burnCoordinateGridToCanvas(shot as HTMLCanvasElement, withGrid)
+          if (shot && typeof shot === 'object' && 'getContext' in shot && typeof shot.getContext === 'function') {
+            const burned = burnCoordinateGridToCanvas(shot, withGrid)
             if (burned)
               return burned
           }
-          else if (shot && typeof shot.width === 'number' && typeof shot.height === 'number' && shot.data) {
-            const burned = burnCoordinateGridToCanvas(shot as ImageData, withGrid)
+          else if (shot && typeof shot === 'object' && 'data' in shot && typeof shot.width === 'number' && typeof shot.height === 'number' && shot.data) {
+            const burned = burnCoordinateGridToCanvas(shot, withGrid)
             if (burned)
               return burned
           }
@@ -1947,7 +1972,7 @@ async function executeClick(normX: number, normY: number, button: 'left' | 'righ
 
   if (activeEngine.value === 'jsdos') {
     const ci = currentCommandInterface || (typeof window !== 'undefined'
-      ? (window as unknown).__AIRI_ARCADE_CI__
+      ? window.__AIRI_ARCADE_CI__
       : null)
     if (ci) {
       try {
@@ -1999,7 +2024,7 @@ async function executeDrag(fromNormX: number, fromNormY: number, toNormX: number
 
   if (activeEngine.value === 'jsdos') {
     const ci = currentCommandInterface || (typeof window !== 'undefined'
-      ? (window as unknown).__AIRI_ARCADE_CI__
+      ? window.__AIRI_ARCADE_CI__
       : null)
     if (ci) {
       try {

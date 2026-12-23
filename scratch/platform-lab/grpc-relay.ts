@@ -25,6 +25,14 @@ export type RelayHandler = (
   callback: grpc.sendUnaryData<RelayReply>,
 ) => void | Promise<void>
 
+interface RelayGrpcObject extends grpc.GrpcObject {
+  airi: {
+    platform: {
+      Relay: grpc.ServiceClientConstructor
+    }
+  }
+}
+
 const definition = protoLoader.loadSync(
   fileURLToPath(new URL('./relay.proto', import.meta.url)),
   {
@@ -35,7 +43,7 @@ const definition = protoLoader.loadSync(
   },
 )
 
-const loaded = grpcModule.loadPackageDefinition(definition) as unknown
+const loaded = grpcModule.loadPackageDefinition(definition) as RelayGrpcObject
 const RelayService = loaded.airi.platform.Relay
 
 export interface RelayServer {

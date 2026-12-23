@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import { BrainModelPicker } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { FieldCheckbox, FieldInput, FieldTextArea, Select } from '@proj-airi/ui'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { getNumberProperty, getRecordProperty, getStringProperty } from '../../../../shared/property-access'
 import { isThinkingPresetActive, THINKING_PRESETS, toggleThinkingPreset } from './generation-thinking-presets'
 
 const props = defineProps<{
@@ -79,8 +82,8 @@ async function runTestProbe() {
   const startTime = performance.now()
 
   try {
-    const providerInstance = await providersStore.getProviderInstance(effectiveProvider)
-    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(effectiveProvider)
+    if (!providerInstance || typeof providerInstance.chat !== 'function') {
       throw new Error(`Provider "${effectiveProvider}" does not expose chat completions.`)
     }
 
@@ -95,7 +98,7 @@ async function runTestProbe() {
     }
 
     const { generateText } = await import('@xsai/generate-text')
-    const chatConfig = (providerInstance as unknown).chat(effectiveModel)
+    const chatConfig = providerInstance.chat(effectiveModel)
 
     const messages = [
       ...(props.systemPrompt?.trim()
@@ -121,10 +124,11 @@ async function runTestProbe() {
     const elapsed = Math.round(performance.now() - startTime)
     probeDurationMs.value = elapsed
 
+    const lastMessage = result.messages?.[result.messages.length - 1]
     const rawReasoning = result.reasoningText
-      || (result as unknown).reasoning
-      || (result as unknown).reasoning_content
-      || (result.messages?.length && ((result.messages[result.messages.length - 1] as unknown)?.reasoning_content || (result.messages[result.messages.length - 1] as unknown)?.reasoning))
+      || getStringProperty(result, 'reasoning')
+      || getStringProperty(result, 'reasoning_content')
+      || (result.messages?.length && (getStringProperty(lastMessage, 'reasoning_content') || getStringProperty(lastMessage, 'reasoning')))
       || ''
 
     let speechText = result.text?.trim() || ''
@@ -139,9 +143,10 @@ async function runTestProbe() {
       ? String(rawReasoning).trim()
       : ''
 
-    const promptTokens = (result.usage as unknown)?.prompt_tokens || (result.usage as unknown)?.input_tokens
-    const completionTokens = (result.usage as unknown)?.completion_tokens || (result.usage as unknown)?.output_tokens
-    const reasoningTokens = (result.usage as unknown)?.completion_tokens_details?.reasoning_tokens || (result.usage as unknown)?.reasoning_tokens
+    const usage = result.usage
+    const promptTokens = getNumberProperty(usage, 'prompt_tokens') || getNumberProperty(usage, 'input_tokens')
+    const completionTokens = getNumberProperty(usage, 'completion_tokens') || getNumberProperty(usage, 'output_tokens')
+    const reasoningTokens = getNumberProperty(getRecordProperty(usage, 'completion_tokens_details'), 'reasoning_tokens') || getNumberProperty(usage, 'reasoning_tokens')
 
     if (promptTokens || completionTokens) {
       probeTokenUsage.value = {

@@ -81,7 +81,7 @@ const inferenceMetrics = ref<{
   currentTps: number
   elapsedMs: number
   tokensReceived: number
-  status: 'idle' | 'running' | 'finished' | 'cancelled' | 'error'
+  status: 'idle' | 'running' | 'finished' | 'cancelled' | 'error' | 'stop' | 'length'
 }>({
   ttftMs: null,
   currentTps: 0,
@@ -279,7 +279,7 @@ async function runOnDeviceInference() {
 
         if (event.isFinished) {
           isGenerating.value = false
-          inferenceMetrics.value.status = (event.finishReason as unknown) || 'finished'
+          inferenceMetrics.value.status = event.finishReason || 'finished'
           stopInferenceFn = null
         }
       },

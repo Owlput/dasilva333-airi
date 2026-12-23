@@ -20,7 +20,7 @@ const loading = ref(true)
 const diagnostics = ref('')
 
 const segments = computed(() => {
-  const path = (route.params as unknown).path as string[] | string
+  const path = 'path' in route.params ? route.params.path : undefined
   if (Array.isArray(path)) {
     return path.filter(Boolean)
   }

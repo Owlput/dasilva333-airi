@@ -77,7 +77,7 @@ const activeCharacterCard = computed(() => {
 
 const cognitionConfig = computed(() => {
   const card = activeCharacterCard.value
-  const airiExt = card?.extensions?.airi as unknown
+  const airiExt = card?.extensions?.airi
   return airiExt?.cognition || airiExt?.modules?.cognition || null
 })
 

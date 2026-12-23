@@ -204,7 +204,7 @@ onUnmounted(() => {
 
 // Nan0 Cognition Pipeline Seam
 const isNan0Active = computed(() => {
-  const airiExt = activeCard.value?.extensions?.airi as unknown
+  const airiExt = activeCard.value?.extensions?.airi
   const cognition = airiExt?.modules?.cognition ?? airiExt?.cognition
   const processor = cognition?.processor ?? cognition?.firstHopProcessor ?? airiExt?.firstHopProcessor
   const enabled = cognition?.enabled ?? (processor === 'local_nan0' || processor === 'nan0')
@@ -519,7 +519,7 @@ function handleToggleDreamState() {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 function handleToggleDreamIntrusion() {
@@ -537,7 +537,7 @@ function handleToggleDreamIntrusion() {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 function handleToggleJournalIntrusion() {
@@ -555,7 +555,7 @@ function handleToggleJournalIntrusion() {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 function handleToggleArtistryIntrusion() {
@@ -573,7 +573,7 @@ function handleToggleArtistryIntrusion() {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 function handleToggleImageDirector() {
@@ -591,7 +591,7 @@ function handleToggleImageDirector() {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 function handleSetSpawnMode(mode: 'bg' | 'widget' | 'inline') {
@@ -608,7 +608,7 @@ function handleSetSpawnMode(mode: 'bg' | 'widget' | 'inline') {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 function handleToggleHeartbeats() {
@@ -626,7 +626,7 @@ function handleToggleHeartbeats() {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 function handleToggleScreenWatching() {
@@ -661,7 +661,7 @@ function handleToggleScreenWatching() {
         },
       },
     },
-  } as unknown)
+  })
 }
 
 // --- Active Session Info ---
@@ -834,7 +834,7 @@ function saveCardGenerationSettings() {
       },
     },
     systemPrompt: updatedSystemPrompt,
-  } as unknown)
+  })
 }
 
 function updateTokenLimitsInPrompt(prompt: string = '', tokens: number, prose: string): string {
@@ -902,7 +902,7 @@ function handleResetToDefaults() {
       },
     },
     systemPrompt: cleanedPrompt,
-  } as unknown)
+  })
 }
 
 watch(isStatsPopoverOpen, (open: boolean) => {

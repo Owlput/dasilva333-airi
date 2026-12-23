@@ -21,6 +21,24 @@ import { useConsciousnessStore } from './modules/consciousness'
 import { useLiveSessionStore } from './modules/live-session'
 import { useProvidersStore } from './providers'
 
+function isTextContentPart(part: unknown): part is { type: 'text', text: string } {
+  return part !== null
+    && part !== undefined
+    && typeof part === 'object'
+    && 'type' in part
+    && part.type === 'text'
+    && 'text' in part
+    && typeof part.text === 'string'
+}
+
+function reasoningFromResponse(response: object): string {
+  if ('reasoning' in response && typeof response.reasoning === 'string')
+    return response.reasoning
+  if ('reasoning_content' in response && typeof response.reasoning_content === 'string')
+    return response.reasoning_content
+  return ''
+}
+
 interface ProvisioningProgress {
   phase: 'idle' | 'aggregating' | 'chunking' | 'synthesizing' | 'distill_pass_1' | 'distill_pass_2' | 'updating' | 'success' | 'error'
   currentChunk: number
@@ -616,7 +634,8 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
             // Extract ONLY text parts, ignoring images, tool calls, and binary blobs
             text = msg.content
               .filter(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && 'text' in part)
-              .map(part => (part as unknown).text)
+              .filter(isTextContentPart)
+              .map(part => part.text)
               .join('\n')
           }
 
@@ -726,7 +745,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
         },
       })
       useLiveSessionStore().recordInferenceUsage(response.usage)
-      const text = response.text || (response as unknown).reasoning || (response as unknown).reasoning_content || '{}'
+      const text = response.text || reasoningFromResponse(response) || '{}'
       console.info(`[memory-lifetime] [json_object] Response text length: ${text.length}`)
       const parsed = JSON.parse(text)
       return validateJsonSchema(parsed, schema) as T
@@ -747,7 +766,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
         },
       })
       useLiveSessionStore().recordInferenceUsage(response.usage)
-      const text = response.text || (response as unknown).reasoning || (response as unknown).reasoning_content || '{}'
+      const text = response.text || reasoningFromResponse(response) || '{}'
       console.info(`[memory-lifetime] [json_schema] Response text length: ${text.length}`)
       const parsed = JSON.parse(text)
       return validateJsonSchema(parsed, schema) as T
@@ -761,7 +780,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
     try {
       const response = await llmStore.generate(modelId, provider, messages, {})
       useLiveSessionStore().recordInferenceUsage(response.usage)
-      let text = response.text || (response as unknown).reasoning || (response as unknown).reasoning_content || '{}'
+      let text = response.text || reasoningFromResponse(response) || '{}'
 
       // Clean potential markdown fences
       if (text.startsWith('```')) {
@@ -883,7 +902,7 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
 
       // EXPOSE FOR DEBUGGING
       if (typeof window !== 'undefined') {
-        (window as unknown).__LIFETIME_DEBUG_CHUNKS = chunks
+        window.__LIFETIME_DEBUG_CHUNKS = chunks
         console.info('[memory-lifetime] Chunks prepared for inspection:', chunks)
       }
 
@@ -1175,7 +1194,8 @@ export const useMemoryLifetimeStore = defineStore('memory-lifetime', () => {
           else if (Array.isArray(msg.content)) {
             text = msg.content
               .filter(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && 'text' in part)
-              .map(part => (part as unknown).text)
+              .filter(isTextContentPart)
+              .map(part => part.text)
               .join('\n')
           }
 

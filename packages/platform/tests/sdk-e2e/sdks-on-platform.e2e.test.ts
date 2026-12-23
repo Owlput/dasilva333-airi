@@ -705,7 +705,8 @@ async function exchangeJson(grant: CommunicationGrant, payload: unknown): Promis
   const reply = await grant.exchange(encodeJson(payload))
   if (reply.outcome !== 'message')
     throw new Error(`Expected SDK reply bytes through the grant, got ${reply.outcome}: ${reply.reason}`)
-  return JSON.parse(decoder.decode(reply.message)) as unknown
+  const replyValue: unknown = JSON.parse(decoder.decode(reply.message))
+  return replyValue
 }
 
 type Placement = 'local' | 'remote'
@@ -895,7 +896,9 @@ async function verifyNativeReply(
       const record = reply as { count?: unknown, texts?: unknown }
       expect(typeof record.count).toBe('number')
       expect(Array.isArray(record.texts)).toBe(true)
-      expect((record.texts as unknown[]).includes(nonce)).toBe(true)
+      if (!Array.isArray(record.texts))
+        throw new Error('Expected the worker reply to include its texts.')
+      expect(record.texts.includes(nonce)).toBe(true)
       break
     }
     case INFERENCE_ID:
@@ -1219,11 +1222,11 @@ describe('local and remote SDK cooperation', () => {
     const nonce = `direct:${sdkIdentity}`
     const request = createNativeRequest(sdkIdentity, nonce)
 
-    const localReply = JSON.parse(decoder.decode(await leftPort.callLocal(sdkIdentity, request))) as unknown
+    const localReply: unknown = JSON.parse(decoder.decode(await leftPort.callLocal(sdkIdentity, request)))
     await verifyNativeReply(sdkIdentity, nonce, localReply, leftFixture)
 
     leftPort.setRoute(sdkIdentity, { target: sdkIdentity, placement: 'remote' })
-    const remoteReply = JSON.parse(decoder.decode(await leftPort.callLocal(sdkIdentity, request))) as unknown
+    const remoteReply: unknown = JSON.parse(decoder.decode(await leftPort.callLocal(sdkIdentity, request)))
     await verifyNativeReply(sdkIdentity, nonce, remoteReply, rightFixture)
 
     expect(comparableNativeReply(sdkIdentity, nonce, remoteReply))
@@ -1236,17 +1239,17 @@ describe('local and remote SDK cooperation', () => {
     leftPort.setRoute(PLUGIN_ID, { target: PLUGIN_ID, placement: 'remote' })
 
     const firstNonce = 'grant-reuse:first'
-    const firstReply = JSON.parse(decoder.decode(
+    const firstReply: unknown = JSON.parse(decoder.decode(
       await leftPort.callLocal(PLUGIN_ID, createNativeRequest(PLUGIN_ID, firstNonce)),
-    )) as unknown
+    ))
     await verifyNativeReply(PLUGIN_ID, firstNonce, firstReply, rightFixture)
 
     leftPort.clearRoutes()
     leftPort.setRoute(PLUGIN_ID, { target: PLUGIN_ID, placement: 'remote' })
     const secondNonce = 'grant-reuse:second'
-    const secondReply = JSON.parse(decoder.decode(
+    const secondReply: unknown = JSON.parse(decoder.decode(
       await leftPort.callLocal(PLUGIN_ID, createNativeRequest(PLUGIN_ID, secondNonce)),
-    )) as unknown
+    ))
     await verifyNativeReply(PLUGIN_ID, secondNonce, secondReply, rightFixture)
     expect(leftPort.grantStats).toEqual({
       requests: before.requests + 1,
@@ -1256,9 +1259,9 @@ describe('local and remote SDK cooperation', () => {
     await leftPort.clearGrants()
     const afterClear = { ...leftPort.grantStats }
     const thirdNonce = 'grant-reuse:third'
-    const thirdReply = JSON.parse(decoder.decode(
+    const thirdReply: unknown = JSON.parse(decoder.decode(
       await leftPort.callLocal(PLUGIN_ID, createNativeRequest(PLUGIN_ID, thirdNonce)),
-    )) as unknown
+    ))
     await verifyNativeReply(PLUGIN_ID, thirdNonce, thirdReply, rightFixture)
     expect(leftPort.grantStats.requests).toBe(afterClear.requests + 1)
   })
@@ -1283,7 +1286,7 @@ describe('local and remote SDK cooperation', () => {
         : rightPort
       entryPort.setRoute(source, { target, placement })
       const replyBytes = await entryPort.callLocal(source, createNativeRequest(target, nonce))
-      const reply = JSON.parse(decoder.decode(replyBytes)) as unknown
+      const reply: unknown = JSON.parse(decoder.decode(replyBytes))
       const targetFixture = (entrySide === 'left') === (placement === 'local')
         ? leftFixture
         : rightFixture
@@ -1333,7 +1336,7 @@ describe('local and remote SDK cooperation', () => {
         ? leftPort
         : rightPort
       const replyBytes = await entryPort.callLocal(COOPERATION_CHAIN[0], createNativeRequest(SERVER_ID, nonce))
-      const reply = JSON.parse(decoder.decode(replyBytes)) as unknown
+      const reply: unknown = JSON.parse(decoder.decode(replyBytes))
       const targetFixture = currentSide === 'left'
         ? leftFixture
         : rightFixture

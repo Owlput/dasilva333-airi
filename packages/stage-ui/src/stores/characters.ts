@@ -96,11 +96,13 @@ export const useCharacterStore = defineStore('characters', () => {
         if (!res.ok) {
           throw new Error('Failed to fetch characters')
         }
-        const data = (await res.json()) as unknown[]
+        const raw: unknown = await res.json()
+        if (!Array.isArray(raw))
+          throw new Error('Invalid characters response')
 
         characters.value.clear()
         const parsedData: Character[] = []
-        for (const char of data) {
+        for (const char of raw) {
           const parsed = parse(CharacterWithRelationsSchema, char)
           characters.value.set(parsed.id, parsed)
           parsedData.push(parsed)

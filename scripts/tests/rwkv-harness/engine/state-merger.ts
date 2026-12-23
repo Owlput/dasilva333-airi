@@ -1,3 +1,5 @@
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
+
 import fs from 'node:fs'
 import path from 'node:path'
 /**
@@ -93,7 +95,7 @@ export async function ensureModelCached(url: string): Promise<string> {
     throw new Error(`Failed to fetch tensor asset ${url} -> HTTP ${response.status}`)
 
   const tmpPath = `${cachedFilePath}.part`
-  await pipeline(Readable.fromWeb(response.body as unknown), fs.createWriteStream(tmpPath))
+  await pipeline(Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>), fs.createWriteStream(tmpPath))
   fs.renameSync(tmpPath, cachedFilePath)
   console.info(`[RWKV-Cache] Saved tensor binary to local disk cache: ${cachedFilePath} (${(fs.statSync(cachedFilePath).size / 1024 / 1024).toFixed(2)} MB)`)
   return cachedFilePath

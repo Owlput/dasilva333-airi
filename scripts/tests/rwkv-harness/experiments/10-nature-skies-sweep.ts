@@ -142,6 +142,21 @@ export const NATURE_SWEEP_SCENES = [
   },
 ]
 
+interface SweepEntry {
+  id: string
+  category: string
+  title: string
+  prompt: string
+  tokens: number
+  genMs: number
+  inkCoverage: number
+  uniqueColors: number
+  structureScore: number
+  ok: boolean
+  blank: boolean
+  previewRelPath: string
+}
+
 export const SCAFFOLD_HEADER = `function setup() {
   createCanvas(600, 600, WEBGL);
   brush.load();
@@ -192,7 +207,7 @@ async function main() {
     await renderer.open(bridge.baseUrl)
     console.info('✓ CanvasRenderer tab ready\n')
 
-    const sweepEntries: Array<Record<string, unknown>> = []
+    const sweepEntries: SweepEntry[] = []
 
     for (let i = 0; i < NATURE_SWEEP_SCENES.length; i++) {
       const sc = NATURE_SWEEP_SCENES[i]
@@ -292,7 +307,7 @@ async function main() {
     md += `| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n`
 
     for (let i = 0; i < sweepEntries.length; i++) {
-      const e = sweepEntries[i] as unknown
+      const e = sweepEntries[i]
       const ink = `${(e.inkCoverage * 100).toFixed(1)}%`
       const status = e.ok && !e.blank
         ? '✓ Rendered'

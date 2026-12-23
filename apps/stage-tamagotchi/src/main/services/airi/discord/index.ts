@@ -600,10 +600,10 @@ export function setupDiscordService() {
 
     try {
       const channel = await discordClient.channels.fetch(payload.channelId)
-      if (channel?.isTextBased() && 'send' in channel && typeof (channel as unknown).send === 'function') {
+      if (channel?.isTextBased() && 'send' in channel && typeof channel.send === 'function') {
         const chunks = chunkMessage(payload.content)
         for (const chunk of chunks) {
-          await (channel as unknown).send(chunk)
+          await channel.send(chunk)
         }
         pushLog('MESSAGE_SEND', `Sent ${chunks.length} chunk(s) to ${payload.channelId}`)
       }
@@ -621,8 +621,8 @@ export function setupDiscordService() {
 
     try {
       const channel = await discordClient.channels.fetch(payload.channelId)
-      if (channel?.isTextBased() && 'sendTyping' in channel && typeof (channel as unknown).sendTyping === 'function') {
-        await (channel as unknown).sendTyping()
+      if (channel?.isTextBased() && 'sendTyping' in channel && typeof channel.sendTyping === 'function') {
+        await channel.sendTyping()
         // We don't push log for typing to avoid spamming the debug console
       }
     }
@@ -651,7 +651,7 @@ export function setupDiscordService() {
       pushLog('IMAGE_PUSH', `Fetching channel ${payload.channelId}...`)
       const channel = await discordClient.channels.fetch(payload.channelId)
 
-      if (channel?.isTextBased() && 'send' in channel && typeof (channel as unknown).send === 'function') {
+      if (channel?.isTextBased() && 'send' in channel && typeof channel.send === 'function') {
         pushLog('IMAGE_PUSH', `Converting base64 buffer (${Math.round(payload.base64.length / 1024)}KB)...`)
 
         let base64Data = payload.base64
@@ -662,8 +662,8 @@ export function setupDiscordService() {
         const buffer = Buffer.from(base64Data, 'base64')
 
         pushLog('IMAGE_PUSH', `Attempting Discord send to ${payload.channelId}...`)
-        await (channel as unknown).send({
-          content: payload.content || null,
+        await channel.send({
+          content: payload.content || undefined,
           files: [
             {
               attachment: buffer,
@@ -756,7 +756,7 @@ export function setupDiscordService() {
       pushLog('VOICE_PUSH', `Fetching channel ${payload.channelId} for voice note...`)
       const channel = await discordClient.channels.fetch(payload.channelId)
 
-      if (channel?.isTextBased() && 'send' in channel && typeof (channel as unknown).send === 'function') {
+      if (channel?.isTextBased() && 'send' in channel && typeof channel.send === 'function') {
         pushLog('VOICE_PUSH', `Merging ${payload.audioBuffers.length} audio chunks...`)
 
         const buffer = mergeAudioBuffers(payload.audioBuffers)
@@ -772,8 +772,8 @@ export function setupDiscordService() {
         }
 
         pushLog('VOICE_PUSH', `Attempting Discord send to ${payload.channelId} (Size: ${Math.round(buffer.length / 1024)}KB, Name: ${filename})...`)
-        await (channel as unknown).send({
-          content: payload.content || null,
+        await channel.send({
+          content: payload.content || undefined,
           files: [
             {
               attachment: buffer,
@@ -1096,7 +1096,7 @@ export function setupDiscordService() {
       return { success: false, error: 'Discord bot client is not active/ready.' }
     }
 
-    const targetGuildId = (payload as unknown)?.guildId
+    const targetGuildId = payload?.guildId
     try {
       if (targetGuildId) {
         const connection = getVoiceConnection(targetGuildId)

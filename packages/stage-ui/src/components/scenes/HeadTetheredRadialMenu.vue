@@ -328,7 +328,7 @@ let audioCtx: AudioContext | null = null
 
 function playTone(freq: number, durationSec: number, type: OscillatorType = 'sine', gainVal = 0.08) {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown).webkitAudioContext
+    const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioCtx)
       return
     if (!audioCtx)

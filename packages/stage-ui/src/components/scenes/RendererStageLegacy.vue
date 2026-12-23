@@ -191,7 +191,7 @@ onMounted(() => {
     window.addEventListener('dating-sim:motions-enable', handleMotionsEnable)
     window.addEventListener('dating-sim:change-cos', handleChangeCos)
 
-    const ipcRenderer = (window as unknown).electron?.ipcRenderer
+    const ipcRenderer = window.electron?.ipcRenderer
     if (ipcRenderer) {
       try {
         ipcRenderer.removeAllListeners?.('dating-sim-toggle')
@@ -210,7 +210,7 @@ onUnmounted(() => {
     window.removeEventListener('dating-sim:clear-exp', handleClearExp)
     window.removeEventListener('dating-sim:motions-enable', handleMotionsEnable)
     window.removeEventListener('dating-sim:change-cos', handleChangeCos)
-    ;(window as unknown).electron?.ipcRenderer?.removeAllListeners?.('dating-sim-toggle')
+    window.electron?.ipcRenderer?.removeAllListeners?.('dating-sim-toggle')
   }
 })
 

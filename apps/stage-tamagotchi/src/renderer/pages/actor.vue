@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ApplySizePresetPayload } from '../../shared/eventa'
+
 import { useElectronAllDisplays, useElectronEventaContext, useElectronEventaInvoke, useElectronMouseAroundWindowBorder, useElectronMouseInElement, useElectronMouseInWindow } from '@proj-airi/electron-vueuse'
 import { resolveAtmosphereComponent } from '@proj-airi/stage-layouts/components/Backgrounds'
 import { StageConfigOverlay, WhisperDock } from '@proj-airi/stage-ui/components'
@@ -157,6 +159,18 @@ const getBounds = useElectronEventaInvoke(electron.window.getBounds, context.val
 const setBounds = useElectronEventaInvoke(electron.window.setBounds, context.value)
 const applySizePreset = useElectronEventaInvoke(electronApplySizePreset)
 
+const SIZE_ALIGNMENTS: readonly NonNullable<ApplySizePresetPayload['alignment']>[] = [
+  'top-left',
+  'top',
+  'top-right',
+  'left',
+  'center',
+  'right',
+  'bottom-left',
+  'bottom',
+  'bottom-right',
+]
+
 function handleApplyPreset(preset: string) {
   const mapped = preset === 'med.'
     ? 'medium'
@@ -174,7 +188,12 @@ function handleCenterModel() {
 }
 
 function handleApplyAlignment(alignment: string) {
-  applySizePreset({ target: 'actor', alignment: alignment as unknown })
+  const validAlignment = SIZE_ALIGNMENTS.find(candidate => candidate === alignment)
+  if (!validAlignment) {
+    console.warn(`[Actor] Ignoring unknown window alignment: ${alignment}`)
+    return
+  }
+  applySizePreset({ target: 'actor', alignment: validAlignment })
 }
 
 function handleSelectMonitor(m: number) {
@@ -488,7 +507,7 @@ async function handleGetSuggestions(guidance: string) {
 
     const choices = await generateSuggestions({
       characterName: characterNameVal,
-      messages: messagesVal as unknown,
+      messages: messagesVal,
       guidance: guidance
         ? guidance.trim()
         : undefined,

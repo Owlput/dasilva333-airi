@@ -1,5 +1,5 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
-import type { CommonContentPart, CompletionToolCall, Message, Tool } from '@xsai/shared-chat'
+import type { CommonContentPart, CompletionToolCall, Message, TextContentPart, Tool, ToolCall } from '@xsai/shared-chat'
 
 import { sanitizeTools } from '@proj-airi/inference-sdk'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
@@ -39,6 +39,49 @@ export interface StreamOptions {
   requestOverrides?: Record<string, unknown>
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isCommonContentPart(value: unknown): value is CommonContentPart {
+  if (!isRecord(value))
+    return false
+
+  switch (value.type) {
+    case 'text':
+      return typeof value.text === 'string'
+    case 'image_url':
+      return isRecord(value.image_url) && typeof value.image_url.url === 'string'
+    case 'input_audio':
+      return isRecord(value.input_audio)
+        && typeof value.input_audio.data === 'string'
+        && (value.input_audio.format === 'mp3' || value.input_audio.format === 'wav')
+    case 'file':
+      return isRecord(value.file)
+    default:
+      return false
+  }
+}
+
+function isToolCall(value: unknown): value is ToolCall {
+  if (!isRecord(value) || value.type !== 'function' || typeof value.id !== 'string')
+    return false
+
+  const fn = value.function
+  return isRecord(fn)
+    && typeof fn.name === 'string'
+    && (fn.arguments === undefined || typeof fn.arguments === 'string')
+}
+
+function getToolName(tool: Tool): string {
+  const functionName = tool.function?.name
+  if (functionName)
+    return functionName
+  if ('name' in tool && typeof tool.name === 'string')
+    return tool.name
+  return ''
+}
+
 function sanitizeRequestOverrides(overrides?: Record<string, unknown>) {
   if (!overrides)
     return {}
@@ -58,7 +101,7 @@ function sanitizeRequestOverrides(overrides?: Record<string, unknown>) {
 }
 
 function getChatConfig(model: string, chatProvider: ChatProvider | null | undefined) {
-  if (!chatProvider || typeof (chatProvider as unknown).chat !== 'function')
+  if (!chatProvider || typeof chatProvider.chat !== 'function')
     throw new Error(`AIRI Chat Provider 未初始化，无法发送聊天请求：${model || '未选择模型'}`)
   return chatProvider.chat(model)
 }
@@ -86,28 +129,28 @@ function aggregateStepUsage(steps: Array<{ usage?: unknown }> | undefined | null
 
   for (const step of steps ?? []) {
     const usage = step?.usage
-    if (!usage || typeof usage !== 'object')
+    if (!isRecord(usage))
       continue
 
     const stepPrompt = toTokenCount(
-      (usage as unknown).prompt_tokens
-      ?? (usage as unknown).promptTokens
-      ?? (usage as unknown).promptTokenCount
-      ?? (usage as unknown).input_tokens
-      ?? (usage as unknown).inputTokens,
+      usage.prompt_tokens
+      ?? usage.promptTokens
+      ?? usage.promptTokenCount
+      ?? usage.input_tokens
+      ?? usage.inputTokens,
     )
     const stepCompletion = toTokenCount(
-      (usage as unknown).completion_tokens
-      ?? (usage as unknown).completionTokens
-      ?? (usage as unknown).candidatesTokenCount
-      ?? (usage as unknown).outputTokenCount
-      ?? (usage as unknown).output_tokens
-      ?? (usage as unknown).outputTokens,
+      usage.completion_tokens
+      ?? usage.completionTokens
+      ?? usage.candidatesTokenCount
+      ?? usage.outputTokenCount
+      ?? usage.output_tokens
+      ?? usage.outputTokens,
     )
     const stepTotal = toTokenCount(
-      (usage as unknown).total_tokens
-      ?? (usage as unknown).totalTokens
-      ?? (usage as unknown).totalTokenCount,
+      usage.total_tokens
+      ?? usage.totalTokens
+      ?? usage.totalTokenCount,
     ) || (stepPrompt + stepCompletion)
 
     if (stepTotal === 0 && stepPrompt === 0 && stepCompletion === 0)
@@ -133,54 +176,100 @@ function aggregateStepUsage(steps: Array<{ usage?: unknown }> | undefined | null
 export function sanitizeMessages(messages: unknown[], options?: { vision?: boolean }): Message[] {
   // JSON snapshotting strips Vue reactivity and keeps messages cloneable; the @xsai
   // libraries use structuredClone internally.
-  const rawMessages = JSON.parse(JSON.stringify(toRaw(messages))) as unknown[]
+  const rawMessages: unknown = JSON.parse(JSON.stringify(toRaw(messages)))
+  if (!Array.isArray(rawMessages))
+    return []
 
-  return rawMessages.map((m: unknown) => {
-    // NOTICE: include only fields common LLM APIs accept (OpenAI, Anthropic, ...).
-    // Extra fields like "id" or "_discordSource" cause 400/502 on strict providers.
-    const sanitized: unknown = {
-      role: m.role,
-      content: m.content ?? '',
+  const sanitizedMessages: Message[] = []
+
+  for (const rawMessage of rawMessages) {
+    if (!isRecord(rawMessage))
+      continue
+
+    let role = typeof rawMessage.role === 'string' ? rawMessage.role : ''
+    const rawContent = rawMessage.content ?? ''
+    let content: string | CommonContentPart[]
+    if (typeof rawContent === 'string')
+      content = rawContent
+    else if (Array.isArray(rawContent))
+      content = rawContent.filter(isCommonContentPart)
+    else
+      content = ''
+
+    if (role === 'error') {
+      role = 'user'
+      content = `User encountered error: ${String(rawMessage.content ?? '')}`
     }
 
-    if (m.name)
-      sanitized.name = m.name
-    if (m.tool_calls)
-      (sanitized as unknown).tool_calls = m.tool_calls
-    if (m.tool_call_id)
-      (sanitized as unknown).tool_call_id = m.tool_call_id
-
-    if ((sanitized as unknown).role === 'error') {
-      sanitized.role = 'user'
-      sanitized.content = `User encountered error: ${String(m.content ?? '')}`
-    }
-
-    if (Array.isArray(sanitized.content)) {
-      const contentParts = sanitized.content as { type?: string, text?: string }[]
+    if (Array.isArray(content)) {
+      const contentParts = content
 
       // If vision is explicitly disabled, strip all image_url parts
-      if (options?.vision === false && contentParts.some(p => p?.type === 'image_url')) {
-        sanitized.content = contentParts
-          .map(p => p?.type === 'image_url'
+      if (options?.vision === false && contentParts.some(p => p.type === 'image_url')) {
+        content = contentParts
+          .map(p => p.type === 'image_url'
             ? '[Image]'
-            : (p?.text ?? ''))
+            : (p.type === 'text' ? p.text : ''))
           .filter(Boolean)
           .join(' ')
       }
       // NOTICE: Flatten array content if no images are present for compatibility
-      else if (!contentParts.some(p => p?.type === 'image_url')) {
-        sanitized.content = contentParts.map(p => p?.text ?? '').join('')
+      else if (!contentParts.some(p => p.type === 'image_url')) {
+        content = contentParts.map(p => p.type === 'text' ? p.text : '').join('')
       }
     }
 
-    return sanitized
-  })
+    const name = typeof rawMessage.name === 'string' && rawMessage.name ? rawMessage.name : undefined
+
+    if (role === 'system' || role === 'developer') {
+      const textContent = typeof content === 'string'
+        ? content
+        : content.filter((part): part is TextContentPart => part.type === 'text')
+      sanitizedMessages.push(name
+        ? { role, content: textContent, name }
+        : { role, content: textContent })
+    }
+    else if (role === 'assistant') {
+      const assistantContent = typeof content === 'string'
+        ? content
+        : content.filter((part): part is TextContentPart => part.type === 'text')
+      const rawToolCalls = rawMessage.tool_calls
+      const toolCalls = Array.isArray(rawToolCalls) ? rawToolCalls.filter(isToolCall) : undefined
+      sanitizedMessages.push({
+        role: 'assistant',
+        content: assistantContent,
+        ...(name ? { name } : {}),
+        ...(toolCalls !== undefined ? { tool_calls: toolCalls } : {}),
+      })
+    }
+    else if (role === 'user') {
+      sanitizedMessages.push(name
+        ? { role: 'user', content, name }
+        : { role: 'user', content })
+    }
+    else if (role === 'tool') {
+      const toolCallId = typeof rawMessage.tool_call_id === 'string' && rawMessage.tool_call_id
+        ? rawMessage.tool_call_id
+        : undefined
+      if (toolCallId)
+        sanitizedMessages.push({ role: 'tool', content, tool_call_id: toolCallId })
+    }
+  }
+
+  return sanitizedMessages
 }
 
-function combineSystemMessagesIfNeeded(messages: Message[], chatConfig: unknown, settingsChat: unknown): Message[] {
+function combineSystemMessagesIfNeeded(
+  messages: Message[],
+  chatConfig: ReturnType<typeof getChatConfig>,
+  settingsChat: ReturnType<typeof useSettingsChat>,
+): Message[] {
+  const providerId = 'providerId' in chatConfig && typeof chatConfig.providerId === 'string'
+    ? chatConfig.providerId
+    : undefined
   const shouldCombine = settingsChat.combineSystemMessages
-    || chatConfig.baseURL?.includes('googleapis.com')
-    || providerProvides(chatConfig.providerId, PROVIDER_SERVICES.singleSystemMessage)
+    || String(chatConfig.baseURL ?? '').includes('googleapis.com')
+    || providerProvides(providerId, PROVIDER_SERVICES.singleSystemMessage)
 
   if (!shouldCombine) {
     return messages
@@ -263,14 +352,14 @@ function filterToolsByAllowedTools(tools: Tool[] | undefined): Tool[] | undefine
   // Default to allowing text_journal and image_journal only if allowedTools is not specifically set.
   // Advanced tools (generate_motion, mcp, web_search, filesystem) are strictly opt-in.
   if (!allowedTools) {
-    return tools.filter((t: unknown) => {
-      const name = t.function?.name || t.name || ''
+    return tools.filter((tool) => {
+      const name = getToolName(tool)
       return !name.includes('generate_motion') && !name.includes('mcp')
     })
   }
 
-  return tools.filter((t: unknown) => {
-    const name = t.function?.name || t.name || ''
+  return tools.filter((tool) => {
+    const name = getToolName(tool)
     if (name.includes('text_journal')) {
       return allowedTools.includes('text_journal')
     }
@@ -298,7 +387,7 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
 
   const settingsChat = useSettingsChat()
   const processedMessages = combineSystemMessagesIfNeeded(messages, chatConfig, settingsChat)
-  const sanitized = sanitizeMessages(processedMessages as unknown[], { vision: options?.vision })
+  const sanitized = sanitizeMessages(processedMessages, { vision: options?.vision })
   const requestOverrides = sanitizeRequestOverrides(options?.requestOverrides)
   const resolveTools = async () => {
     const tools = typeof options?.tools === 'function'
@@ -313,12 +402,12 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
   const sanitizedTools = sanitizeTools(rawResolvedTools)
 
   if (sanitizedTools && sanitizedTools.length > 0) {
-    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map((t: unknown) => t.function?.name || t.name))
+    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map(getToolName))
   }
   const tools = filterToolsByAllowedTools(sanitizedTools)
 
   if (tools && tools.length > 0) {
-    debug('Calling LLM with tools', tools.map((t: unknown) => t.function?.name || t.name))
+    debug('Calling LLM with tools', tools.map(getToolName))
   }
   else {
     debug('Calling LLM with NO tools available')
@@ -340,17 +429,18 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
     }
 
     const onEvent = async (event: unknown) => {
+      const streamEvent = event as StreamEvent
       try {
-        await options?.onStreamEvent?.(event as StreamEvent)
-        if (event && (event as StreamEvent).type === 'finish') {
+        await options?.onStreamEvent?.(streamEvent)
+        if (streamEvent?.type === 'finish') {
           // Without `waitForTools`, resolve on the first finish event. With it, settle via
           // `result.messages.then()`: Gemini's OpenAI proxy may return `stop` instead of
           // `tool_calls` on the first step of a multi-turn tool interaction.
           if (!options?.waitForTools)
             resolveOnce()
         }
-        else if (event && (event as StreamEvent).type === 'error') {
-          const error = (event as unknown).error ?? new Error('Stream error')
+        else if (streamEvent?.type === 'error') {
+          const error = streamEvent.error ?? new Error('Stream error')
           rejectOnce(error)
         }
       }
@@ -435,7 +525,7 @@ async function generateFrom(model: string, chatProvider: ChatProvider, messages:
   const chatConfig = getChatConfig(model, chatProvider)
   const settingsChat = useSettingsChat()
   const processedMessages = combineSystemMessagesIfNeeded(messages, chatConfig, settingsChat)
-  const sanitized = sanitizeMessages(processedMessages as unknown[], { vision: options?.vision })
+  const sanitized = sanitizeMessages(processedMessages, { vision: options?.vision })
   const requestOverrides = sanitizeRequestOverrides(options?.requestOverrides)
 
   const resolveTools = async () => {
@@ -451,12 +541,12 @@ async function generateFrom(model: string, chatProvider: ChatProvider, messages:
   const sanitizedTools = sanitizeTools(rawResolvedTools)
 
   if (sanitizedTools && sanitizedTools.length > 0) {
-    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map((t: unknown) => t.function?.name || t.name))
+    debug('[llmStore] Resolved system tools before filtering:', sanitizedTools.map(getToolName))
   }
   const tools = filterToolsByAllowedTools(sanitizedTools)
 
   if (tools && tools.length > 0) {
-    debug('Calling LLM with tools', tools.map((t: unknown) => t.function?.name || t.name))
+    debug('Calling LLM with tools', tools.map(getToolName))
   }
   else {
     debug('Calling LLM with NO tools available')

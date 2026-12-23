@@ -88,31 +88,64 @@ function buildConfigValidationResult(plan: ProviderValidationPlan) {
   }
 }
 
-function mapModelsToMetadataModels(providerId: string, models: unknown[]) {
-  return models.map((model: unknown) => {
-    const capabilities: string[] = Array.isArray(model.capabilities)
-      ? [...model.capabilities]
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
+}
+
+function readNumber(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined
+}
+
+function readStringArray(value: unknown): string[] | undefined {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : undefined
+}
+
+function createProviderInstance(
+  definition: ProviderDefinition<unknown>,
+  config: Record<string, unknown>,
+): ReturnType<ProviderMetadata['createProvider']> {
+  // Provider definitions expose their concrete provider as `unknown`; the registry
+  // contract is the only place that knows the union of provider kinds.
+  return definition.createProvider(config) as ReturnType<ProviderMetadata['createProvider']>
+}
+
+function mapModelsToMetadataModels(providerId: string, models: readonly unknown[]) {
+  return models.map((rawModel) => {
+    const model: Record<string, unknown> = isRecord(rawModel) ? rawModel : {}
+    const capabilitiesValue = model.capabilities
+    const capabilities: string[] = Array.isArray(capabilitiesValue)
+      ? capabilitiesValue.filter((capability): capability is string => typeof capability === 'string')
       : []
+    const architecture = isRecord(model.architecture) ? model.architecture : undefined
 
     // Strict VLM detection based on explicit modalities (OpenRouter/Standard format)
-    const inputModalities = model.input_modalities || model.architecture?.input_modalities || []
-    const outputModalities = model.output_modalities || model.architecture?.output_modalities || []
+    const inputModalities = readStringArray(model.input_modalities) ?? readStringArray(architecture?.input_modalities) ?? []
+    const outputModalities = readStringArray(model.output_modalities) ?? readStringArray(architecture?.output_modalities) ?? []
+    const modality = readString(architecture?.modality)
 
-    const hasVisionModality = model.architecture?.modality?.includes('image')
+    const hasVisionModality = modality?.includes('image') === true
       || (inputModalities.includes('image') && outputModalities.includes('text'))
 
-    const idLower = (model.id || '').toLowerCase()
-    const nameLower = (model.name || model.display_name || '').toLowerCase()
+    const id = readString(model.id) ?? ''
+    const name = readString(model.name) || readString(model.display_name) || id
+    const idLower = id.toLowerCase()
+    const nameLower = name.toLowerCase()
     const matchesVisionPattern = /vision|image|\bvl\b|-vl|_vl|omni|\b4o\b|\b4\.5\b|pixtral|llava|internvl|florence|moondream|cogvlm|minicpm|gemini-1\.5|gemini-2|gemini-3|claude-3|claude-4/i.test(`${idLower} ${nameLower}`)
 
-    const hasExplicitVisionCapability = Array.isArray(model.capabilities)
-      ? model.capabilities.includes('vision')
-      : model.capabilities?.vision === true
+    const hasExplicitVisionCapability = Array.isArray(capabilitiesValue)
+      ? capabilities.includes('vision')
+      : isRecord(capabilitiesValue) && capabilitiesValue.vision === true
 
     const isVision = hasVisionModality || hasExplicitVisionCapability || matchesVisionPattern
 
     if (typeof localStorage !== 'undefined' && localStorage.getItem('airi:debug') === '1') {
-      console.info(`[VLM Check] ${model.id}: input=[${inputModalities.join(', ')}] output=[${outputModalities.join(', ')}] modality=${model.architecture?.modality} isVision=${isVision}`)
+      console.info(`[VLM Check] ${id}: input=[${inputModalities.join(', ')}] output=[${outputModalities.join(', ')}] modality=${modality} isVision=${isVision}`)
     }
 
     if (isVision && !capabilities.includes('vision')) {
@@ -120,11 +153,11 @@ function mapModelsToMetadataModels(providerId: string, models: unknown[]) {
     }
 
     return {
-      id: model.id,
-      name: model.name || model.display_name || model.id,
+      id,
+      name,
       provider: providerId,
-      description: model.description || '',
-      contextLength: model.context_length || model.contextLength || 0,
+      description: readString(model.description) || '',
+      contextLength: readNumber(model.context_length) || readNumber(model.contextLength) || 0,
       capabilities,
       deprecated: false,
     }
@@ -186,18 +219,18 @@ export function convertProviderDefinitionToMetadata(
 
       return options.fallbackDefaultOptions?.() || {}
     },
-    createProvider: async (config) => {
+    createProvider: (config) => {
       const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-      return await definition.createProvider(effectiveConfig as unknown) as unknown
+      return createProviderInstance(definition, effectiveConfig)
     },
     capabilities: {
       listModels: definition.extraMethods?.listModels
         ? async (config) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as unknown)
+          const provider = await createProviderInstance(definition, effectiveConfig)
           try {
-            const models = await definition.extraMethods!.listModels!(effectiveConfig as unknown, provider)
-            return mapModelsToMetadataModels(definition.id, models as unknown[])
+            const models = await definition.extraMethods!.listModels!(effectiveConfig, provider)
+            return mapModelsToMetadataModels(definition.id, models)
           }
           finally {
             await (provider as { dispose?: () => Promise<void> | void }).dispose?.()
@@ -205,11 +238,11 @@ export function convertProviderDefinitionToMetadata(
         }
         : async (config) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as unknown)
+          const provider = await createProviderInstance(definition, effectiveConfig)
           try {
             if (isModelProvider(provider)) {
               const models = await listModels(provider.model())
-              return mapModelsToMetadataModels(definition.id, models as unknown[])
+              return mapModelsToMetadataModels(definition.id, models)
             }
 
             const baseUrl = typeof effectiveConfig.baseUrl === 'string'
@@ -227,7 +260,7 @@ export function convertProviderDefinitionToMetadata(
                 ? { apiKey }
                 : {}),
             })
-            return mapModelsToMetadataModels(definition.id, models as unknown[])
+            return mapModelsToMetadataModels(definition.id, models)
           }
           catch {
             return []
@@ -239,9 +272,9 @@ export function convertProviderDefinitionToMetadata(
       listVoices: definition.extraMethods?.listVoices
         ? async (config) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as unknown)
+          const provider = await createProviderInstance(definition, effectiveConfig)
           try {
-            return await definition.extraMethods!.listVoices!(effectiveConfig as unknown, provider)
+            return await definition.extraMethods!.listVoices!(effectiveConfig, provider)
           }
           finally {
             await (provider as { dispose?: () => Promise<void> | void }).dispose?.()
@@ -251,9 +284,9 @@ export function convertProviderDefinitionToMetadata(
       loadModel: definition.extraMethods?.loadModel
         ? async (config, hooks) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
-          const provider = await definition.createProvider(effectiveConfig as unknown)
+          const provider = await createProviderInstance(definition, effectiveConfig)
           try {
-            await definition.extraMethods!.loadModel!(effectiveConfig as unknown, provider, hooks)
+            await definition.extraMethods!.loadModel!(effectiveConfig, provider, hooks)
           }
           finally {
             await (provider as { dispose?: () => Promise<void> | void }).dispose?.()

@@ -35,6 +35,20 @@ export const SCAFFOLD_HEADER = `function setup() {
   background(250, 246, 238);
 `
 
+interface GalleryEntry {
+  id: string
+  title: string
+  prompt: string
+  tokens: number
+  genMs: number
+  inkCoverage: number
+  uniqueColors: number
+  structureScore: number
+  ok: boolean
+  blank: boolean
+  previewRelPath: string
+}
+
 function buildGalleryPrompt(promptText: string): string {
   return `You are an expert generative artist. Complete the following p5.js sketch using p5.brush to paint "${promptText}" as an expressive watercolor artwork.
 RULES:
@@ -77,7 +91,7 @@ async function main() {
     await renderer.open(bridge.baseUrl)
     console.info('✓ CanvasRenderer tab ready\n')
 
-    const galleryEntries: Array<Record<string, unknown>> = []
+    const galleryEntries: GalleryEntry[] = []
 
     for (let i = 0; i < GALLERY_SCENES.length; i++) {
       const sc = GALLERY_SCENES[i]
@@ -179,7 +193,7 @@ async function main() {
     md += `| :--- | :--- | :--- | :--- | :--- | :--- |\n`
 
     for (let i = 0; i < galleryEntries.length; i++) {
-      const e = galleryEntries[i] as unknown
+      const e = galleryEntries[i]
       const ink = `${(e.inkCoverage * 100).toFixed(1)}%`
       const status = e.ok && !e.blank
         ? '✓ Rendered'

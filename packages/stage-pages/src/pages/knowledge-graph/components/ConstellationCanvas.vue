@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { EntityType } from '@proj-airi/stage-ui/libs/search/entity-ledger'
-import type { Simulation, SimulationLinkDatum, SimulationNodeDatum } from 'd3-force'
+import type { ForceLink, Simulation, SimulationLinkDatum, SimulationNodeDatum } from 'd3-force'
 import type { ZoomTransform } from 'd3-zoom'
 
 import {
@@ -245,7 +245,7 @@ function initSimulation(fullRebuild = false) {
   else {
     // Gentle update without tearing down forces
     simulation.nodes(simNodes)
-    const linkForce = simulation.force('link') as unknown
+    const linkForce = simulation.force<ForceLink<GraphNode, GraphEdge>>('link')
     if (linkForce) {
       linkForce.links(simEdges)
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { storeToRefs } from 'pinia'
 import { ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -20,7 +21,7 @@ const { cfOAuthTokens, cfAccountId, cfApiToken, isAuthenticating, isAuthenticate
 const selectedPath = ref<'new' | 'returning'>(isAuthenticated.value ? 'returning' : 'new')
 
 // Platform detection: Electron desktop (isTamagotchi) supports native 1-click localhost PKCE server
-const isElectron = typeof window !== 'undefined' && Boolean((window as unknown).electron)
+const isElectron = typeof window !== 'undefined' && Boolean(window.electron)
 
 // Auth method tabs ('auto' is default for Electron; 'token' for Web/Mobile)
 const authMethod = ref<'auto' | 'token' | 'oauth'>(isElectron ? 'auto' : 'token')
@@ -34,12 +35,14 @@ async function restoreVaultCredentials() {
   if (!syncStore.s3Endpoint || !syncStore.s3Bucket) {
     try {
       const vault = await cloudflareStore.fetchFromEdgeVault()
-      if (vault && vault.s3Endpoint && vault.s3Bucket) {
-        syncStore.s3Endpoint = vault.s3Endpoint
-        syncStore.s3Bucket = vault.s3Bucket
-        syncStore.s3Region = vault.s3Region || 'auto'
-        syncStore.s3AccessKeyId = vault.s3AccessKeyId || ''
-        syncStore.s3SecretAccessKey = vault.s3SecretAccessKey || ''
+      const s3Endpoint = typeof vault?.s3Endpoint === 'string' ? vault.s3Endpoint : ''
+      const s3Bucket = typeof vault?.s3Bucket === 'string' ? vault.s3Bucket : ''
+      if (vault && s3Endpoint && s3Bucket) {
+        syncStore.s3Endpoint = s3Endpoint
+        syncStore.s3Bucket = s3Bucket
+        syncStore.s3Region = typeof vault.s3Region === 'string' ? vault.s3Region : 'auto'
+        syncStore.s3AccessKeyId = typeof vault.s3AccessKeyId === 'string' ? vault.s3AccessKeyId : ''
+        syncStore.s3SecretAccessKey = typeof vault.s3SecretAccessKey === 'string' ? vault.s3SecretAccessKey : ''
         syncStore.activeProvider = 's3'
         syncStore.syncEnabled = true
         toast.info('Restored R2 Cloud Sync credentials from Edge Key Vault!')
@@ -65,7 +68,7 @@ async function handleConnectApiToken() {
     await restoreVaultCredentials()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to verify Cloudflare API token')
+    toast.error(errorMessageFrom(err) ?? 'Failed to verify Cloudflare API token')
   }
   finally {
     isValidatingToken.value = false
@@ -79,7 +82,7 @@ async function handleStartOAuth() {
     await restoreVaultCredentials()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Cloudflare authentication failed')
+    toast.error(errorMessageFrom(err) ?? 'Cloudflare authentication failed')
   }
 }
 
@@ -97,7 +100,7 @@ async function handleManualCodeSubmit() {
     await restoreVaultCredentials()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to exchange authorization code')
+    toast.error(errorMessageFrom(err) ?? 'Failed to exchange authorization code')
   }
   finally {
     isExchangingCode.value = false

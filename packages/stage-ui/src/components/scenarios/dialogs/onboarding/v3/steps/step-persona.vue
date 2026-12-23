@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import type { SynthesisProposal } from '../../../../../../composables/use-card-synthesis'
+import type { OnboardingCardDraft } from '../../card-data'
 import type { StoryProposalItem } from '../stores/useOnboardingV3Draft'
 
 import { errorMessageFrom } from '@moeru/std'
@@ -29,8 +32,19 @@ import { useProvidersStore } from '../../../../../../stores/providers'
 import { listProviderDefinitions } from '../../../../../../stores/providers/catalog'
 import { providerProvides } from '../../../../../../stores/providers/derived'
 import { formatActorName } from '../../../../../markdown/actor-colors'
+import {
+  getOnboardingAiriExtension,
+  getOnboardingCardData,
+  getVisualAssetName,
+  isOnboardingCardDraft,
+} from '../../card-data'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 import { buildArtistryPromptFromPersona, ONBOARDING_V3_STEPS } from '../types'
+
+type BlipCaptionProvider = ChatProvider & {
+  loadModel?: () => Promise<unknown>
+  captionImage?: (image: string, options?: { prompt?: string }) => Promise<string>
+}
 
 const props = defineProps<{
   onNext: () => void
@@ -109,18 +123,8 @@ const starterPresets = computed(() => {
   })
 })
 
-function applyPersonaToDraft(persona: { cardId?: string, source?: 'preset' | 'import' | 'creator', importedCardDraft?: unknown }) {
-  if (typeof (draft as unknown).setPersona === 'function') {
-    draft.setPersona(persona)
-  }
-  else if (draft.state) {
-    if (persona.cardId !== undefined)
-      draft.state.personaCardId = persona.cardId
-    if (persona.source !== undefined)
-      draft.state.personaSource = persona.source
-    if (persona.importedCardDraft !== undefined)
-      draft.state.importedCardDraft = persona.importedCardDraft
-  }
+function applyPersonaToDraft(persona: Parameters<typeof draft.setPersona>[0]) {
+  draft.setPersona(persona)
 }
 
 const selectedPresetId = computed({
@@ -170,7 +174,7 @@ const hubSources = [
   },
 ]
 
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!window.electron)
 const activeBrowserSource = ref<{ name: string, url: string } | null>(null)
 const webviewTag = 'webview'
 
@@ -250,7 +254,7 @@ async function handleCharaCardDownloaded(payload: { base64Data: string, filename
   }
   catch (err: unknown) {
     console.error('[Onboarding:Step6] Failed to process intercepted card:', err)
-    importError.value = `Failed to parse card: ${err?.message || err}`
+    importError.value = `Failed to parse card: ${errorMessageFrom(err) ?? String(err)}`
     toast.error(importError.value)
   }
 }
@@ -276,13 +280,8 @@ async function handleImportFiles(files: FileList | null) {
   }
 }
 
-function extractSpeechFromCard(card: unknown) {
-  if (!card)
-    return null
-  const data = 'data' in card
-    ? card.data
-    : card
-  const airi = data?.extensions?.airi
+function extractSpeechFromCard(card: OnboardingCardDraft | undefined) {
+  const airi = getOnboardingAiriExtension(card)
   if (!airi)
     return null
   const speech = airi.modules?.speech
@@ -291,14 +290,16 @@ function extractSpeechFromCard(card: unknown) {
 
   if (providerProvides(speech.provider, PROVIDER_SERVICES.virtualVoiceProfiles)) {
     const profiles = airi.voice_profiles || []
-    const profile = profiles.find((p: unknown) => p && p.id === speech.voice_id)
+    const profile = profiles.find(p => p && p.id === speech.voice_id)
     if (profile) {
+      const legacyPitch = 'pitch' in profile && typeof profile.pitch === 'number' ? profile.pitch : undefined
+      const legacyRate = 'rate' in profile && typeof profile.rate === 'number' ? profile.rate : undefined
       return {
         provider: profile.baseProvider,
         model: profile.baseModel,
         voiceId: profile.baseVoice,
-        pitch: profile.effects?.pitch ?? profile.pitch ?? 1.0,
-        rate: profile.effects?.rate ?? profile.rate ?? 1.0,
+        pitch: profile.effects?.pitch ?? legacyPitch ?? 1.0,
+        rate: profile.effects?.rate ?? legacyRate ?? 1.0,
       }
     }
   }
@@ -313,30 +314,29 @@ function extractSpeechFromCard(card: unknown) {
 }
 
 const importedName = computed(() => {
-  const draftCard = draft.state.importedCardDraft as unknown
+  const draftCard = getOnboardingCardData(draft.state.importedCardDraft)
   if (!draftCard)
     return ''
-  return ('data' in draftCard
-    ? draftCard.data?.name
-    : draftCard?.name) || draftCard?.name || 'Imported Card'
+  return draftCard.name || 'Imported Card'
 })
 
 function handleWizardSubmitDraft(finalCard: unknown) {
+  if (!isOnboardingCardDraft(finalCard)) {
+    toast.error('Could not read the imported character card.')
+    return
+  }
+  const cardName = getOnboardingCardData(finalCard)?.name
   applyPersonaToDraft({
     source: 'import',
     importedCardDraft: finalCard,
-    cardId: finalCard?.id || finalCard?.data?.name || 'custom-import',
+    cardId: ('id' in finalCard && typeof finalCard.id === 'string' ? finalCard.id : undefined) || cardName || 'custom-import',
   })
-  const cardName = ('data' in finalCard
-    ? finalCard.data?.name
-    : finalCard?.name) || finalCard?.name
   if (cardName && draft.state) {
     draft.state.companionName = cardName
   }
   const extractedSpeech = extractSpeechFromCard(finalCard)
-  if (extractedSpeech && typeof (draft as unknown).setSpeech === 'function') {
-    ;(draft as unknown).setSpeech(extractedSpeech)
-  }
+  if (extractedSpeech)
+    draft.setSpeech(extractedSpeech)
   toast.success(`Mounted custom card "${importedName.value}" to draft!`)
 }
 
@@ -800,6 +800,10 @@ function syncCreatorDraft() {
     vesselDisplayModelId: draft.state.vesselDisplayModelId,
     customAvatarUrl: customAvatar.value,
   })
+  if (!isOnboardingCardDraft(cardBundle)) {
+    toast.error('Could not assemble the character card.')
+    return
+  }
 
   draft.setCustomCharacterCreator({
     avatarUrl: customAvatar.value,
@@ -838,11 +842,11 @@ const activeProposalActorName = computed(() => {
     return undefined
 
   const rawCard = draft.state.importedCardDraft
-  const airiExt = (rawCard as unknown)?.data?.extensions?.airi || (rawCard as unknown)?.extensions?.airi
+  const airiExt = getOnboardingAiriExtension(rawCard)
   const asset = airiExt?.visual_assets?.[actorId]
-  if (asset?.name) {
-    return asset.name
-  }
+  const assetName = getVisualAssetName(asset)
+  if (assetName)
+    return assetName
   return formatActorName(actorId)
 })
 
@@ -986,7 +990,7 @@ async function runBlipAutoTag() {
     if (!captionProviderId)
       throw new Error('No image-captioning provider is installed.')
     providersStore.initializeProvider(captionProviderId)
-    const providerInstance = await providersStore.getProviderInstance<unknown>(captionProviderId)
+    const providerInstance = await providersStore.getProviderInstance<BlipCaptionProvider>(captionProviderId)
     if (providerInstance) {
       await providerInstance.loadModel?.()
       const extracted = await providerInstance.captionImage?.(customAvatar.value)
@@ -1049,12 +1053,12 @@ const catalogList = computed(() => {
   let list = wizardStore.characters
   if (catalogSearch.value.trim()) {
     const q = catalogSearch.value.trim().toLowerCase()
-    list = list.filter((c: unknown) => c.name.toLowerCase().includes(q) || (c.tags && c.tags.toLowerCase().includes(q)))
+    list = list.filter(c => c.name.toLowerCase().includes(q) || (c.tags && c.tags.toLowerCase().includes(q)))
   }
   return list.slice(0, 12)
 })
 
-function selectCatalogCharacter(char: unknown) {
+function selectCatalogCharacter(char: (typeof wizardStore.characters)[number]) {
   customName.value = char.name
   const seriesName = wizardStore.copyrights[char.copyrightIndex] || 'Anime'
   customSeries.value = seriesName
@@ -1297,11 +1301,11 @@ onMounted(() => {
 
   void wizardStore.loadCatalog()
 
-  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+  if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
     const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       handleCharaCardDownloaded(payload)
     }
-    const ipcRenderer = (window as unknown).electron.ipcRenderer
+    const ipcRenderer = window.electron.ipcRenderer
     ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
       if (ipcRenderer.removeListener) {

@@ -67,10 +67,13 @@ function readActive(): Record<string, ProviderProfileId> {
     const raw = localStorage.getItem(ACTIVE_KEY)
     if (!raw)
       return {}
-    const parsed = JSON.parse(raw) as unknown
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? parsed as Record<string, ProviderProfileId>
-      : {}
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+      return {}
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, ProviderProfileId] =>
+        typeof entry[1] === 'string'),
+    )
   }
   catch {
     return {}

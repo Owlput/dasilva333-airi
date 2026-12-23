@@ -23,6 +23,7 @@ import { toast } from 'vue-sonner'
 
 import CardListItem from './components/CardListItem.vue'
 
+import { getProperty, getStringProperty, isRecord } from '../../shared/property-access'
 import { useCardExport } from './composables/use-card-export'
 
 const CardDetailDialog = defineAsyncComponent(() => import('./components/CardDetailDialog.vue'))
@@ -138,7 +139,7 @@ const isImportWizardOpen = ref(false)
 const importedCardData = ref<unknown>(null)
 
 // Check if running in Electron
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!window.electron)
 
 let removeIpcListener = () => {}
 
@@ -178,13 +179,13 @@ async function handleCharaCardDownloaded(payload: { base64Data: string, filename
 }
 
 onMounted(() => {
-  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+  if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
     const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       handleCharaCardDownloaded(payload)
     }
-    (window as unknown).electron.ipcRenderer.on('chara-card-downloaded', handler)
+    window.electron.ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
-      (window as unknown).electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
+      window.electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
     }
   }
 
@@ -371,6 +372,24 @@ interface CardItem {
 
 type ImportedCardPayload = Card | ccv3.CharacterCardV3
 
+function isImportedCardPayload(value: unknown): value is ImportedCardPayload {
+  if (!isRecord(value))
+    return false
+  if ('data' in value) {
+    const data = value.data
+    return isRecord(data) && typeof data.name === 'string'
+  }
+  return typeof value.name === 'string'
+}
+
+function parseImportedCardValue(value: unknown): ImportedCardPayload {
+  if (isRecord(value) && value.format === 'airi-card' && value.version === 1 && isImportedCardPayload(value.card))
+    return value.card
+  if (isImportedCardPayload(value))
+    return value
+  throw new TypeError('Imported card is not a supported character-card payload')
+}
+
 function base64ToUtf8(input: string) {
   return decodeURIComponent(escape(atob(input)))
 }
@@ -403,8 +422,8 @@ function parsePngCharaPayload(buffer: ArrayBuffer): ImportedCardPayload {
         const keyword = new TextDecoder().decode(data.slice(0, separator))
         if (keyword === 'chara') {
           const text = new TextDecoder().decode(data.slice(separator + 1))
-          const decoded = JSON.parse(base64ToUtf8(text)) as unknown
-          return decoded as ImportedCardPayload
+          const decoded: unknown = JSON.parse(base64ToUtf8(text))
+          return parseImportedCardValue(decoded)
         }
       }
     }
@@ -456,13 +475,8 @@ function getUniqueImportedCardName(baseName: string): string {
 }
 
 function parseImportedCard(content: string): ImportedCardPayload {
-  const parsed = JSON.parse(content) as unknown
-
-  if (parsed?.format === 'airi-card' && parsed?.version === 1 && parsed?.card) {
-    return parsed.card as Card
-  }
-
-  return parsed as ImportedCardPayload
+  const parsed: unknown = JSON.parse(content)
+  return parseImportedCardValue(parsed)
 }
 
 watch(inputFiles, async (newFiles) => {
@@ -679,15 +693,18 @@ function addCardPreviewNormalize(card: unknown) {
 
 // Transform cards Map to array for display
 const cardsArray = computed<CardItem[]>(() => {
-  return Array.from(cards.value.entries()).map(([id, card], index) => ({
-    id,
-    name: card.name || '',
-    nickname: card.nickname || (card as unknown).data?.nickname || '',
-    description: card.description || (card as unknown).data?.description || '',
-    createdAt: card.createdAt,
-    updatedAt: card.updatedAt,
-    index,
-  }))
+  return Array.from(cards.value.entries()).map(([id, card], index) => {
+    const legacyData = getProperty(card, 'data')
+    return {
+      id,
+      name: card.name || '',
+      nickname: card.nickname || getStringProperty(legacyData, 'nickname') || '',
+      description: card.description || getStringProperty(legacyData, 'description') || '',
+      createdAt: card.createdAt,
+      updatedAt: card.updatedAt,
+      index,
+    }
+  })
 })
 
 // Filtered cards based on search query and sync status

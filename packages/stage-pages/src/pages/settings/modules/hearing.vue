@@ -93,7 +93,7 @@ const volumeThreshold = ref(15) // Local volume-based fallback threshold (1 - 80
 const useVADModel = ref(true) // Toggle between VAD and volume-based detection
 const shouldUseStreamInput = computed(() => supportsStreamInput.value && !!stream.value)
 
-const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+const isElectron = typeof window !== 'undefined' && !!window.electron
 const getMicToggleHotkeyInvoke = isElectron
   ? useElectronEventaInvoke(electronGetMicToggleHotkey)
   : null

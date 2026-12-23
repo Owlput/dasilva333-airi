@@ -350,7 +350,7 @@ export class VRMView {
 
   /**
    * Play one animation by catalogue label. `repeat` loops forever; otherwise the promise answers `true` when
-   * the clip ran to its end and `false` when the key was unknown or a newer motion replaced it.
+   * the clip ran to its end and `false` when the key was unrecognized or a newer motion replaced it.
    */
   playMotion(key: string, repeat: boolean): Promise<boolean> {
     const clip = this.resolveClip(key)

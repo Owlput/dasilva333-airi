@@ -168,7 +168,8 @@ watch(uploadingFiles, (files) => {
 })
 
 async function applySelection(isImport = false) {
-  if (!selectedOption.value)
+  const option = selectedOption.value
+  if (!option)
     return
 
   // If we are already sampling (from the watcher), wait for it or use the current previewColor
@@ -176,19 +177,19 @@ async function applySelection(isImport = false) {
 
   busy.value = true
   try {
-    if (selectedOption.value.kind === 'wave') {
+    if (option.kind === 'wave') {
       const color = themeColorsHue.value !== undefined
         ? String(themeColorsHue.value)
         : ''
 
       const payload = {
-        option: { ...selectedOption.value, blur: enableBlur.value },
+        option: { ...option, blur: enableBlur.value },
         color,
       }
       if (isImport)
-        (emit as unknown)('import', payload)
+        emit('import', payload)
       else
-        (emit as unknown)('apply', payload)
+        emit('apply', payload)
       return
     }
 
@@ -202,13 +203,13 @@ async function applySelection(isImport = false) {
     }
 
     const payload = {
-      option: { ...selectedOption.value, blur: enableBlur.value },
+      option: { ...option, blur: enableBlur.value },
       color: previewColor.value,
     }
     if (isImport)
-      (emit as unknown)('import', payload)
+      emit('import', payload)
     else
-      (emit as unknown)('apply', payload)
+      emit('apply', payload)
   }
   catch (error) {
     console.error('Background application failed:', error)

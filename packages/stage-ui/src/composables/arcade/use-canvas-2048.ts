@@ -28,7 +28,7 @@ export function useCanvas2048(options?: {
     if (typeof window === 'undefined')
       return null
     if (!audioCtx) {
-      const AudioCtxClass = window.AudioContext || (window as unknown).webkitAudioContext
+      const AudioCtxClass = window.AudioContext || window.webkitAudioContext
       if (AudioCtxClass) {
         audioCtx = new AudioCtxClass()
       }

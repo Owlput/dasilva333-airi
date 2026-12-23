@@ -13,11 +13,11 @@ export const frame = {
     value: new Vector2(1, 1),
   },
   /** Packed-RGBA depth of the opaque scene — drives soft particles. */
-  uSceneDepth: { value: null as unknown },
+  uSceneDepth: { value: null },
   uCameraNear: { value: 0.1 },
   uCameraFar: { value: 400 },
   /** Equirectangular HDR used for cheap reflections in custom shaders. */
-  uEnvMap: { value: null as unknown },
+  uEnvMap: { value: null },
   /**
    * World-space direction toward the primary light source.
    */

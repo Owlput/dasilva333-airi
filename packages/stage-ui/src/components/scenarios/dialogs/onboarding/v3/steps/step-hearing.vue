@@ -286,8 +286,8 @@ const showInlineConfig = computed(() => {
   return !!inlineConfigProvider.value && !configuredTranscriptionProvidersMetadata.value.some(p => p.id === inlineConfigProvider.value!.id)
 })
 
-function handleConfigured(config?: Record<string, unknown>) {
-  if (selectedCloudProviderId.value && config) {
+function handleConfigured(config?: unknown) {
+  if (selectedCloudProviderId.value && typeof config === 'object' && config !== null) {
     providersStore.providers[selectedCloudProviderId.value] = {
       ...providersStore.providers[selectedCloudProviderId.value],
       ...config,
@@ -312,7 +312,7 @@ const activeCloudModel = computed({
 })
 
 // --- Push-to-Talk (Desktop Electron Only) ---
-const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+const isElectron = typeof window !== 'undefined' && !!window.electron
 const getHotkeyInvoke = isElectron
   ? useElectronEventaInvoke(electronGetMicToggleHotkey)
   : null
@@ -522,7 +522,7 @@ onMounted(() => {
       const hotkey = await getHotkeyInvoke?.()
       if (hotkey)
         draft.setHearing({ triggerKey: hotkey })
-      ;(window as unknown).electron?.ipcRenderer?.on('toggle-mic-from-shortcut', () => {
+      window.electron?.ipcRenderer?.on('toggle-mic-from-shortcut', () => {
         lastPressAt.value = Date.now()
         clearTimeout(pressFlashTimer)
         pressFlashTimer = setTimeout(() => (lastPressAt.value = 0), 1600)
@@ -961,7 +961,7 @@ watch(selectedAudioInput, async () => {
         <FieldSelect
           v-model="activeCloudModel"
           label="Model"
-          :options="providerModels.map((m: any) => ({ label: m.name || m.id, value: m.id }))"
+          :options="providerModels.map(m => ({ label: m.name || m.id, value: m.id }))"
           placeholder="Select a transcription model"
           layout="vertical"
         />

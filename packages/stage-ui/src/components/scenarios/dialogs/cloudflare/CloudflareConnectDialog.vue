@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { Button, FieldInput } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import {
@@ -35,7 +36,7 @@ const {
 const currentStep = ref<1 | 2 | 3 | 4>(1)
 
 // Auth Mode
-const isElectron = typeof window !== 'undefined' && Boolean((window as unknown).electron)
+const isElectron = typeof window !== 'undefined' && Boolean(window.electron)
 const authMode = ref<'oauth' | 'token'>(isElectron ? 'oauth' : 'token')
 const apiTokenInput = ref('')
 const isValidatingToken = ref(false)
@@ -79,7 +80,7 @@ async function handleOAuthLogin() {
     }
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'OAuth authentication failed')
+    toast.error(errorMessageFrom(err) ?? 'OAuth authentication failed')
   }
 }
 
@@ -99,7 +100,7 @@ async function handleApiTokenLogin() {
     await runVaultCheck()
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to verify API Token')
+    toast.error(errorMessageFrom(err) ?? 'Failed to verify API Token')
   }
   finally {
     isValidatingToken.value = false
@@ -120,7 +121,7 @@ async function handleClaimSubdomain() {
     toast.success(`Subdomain '${clean}.workers.dev' claimed!`)
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Failed to claim subdomain')
+    toast.error(errorMessageFrom(err) ?? 'Failed to claim subdomain')
   }
   finally {
     isClaimingSubdomain.value = false
@@ -132,13 +133,15 @@ async function runVaultCheck() {
   try {
     // 1. Check KV Edge Vault
     const vault = await cloudflareStore.fetchFromEdgeVault()
-    if (vault && vault.s3Endpoint && vault.s3Bucket) {
+    const s3Endpoint = typeof vault?.s3Endpoint === 'string' ? vault.s3Endpoint : ''
+    const s3Bucket = typeof vault?.s3Bucket === 'string' ? vault.s3Bucket : ''
+    if (vault && s3Endpoint && s3Bucket) {
       hasVault.value = true
-      syncStore.s3Endpoint = vault.s3Endpoint
-      syncStore.s3Bucket = vault.s3Bucket
-      syncStore.s3Region = vault.s3Region || 'auto'
-      syncStore.s3AccessKeyId = vault.s3AccessKeyId || ''
-      syncStore.s3SecretAccessKey = vault.s3SecretAccessKey || ''
+      syncStore.s3Endpoint = s3Endpoint
+      syncStore.s3Bucket = s3Bucket
+      syncStore.s3Region = typeof vault.s3Region === 'string' ? vault.s3Region : 'auto'
+      syncStore.s3AccessKeyId = typeof vault.s3AccessKeyId === 'string' ? vault.s3AccessKeyId : ''
+      syncStore.s3SecretAccessKey = typeof vault.s3SecretAccessKey === 'string' ? vault.s3SecretAccessKey : ''
       syncStore.activeProvider = 's3'
       syncStore.syncEnabled = true
 
@@ -173,7 +176,7 @@ async function handleRestoreSync(checkedIds: string[]) {
     currentStep.value = 4
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Restore failed')
+    toast.error(errorMessageFrom(err) ?? 'Restore failed')
   }
 }
 
@@ -187,7 +190,7 @@ async function handleBackupLocalToCloud() {
     currentStep.value = 4
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Backup failed')
+    toast.error(errorMessageFrom(err) ?? 'Backup failed')
   }
 }
 

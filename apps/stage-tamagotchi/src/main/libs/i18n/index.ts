@@ -138,6 +138,10 @@ export interface I18n<Schema extends Record<string, unknown> = Record<string, un
     (() => (string | LocaleDetector<unknown[]> | undefined)) | ((value: string | LocaleDetector<unknown[]> | undefined) => void)
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 export function createI18n<Schema extends Record<string, unknown> = Record<string, unknown>>(options: CoreOptions): I18n<Schema> {
   const log = useLogg('i18n').useGlobalConfig()
 
@@ -149,7 +153,7 @@ export function createI18n<Schema extends Record<string, unknown> = Record<strin
     missingWarn: false,
     warnHtmlMessage: false,
     fallbackFormat: true,
-    messageCompiler: compile as unknown,
+    messageCompiler: compile,
     ...options,
   })
 
@@ -168,9 +172,13 @@ export function createI18n<Schema extends Record<string, unknown> = Record<strin
     // Fallback if translate returns the key itself (meaning it failed to resolve)
     if (ret === key) {
       const parts = key.split('.')
-      let current = (context as unknown).messages?.[(context as unknown).locale]
+      const messages: unknown = context.messages
+      const currentLocale: unknown = context.locale
+      let current: unknown = typeof currentLocale === 'string' && isRecord(messages)
+        ? messages[currentLocale]
+        : undefined
       for (const part of parts) {
-        if (current == null || typeof current !== 'object') {
+        if (!isRecord(current)) {
           current = undefined
           break
         }

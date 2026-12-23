@@ -161,7 +161,7 @@ watch([windowSize, tokensPerDay], ([newWindowSize, newTokensPerDay]) => {
             },
           },
         },
-      } as unknown)
+      })
     }
   }
 })

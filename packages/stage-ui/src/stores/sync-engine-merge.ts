@@ -93,9 +93,9 @@ export function extractAllowedSessionIds(
   const allChatsAllowed = checkedSet.has('chats')
 
   for (const rawIndex of chatIndices) {
-    if (!rawIndex)
+    let index: unknown = rawIndex
+    if (!index)
       continue
-    let index = rawIndex
     if (typeof index === 'string') {
       try {
         index = JSON.parse(index)
@@ -107,18 +107,22 @@ export function extractAllowedSessionIds(
     if (!index || typeof index !== 'object')
       continue
 
-    const characters = index.characters || {}
+    const characters = 'characters' in index ? index.characters : undefined
+    if (!characters || typeof characters !== 'object')
+      continue
+
     for (const [charId, charData] of Object.entries(characters)) {
       if (allChatsAllowed || checkedSet.has(`chat-${charId}`)) {
-        const data = charData as unknown
-        if (data?.sessions && typeof data.sessions === 'object') {
-          for (const sessionId of Object.keys(data.sessions)) {
+        if (!charData || typeof charData !== 'object')
+          continue
+        if ('sessions' in charData && charData.sessions && typeof charData.sessions === 'object') {
+          for (const sessionId of Object.keys(charData.sessions)) {
             if (sessionId)
               allowed.add(sessionId)
           }
         }
-        if (data?.activeSessionId) {
-          allowed.add(data.activeSessionId)
+        if ('activeSessionId' in charData && typeof charData.activeSessionId === 'string' && charData.activeSessionId) {
+          allowed.add(charData.activeSessionId)
         }
       }
     }

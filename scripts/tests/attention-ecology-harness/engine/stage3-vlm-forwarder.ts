@@ -148,7 +148,8 @@ async function generateCaption(imagePath: string): Promise<{ caption: string, ms
     const imageTokenId = Number(model.config.image_token_index)
     const prompt = `${'<image>'.repeat(imageTokens)}\n\nQuestion: Describe what is happening in this screenshot in one short sentence.\n\nAnswer:`
     const textInputs = await tokenizer(prompt)
-    const imageTokenCount = Array.from(textInputs.input_ids.data as unknown).filter((x: unknown) => Number(x) === imageTokenId).length
+    const imageTokenIds: ArrayLike<number | bigint> = textInputs.input_ids.data
+    const imageTokenCount = Array.from(imageTokenIds).filter(x => Number(x) === imageTokenId).length
     if (imageTokenCount !== imageTokens) {
       throw new Error(`image token expansion mismatch: prompt has ${imageTokenCount}, vision produced ${imageTokens}`)
     }

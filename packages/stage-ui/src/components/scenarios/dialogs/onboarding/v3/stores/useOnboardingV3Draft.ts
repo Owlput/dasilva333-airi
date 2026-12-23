@@ -1,5 +1,7 @@
 import type { Card, ccv3 } from '@proj-airi/ccc'
 
+import type { SynthesisProposal } from '../../../../../../composables/use-card-synthesis'
+
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
 
@@ -45,7 +47,7 @@ export interface OnboardingV3DraftState {
   customCharacterProposals?: StoryProposalItem[]
   selectedProposalId?: string
   customCharacterCardBundle?: OnboardingCardDraft
-  customCharacterProposal?: unknown
+  customCharacterProposal?: SynthesisProposal
   vesselDisplayModelId?: string
   userName?: string
   userDescription?: string
@@ -443,7 +445,7 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     proposals?: StoryProposalItem[]
     selectedProposalId?: string
     cardBundle?: OnboardingCardDraft
-    proposal?: unknown
+    proposal?: SynthesisProposal
   }) {
     if (creator.avatarUrl !== undefined)
       state.value.customCharacterAvatarUrl = creator.avatarUrl

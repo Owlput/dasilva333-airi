@@ -15,6 +15,7 @@
 import type { AttentionGuardProcessRequest, AttentionGuardProcessResult } from '@proj-airi/inference-sdk/contract'
 import type { ContractResult, ProviderActivationOptions, ProviderActivationReport, ProviderInvokeOptions, ProviderStream } from '@proj-airi/inference-sdk/provider-contract'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
 
 import type { LocalEngine } from '../../../libs/inference'
 import type { SentinelQuestionConfig } from '../airi-card'
@@ -532,7 +533,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
                   : payload.dataUrl
                 const prompt = 'Observe this screenshot and describe what is happening in 1-2 concise, objective sentences. Mention any visible applications, active tasks, code, games, or errors. Do not use conversational filler or speak as a character.'
 
-                const vlmMessages = [
+                const vlmMessages: Message[] = [
                   {
                     role: 'user' as const,
                     content: [
@@ -551,7 +552,7 @@ export const useVisionOrchestratorStore = defineStore('vision-orchestrator', () 
                 const vlmResponse = await llmStore.generate(
                   visionStore.activeModel,
                   vlmProvider,
-                  vlmMessages as unknown,
+                  vlmMessages,
                   { vision: true },
                 )
 

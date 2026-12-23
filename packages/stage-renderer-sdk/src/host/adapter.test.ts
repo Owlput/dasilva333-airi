@@ -160,12 +160,13 @@ function createFakeHost(options: {
   /** Override what the manager answers for one entry kind; `null` means "this driver ships none". */
   entrypoints?: Partial<Record<ModelDriverEntryKind, string | null>>
 } = {}) {
+  const managerMessages: unknown[] = []
   const calls = {
     identify: 0,
     registerMount: [] as Array<{ driverId: string, surface: RendererMountSurfaceKind, purpose: RendererMountPurpose }>,
     readiness: [] as RendererMountReadinessState[],
     submitCue: [] as CueEnvelopeInput[],
-    managerMessages: [] as unknown[],
+    managerMessages,
     entryResults: [] as Array<{ requestId: string, error?: { code: string, message: string } }>,
     promptResolutions: [] as Array<{ driverId: string, publication: ModelPromptPublication }>,
   }

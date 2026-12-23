@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import { useDatingSimStore } from '@proj-airi/stage-ui/stores/dating-sim'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
@@ -27,7 +29,7 @@ async function testLiveGeneration() {
     const llm = useLLM()
     const providers = useProvidersStore()
     const consciousness = useConsciousnessStore()
-    const provider = await providers.getProviderInstance(consciousness.activeProvider)
+    const provider = await providers.getProviderInstance<ChatProvider>(consciousness.activeProvider)
 
     if (!provider || !consciousness.activeModel) {
       console.error('No active model or provider')
@@ -35,9 +37,9 @@ async function testLiveGeneration() {
     }
 
     const v = await import('valibot')
-    const generated = await llm.generateObject(
+    const generated = await llm.generateObject<{ topics: string[], items: string[] }>(
       consciousness.activeModel,
-      provider as unknown,
+      provider,
       {
         messages: [
           { role: 'system', content: 'You are a Dating Sim engine. Generate 4 conversation topics and 2 gift items. Keep them under 4 words.' },
@@ -48,7 +50,7 @@ async function testLiveGeneration() {
         }),
       },
     )
-    const object = generated as unknown
+    const object = generated
 
     const liveChoices = [
       ...object.topics.map((t: string, i: number) => ({

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { BrainModelPicker } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { ModelSelectorDialog } from '@proj-airi/stage-ui/components/scenarios/dialogs/model-selector'
@@ -582,7 +584,7 @@ async function fetchStoryIdeas(guidance = '') {
     if (!activeModel || !activeProviderName) {
       throw new Error('No active LLM configured.')
     }
-    const providerInstance = await providersStore.getProviderInstance(activeProviderName)
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(activeProviderName)
     if (!providerInstance) {
       throw new Error('Failed to retrieve provider instance.')
     }
@@ -609,10 +611,10 @@ Return ONLY a raw JSON array (no markdown, no wrapping text). Each element must 
     const userMsg = `Cast:\n${castInfo}${guidance
       ? `\n\nUser guidance: ${guidance}`
       : ''}`
-    const response = await llmStore.generate(activeModel, providerInstance as unknown, [
+    const response = await llmStore.generate(activeModel, providerInstance, [
       { role: 'system', content: systemMsg },
       { role: 'user', content: userMsg },
-    ] as unknown)
+    ])
     const cleaned = response.text?.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim()
     const parsed = JSON.parse(cleaned || '[]')
     if (Array.isArray(parsed) && parsed.length > 0) {
@@ -738,7 +740,7 @@ async function handleGenerate(guidance = '') {
     if (!activeModel || !activeProviderName) {
       throw new Error('No active LLM configured.')
     }
-    const providerInstance = await providersStore.getProviderInstance(activeProviderName)
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(activeProviderName)
     if (!providerInstance) {
       throw new Error('Failed to retrieve provider instance.')
     }
@@ -786,10 +788,10 @@ Return ONLY a raw JSON block.`
     const userMsg = `Ingestion Payload:\n${JSON.stringify(payload, null, 2)}${guidance
       ? `\n\nRefinement request: ${guidance}`
       : ''}`
-    const response = await llmStore.generate(activeModel, providerInstance as unknown, [
+    const response = await llmStore.generate(activeModel, providerInstance, [
       { role: 'system', content: systemMsg },
       { role: 'user', content: userMsg },
-    ] as unknown)
+    ])
 
     const cleaned = response.text?.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim()
     synthesisProposal.value = JSON.parse(cleaned || '{}')

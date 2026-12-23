@@ -51,6 +51,15 @@ const slices = computed(() => props.message.slices || [])
 const toolResults = computed(() => props.message.tool_results || [])
 const actorAwareSlices = computed(() => hydrateLegacyActorSlices(slices.value, props.message.rawContent))
 
+function getToolCallId(toolCall: unknown): string | undefined {
+  if (typeof toolCall !== 'object' || toolCall === null)
+    return
+  if ('id' in toolCall && typeof toolCall.id === 'string' && toolCall.id)
+    return toolCall.id
+  if ('toolCallId' in toolCall && typeof toolCall.toolCallId === 'string' && toolCall.toolCallId)
+    return toolCall.toolCallId
+}
+
 // The shrink-wrap visual container constraints
 const containerClasses = computed(() => [
   'flex',
@@ -417,9 +426,10 @@ const mood = computed(() => {
   }
 
   // Fallback: Message categorization
-  if (!(props.message.categorization as unknown)?.mood)
+  const categorization = props.message.categorization
+  if (!categorization || !('mood' in categorization))
     return null
-  const m = String((props.message.categorization as unknown).mood).toLowerCase().trim()
+  const m = String(categorization.mood).toLowerCase().trim()
   if (m === 'null' || m === '')
     return null
   return m
@@ -528,9 +538,11 @@ const resolvedSlices = computed(() => {
     }
 
     if (slice.type === 'tool-call') {
-      const toolCallId = (slice.toolCall as unknown)?.id || (slice.toolCall as unknown)?.toolCallId
+      const toolCallId = getToolCallId(slice.toolCall)
       if (toolCallId) {
-        const result = toolResults.value.find((tr: unknown) => tr.toolCallId === toolCallId || tr.id === toolCallId)
+        const result = toolResults.value.find((toolResult) => {
+          return ('toolCallId' in toolResult && toolResult.toolCallId === toolCallId) || toolResult.id === toolCallId
+        })
         if (result) {
           rs.push({
             type: 'tool-call',
@@ -552,10 +564,6 @@ const resolvedSlices = computed(() => {
 
     if (slice.type === 'tool-call-result') {
       continue
-    }
-
-    if ((slice as unknown).type === 'reasoning') {
-      // Typically skipped, reasoning can be styled separately or omitted
     }
   }
 

@@ -1,4 +1,6 @@
-import type { ActiveWindowEntry, SystemLoadAverages } from '@proj-airi/stage-shared'
+import type { ActiveWindowEntry, SystemLoadAverages, WindowInfo } from '@proj-airi/stage-shared'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message, Tool } from '@xsai/shared-chat'
 
 import type { ChatStreamEventContext, StreamingAssistantMessage } from '../types/chat'
 
@@ -53,6 +55,13 @@ import { useProvidersStore } from './providers'
 // docs/project-hmr-resilience-architecture.md Strategies C & E.
 let proactivityEpoch = 0
 
+declare global {
+  interface Window {
+    triggerHeartbeat?: (force?: boolean) => Promise<void>
+    triggerDreamState?: (force?: boolean) => Promise<void>
+  }
+}
+
 export const useProactivityStore = defineStore('proactivity', () => {
   const airiCardStore = useAiriCardStore()
   const { activeCard, activeCardId } = storeToRefs(airiCardStore)
@@ -85,9 +94,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
     })
   })
 
-  const registeredTools = ref<(unknown | (() => Promise<unknown[] | undefined>))[]>([])
+  const registeredTools = ref<(Tool | (() => Promise<Tool[] | undefined>))[]>([])
 
-  function registerTools(tools: unknown | unknown[] | (() => Promise<unknown[] | undefined>)) {
+  function registerTools(tools: Tool | Tool[] | (() => Promise<Tool[] | undefined>)) {
     if (Array.isArray(tools)) {
       registeredTools.value.push(...tools)
     }
@@ -98,9 +107,9 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
   const lastHeartbeatTime = ref<number>(Date.now())
   const isUpdatingSensors = ref(false)
-  let heartbeatInterval: unknown = null
+  let heartbeatInterval: ReturnType<typeof setInterval> | null = null
 
-  const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+  const isElectron = typeof window !== 'undefined' && !!window.electron
   const getIdleTimeInvoke = isElectron
     ? useElectronEventaInvoke(sensorsGetIdleTime)
     : null
@@ -187,25 +196,25 @@ export const useProactivityStore = defineStore('proactivity', () => {
       const probes = [
         // Only trigger load if not already initialized or loading
         timePromise('textJournalStore.load', textJournalStore.load()),
-        timePromise('getIdleTime', getIdleTimeInvoke
+        timePromise<number | undefined>('getIdleTime', getIdleTimeInvoke
           ? getIdleTimeInvoke()
           : Promise.resolve(undefined)),
-        timePromise('getActiveWindow', getActiveWindowInvoke
+        timePromise<WindowInfo | null | undefined>('getActiveWindow', getActiveWindowInvoke
           ? getActiveWindowInvoke()
           : Promise.resolve(undefined)),
-        timePromise('getActiveWindowHistory', getActiveWindowHistoryInvoke
+        timePromise<ActiveWindowEntry[]>('getActiveWindowHistory', getActiveWindowHistoryInvoke
           ? getActiveWindowHistoryInvoke()
           : Promise.resolve([])),
-        timePromise('getSystemLoad', getSystemLoadInvoke
+        timePromise<SystemLoadAverages | null | undefined>('getSystemLoad', getSystemLoadInvoke
           ? getSystemLoadInvoke()
           : Promise.resolve(null)),
-        timePromise('getLocalTime', getLocalTimeInvoke
+        timePromise<string | undefined>('getLocalTime', getLocalTimeInvoke
           ? getLocalTimeInvoke()
           : Promise.resolve(undefined)),
-        timePromise('getVolumeLevel', getVolumeLevelInvoke
+        timePromise<number | undefined>('getVolumeLevel', getVolumeLevelInvoke
           ? getVolumeLevelInvoke()
           : Promise.resolve(undefined)),
-      ]
+      ] as const
 
       const [
         _journalLoad,
@@ -225,25 +234,25 @@ export const useProactivityStore = defineStore('proactivity', () => {
       }
 
       // Map settled results back to reactive state
-      if (idleMsResult.status === 'fulfilled' && (idleMsResult as unknown).value !== undefined) {
-        idleTimeSec.value = Math.floor((idleMsResult as unknown).value / 1000)
+      if (idleMsResult.status === 'fulfilled' && typeof idleMsResult.value === 'number') {
+        idleTimeSec.value = Math.floor(idleMsResult.value / 1000)
 
         debug(`[Proactivity] Sensor tick -> Idle: ${idleTimeSec.value}s`)
       }
       if (activeWinResult.status === 'fulfilled') {
-        activeWinStr.value = (activeWinResult as unknown).value?.title || ''
+        activeWinStr.value = activeWinResult.value?.title || ''
       }
       if (winHistoryResult.status === 'fulfilled') {
-        winHistory.value = (winHistoryResult as unknown).value || []
+        winHistory.value = winHistoryResult.value || []
       }
       if (sysLoadResult.status === 'fulfilled') {
-        sysLoad.value = (sysLoadResult as unknown).value
+        sysLoad.value = sysLoadResult.value ?? null
       }
-      if (locTimeResult.status === 'fulfilled' && (locTimeResult as unknown).value) {
-        locTime.value = (locTimeResult as unknown).value
+      if (locTimeResult.status === 'fulfilled' && locTimeResult.value) {
+        locTime.value = locTimeResult.value
       }
       if (volLevelResult.status === 'fulfilled') {
-        volLevel.value = (volLevelResult as unknown).value
+        volLevel.value = volLevelResult.value
       }
 
       // Single-pass optimization for usage metrics
@@ -550,7 +559,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
             },
           },
         },
-      } as unknown)
+      })
 
       await eventLogStore.appendEvent({
         category: 'memory',
@@ -716,7 +725,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
               msgContent = msg.content as string
             }
             else if (Array.isArray(msg.content)) {
-              msgContent = (msg.content as unknown[]).map((part: unknown) => {
+              msgContent = msg.content.map((part: unknown) => {
                 if (typeof part === 'string')
                   return part
                 if (part && typeof part === 'object' && 'text' in part)
@@ -772,7 +781,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
       }
 
       debug('[Proactivity] Resolving Provider Instance:', { activeProviderId, activeModel })
-      const activeProvider = await providersStore.getProviderInstance(activeProviderId) as unknown
+      const activeProvider = await providersStore.getProviderInstance<ChatProvider>(activeProviderId)
 
       if (!activeProvider) {
         debug('[Proactivity] Aborted: Failed to instantiate LLM provider.', { activeProviderId })
@@ -829,7 +838,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
           id: nanoid(),
         },
         contexts: toRaw(chatContext.getContextsSnapshot()),
-        composedMessage: composedMessageSnapshot as unknown,
+        composedMessage: composedMessageSnapshot as Message[],
       }
 
       // Deep clone to ensure serializability for IPC (prevents DataCloneError)
@@ -907,7 +916,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
       await chatOrchestrator.emitAssistantResponseEndHooks(trimmedReply, streamingContext)
 
       // Inscribe the proactive turn properly
-      chatSession.inscribeTurn(buildingMessage as unknown, sessionId)
+      chatSession.inscribeTurn(buildingMessage, sessionId)
 
       if (sessionId === chatSession.activeSessionId) {
         chatOrchestrator.streamingMessage = {
@@ -970,11 +979,11 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
   // Diagnostic Hook
   if (typeof window !== 'undefined') {
-    (window as unknown).triggerHeartbeat = (force = true) => {
+    window.triggerHeartbeat = (force = true) => {
       debug('[Proactivity] Manual trigger initiated via window.triggerHeartbeat')
       return evaluateHeartbeat({ force })
     }
-    ;(window as unknown).triggerDreamState = (force = true) => {
+    window.triggerDreamState = (force = true) => {
       return evaluateDreamState({ force })
     }
   }
@@ -983,7 +992,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
     // Cross-generation stale clear: if a previous HMR generation's interval
     // survived (dispose missed or raced), kill it before starting ours so
     // heartbeat/sensor calls can never multiply across reloads.
-    const hotData = import.meta.hot?.data as { heartbeatInterval?: unknown } | undefined
+    const hotData = import.meta.hot?.data as { heartbeatInterval?: ReturnType<typeof setInterval> | null } | undefined
     if (hotData?.heartbeatInterval) {
       clearInterval(hotData.heartbeatInterval)
       hotData.heartbeatInterval = null
@@ -1005,7 +1014,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
       clearInterval(heartbeatInterval)
       heartbeatInterval = null
     }
-    const hotData = import.meta.hot?.data as { heartbeatInterval?: unknown } | undefined
+    const hotData = import.meta.hot?.data as { heartbeatInterval?: ReturnType<typeof setInterval> | null } | undefined
     if (hotData?.heartbeatInterval) {
       clearInterval(hotData.heartbeatInterval)
       hotData.heartbeatInterval = null
@@ -1014,8 +1023,8 @@ export const useProactivityStore = defineStore('proactivity', () => {
 
   // Resolves all registered tools (static + async factory functions) into a flat array.
   // Used by both the Proactivity heartbeat pipeline AND the LiveSessionStore for Gemini Bidi tool injection.
-  async function resolveRegisteredTools(): Promise<unknown[]> {
-    const all: unknown[] = []
+  async function resolveRegisteredTools(): Promise<Tool[]> {
+    const all: Tool[] = []
     for (const t of registeredTools.value) {
       if (typeof t === 'function') {
         const resolved = await t()
@@ -1064,7 +1073,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
           },
         },
       },
-    } as unknown)
+    })
 
     debug(`[Proactivity] Cycled heartbeat interval: ${current}m → ${next}m`)
   }
@@ -1096,7 +1105,7 @@ export const useProactivityStore = defineStore('proactivity', () => {
           },
         },
       },
-    } as unknown)
+    })
 
     debug(`[Proactivity] Toggled respectSchedule: ${!next} → ${next}`)
   }

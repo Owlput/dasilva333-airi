@@ -7,6 +7,7 @@ import CardImportWizard from '../../../../../../../../stage-pages/src/pages/sett
 import CompanionBubble from '../components/companion-bubble.vue'
 
 import { STARTER_CHARACTERS } from '../../../../../../constants/prompts/character-defaults'
+import { getOnboardingCardData, isOnboardingCardDraft } from '../../card-data'
 import { useOnboardingV2Draft } from '../draft-store'
 import { onboardingV2GateKey } from '../gate'
 
@@ -89,7 +90,7 @@ const hubSources = [
 ]
 
 // Check if running in Electron
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!window.electron)
 const activeBrowserSource = ref<{ name: string, url: string } | null>(null)
 const webviewTag = 'webview'
 
@@ -165,12 +166,10 @@ async function handleCharaCardDownloaded(payload: { base64Data: string, filename
 }
 
 const importedName = computed(() => {
-  const draftCard = draft.state.persona.importedCardDraft as unknown
+  const draftCard = getOnboardingCardData(draft.state.persona.importedCardDraft)
   if (!draftCard)
     return ''
-  return ('data' in draftCard
-    ? draftCard.data?.name
-    : draftCard?.name) || draftCard?.name || 'Imported Card'
+  return draftCard.name || 'Imported Card'
 })
 
 function clearImported() {
@@ -258,6 +257,10 @@ async function handleImportFiles(files: FileList | null) {
 
 function handleWizardSubmitDraft(finalCard: unknown) {
   console.info('[CardImport:Stage5:DraftCommitted]', { finalCard })
+  if (!isOnboardingCardDraft(finalCard)) {
+    importError.value = 'Unsupported character card format'
+    return
+  }
   draft.setPersona({ source: 'import', importedCardDraft: finalCard })
 }
 
@@ -271,11 +274,11 @@ onMounted(() => {
     skipLabel: 'Skip Step',
   })
 
-  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+  if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
     const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       handleCharaCardDownloaded(payload)
     }
-    const ipcRenderer = (window as unknown).electron.ipcRenderer
+    const ipcRenderer = window.electron.ipcRenderer
     ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
       if (ipcRenderer.removeListener) {

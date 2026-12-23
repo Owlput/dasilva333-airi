@@ -194,7 +194,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
   const isHubOpen = ref(false)
   const isConnectOpen = ref(false)
 
-  const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+  const isElectron = typeof window !== 'undefined' && !!window.electron
   const invokeCloudflareOAuth = isElectron
     ? useElectronEventaInvoke(discordServiceCloudflareOAuth)
     : null
@@ -219,7 +219,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       import.meta.env?.DEV
         && !isElectron
         && typeof window !== 'undefined'
-        && !(window as unknown)?.Capacitor?.isNativePlatform?.()
+        && !window.Capacitor?.isNativePlatform?.()
         && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         && window.location.port,
     )
@@ -294,7 +294,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       import.meta.env?.DEV
         && !isElectron
         && typeof window !== 'undefined'
-        && !(window as unknown)?.Capacitor?.isNativePlatform?.()
+        && !window.Capacitor?.isNativePlatform?.()
         && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         && window.location.port,
     )
@@ -607,7 +607,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       import.meta.env?.DEV
         && !isElectron
         && typeof window !== 'undefined'
-        && !(window as unknown)?.Capacitor?.isNativePlatform?.()
+        && !window.Capacitor?.isNativePlatform?.()
         && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         && window.location.port,
     )
@@ -897,7 +897,7 @@ export const useCloudflareStore = defineStore('cloudflare', () => {
       import.meta.env?.DEV
         && !isElectron
         && typeof window !== 'undefined'
-        && !(window as unknown)?.Capacitor?.isNativePlatform?.()
+        && !window.Capacitor?.isNativePlatform?.()
         && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
         && window.location.port,
     )

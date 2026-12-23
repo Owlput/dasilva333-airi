@@ -30,8 +30,20 @@ const props = withDefaults(defineProps<{
   animationEnter: () => ({ opacity: 1, y: 0 }),
   animationDuration: 250,
   delayPerUnit: 80,
-  getItems: (section: unknown) => section.items || [],
-  getKey: (item: unknown) => item.id ?? item.key,
+  getItems: (section: TSection) => {
+    if (typeof section === 'object' && section !== null && 'items' in section && Array.isArray(section.items))
+      return section.items
+    return []
+  },
+  getKey: (item: TItem) => {
+    if (typeof item === 'object' && item !== null) {
+      if ('id' in item && (typeof item.id === 'string' || typeof item.id === 'number'))
+        return item.id
+      if ('key' in item && (typeof item.key === 'string' || typeof item.key === 'number'))
+        return item.key
+    }
+    return ''
+  },
 })
 
 const emit = defineEmits<{
@@ -57,8 +69,8 @@ const currentCols = computed(() => {
     return props.columns
 
   for (const key of COLUMN_ORDER) {
-    if ((props.columns as unknown)[key] && breakpoints.greaterOrEqual(key).value) {
-      return (props.columns as unknown)[key]
+    if (props.columns[key] && breakpoints.greaterOrEqual(key).value) {
+      return props.columns[key]
     }
   }
   return props.columns.default || 1

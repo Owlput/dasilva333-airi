@@ -1,3 +1,5 @@
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import type { StorylinePreset } from '../constants/dating-sim/storylines'
 
 import { defineInvoke, defineInvokeEventa } from '@moeru/eventa'
@@ -23,6 +25,26 @@ export interface Choice {
   cost?: number // Time or tension cost
   positiveScoreChange?: number
   negativeScoreChange?: number
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function buildGeneratedChoices(topics: unknown[]): Choice[] {
+  return topics.slice(0, 4).map((topic, index) => {
+    const weighted = isRecord(topic)
+    return {
+      id: `t${index}`,
+      text: typeof topic === 'string'
+        ? topic
+        : (weighted && typeof topic.text === 'string' ? topic.text : ''),
+      icon: 'i-solar:chat-round-dots-bold-duotone',
+      action: 'llm_topic',
+      positiveScoreChange: weighted && typeof topic.positive === 'number' ? topic.positive : 0,
+      negativeScoreChange: weighted && typeof topic.negative === 'number' ? topic.negative : 0,
+    }
+  })
 }
 
 export const useDatingSimStore = defineStore('dating-sim', () => {
@@ -138,11 +160,10 @@ export const useDatingSimStore = defineStore('dating-sim', () => {
     return route
   })
 
-  let addWidget: unknown = null
-  let applySizePresetEventa: unknown = null
-  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
-    const win = window as unknown
-    const { context } = createContext(win.electron.ipcRenderer as unknown)
+  let addWidget: ((payload: unknown) => Promise<string | undefined>) | null = null
+  let applySizePresetEventa: ((payload: { target: 'actor' | 'chat', preset?: string }) => Promise<void>) | null = null
+  if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+    const { context } = createContext(window.electron.ipcRenderer)
     const widgetsAdd = defineInvokeEventa<string | undefined, unknown>('eventa:invoke:electron:windows:widgets:add')
     addWidget = defineInvoke(context, widgetsAdd)
 
@@ -225,7 +246,7 @@ export const useDatingSimStore = defineStore('dating-sim', () => {
       const consciousness = useConsciousnessStore()
       const cardStore = useAiriCardStore()
 
-      const provider = await providers.getProviderInstance(consciousness.activeProvider)
+      const provider = await providers.getProviderInstance<ChatProvider>(consciousness.activeProvider)
 
       if (!provider || !consciousness.activeModel) {
         console.error('[DatingSim] No active model or provider')
@@ -299,35 +320,23 @@ Your output MUST be EXACTLY in this JSON format and nothing else:
 
       const result = await llm.generate(
         consciousness.activeModel,
-        provider as unknown,
+        provider,
         [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
       )
 
-      const rawText = result.text || (result as unknown).reasoning || ''
+      const rawText = result.text || result.reasoningText || ''
       const match = rawText.match(/\{[\s\S]*\}/)
       if (!match)
         throw new Error('No JSON object found in response')
-      const object = JSON.parse(match[0])
+      const parsed: unknown = JSON.parse(match[0])
+      const object = isRecord(parsed) ? parsed : {}
+      const topics = Array.isArray(object.topics) ? object.topics : []
+      const liveChoices = buildGeneratedChoices(topics)
 
-      const liveChoices = object.topics.slice(0, 4).map((t: unknown, i: number) => ({
-        id: `t${i}`,
-        text: typeof t === 'string'
-          ? t
-          : (t.text || ''),
-        icon: 'i-solar:chat-round-dots-bold-duotone',
-        action: 'llm_topic',
-        positiveScoreChange: typeof t === 'object'
-          ? (t.positive ?? 0)
-          : 0,
-        negativeScoreChange: typeof t === 'object'
-          ? (t.negative ?? 0)
-          : 0,
-      }))
-
-      triggerTestSyncCustom(liveChoices, object.subtitle || '')
+      triggerTestSyncCustom(liveChoices, typeof object.subtitle === 'string' ? object.subtitle : '')
     }
     catch (err) {
       console.error('[DatingSim] Initial Choice Generation Failed:', err)
@@ -364,7 +373,7 @@ Your output MUST be EXACTLY in this JSON format and nothing else:
       const chatSession = useChatSessionStore()
       const cardStore = useAiriCardStore()
 
-      const provider = await providers.getProviderInstance(consciousness.activeProvider)
+      const provider = await providers.getProviderInstance<ChatProvider>(consciousness.activeProvider)
 
       if (!provider || !consciousness.activeModel) {
         console.error('[DatingSim] No active model or provider')
@@ -374,11 +383,11 @@ Your output MUST be EXACTLY in this JSON format and nothing else:
       const characterName = cardStore.activeCard?.name || 'Companion'
       const rawMessages = chatSession.messages || []
       const relevantMessages = rawMessages
-        .filter((m: unknown) => m.role === 'user' || m.role === 'assistant')
+        .filter(m => m.role === 'user' || m.role === 'assistant')
         .slice(-settings.value.contextDepth)
 
       const chatHistoryText = relevantMessages
-        .map((m: unknown) => {
+        .map((m) => {
           const speaker = m.role === 'user'
             ? 'User'
             : characterName
@@ -435,38 +444,23 @@ Generate 4 options for what the User could say next and the subtitle.`
 
       const result = await llm.generate(
         consciousness.activeModel,
-        provider as unknown,
+        provider,
         [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
       )
 
-      const rawText = result.text || (result as unknown).reasoning || ''
+      const rawText = result.text || result.reasoningText || ''
       const match = rawText.match(/\{[\s\S]*\}/)
       if (!match)
         throw new Error('No JSON object found in response')
-      const object = JSON.parse(match[0])
+      const parsed: unknown = JSON.parse(match[0])
+      const object = isRecord(parsed) ? parsed : {}
+      const topics = Array.isArray(object.topics) ? object.topics : []
+      const liveChoices = buildGeneratedChoices(topics)
 
-      const liveChoices = object.topics.slice(0, 4).map((t: unknown, i: number) => {
-        const hasWeights = typeof t === 'object' && t !== null
-        return {
-          id: `t${i}`,
-          text: hasWeights
-            ? (t.text || '')
-            : t,
-          icon: 'i-solar:chat-round-dots-bold-duotone',
-          action: 'llm_topic',
-          positiveScoreChange: hasWeights
-            ? (t.positive ?? 0)
-            : 0,
-          negativeScoreChange: hasWeights
-            ? (t.negative ?? 0)
-            : 0,
-        }
-      })
-
-      triggerTestSyncCustom(liveChoices, object.subtitle || '')
+      triggerTestSyncCustom(liveChoices, typeof object.subtitle === 'string' ? object.subtitle : '')
     }
     catch (err) {
       console.error('[DatingSim] Live Generation Failed:', err)
@@ -487,21 +481,21 @@ Generate 4 options for what the User could say next and the subtitle.`
       const llm = useLLM()
       const providers = useProvidersStore()
       const consciousness = useConsciousnessStore()
-      const provider = await providers.getProviderInstance(consciousness.activeProvider)
+      const provider = await providers.getProviderInstance<ChatProvider>(consciousness.activeProvider)
 
       if (!provider || !consciousness.activeModel)
         return
 
       const result = await llm.generate(
         consciousness.activeModel,
-        provider as unknown,
+        provider,
         [
           { role: 'system', content: `You are a Dating Sim engine evaluating a user's prompt. The user said: "${userPrompt}". How does this affect Intimacy and Tension? (Range -20 to +20). Your output MUST be EXACTLY in this JSON format: {"intimacyChange": 2, "tensionChange": -5, "mood": "happy"}` },
           { role: 'user', content: 'Output raw JSON only. Do not include markdown backticks or any preamble/postamble.' },
         ],
       )
 
-      const rawText = result.text || (result as unknown).reasoning || ''
+      const rawText = result.text || result.reasoningText || ''
       const match = rawText.match(/\{[\s\S]*\}/)
       if (!match)
         throw new Error('No JSON object found in response')
@@ -705,7 +699,7 @@ Generate 4 options for what the User could say next and the subtitle.`
         // If the coordinator overrode the visible menu (e.g. re-rendered with new choices
         // or cleared), the outstanding DSL selection context no longer maps to what's on
         // screen — drop the pending reply id to avoid resuming the VM against stale state.
-        if (!((payload.choices || []).some((c: unknown) => typeof c?.id === 'string' && c.id.startsWith('dsl:'))))
+        if (!((payload.choices || []).some((c: unknown) => typeof c === 'object' && c !== null && 'id' in c && typeof c.id === 'string' && c.id.startsWith('dsl:'))))
           dslRequestId.value = null
         // Re-enable broadcasting after DOM tick
         setTimeout(() => {
@@ -859,8 +853,8 @@ Generate 4 options for what the User could say next and the subtitle.`
       bc.postMessage({ type: 'clear' })
   }
 
-  if (typeof window !== 'undefined' && (window as unknown).electron) {
-    const ipcRenderer = (window as unknown).electron.ipcRenderer
+  if (typeof window !== 'undefined' && window.electron) {
+    const ipcRenderer = window.electron.ipcRenderer
     if (typeof ipcRenderer.removeAllListeners === 'function') {
       try {
         ipcRenderer.removeAllListeners('dating-sim-toggle')

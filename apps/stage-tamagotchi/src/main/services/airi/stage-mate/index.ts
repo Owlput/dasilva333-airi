@@ -213,7 +213,7 @@ export function createStageMateService(params?: {
                 }
 
                 if (existingIndex === -1) {
-                  config.windows.push(newRecord as unknown)
+                  config.windows.push(newRecord)
                 }
                 else {
                   config.windows[existingIndex] = {

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { ModelInfo } from '@proj-airi/stage-ui/stores/providers'
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { voicePresets } from '@proj-airi/stage-ui/constants/voices'
@@ -17,6 +20,8 @@ import {
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 
+import { createLegacyVoiceProfile } from '../voice-profile'
+
 interface Props {
   modelValue: boolean
   characterName?: string
@@ -24,6 +29,13 @@ interface Props {
   initialProvider?: string
   initialModel?: string
   initialVoice?: string
+}
+
+interface VoiceOption {
+  id: string
+  name: string
+  gender?: string
+  provider?: string
 }
 
 const props = defineProps<Props>()
@@ -67,8 +79,8 @@ const speechProviders = computed(() => [
 ])
 
 const isLoadingProviderData = ref(false)
-const selectedProviderVoices = ref<unknown[]>([])
-const selectedProviderModels = ref<unknown[]>([])
+const selectedProviderVoices = ref<VoiceOption[]>([])
+const selectedProviderModels = ref<ModelInfo[]>([])
 
 watch(() => voiceForm.value.baseProvider, async (newProvider) => {
   if (!newProvider || isProfileProvider(newProvider)) {
@@ -213,7 +225,7 @@ function handleSave() {
   const profileId = `voice_profile_${voiceForm.value.name.trim()}`
   const configuredModel = (providersStore.getProviderConfig(profileProviderId.value)?.model as string)
     || providerDefaultModel(profileProviderId.value)
-  const newProfile = {
+  const newProfile = createLegacyVoiceProfile({
     id: profileId,
     name: voiceForm.value.name.trim(),
     baseProvider: profileProviderId.value,
@@ -229,20 +241,9 @@ function handleSave() {
       reverb: 0,
       spatial: 0,
     },
-    ust: {
-      enabled: true,
-      mode: 'mute' as unknown,
-      customStripChars: '*_[]()<>"\'',
-      stripEmojis: true,
-      tildeReplacement: '',
-      autoLowercaseCapsThreshold: 2,
-      autoLowercaseCapsExclude: [],
-      convertBracketsToTokenFormat: true,
-      customReplacements: [],
-    },
-  }
+  }, 'mute')
 
-  speechStore.saveVoiceProfile(newProfile as unknown)
+  speechStore.saveVoiceProfile(newProfile)
   toast.success(`Voice profile "${voiceForm.value.name}" created!`)
   emit('save', {
     baseProvider: wrapperProviderId.value,
@@ -256,12 +257,12 @@ async function playVoicePreview() {
   try {
     toast.info('Synthesizing audio preview...')
     if (voiceForm.value.baseProvider === wrapperProviderId.value) {
-      const provider = await providersStore.getProviderInstance(wrapperProviderId.value)
+      const provider = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(wrapperProviderId.value)
       if (!provider) {
         throw new Error('The saved-profile provider is not active.')
       }
       const audioData = await speechStore.speech(
-        provider as unknown,
+        provider,
         'virtual',
         voiceForm.value.testText,
         voiceForm.value.baseVoice,
@@ -272,7 +273,7 @@ async function playVoicePreview() {
       return
     }
 
-    const provider = await providersStore.getProviderInstance(voiceForm.value.baseProvider)
+    const provider = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(voiceForm.value.baseProvider)
     if (!provider) {
       throw new Error(`Provider "${voiceForm.value.baseProvider}" is not active or configured. Please enable it in Settings > Providers.`)
     }
@@ -282,7 +283,7 @@ async function playVoicePreview() {
       || providerDefaultModel(voiceForm.value.baseProvider)
 
     const audioData = await speechStore.speech(
-      provider as unknown,
+      provider,
       model,
       voiceForm.value.testText,
       voiceForm.value.baseVoice,

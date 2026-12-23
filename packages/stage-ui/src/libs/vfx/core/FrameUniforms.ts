@@ -1,3 +1,5 @@
+import type { Texture } from 'three'
+
 import { Color, Vector2, Vector3 } from 'three'
 
 /**
@@ -13,11 +15,11 @@ export const frame = {
     value: new Vector2(1, 1),
   },
   /** Packed-RGBA depth of the opaque scene — drives soft particles. */
-  uSceneDepth: { value: null as unknown },
+  uSceneDepth: { value: null as Texture | null },
   uCameraNear: { value: 0.1 },
   uCameraFar: { value: 400 },
   /** Equirectangular HDR used for cheap reflections in custom shaders. */
-  uEnvMap: { value: null as unknown },
+  uEnvMap: { value: null as Texture | null },
   /**
    * World-space direction toward the primary light source.
    */
@@ -49,7 +51,7 @@ export function parseVfxColor(input: string | number | Color, fallback = 0xFFFFF
   if (input instanceof Color)
     return input
   try {
-    return new Color(input as unknown)
+    return new Color(input)
   }
   catch {
     return new Color(fallback)

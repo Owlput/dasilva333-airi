@@ -1,8 +1,10 @@
+import type { IpcRenderer } from '@electron-toolkit/preload'
+
 /**
  * Safely retrieves the Electron IPC renderer if available.
  * Returns a no-op mock in browser-only environments to prevent crashes.
  */
-export function getIpcRenderer(): unknown {
+export function getIpcRenderer(): IpcRenderer {
   if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
     return window.electron.ipcRenderer
   }
@@ -12,7 +14,7 @@ export function getIpcRenderer(): unknown {
   const noopPromise = async () => {}
   const noopListeners = () => () => {}
 
-  return {
+  const mock: IpcRenderer = {
     send: noop,
     sendSync: noop,
     sendTo: noop,
@@ -21,20 +23,10 @@ export function getIpcRenderer(): unknown {
     invoke: noopPromise,
     on: noopListeners,
     once: noopListeners,
-    removeListener: noop,
+    removeListener: () => mock,
     removeAllListeners: noop,
-    addListener: noop,
-    off: noop,
-    setMaxListeners: noop,
-    getMaxListeners: () => 0,
-    emit: () => false,
-    eventNames: () => [],
-    listenerCount: () => 0,
-    listeners: () => [],
-    prependListener: noopListeners,
-    prependOnceListener: noopListeners,
-    rawListeners: () => [],
   }
+  return mock
 }
 
 /**

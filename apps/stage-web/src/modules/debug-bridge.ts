@@ -1,5 +1,11 @@
 import type { Pinia } from 'pinia'
 
+declare global {
+  interface Window {
+    airi?: Record<string, unknown>
+  }
+}
+
 /** Resolves one store; runs the first time the console reads the handle, not at registration. */
 export type DebugStoreAccessor = (pinia: Pinia) => unknown
 
@@ -20,7 +26,7 @@ export function publishDebugBridge(pinia: Pinia, stores: Record<string, DebugSto
   if (typeof window === 'undefined')
     return
 
-  const bridge = ((window as unknown).airi ??= {})
+  const bridge = (window.airi ??= {})
 
   for (const [name, resolve] of Object.entries(stores)) {
     Object.defineProperty(bridge, name, {

@@ -87,6 +87,17 @@ export interface MakeStateResult {
   stateLen: number
 }
 
+export interface StateDeltaMeasurement {
+  turn: number
+  deltaCosine: number
+  deltaL2: number
+  /** Cosine delta per layer (index 0..numLayer-1); empty if state doesn't split evenly. */
+  perLayerCosine: number[]
+  perLayerL2: number[]
+  /** Floats per layer slice (state_len / num_layer). */
+  perLayerFloats: number
+}
+
 const BRAVE_PATH = '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'
 
 export class RwkvWebGpuBridge {
@@ -148,11 +159,11 @@ export class RwkvWebGpuBridge {
     // Poll for boot completion (model download + wasm init + session build).
     const deadline = Date.now() + 10 * 60 * 1000
     for (;;) {
-      const res = await this.page.evaluate(() => (window as unknown).__RWkvBootResult || null).catch(() => null)
+      const res = await this.page.evaluate(() => window.__RWkvBootResult || null).catch(() => null)
       if (res) {
         if (!res.ok)
           throw new Error(`runner boot failed: ${res.error}`)
-        this.bootInfo = res as EngineBootInfo
+        this.bootInfo = res
         log(`session ready: ${res.numTensors} tensors, emb=${res.numEmb}, vocab=${res.numVocab}, state_len=${res.stateLen}`)
         return this.bootInfo
       }
@@ -167,13 +178,13 @@ export class RwkvWebGpuBridge {
       throw new Error('call boot() before generate()')
     // Pass small args via a global to avoid a giant CDP-serialized arg list.
     await this.page.evaluate((o) => {
-      (window as unknown).__RWkvNextGen = o
+      window.__RWkvNextGen = o
     }, opts)
     const result = await this.page.evaluate(async (fnName) => {
-      const g = (window as unknown)[fnName]
+      const g = window[fnName]
       if (!g)
         throw new Error(`runner not ready: ${fnName} missing`)
-      return await g((window as unknown).__RWkvNextGen)
+      return await g(window.__RWkvNextGen)
     }, fn)
     return result as RwkvGenerationResult
   }
@@ -200,13 +211,13 @@ export class RwkvWebGpuBridge {
     if (!this.page || !this.bootInfo)
       throw new Error('call boot() before makeState()')
     await this.page.evaluate((s) => {
-      (window as unknown).__RWkvNextMakeState = s
+      window.__RWkvNextMakeState = s
     }, spec)
     const result = await this.page.evaluate(async () => {
-      const g = (window as unknown).__rwkvMakeState
+      const g = window.__rwkvMakeState
       if (!g)
         throw new Error('runner not ready: __rwkvMakeState missing')
-      return await g((window as unknown).__RWkvNextMakeState)
+      return await g(window.__RWkvNextMakeState)
     })
     return result as MakeStateResult
   }
@@ -223,31 +234,22 @@ export class RwkvWebGpuBridge {
     if (!this.page || !this.bootInfo)
       throw new Error('call boot() before resetStateChain()')
     await this.page.evaluate(() => {
-      (window as unknown).__rwkvResetState?.()
+      window.__rwkvResetState?.()
     })
   }
 
   /** One turn's state delta: aggregate plus per-layer breakdown. */
-  async measureStateDelta(turns: string[]): Promise<Array<{
-    turn: number
-    deltaCosine: number
-    deltaL2: number
-    /** Cosine delta per layer (index 0..numLayer-1); empty if state doesn't split evenly. */
-    perLayerCosine: number[]
-    perLayerL2: number[]
-    /** Floats per layer slice (state_len / num_layer). */
-    perLayerFloats: number
-  }>> {
+  async measureStateDelta(turns: string[]): Promise<StateDeltaMeasurement[]> {
     if (!this.page || !this.bootInfo)
       throw new Error('call boot() before measureStateDelta()')
     await this.page.evaluate((t) => {
-      (window as unknown).__RWkvNextTurns = t
+      window.__RWkvNextTurns = t
     }, turns)
     const result = await this.page.evaluate(async () => {
-      const g = (window as unknown).__rwkvStateDelta
+      const g = window.__rwkvStateDelta
       if (!g)
         throw new Error('runner not ready: __rwkvStateDelta missing')
-      return await g((window as unknown).__RWkvNextTurns)
+      return await g(window.__RWkvNextTurns)
     })
     return result
   }

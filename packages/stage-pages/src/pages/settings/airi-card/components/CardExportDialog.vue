@@ -21,6 +21,7 @@ import { toast } from 'vue-sonner'
 
 import cardExportFrameUrl from '../card-export-frame.png?url'
 
+import { getRecordProperty, getStringProperty } from '../../../shared/property-access'
 import { generateFallbackAvatarDataUrl, useCardExport } from '../composables/use-card-export'
 
 interface Props {
@@ -91,8 +92,8 @@ const displayModelInfo = computed(() => {
   const modelId = (props.cardId
     ? cardStore.getCardDisplayModelId(props.cardId)
     : null)
-  || (activeCard.value as unknown).displayModelId
-  || (activeCard.value.extensions?.airi as unknown)?.model?.displayModelId
+  || getStringProperty(activeCard.value, 'displayModelId')
+  || getStringProperty(getRecordProperty(activeCard.value.extensions?.airi, 'model'), 'displayModelId')
   if (!modelId || modelId === 'none')
     return null
 
@@ -288,7 +289,7 @@ const avatarImageUrl = computed(() => {
 // ==================== 2. DYNAMIC VOICE PROFILE DETECTION ====================
 const detectedVoiceProfile = computed(() => {
   // Check bundled profiles from getCardWithExportedBackground
-  const profiles = (activeCard.value.extensions?.airi as unknown)?.voice_profiles
+  const profiles = activeCard.value.extensions?.airi?.voice_profiles
   if (Array.isArray(profiles) && profiles.length > 0) {
     const first = profiles[0]
     const cleanId = (first.id || 'custom_voice').toLowerCase().replace(/[^a-z0-9_-]/g, '_')
@@ -296,17 +297,18 @@ const detectedVoiceProfile = computed(() => {
       hasVoice: true,
       count: profiles.length,
       name: first.name || first.id || 'Virtual Voice Profile',
-      provider: (first as unknown).provider || (first as unknown).engine || providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) || '',
+      provider: getStringProperty(first, 'provider') || getStringProperty(first, 'engine') || providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles) || '',
       filename: `${cleanId}.json`,
     }
   }
 
   // Check speech config
-  const speech = (activeCard.value.extensions?.airi as unknown)?.speech
-    || (activeCard.value.extensions?.airi as unknown)?.modules?.speech
-  if (speech && (speech.voice_id || speech.voiceId || speech.model)) {
-    const provider = speech.provider || 'Custom'
-    const voiceName = speech.voice_id || speech.voiceId || speech.model
+  const airi = activeCard.value.extensions?.airi
+  const speech = getRecordProperty(airi, 'speech') || airi?.modules?.speech
+  const voiceId = getStringProperty(speech, 'voice_id') || getStringProperty(speech, 'voiceId') || getStringProperty(speech, 'model')
+  if (speech && voiceId) {
+    const provider = getStringProperty(speech, 'provider') || 'Custom'
+    const voiceName = voiceId
     return {
       hasVoice: true,
       count: 1,
@@ -321,8 +323,8 @@ const detectedVoiceProfile = computed(() => {
 
 // ==================== 3. DYNAMIC SCENE BACKGROUND DETECTION ====================
 const detectedBackground = computed(() => {
-  const bgId = (activeCard.value.extensions?.airi as unknown)?.modules?.activeBackgroundId
-    || (activeCard.value as unknown).backgroundId
+  const bgId = activeCard.value.extensions?.airi?.modules?.activeBackgroundId
+    || getStringProperty(activeCard.value, 'backgroundId')
   if (!bgId || bgId === 'none')
     return null
 
@@ -358,14 +360,14 @@ const detectedChatSessions = computed(() => {
   }
 
   // Method 2: Raw index traversal if index object is direct
-  const rawSessions = (chatSessionStore.index as unknown)?.characters?.[props.cardId]?.sessions
+  const rawSessions = chatSessionStore.index?.characters?.[props.cardId]?.sessions
   if (rawSessions) {
     return Object.values(rawSessions)
   }
 
   // Method 3: Session metas lookup by characterId
   const matchingMetas = Object.values(chatSessionStore.sessionMetas || {}).filter(
-    (meta: unknown) => meta?.characterId === props.cardId,
+    meta => meta?.characterId === props.cardId,
   )
   if (matchingMetas.length > 0)
     return matchingMetas

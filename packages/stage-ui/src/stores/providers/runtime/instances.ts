@@ -29,20 +29,21 @@ export interface ProviderInstancesDeps {
 export function createProviderInstances(deps: ProviderInstancesDeps) {
   const { providerInstanceCache, providerMetadata } = deps
 
+  type ProviderInstance = ChatProvider
+    | ChatProviderWithExtraOptions
+    | EmbedProvider
+    | EmbedProviderWithExtraOptions
+    | SpeechProvider
+    | SpeechProviderWithExtraOptions
+    | TranscriptionProvider
+    | TranscriptionProviderWithExtraOptions
+
   // Function to get provider object by provider id (or composite providerKey like "providerId:instanceId")
-  async function getProviderInstance<R extends
-  | ChatProvider
-  | ChatProviderWithExtraOptions
-  | EmbedProvider
-  | EmbedProviderWithExtraOptions
-  | SpeechProvider
-  | SpeechProviderWithExtraOptions
-  | TranscriptionProvider
-  | TranscriptionProviderWithExtraOptions,
-  >(providerKey: string): Promise<R> {
+  function getProviderInstance<R extends ProviderInstance>(providerKey: string): Promise<R>
+  async function getProviderInstance<R extends ProviderInstance>(providerKey: string): Promise<R | null> {
     if (!providerKey) {
       console.warn('getProviderInstance called with empty providerKey')
-      return null as unknown
+      return null
     }
 
     const cached = providerInstanceCache.value[providerKey] as R | undefined
@@ -66,7 +67,7 @@ export function createProviderInstances(deps: ProviderInstancesDeps) {
     const metadata = providerMetadata[providerId]
     if (!metadata) {
       console.warn(`Provider metadata for ${providerKey} (base: ${providerId}) not found`)
-      return null as unknown
+      return null
     }
 
     // Providers that require no credentials (local engines, browser-native APIs) may

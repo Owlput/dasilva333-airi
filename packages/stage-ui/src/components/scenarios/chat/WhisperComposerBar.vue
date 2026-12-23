@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SendOptions } from '../../../stores/chat'
+
 import { errorMessageFrom } from '@moeru/std'
 import { BasicContentEditable, InputMic } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
@@ -106,7 +108,7 @@ const {
   startListening,
   stopListening,
 } = useChatComposer({
-  tools: props.tools,
+  tools: props.tools as SendOptions['tools'],
   onSendStart: () => {
     emit('send', messageInput.value)
   },
@@ -171,7 +173,7 @@ async function handleProducerSubmit(payload: { guidance: string, contextDepth: n
 
     const choices = await generateSuggestions({
       characterName: characterNameVal,
-      messages: messagesVal as unknown,
+      messages: messagesVal,
       guidance: payload.guidance || undefined,
       contextDepth: payload.contextDepth,
       count: payload.count,

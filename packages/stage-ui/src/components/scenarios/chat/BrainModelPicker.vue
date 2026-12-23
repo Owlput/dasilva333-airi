@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ModelInfo } from '../../../stores/providers'
+
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -97,7 +99,7 @@ const deletedKeys = useLocalStorage<string[]>('airi:chat-model-deleted-keys', []
 const newName = ref('')
 const newProvider = ref('')
 const newModel = ref('')
-const availableModels = ref<unknown[]>([])
+const availableModels = ref<ModelInfo[]>([])
 const isLoadingModels = ref(false)
 const isManualModel = ref(false)
 
@@ -244,7 +246,7 @@ function handleSelectFavorite(fav: FavoriteModel) {
             },
           },
         },
-      } as unknown)
+      })
     }
   }
 

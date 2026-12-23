@@ -89,8 +89,8 @@ function getContextUpdatePreview(entry: FlowEntry) {
     return null
   return {
     text: candidate.text as string | undefined,
-    content: candidate.content as unknown,
-    destinations: candidate.destinations as unknown,
+    content: candidate.content,
+    destinations: candidate.destinations,
   }
 }
 

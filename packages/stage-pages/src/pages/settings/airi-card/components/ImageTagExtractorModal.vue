@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
+
 import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -85,7 +87,7 @@ async function runTagExtraction() {
     }
 
     // 2. Fetch the local vision provider instance
-    const providerInstance = await providersStore.getProviderInstance<unknown>(providerId)
+    const providerInstance = await providersStore.getProviderInstance<ImageCaptionProvider>(providerId)
     if (!providerInstance) {
       throw new Error('Failed to initialize local vision provider.')
     }
@@ -93,7 +95,7 @@ async function runTagExtraction() {
     // 3. Ensure the model is loaded (and report progress)
     loadingModel.value = true
     await providerInstance.loadModel({
-      onProgress: (progress: unknown) => {
+      onProgress: (progress) => {
         if (progress?.percent) {
           modelLoadProgress.value = Math.round(progress.percent * 100)
         }

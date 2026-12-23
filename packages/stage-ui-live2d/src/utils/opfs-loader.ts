@@ -149,6 +149,11 @@ async function save(key: string, files: File[], sourceUrl?: string): Promise<voi
 }
 
 // Runs before ZipLoader to check if the file is already cached
+function isFileSource(value: unknown): value is File {
+  // instanceof File can fail across realms, so check the shape instead.
+  return typeof value === 'object' && value !== null && 'size' in value
+}
+
 const checkMiddlewareV2: Middleware<OPFSContext> = async (context, next) => {
   const source = context.source
   let key: string | undefined
@@ -166,11 +171,10 @@ const checkMiddlewareV2: Middleware<OPFSContext> = async (context, next) => {
 
     // If we have the original file object, use it directly as the source
     // Use an object/size check instead of instanceof File, which can fail across realms
-    const sourceFile = 'file' in source ? source.file as unknown : undefined
-    const hasFile = typeof sourceFile === 'object' && sourceFile !== null && 'size' in sourceFile
+    const sourceFile = 'file' in source ? source.file : undefined
 
-    if (hasFile) {
-      context.source = [sourceFile as File]
+    if (isFileSource(sourceFile)) {
+      context.source = [sourceFile]
       return next()
     }
   }

@@ -275,7 +275,7 @@ const providerBlocks = computed(() => {
         })
         .map(provider => ({
           ...provider,
-          configured: (provider as unknown).configured ?? !!configuredProviders.value[provider.id],
+          configured: provider.configured ?? !!configuredProviders.value[provider.id],
           renderIndex: globalIndex++,
         }))
 

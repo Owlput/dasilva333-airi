@@ -145,14 +145,14 @@ function createParser(events?: ParserEvents): XMLParser {
         if (currentNode !== parsedNode) {
           (currentNode as Element).children = [
             ...(currentNode as Element).children || [],
-            { type: 'text', value: readBuffer },
+            { type: 'text', data: readBuffer },
           ]
         }
         else {
           currentNode.children.push({
             type: 'text',
-            value: readBuffer,
-          } as unknown)
+            data: readBuffer,
+          })
         }
 
         // If we're collecting component props, try to parse as JSON
@@ -291,8 +291,8 @@ function createParser(events?: ParserEvents): XMLParser {
     if (readBuffer.trim()) {
       currentNode.children.push({
         type: 'text',
-        value: readBuffer,
-      } as unknown)
+        data: readBuffer,
+      })
 
       // Try to parse any remaining props
       if (parserSeekTag === 'props' && inCodeBlock && currentComponentIndex >= 0) {

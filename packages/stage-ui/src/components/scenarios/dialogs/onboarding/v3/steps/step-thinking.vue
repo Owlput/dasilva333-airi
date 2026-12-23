@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import type { ChatProvider, SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
+
+import type { StreamOptions } from '../../../../../../stores/llm'
+
+import { errorMessageFrom } from '@moeru/std'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -12,7 +18,9 @@ import { useProvidersStore } from '../../../../../../stores/providers'
 import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
 import { providerDefaultModel } from '../../../../../../stores/providers/derived'
 import { DEFAULT_PACING_FILLERS } from '../../../../../../types/pacing'
+import { getOnboardingCardData } from '../../card-data'
 import { resolvePersona } from '../composables/useStarterCardCommit'
+import { getGenerateTextReasoning, getGenerateTextReasoningTokens } from '../generate-text-reasoning'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 
 const props = defineProps<{
@@ -38,16 +46,17 @@ const characterName = computed(() => draftStore.state.companionName || resolvedP
 const characterPersonaContext = computed(() => {
   const p = resolvedPersona.value
   const name = characterName.value
+  const cardBundle = getOnboardingCardData(draftStore.state.customCharacterCardBundle)
   const desc = p.description
-    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.description
+    || cardBundle?.description
     || (draftStore.state.customCharacterTags?.length
       ? `Tags: ${draftStore.state.customCharacterTags.join(', ')}`
       : '')
   const personality = p.personality
-    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.personality
+    || cardBundle?.personality
   const scenario = p.scenario
-    || (draftStore.state.customCharacterProposal as unknown)?.scenario
-    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.scenario
+    || draftStore.state.customCharacterProposal?.scenario
+    || cardBundle?.scenario
 
   const parts: string[] = [`You are ${name}.`]
 
@@ -105,31 +114,23 @@ async function runBenchmarkProbe() {
 
   isProbingBenchmark.value = true
   try {
-    const providerInstance = await providersStore.getProviderInstance(providerId)
-    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(providerId)
+    if (!providerInstance || typeof providerInstance.chat !== 'function') {
       throw new Error(`Provider "${providerId}" does not expose chat completions.`)
     }
 
     const startTime = performance.now()
     const { generateText } = await import('@xsai/generate-text')
     const result = await generateText({
-      ...(providerInstance as unknown).chat(modelId),
+      ...providerInstance.chat(modelId),
       messages: [
         { role: 'user', content: 'Say "Ready to assist!" in under 5 words.' },
       ],
     })
     const elapsedMs = Math.round(performance.now() - startTime)
 
-    const rawReasoning = result.reasoningText
-      || (result as unknown).reasoning
-      || (result as unknown).reasoning_content
-      || (result.messages?.length && ((result.messages[result.messages.length - 1] as unknown)?.reasoning_content || (result.messages[result.messages.length - 1] as unknown)?.reasoning))
-      || ''
-    const reasoningTokens = Number(
-      (result.usage as unknown)?.completion_tokens_details?.reasoning_tokens
-      || (result.usage as unknown)?.reasoning_tokens
-      || 0,
-    )
+    const rawReasoning = getGenerateTextReasoning(result)
+    const reasoningTokens = getGenerateTextReasoningTokens(result)
     const textHasThinkTag = result.text
       ? result.text.includes('<think>')
       : false
@@ -159,7 +160,7 @@ async function runBenchmarkProbe() {
   }
   catch (err: unknown) {
     console.error('[Step 10 Thinking] Probe error:', err)
-    toast.error(err?.message || 'Hardware benchmark failed. Check network & API key.')
+    toast.error(errorMessageFrom(err) ?? 'Hardware benchmark failed. Check network & API key.')
   }
   finally {
     isProbingBenchmark.value = false
@@ -365,12 +366,12 @@ async function runCadenceSimulation() {
   const startTime = performance.now()
 
   try {
-    const providerInstance = await providersStore.getProviderInstance(providerId) as unknown
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(providerId)
     if (!providerInstance) {
       throw new Error(`Unable to initialize provider "${providerId}".`)
     }
 
-    const messages = [
+    const messages: Message[] = [
       {
         role: 'system' as const,
         content: [
@@ -386,7 +387,7 @@ async function runCadenceSimulation() {
       },
     ]
 
-    const options: unknown = {}
+    const options: StreamOptions = {}
     if (overrideLimits.value && maxTokens.value) {
       options.max_tokens = maxTokens.value
     }
@@ -394,7 +395,7 @@ async function runCadenceSimulation() {
     const response = await llmStore.generate(
       modelId,
       providerInstance,
-      messages as unknown,
+      messages,
       options,
     )
 
@@ -414,7 +415,7 @@ async function runCadenceSimulation() {
   }
   catch (err: unknown) {
     console.error('[Step 10 Cadence Simulation] Error:', err)
-    simulationError.value = err?.message || 'Simulation failed. Check provider credentials.'
+    simulationError.value = errorMessageFrom(err) ?? 'Simulation failed. Check provider credentials.'
   }
   finally {
     isSimulating.value = false
@@ -456,7 +457,7 @@ async function handlePrewarmAudioCache() {
   prewarmProgress.value = { completed: 0, total: DEFAULT_PACING_FILLERS.length }
 
   try {
-    const providerInstance = await providersStore.getProviderInstance(ttsProvider)
+    const providerInstance = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(ttsProvider)
     if (!providerInstance) {
       toast.warning('Speech provider instance not ready for pre-warming yet. Skipping live synthesis.')
       prewarmSuccessCount.value = DEFAULT_PACING_FILLERS.length
@@ -475,7 +476,7 @@ async function handlePrewarmAudioCache() {
       },
       synthesize: async (text: string) => {
         return await speechStore.speech(
-          providerInstance as unknown,
+          providerInstance,
           ttsModel,
           text,
           ttsVoiceId,

@@ -8,7 +8,7 @@ const CardImportWizard = defineAsyncComponent(() => import('./components/CardImp
 
 const router = useRouter()
 
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!window.electron)
 const activeBrowserSource = ref<{ name: string, url: string, desc?: string } | null>(null)
 const webviewRef = ref<unknown>(null)
 const webviewTag = 'webview'
@@ -210,8 +210,8 @@ function browserReload() {
 
 function openInExternalBrowser() {
   if (activeBrowserSource.value?.url && typeof window !== 'undefined') {
-    if ((window as unknown).electron?.shell?.openExternal) {
-      void (window as unknown).electron.shell.openExternal(activeBrowserSource.value.url)
+    if (window.electron?.shell?.openExternal) {
+      void window.electron.shell.openExternal(activeBrowserSource.value.url)
     }
     else {
       window.open(activeBrowserSource.value.url, '_blank', 'noopener,noreferrer')
@@ -304,7 +304,7 @@ function handleBack() {
 // --- Lifecycle Hooks ---
 
 onMounted(() => {
-  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
+  if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
     const handler = (_event: unknown, payload: { base64Data: string, filename: string, ext: string }) => {
       try {
         const rawData = atob(payload.base64Data)
@@ -335,9 +335,9 @@ onMounted(() => {
       }
     }
 
-    (window as unknown).electron.ipcRenderer.on('chara-card-downloaded', handler)
+    window.electron.ipcRenderer.on('chara-card-downloaded', handler)
     removeIpcListener = () => {
-      (window as unknown).electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
+      window.electron?.ipcRenderer.removeListener('chara-card-downloaded', handler)
     }
   }
 

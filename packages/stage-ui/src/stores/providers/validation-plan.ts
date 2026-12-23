@@ -184,7 +184,7 @@ export async function validateProvider(
     step.reason = ''
     onValidatorStart?.({ kind: 'provider', index, step })
     try {
-      const result = await validatorDefinition.validator(config, providerInstance, providerExtra as unknown, runContext)
+      const result = await validatorDefinition.validator(config, providerInstance, providerExtra ?? {}, runContext)
       step.status = result.valid ? 'valid' : 'invalid'
       step.reason = result.valid ? '' : result.reason
       onValidatorSuccess?.({
@@ -247,7 +247,7 @@ export async function validateProviderManual(
     step.reason = ''
     onValidatorStart?.({ kind: 'provider', index, step })
     try {
-      const result = await validatorDefinition.validator(config, providerInstance, providerExtra as unknown, runContext)
+      const result = await validatorDefinition.validator(config, providerInstance, providerExtra ?? {}, runContext)
       step.status = result.valid ? 'valid' : 'invalid'
       step.reason = result.valid ? '' : result.reason
       onValidatorSuccess?.({

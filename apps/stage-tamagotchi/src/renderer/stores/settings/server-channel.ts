@@ -1,3 +1,5 @@
+import type { ElectronServerChannelConfig } from '../../../shared/eventa'
+
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useAsyncState, useLocalStorage } from '@vueuse/core'
 import { defineStore } from 'pinia'
@@ -13,7 +15,7 @@ export const useServerChannelSettingsStore = defineStore('tamagotchi-server-chan
   const getServerChannelConfig = useElectronEventaInvoke(electronGetServerChannelConfig)
   const applyServerChannelConfig = useElectronEventaInvoke(electronApplyServerChannelConfig)
 
-  const serverChannelConfig = useAsyncState(getServerChannelConfig, null as unknown)
+  const serverChannelConfig = useAsyncState<ElectronServerChannelConfig | null>(getServerChannelConfig, null)
 
   watch([websocketTlsConfig, hostname, authToken], async ([newTls, newHost, newAuth]) => {
     const effectiveToken = newAuth || serverChannelConfig.state.value?.authToken

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
 import { Capacitor } from '@capacitor/core'
+import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
@@ -23,7 +25,9 @@ import { useProvidersStore } from '../../../../../../stores/providers'
 import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
 import { providerDeclaring, providerProvides } from '../../../../../../stores/providers/derived'
 import { BrainModelPicker } from '../../../../chat'
+import { getOnboardingCardData } from '../../card-data'
 import { resolvePersona } from '../composables/useStarterCardCommit'
+import { getGenerateTextReasoning, getGenerateTextReasoningTokens } from '../generate-text-reasoning'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 
 const props = defineProps<{
@@ -259,7 +263,7 @@ async function startCoreAiDownload() {
   }
   catch (err: unknown) {
     coreAiState.value = 'error'
-    coreAiErrorMessage.value = err?.message || String(err)
+    coreAiErrorMessage.value = errorMessageFrom(err) ?? String(err)
     toast.error(`Model download failed: ${coreAiErrorMessage.value}`)
   }
 }
@@ -330,7 +334,8 @@ async function startEngineDownload() {
               ? (p.loaded / p.total) * 100
               : 0)
         downloadProgress.value = Math.min(100, Math.max(0, percent))
-        downloadStatusText.value = (p as unknown)?.status || (p as unknown)?.file || 'Downloading weight shards…'
+        const legacyStatus = 'status' in p && typeof p.status === 'string' ? p.status : ''
+        downloadStatusText.value = legacyStatus || p.file || 'Downloading weight shards…'
       },
     })
     if (!controller.signal.aborted) {
@@ -423,9 +428,11 @@ function onSelectProvider(provider: ProviderMetadata) {
   probeErrorMessage.value = ''
   probeResponseMessage.value = ''
 
-  apiKeyInput.value = (providersStore.providers[provider.id]?.apiKey as string) || ''
+  const storedConfig = providersStore.providers[provider.id]
+  apiKeyInput.value = typeof storedConfig?.apiKey === 'string' ? storedConfig.apiKey : ''
   const defaultOpts = provider.defaultOptions?.() || {}
-  baseUrlInput.value = (providersStore.providers[provider.id]?.baseUrl as string) || (defaultOpts as unknown).baseUrl || ''
+  const storedBaseUrl = typeof storedConfig?.baseUrl === 'string' ? storedConfig.baseUrl : ''
+  baseUrlInput.value = storedBaseUrl || (typeof defaultOpts.baseUrl === 'string' ? defaultOpts.baseUrl : '')
   recordDraft()
 
   // A provider the app loads itself starts its download; a bridged one asks the platform.
@@ -494,7 +501,7 @@ async function saveAndConnectInline() {
   }
   catch (err: unknown) {
     console.error('[V3 Consciousness Save Credentials Error]:', err)
-    toast.error(err?.message || 'Failed to connect provider')
+    toast.error(errorMessageFrom(err) ?? 'Failed to connect provider')
   }
   finally {
     isSavingConfig.value = false
@@ -530,16 +537,17 @@ const characterName = computed(() => draft.state.companionName || resolvedPerson
 const characterPersonaContext = computed(() => {
   const p = resolvedPersona.value
   const name = characterName.value
+  const cardBundle = getOnboardingCardData(draft.state.customCharacterCardBundle)
   const desc = p.description
-    || (draft.state.customCharacterCardBundle as unknown)?.data?.description
+    || cardBundle?.description
     || (draft.state.customCharacterTags?.length
       ? `Tags: ${draft.state.customCharacterTags.join(', ')}`
       : '')
   const personality = p.personality
-    || (draft.state.customCharacterCardBundle as unknown)?.data?.personality
+    || cardBundle?.personality
   const scenario = p.scenario
-    || (draft.state.customCharacterProposal as unknown)?.scenario
-    || (draft.state.customCharacterCardBundle as unknown)?.data?.scenario
+    || draft.state.customCharacterProposal?.scenario
+    || cardBundle?.scenario
 
   const parts: string[] = [`You are ${name}. Respond in-character concisely (1-2 sentences).`]
 
@@ -574,8 +582,8 @@ async function testBrainConnection() {
   probeSentences.value = null
 
   try {
-    const providerInstance = await providersStore.getProviderInstance(selectedProviderId.value)
-    if (!providerInstance || typeof (providerInstance as unknown).chat !== 'function') {
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(selectedProviderId.value)
+    if (!providerInstance || typeof providerInstance.chat !== 'function') {
       throw new Error(`Provider "${selectedProviderId.value}" does not expose chat completions. Check credentials.`)
     }
 
@@ -585,7 +593,7 @@ async function testBrainConnection() {
     const { generateText } = await import('@xsai/generate-text')
     const userPromptText = testSimulationPrompt.value.trim() || 'Say hello and introduce yourself!'
     const result = await generateText({
-      ...(providerInstance as unknown).chat(selectedModelId.value.trim()),
+      ...providerInstance.chat(selectedModelId.value.trim()),
       messages: [
         { role: 'system', content: characterPersonaContext.value },
         { role: 'user', content: userPromptText },
@@ -594,16 +602,8 @@ async function testBrainConnection() {
     const elapsedMs = Math.round(performance.now() - startTime)
     probeBenchmarkMs.value = elapsedMs
 
-    const rawReasoning = result.reasoningText
-      || (result as unknown).reasoning
-      || (result as unknown).reasoning_content
-      || (result.messages?.length && ((result.messages[result.messages.length - 1] as unknown)?.reasoning_content || (result.messages[result.messages.length - 1] as unknown)?.reasoning))
-      || ''
-    const reasoningTokens = Number(
-      (result.usage as unknown)?.completion_tokens_details?.reasoning_tokens
-      || (result.usage as unknown)?.reasoning_tokens
-      || 0,
-    )
+    const rawReasoning = getGenerateTextReasoning(result)
+    const reasoningTokens = getGenerateTextReasoningTokens(result)
     const textHasThinkTag = result.text
       ? result.text.includes('<think>')
       : false
@@ -650,7 +650,7 @@ async function testBrainConnection() {
   catch (err: unknown) {
     console.error('[V3 Consciousness] Probe failed:', err)
     probeState.value = 'error'
-    probeErrorMessage.value = err?.message || 'Connection test failed. Check API key, model ID, and network.'
+    probeErrorMessage.value = errorMessageFrom(err) ?? 'Connection test failed. Check API key, model ID, and network.'
     toast.error(probeErrorMessage.value)
   }
 }

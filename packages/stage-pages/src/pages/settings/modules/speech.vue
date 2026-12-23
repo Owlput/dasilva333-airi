@@ -232,15 +232,16 @@ async function generateTestSpeech() {
     // Play the audio
     setTimeout(async () => {
       if (audioPlayer.value) {
-        if (selectedAudioOutput.value && 'setSinkId' in HTMLMediaElement.prototype && typeof (audioPlayer.value as unknown).setSinkId === 'function') {
+        const player = audioPlayer.value
+        if (selectedAudioOutput.value && 'setSinkId' in HTMLMediaElement.prototype && typeof player.setSinkId === 'function') {
           try {
-            await (audioPlayer.value as unknown).setSinkId(selectedAudioOutput.value)
+            await player.setSinkId(selectedAudioOutput.value)
           }
           catch (err) {
             console.warn('[speech.vue] Failed to set sinkId on audioPlayer:', err)
           }
         }
-        audioPlayer.value.play()
+        player.play()
       }
     }, 100)
   }
@@ -268,9 +269,10 @@ function stopTestAudio() {
 }
 
 watch(selectedAudioOutput, async (newSinkId) => {
-  if (audioPlayer.value && 'setSinkId' in HTMLMediaElement.prototype && typeof (audioPlayer.value as unknown).setSinkId === 'function') {
+  const player = audioPlayer.value
+  if (player && 'setSinkId' in HTMLMediaElement.prototype && typeof player.setSinkId === 'function') {
     try {
-      await (audioPlayer.value as unknown).setSinkId(newSinkId || '')
+      await player.setSinkId(newSinkId || '')
     }
     catch (err) {
       console.warn('[speech.vue] Failed to update sinkId on audioPlayer:', err)

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { CustomCharacterEntry } from '@proj-airi/stage-ui/stores/custom-characters'
 
+import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
+
 import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { useCustomCharactersStore } from '@proj-airi/stage-ui/stores/custom-characters'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -85,7 +87,7 @@ async function runTagExtraction() {
       providersStore.providerRuntimeState[providerId].isConfigured = true
     }
 
-    const providerInstance = await providersStore.getProviderInstance<unknown>(providerId)
+    const providerInstance = await providersStore.getProviderInstance<ImageCaptionProvider>(providerId)
     if (!providerInstance) {
       throw new Error('Waifu Diffusion local vision provider unavailable')
     }

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { VoiceProfile } from '../../../../stores/providers/types'
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
+import type { ModelInfo, VoiceInfo, VoiceProfile } from '../../../../stores/providers/types'
 
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
@@ -98,8 +100,8 @@ const form = ref<VoiceProfile>({
 
 // Available options for the form based on selection
 
-const availableModels = ref<unknown[]>([])
-const availableVoices = ref<unknown[]>([])
+const availableModels = ref<ModelInfo[]>([])
+const availableVoices = ref<VoiceInfo[]>([])
 const isLoadingModels = ref(false)
 const isLoadingVoices = ref(false)
 
@@ -285,7 +287,11 @@ async function playTestVoice() {
       return
     }
 
-    const provider = await providersStore.getProviderInstance(providerId) as unknown
+    const provider = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(providerId)
+    if (!provider) {
+      console.warn('Sandbox speech provider is not configured')
+      return
+    }
     const providerConfig = providersStore.getProviderConfig(providerId)
 
     // Apply the UST text stripping rules configured in our form to the text

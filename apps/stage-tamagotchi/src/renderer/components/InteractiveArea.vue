@@ -205,7 +205,7 @@ function handleImagineSubmit() {
   showImagineDialog.value = false
 
   toast.promise(
-    artistryStore.runArtistTask(imaginePrompt.value.trim(), chatSession.messages as unknown, 'assistant'),
+    artistryStore.runArtistTask(imaginePrompt.value.trim(), chatSession.messages, 'assistant'),
     {
       loading: 'Generating background image scene...',
       success: 'Scene added to Media Gallery!',
@@ -723,7 +723,7 @@ function addScreenshotAttachment(data: string, mimeType: string) {
 async function handleScreenshotClick() {
   console.info('[InteractiveArea] Manual screenshot capture requested via visionStore...')
   try {
-    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as unknown
+    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 })
     console.info('[InteractiveArea] Capture result:', result
       ? (result.error ? result.error : 'Success')
       : 'Null/Empty')
@@ -778,7 +778,7 @@ async function handleInternalImageAttach({ url, title }: { url: string, title: s
 async function captureAndSendScreenshot() {
   console.info('[InteractiveArea] Auto-send screenshot requested (shortcut) via visionStore...')
   try {
-    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 }) as unknown
+    const result = await visionStore.captureSnapshot({ width: 1280, height: 720 })
     if (result?.error === 'permission_denied') {
       toast.error('Permission denied. Cannot auto-send.', {
         action: {

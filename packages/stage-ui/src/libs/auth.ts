@@ -60,7 +60,7 @@ export async function signOut() {
 }
 
 export async function signIn(provider: OAuthProvider) {
-  const isElectron = typeof window !== 'undefined' && !!(window as unknown).electron
+  const isElectron = typeof window !== 'undefined' && !!window.electron
 
   if (isElectron) {
     const authUrl = `${SERVER_URL}/api/auth/login/social?provider=${provider}&callbackURL=${SERVER_URL}/health`

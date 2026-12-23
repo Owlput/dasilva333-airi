@@ -131,7 +131,7 @@ function coercePill(raw: unknown): ValidatedPill | null {
     : (Array.isArray(o.evidenceIndices)
         ? o.evidenceIndices
         : [])
-  const evidence = (evidenceRaw as unknown[]).filter(
+  const evidence = evidenceRaw.filter(
     (x): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0,
   )
 

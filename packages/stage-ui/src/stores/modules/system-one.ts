@@ -8,6 +8,13 @@ import { useProvidersStore } from '../providers'
 import { getProviderDefinition } from '../providers/catalog'
 import { ProviderNotConfiguredError } from '../providers/selection'
 
+function isSystem1Provider(value: unknown): value is System1Provider {
+  return typeof value === 'object'
+    && value !== null
+    && 'systemOne' in value
+    && typeof value.systemOne === 'function'
+}
+
 export const JEV_TRIAGE_SCHEMA = {
   category: {
     type: 'choice',
@@ -180,9 +187,9 @@ export const useSystemOneStore = defineStore('system-one', () => {
       if (!providerId)
         throw new ProviderNotConfiguredError('system-1 decision')
 
-      const instance = await providersStore.getProviderInstance(providerId) as System1Provider
+      const instance = await providersStore.getProviderInstance(providerId)
 
-      if (!instance || typeof instance.systemOne !== 'function') {
+      if (!isSystem1Provider(instance)) {
         throw new Error(`Provider ${providerId} does not implement the systemOne interface.`)
       }
 
@@ -196,7 +203,11 @@ export const useSystemOneStore = defineStore('system-one', () => {
       options?.signal?.throwIfAborted?.()
       lastLatencyMs.value = Math.round(performance.now() - t0)
 
-      const rawTokens = Number(res?.usage?.input_tokens ?? (res?.usage as unknown)?.prompt_tokens ?? 0)
+      const usage = res?.usage
+      const legacyPromptTokens = usage && 'prompt_tokens' in usage && typeof usage.prompt_tokens === 'number'
+        ? usage.prompt_tokens
+        : 0
+      const rawTokens = Number(usage?.input_tokens ?? legacyPromptTokens)
       const inputTokens = Number.isFinite(rawTokens) && rawTokens > 0
         ? rawTokens
         : 0
@@ -205,7 +216,7 @@ export const useSystemOneStore = defineStore('system-one', () => {
       // which it is. Read at call time, so a plugin installed after this module imported
       // still counts.
       if (getProviderDefinition(providerId)?.business?.({
-        t: ((key: string) => key) as never,
+        t: (key: string) => key,
       }).deployment === 'local') {
         systemOneLocalTokens.value += inputTokens
       }

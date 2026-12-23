@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
+
 import { Alert, ErrorContainer, RadioCardManySelect, RadioCardSimple } from '@proj-airi/stage-ui/components'
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
@@ -12,6 +15,14 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
+
+import { getProperty } from '../../shared/property-access'
+
+interface VisionProvider extends ChatProvider {
+  captionImage?: (image: string, options?: { prompt?: string }) => Promise<string>
+  loadModel?: () => Promise<unknown>
+  isModelLoaded?: { value?: boolean }
+}
 
 const providersStore = useProvidersStore()
 const visionStore = useVisionStore()
@@ -33,8 +44,8 @@ const {
 
 const characterName = computed(() => activeCard.value?.name || 'Airi')
 const characterAvatar = computed(() => {
-  const metaAvatar = (activeCard.value?.extensions as unknown)?.airi?.avatar
-  return metaAvatar || ''
+  const metaAvatar = getProperty(activeCard.value?.extensions?.airi, 'avatar')
+  return metaAvatar ? String(metaAvatar) : ''
 })
 
 const activePromptShim = computed({
@@ -227,7 +238,7 @@ async function runSimulation() {
   const hop1Start = performance.now()
 
   try {
-    const vlmProvider = await providersStore.getProviderInstance<unknown>(activeProvider.value)
+    const vlmProvider = await providersStore.getProviderInstance<VisionProvider>(activeProvider.value)
     if (!vlmProvider) {
       throw new Error(`Unable to initialize vision provider "${activeProvider.value}".`)
     }
@@ -255,7 +266,7 @@ async function runSimulation() {
       // General multi-modal LLM / VLM (OpenRouter, OpenAI, Claude, LM Studio, etc.)
       const dataUrl = await fileToDataUrl(testImageFile.value)
 
-      const vlmMessages = [
+      const vlmMessages: Message[] = [
         {
           role: 'user' as const,
           content: [
@@ -271,7 +282,7 @@ async function runSimulation() {
       const vlmResponse = await llmStore.generate(
         activeModel.value,
         vlmProvider,
-        vlmMessages as unknown,
+        vlmMessages,
         { vision: true },
       )
       hop1Result.value = vlmResponse.text || '[No visual description generated]'
@@ -287,7 +298,7 @@ async function runSimulation() {
         const hop2Start = performance.now()
 
         try {
-          const consciousnessProvider = await providersStore.getProviderInstance(consciousnessStore.activeProvider) as unknown
+          const consciousnessProvider = await providersStore.getProviderInstance<ChatProvider>(consciousnessStore.activeProvider)
           const charName = characterName.value
           const charDescription = activeCard.value?.description || ''
           const brevityGuidance = 'Keep your response short, punchy, and conversational (strictly at most 1 short paragraph, like a quick chat message or instant reply). Do not write multi-paragraph stories, extensive stage narration, or internal monologues.'
@@ -295,7 +306,7 @@ async function runSimulation() {
             ? `You are ${charName}. ${charDescription}\nReact naturally, playfully, and completely in-character to what the user said, incorporating the visual sensory observation.\n\n${brevityGuidance}`
             : `You are ${charName}. React naturally, playfully, and in-character to what the user said, incorporating the visual sensory observation.\n\n${brevityGuidance}`
 
-          const consciousnessMessages = [
+          const consciousnessMessages: Message[] = [
             { role: 'system' as const, content: systemPrompt },
             {
               role: 'user' as const,
@@ -306,7 +317,7 @@ async function runSimulation() {
           const response = await llmStore.generate(
             consciousnessStore.activeModel,
             consciousnessProvider,
-            consciousnessMessages as unknown,
+            consciousnessMessages,
           )
           hop2Result.value = response.text || ''
           hop2Latency.value = Math.round(performance.now() - hop2Start)

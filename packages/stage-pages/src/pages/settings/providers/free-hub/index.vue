@@ -295,7 +295,7 @@ async function handleUseAsActiveModel() {
               },
             },
           },
-        } as unknown)
+        })
       }
 
       const charName = activeCard.value?.name || 'Active Character'

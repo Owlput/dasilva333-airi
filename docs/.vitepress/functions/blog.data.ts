@@ -10,7 +10,7 @@ import { createContentLoader } from 'vitepress'
 
 import { formatDate } from '../utils/utils'
 
-const config: SiteConfig = (globalThis as unknown).VITEPRESS_CONFIG
+const config: SiteConfig = VITEPRESS_CONFIG
 const base = config.userConfig.base || env.BASE_URL || '/'
 
 interface Post {

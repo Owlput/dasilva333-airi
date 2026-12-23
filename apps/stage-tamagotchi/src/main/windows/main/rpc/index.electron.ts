@@ -71,13 +71,13 @@ export async function setupMainWindowElectronInvokes(params: {
   defineInvokeHandler(context, noticeWindowEventa.openWindow, payload => params.noticeWindow.open(payload))
 
   defineInvokeHandler(context, electronGetMainWindowConfig, () => {
-    return (params.window as unknown).__airi_config
+    return params.window.__airi_config
   })
 
   defineInvokeHandler(context, electronControlStripSyncState, (payload) => {
     if (payload) {
       // console.log('[Main RPC] electronControlStripSyncState received payload:', JSON.stringify(payload, null, 2))
-      ;(params.window as unknown).__control_strip_state = payload
+      params.window.__control_strip_state = payload
 
       const config = params.appConfig.get()
       if (config) {
@@ -90,7 +90,7 @@ export async function setupMainWindowElectronInvokes(params: {
           config.windows[existingConfigIndex].collapsed = payload.collapsed
           config.windows[existingConfigIndex].backgroundColor = payload.backgroundColor
           params.appConfig.update(config)
-          ;(params.window as unknown).__airi_config = config.windows[existingConfigIndex]
+          params.window.__airi_config = config.windows[existingConfigIndex]
         }
         else {
           const newWin = {
@@ -102,7 +102,7 @@ export async function setupMainWindowElectronInvokes(params: {
           }
           config.windows.push(newWin)
           params.appConfig.update(config)
-          ;(params.window as unknown).__airi_config = newWin
+          params.window.__airi_config = newWin
         }
         // console.log('[Main RPC] Updated window config after sync:', JSON.stringify((params.window as any).__airi_config, null, 2))
       }

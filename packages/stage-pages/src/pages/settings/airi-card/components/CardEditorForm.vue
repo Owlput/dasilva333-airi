@@ -29,6 +29,8 @@ import { toast } from 'vue-sonner'
 
 import TabLoadingPlaceholder from './TabLoadingPlaceholder.vue'
 
+import { getStringProperty } from '../../../shared/property-access'
+
 interface Props {
   cardId?: string
   mode?: 'page' | 'dialog'
@@ -107,6 +109,16 @@ function kebabcase(str: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 }
+
+function normalizeCardVersion(value: unknown): string {
+  if (typeof value === 'string' && value.trim())
+    return value.trim()
+  if (typeof value === 'number' && !Number.isNaN(value))
+    return String(value)
+  return '1.0.0'
+}
+
+type PacingProfile = NonNullable<NonNullable<AiriExtension['acting']>['pacing']>['pacingProfile']
 
 const { t } = useI18n()
 const cardStore = useAiriCardStore()
@@ -244,7 +256,7 @@ const pacingDynamicAfterMs = ref<number>(15000)
 const pacingCandidateTtlMs = ref<number>(15000)
 const pacingMaxFillerSynthesisBudgetMs = ref<number>(3200)
 const pacingMaxSynthesisBudgetMs = ref<number>(3200)
-const pacingProfile = ref<string>('balanced')
+const pacingProfile = ref<PacingProfile>('balanced')
 const pacingExperimentalOrganicPivots = ref<boolean>(false)
 
 // Placeholder state variables for Tools tab
@@ -264,18 +276,17 @@ const activeActorIdleOverride = computed<{ key: string, idleAnimations: string[]
     : undefined
   if (!card)
     return null
-  const airiExt = card.extensions?.airi as unknown
+  const airiExt = card.extensions?.airi
   const visualAssets = airiExt?.visual_assets || {}
   const modelId = defaultDisplayModelId.value
   if (!modelId)
     return null
 
   for (const [key, asset] of Object.entries(visualAssets)) {
-    const a = asset as unknown
-    if (a?.manifestation?.modelId === modelId && a.idleAnimations) {
+    if (asset.manifestation?.modelId === modelId && asset.idleAnimations) {
       return {
         key,
-        idleAnimations: [...a.idleAnimations],
+        idleAnimations: [...asset.idleAnimations],
       }
     }
   }
@@ -294,7 +305,7 @@ watch(defaultDisplayModelId, () => {
     const card = isEditMode.value && props.cardId
       ? cardStore.getCard(props.cardId)
       : undefined
-    const airiExt = card?.extensions?.airi as unknown
+    const airiExt = card?.extensions?.airi
     selectedActingIdleAnimations.value = [
       ...(airiExt?.acting?.idleAnimations || []),
     ]
@@ -917,11 +928,7 @@ async function saveCard(card: Card): Promise<boolean> {
     ? cardStore.getCard(props.cardId)?.extensions?.airi as AiriExtension | undefined
     : undefined
 
-  const normalizedVersion = (typeof rawCard.version === 'string' && rawCard.version.trim())
-    ? rawCard.version.trim()
-    : (typeof (rawCard as unknown).version === 'number'
-        ? String((rawCard as unknown).version)
-        : '1.0.0')
+  const normalizedVersion = normalizeCardVersion(rawCard.version)
   rawCard.version = normalizedVersion
 
   if (!((rawCard.name?.length ?? 0) > 0)) {
@@ -1132,7 +1139,7 @@ async function saveCard(card: Card): Promise<boolean> {
             candidateTtlMs: pacingCandidateTtlMs.value,
             maxFillerSynthesisBudgetMs: pacingMaxFillerSynthesisBudgetMs.value,
             maxSynthesisBudgetMs: pacingMaxSynthesisBudgetMs.value,
-            pacingProfile: pacingProfile.value as unknown,
+            pacingProfile: pacingProfile.value,
             experimentalOrganicPivots: pacingExperimentalOrganicPivots.value,
             fillers: pacingFillers.value.map(f => ({
               text: f.text,
@@ -1282,12 +1289,12 @@ function initializeCard(): Card {
     selectedSpeechModel.value = airiExt?.modules?.speech?.model || defaultSpeechModel.value
     selectedSpeechVoiceId.value = airiExt?.modules?.speech?.voice_id || defaultSpeechVoiceId.value
     selectedDisplayModelId.value = airiExt?.modules?.displayModelId || defaultDisplayModelId.value
-    const activeBg = airiExt?.modules?.activeBackgroundId || (airiExt?.modules as unknown)?.preferredBackgroundId
+    const activeBg = airiExt?.modules?.activeBackgroundId || getStringProperty(airiExt?.modules, 'preferredBackgroundId')
     selectedActiveBackgroundId.value = !activeBg
       ? 'none'
       : activeBg
 
-    const cognitionData = (airiExt as unknown)?.cognition || (airiExt?.modules as unknown)?.cognition
+    const cognitionData = airiExt?.cognition || airiExt?.modules?.cognition
     cognitivePipelineEnabled.value = cognitionData?.enabled ?? false
     firstHopProcessor.value = cognitionData?.processor ?? 'none'
     selectedFirstHopProvider.value = cognitionData?.provider || consciousnessProvider.value
@@ -1372,7 +1379,7 @@ function initializeCard(): Card {
     pacingCandidateTtlMs.value = airiExt?.acting?.pacing?.candidateTtlMs ?? 15000
     pacingMaxFillerSynthesisBudgetMs.value = airiExt?.acting?.pacing?.maxFillerSynthesisBudgetMs ?? 3200
     pacingMaxSynthesisBudgetMs.value = airiExt?.acting?.pacing?.maxSynthesisBudgetMs ?? 3200
-    pacingProfile.value = (airiExt?.acting?.pacing as unknown)?.pacingProfile ?? 'balanced'
+    pacingProfile.value = airiExt?.acting?.pacing?.pacingProfile ?? 'balanced'
     pacingExperimentalOrganicPivots.value = airiExt?.acting?.pacing?.experimentalOrganicPivots ?? false
     pacingFillers.value = airiExt?.acting?.pacing?.fillers && airiExt.acting.pacing.fillers.length > 0
       ? JSON.parse(JSON.stringify(airiExt.acting.pacing.fillers))
@@ -1384,9 +1391,8 @@ function initializeCard(): Card {
     let resolvedIdleAnims = airiExt?.acting?.idleAnimations || []
     if (currentModelId) {
       for (const asset of Object.values(visualAssets)) {
-        const a = asset as unknown
-        if (a?.manifestation?.modelId === currentModelId && a.idleAnimations) {
-          resolvedIdleAnims = a.idleAnimations
+        if (asset.manifestation?.modelId === currentModelId && asset.idleAnimations) {
+          resolvedIdleAnims = asset.idleAnimations
           break
         }
       }
@@ -1494,11 +1500,7 @@ function initializeCard(): Card {
       const raw = toRaw(existingCard)
       return {
         ...raw,
-        version: (typeof raw.version === 'string' && raw.version.trim())
-          ? raw.version.trim()
-          : (typeof (raw as unknown).version === 'number'
-              ? String((raw as unknown).version)
-              : '1.0.0'),
+        version: normalizeCardVersion(raw.version),
       }
     }
 

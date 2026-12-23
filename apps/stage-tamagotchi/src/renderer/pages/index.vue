@@ -749,12 +749,12 @@ const idleAnimations = useIdleAnimations()
 const idleCycleIndex = ref(0)
 
 function activeDisplayMotionKeys(): string[] {
-  return idleAnimations.getAvailableModelMotions((activeCard.value as unknown)?.extensions?.airi?.modules?.displayModelId)
+  return idleAnimations.getAvailableModelMotions(activeCard.value?.extensions?.airi?.modules?.displayModelId)
 }
 
 function cycleAnimation() {
   const card = activeCard.value
-  const pool = (card as unknown)?.extensions?.airi?.acting?.idleAnimations || []
+  const pool = card?.extensions?.airi?.acting?.idleAnimations || []
 
   // "Character Fixed" parity with pre-v24: a single locked idle animation advances to the model's next
   // recorded motion, persisted back onto the card record — pure host data, so the write survives here.
@@ -770,16 +770,16 @@ function cycleAnimation() {
         extensions: {
           ...card.extensions,
           airi: {
-            ...(card.extensions as unknown)?.airi,
+            ...card.extensions?.airi,
             acting: {
-              ...(card.extensions as unknown)?.airi?.acting,
+              ...card.extensions?.airi?.acting,
               idleAnimations: [next],
             },
           },
         },
-      } as unknown)
+      })
     }
-    ;(window as unknown).testMotion?.(next)
+    window.testMotion?.(next)
     toast.info(`Character Fixed: ${next}`, { id: 'animation-cycle' })
     return
   }
@@ -794,7 +794,7 @@ function cycleAnimation() {
 
   const key = keys[idleCycleIndex.value % keys.length]
   idleCycleIndex.value++
-  ;(window as unknown).testMotion?.(key)
+  window.testMotion?.(key)
   toast.info(`Cycling: ${key}`, { id: 'animation-cycle' })
 }
 
@@ -870,8 +870,8 @@ onMounted(async () => {
     const w = mainConfig.width ?? 48
     const h = mainConfig.height ?? 48
 
-    const availLeft = (window.screen as unknown)?.availLeft ?? 0
-    const availTop = (window.screen as unknown)?.availTop ?? 0
+    const availLeft = window.screen?.availLeft ?? 0
+    const availTop = window.screen?.availTop ?? 0
     const availWidth = window.screen?.availWidth ?? window.innerWidth
     const availHeight = window.screen?.availHeight ?? window.innerHeight
     const threshold = 3
@@ -954,8 +954,8 @@ onMounted(async () => {
         const w = config.width ?? 48
         const h = config.height ?? 48
 
-        const availLeft = (window.screen as unknown)?.availLeft ?? 0
-        const availTop = (window.screen as unknown)?.availTop ?? 0
+        const availLeft = window.screen?.availLeft ?? 0
+        const availTop = window.screen?.availTop ?? 0
         const availWidth = window.screen?.availWidth ?? window.innerWidth
         const availHeight = window.screen?.availHeight ?? window.innerHeight
         const threshold = 3

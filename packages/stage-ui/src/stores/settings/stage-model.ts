@@ -1,4 +1,4 @@
-import type { DisplayModel } from '../display-models'
+import type { DisplayModel, DisplayModelFile } from '../display-models'
 
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { refManualReset, useEventListener } from '@vueuse/core'
@@ -16,6 +16,25 @@ export type GunslingerStance = 'off' | 'cat' | 'blk' | 'gray'
 // from a superseded generation. See docs/project-hmr-resilience-architecture.md.
 let stageModelEpoch = 0
 
+interface StageMatePositionPayload {
+  modelId: string
+  x: number
+  y: number
+  scale?: number
+}
+
+function isStageMatePositionPayload(value: unknown): value is StageMatePositionPayload {
+  return typeof value === 'object'
+    && value !== null
+    && 'modelId' in value
+    && typeof value.modelId === 'string'
+    && 'x' in value
+    && typeof value.x === 'number'
+    && 'y' in value
+    && typeof value.y === 'number'
+    && (!('scale' in value) || value.scale === undefined || typeof value.scale === 'number')
+}
+
 /**
  * Whether this window is the Control Strip — the frameless floating bar, not a stage surface.
  *
@@ -25,7 +44,7 @@ let stageModelEpoch = 0
  */
 export function isControlStripWindow(): boolean {
   return typeof window !== 'undefined'
-    && Boolean((window as unknown).electron)
+    && Boolean(window.electron)
     && (window.location.hash === '#/' || window.location.hash === '')
 }
 
@@ -152,19 +171,20 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
       // missing model.
       await displayModelsStore.ensureLoaded()
       const model = await displayModelsStore.getDisplayModel(selectedModelId)
+      const modelFile = model?.type === 'file' ? model.file : undefined
 
       console.info('[StageModel:performUpdateStageModel] Fetched model from displayModelsStore:', {
         selectedModelId,
         modelFound: !!model,
         modelType: model?.type,
         modelFormat: model?.format,
-        file: (model as unknown)?.file,
-        fileType: typeof (model as unknown)?.file,
-        fileIsFile: (model as unknown)?.file instanceof File,
-        fileIsBlob: (model as unknown)?.file instanceof Blob,
-        fileHasArrayBuffer: typeof (model as unknown)?.file?.arrayBuffer === 'function',
-        fileKeys: (model as unknown)?.file && typeof (model as unknown)?.file === 'object'
-          ? Object.keys((model as unknown)?.file)
+        file: modelFile,
+        fileType: typeof modelFile,
+        fileIsFile: modelFile instanceof File,
+        fileIsBlob: modelFile instanceof Blob,
+        fileHasArrayBuffer: typeof modelFile?.arrayBuffer === 'function',
+        fileKeys: modelFile && typeof modelFile === 'object'
+          ? Object.keys(modelFile)
           : [],
       })
 
@@ -329,8 +349,8 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
   }
 
   let inFlightSyncModelId = ''
-  async function syncVrmToStageMate(model: unknown): Promise<void> {
-    if (typeof window === 'undefined' || !(window as unknown).electron || !model?.file)
+  async function syncVrmToStageMate(model: DisplayModelFile): Promise<void> {
+    if (typeof window === 'undefined' || !window.electron || !model.file)
       return
 
     if (inFlightSyncModelId === model.id)
@@ -393,22 +413,22 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
   // listener. An inline arrow would be unremovable, duplicating positioning
   // writes on every reload of this module.
   const handleStageMatePositionChanged = async (_event: unknown, data: unknown) => {
-    if (data?.modelId) {
-      try {
-        const { usePositioningStore } = await import('./positioning')
-        const positioningStore = usePositioningStore()
-        positioningStore.setPosition(data.modelId, {
-          x: data.x,
-          y: data.y,
-          scale: data.scale ?? 1,
-        })
-      }
-      catch {}
+    if (!isStageMatePositionPayload(data))
+      return
+    try {
+      const { usePositioningStore } = await import('./positioning')
+      const positioningStore = usePositioningStore()
+      positioningStore.setPosition(data.modelId, {
+        x: data.x,
+        y: data.y,
+        scale: data.scale ?? 1,
+      })
     }
+    catch {}
   }
 
-  if (typeof window !== 'undefined' && (window as unknown).electron?.ipcRenderer) {
-    ;(window as unknown).electron.ipcRenderer.on('stage-mate:model-position-changed', handleStageMatePositionChanged)
+  if (typeof window !== 'undefined' && window.electron?.ipcRenderer) {
+    window.electron.ipcRenderer.on('stage-mate:model-position-changed', handleStageMatePositionChanged)
     // Stash on shared hot.data so the dispose ledger below removes exactly
     // this generation's listener (setup-scope closures are otherwise unreachable).
     const hotData = import.meta.hot?.data as { stageMatePositionHandler?: typeof handleStageMatePositionChanged } | undefined
@@ -475,7 +495,7 @@ if (import.meta.hot) {
     stageModelEpoch++
     try {
       const ipc = (typeof window !== 'undefined'
-        ? (window as unknown).electron?.ipcRenderer
+        ? window.electron?.ipcRenderer
         : undefined) as
         | { removeListener: (channel: string, listener: (...args: unknown[]) => void) => void }
         | undefined

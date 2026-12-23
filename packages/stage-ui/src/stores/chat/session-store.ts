@@ -1,5 +1,6 @@
 import type { ChatHistoryItem, ChatStreamEvent } from '../../types/chat'
 import type { ChatSessionMeta, ChatSessionRecord, ChatSessionsExport, ChatSessionsIndex } from '../../types/chat-session'
+import type { BackgroundEntry } from '../background'
 
 import { debug, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
 import { useBroadcastChannel, watchDebounced } from '@vueuse/core'
@@ -30,6 +31,27 @@ import { useSettingsRemoteHost } from '../settings/remote-host'
 import { CHAT_STREAM_CHANNEL_NAME } from './constants'
 import { updateRecentTopics } from './recent-topics'
 import { mergeLoadedSessionMessages } from './session-message-merge'
+
+declare global {
+  interface Window {
+    airi?: Record<string, unknown>
+  }
+}
+
+function getAssistantMessage(message: ChatHistoryItem) {
+  return 'slices' in message ? message : undefined
+}
+
+function getChatMessageMetadata(message: ChatHistoryItem): object | undefined {
+  if (!('metadata' in message) || typeof message.metadata !== 'object' || message.metadata === null)
+    return undefined
+  return message.metadata
+}
+
+function getChatMessageSource(message: ChatHistoryItem): unknown {
+  const metadata = getChatMessageMetadata(message)
+  return metadata && 'source' in metadata ? metadata.source : undefined
+}
 
 export const useChatSessionStore = defineStore('chat-session', () => {
   const { userId, isAuthenticated } = storeToRefs(useAuthStore())
@@ -64,7 +86,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   // setup; app entries merge bridge assignments, so later writes preserve it.
   // Web-only: the bridge exists only in the browser build.
   if (typeof window !== 'undefined' && isStageWeb()) {
-    const bridge = ((window as unknown).airi ??= {})
+    const bridge = (window.airi ??= {})
     Object.defineProperty(bridge, 'chat', {
       configurable: true,
       enumerable: true,
@@ -507,12 +529,14 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     // 3. Broadcast new or updated messages
     for (const msg of nextWithIds) {
       const prevMsg = prev.find(m => m.id === msg.id)
+      const prevAssistant = prevMsg ? getAssistantMessage(prevMsg) : undefined
+      const nextAssistant = getAssistantMessage(msg)
       const isNew = !prevMsg
       const isUpdated = prevMsg && (
         prevMsg.content !== msg.content
-        || JSON.stringify((prevMsg as unknown).slices) !== JSON.stringify((msg as unknown).slices)
-        || JSON.stringify((prevMsg as unknown).tool_results) !== JSON.stringify((msg as unknown).tool_results)
-        || JSON.stringify((prevMsg as unknown).categorization) !== JSON.stringify((msg as unknown).categorization)
+        || JSON.stringify(prevAssistant?.slices) !== JSON.stringify(nextAssistant?.slices)
+        || JSON.stringify(prevAssistant?.tool_results) !== JSON.stringify(nextAssistant?.tool_results)
+        || JSON.stringify(prevAssistant?.categorization) !== JSON.stringify(nextAssistant?.categorization)
       )
 
       if (isNew || isUpdated) {
@@ -561,8 +585,8 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       contentPreview: typeof message.content === 'string'
         ? message.content.slice(0, 60)
         : '[Complex Content]',
-      source: (message as unknown).metadata?.source ?? 'unknown',
-      metadata: (message as unknown).metadata,
+      source: getChatMessageSource(message) ?? 'unknown',
+      metadata: getChatMessageMetadata(message),
     })
 
     // NOTICE: Broadcast the actual message payload so other windows can apply it directly
@@ -1451,8 +1475,8 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       contentPreview: typeof message.content === 'string'
         ? message.content.slice(0, 60)
         : '[Complex Content]',
-      source: (message as unknown).metadata?.source ?? 'unknown',
-      metadata: (message as unknown).metadata,
+      source: getChatMessageSource(message) ?? 'unknown',
+      metadata: getChatMessageMetadata(message),
     })
     debug(`[IngestDebug] Cross-window ADDING message payload stringified:`, JSON.stringify(message))
 
@@ -1544,7 +1568,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     try {
       const lf = (await import('localforage')).default
       const STORAGE_PREFIX = 'bg-'
-      await lf.iterate<unknown, void>(async (val, key) => {
+      await lf.iterate<BackgroundEntry, void>(async (val, key) => {
         if (key.startsWith(STORAGE_PREFIX) && val.characterId === characterId && !val.sessionId) {
           const updated = { ...val, sessionId, universeId: val.universeId || 'global' }
           await lf.setItem(key, updated)
@@ -1647,7 +1671,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     try {
       const lf = (await import('localforage')).default
       const STORAGE_PREFIX = 'bg-'
-      await lf.iterate<unknown, void>(async (val, key) => {
+      await lf.iterate<BackgroundEntry, void>(async (val, key) => {
         if (key.startsWith(STORAGE_PREFIX) && val.sessionId === sessionId) {
           const updated = { ...val, universeId: newUniverseId }
           await lf.setItem(key, updated)

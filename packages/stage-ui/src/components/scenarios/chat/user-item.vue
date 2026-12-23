@@ -62,10 +62,12 @@ const images = computed(() => {
   if (!Array.isArray(raw))
     return []
 
-  return raw
-    .filter(part => 'type' in part && part.type === 'image_url')
-    .map(part => (part as unknown).image_url?.url as string)
-    .filter(Boolean)
+  const urls: string[] = []
+  for (const part of raw) {
+    if ('type' in part && part.type === 'image_url')
+      urls.push(part.image_url.url)
+  }
+  return urls.filter(Boolean)
 })
 
 const containerClasses = computed(() => [

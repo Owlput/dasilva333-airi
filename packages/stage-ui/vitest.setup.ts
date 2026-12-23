@@ -4,7 +4,7 @@ import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-hos
 import { STAGE_UI_TEST_MULTIMODAL_RUNTIME_RECORDS } from './vitest.multimodal-plugin-records'
 
 if (typeof window === 'undefined') {
-  (globalThis as unknown).window = globalThis
+  Reflect.set(globalThis, 'window', globalThis)
 }
 
 // Window EventTarget methods for Node.js test environment
@@ -20,14 +20,14 @@ if (!globalThis.window.dispatchEvent) {
 }
 
 // Web Audio API stubs for headless Node.js unit tests (required by wlipsync / audio pipelines)
-if (typeof (globalThis as unknown).AudioWorkletNode === 'undefined') {
-  (globalThis as unknown).AudioWorkletNode = class AudioWorkletNode {}
+if (Reflect.get(globalThis, 'AudioWorkletNode') === undefined) {
+  Reflect.set(globalThis, 'AudioWorkletNode', class AudioWorkletNode {})
 }
-if (typeof (globalThis as unknown).AudioNode === 'undefined') {
-  (globalThis as unknown).AudioNode = class AudioNode {}
+if (Reflect.get(globalThis, 'AudioNode') === undefined) {
+  Reflect.set(globalThis, 'AudioNode', class AudioNode {})
 }
-if (typeof (globalThis as unknown).AudioContext === 'undefined') {
-  (globalThis as unknown).AudioContext = class AudioContext {}
+if (Reflect.get(globalThis, 'AudioContext') === undefined) {
+  Reflect.set(globalThis, 'AudioContext', class AudioContext {})
 }
 
 function createStorageMock() {
@@ -61,7 +61,7 @@ catch {
 if (needsStorageMock) {
   const storage = createStorageMock()
   try {
-    delete (globalThis as unknown).localStorage
+    Reflect.deleteProperty(globalThis, 'localStorage')
   }
   catch {}
   Object.defineProperty(globalThis, 'localStorage', {
@@ -71,7 +71,7 @@ if (needsStorageMock) {
   })
   if (globalThis.window) {
     try {
-      delete (globalThis.window as unknown).localStorage
+      Reflect.deleteProperty(globalThis.window, 'localStorage')
     }
     catch {}
     Object.defineProperty(globalThis.window, 'localStorage', {
@@ -105,29 +105,32 @@ if (!globalThis.sessionStorage) {
 }
 
 if (!globalThis.window.Live2DCubismCore) {
-  (globalThis.window as unknown).Live2DCubismCore = {}
+  globalThis.window.Live2DCubismCore = {}
 }
 
 if (!globalThis.window.location) {
-  (globalThis.window as unknown).location = {
-    hash: '',
-    pathname: '/',
-    search: '',
-    origin: 'http://localhost',
-    href: 'http://localhost/',
-  }
+  Object.defineProperty(globalThis.window, 'location', {
+    value: {
+      hash: '',
+      pathname: '/',
+      search: '',
+      origin: 'http://localhost',
+      href: 'http://localhost/',
+    },
+    configurable: true,
+  })
 }
 
 // DOMParser polyfill for XML parsing in Node test runner
-if (typeof (globalThis as unknown).DOMParser === 'undefined') {
+if (Reflect.get(globalThis, 'DOMParser') === undefined) {
   try {
     // DOMParser must exist before tests that parse XML are collected.
     // eslint-disable-next-line antfu/no-top-level-await
     const { JSDOM } = await import('jsdom')
     const dom = new JSDOM()
-    ;(globalThis as unknown).DOMParser = dom.window.DOMParser
+    Reflect.set(globalThis, 'DOMParser', dom.window.DOMParser)
     if (globalThis.window) {
-      ;(globalThis.window as unknown).DOMParser = dom.window.DOMParser
+      Reflect.set(globalThis.window, 'DOMParser', dom.window.DOMParser)
     }
   }
   catch {}

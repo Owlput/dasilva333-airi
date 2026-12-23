@@ -1,3 +1,4 @@
+import type { SessionScore } from '../engine/metrics'
 import type { CorpusMessage } from '../engine/state-merger'
 /**
  * Phase 3: Echo Chips Offline Synthesis vs. Ground-Truth Baseline.
@@ -52,6 +53,14 @@ interface DecodingConfig {
   promptFrame: 'baseline' | 'ADB'
   /** Phase 4: grammar-constrain the `type` value to the enum via logit mask. */
   constrainTypeEnum?: boolean
+}
+
+interface EvaluatedSessionScore extends SessionScore {
+  elapsedMs: number
+  promptTokens: number
+  completionTokens: number
+  promptFrame: DecodingConfig['promptFrame']
+  constrainTypeEnum: boolean
 }
 
 /** Lever A completion-prefix scaffold — the model begins mid-string. */
@@ -155,7 +164,7 @@ async function main() {
 
     for (const cfg of CONFIGS) {
       console.info(`\n########## Decoding config: ${cfg.name} (temp=${cfg.temperature}, top_p=${cfg.topP}, presence_pen=${cfg.presencePenalty}) ##########`)
-      const sessionScores: unknown[] = []
+      const sessionScores: EvaluatedSessionScore[] = []
       const repairHist: Record<string, number> = Object.fromEntries(REPAIR_STAGES.map(s => [s, 0]))
 
       for (const corpus of corpora) {
@@ -237,16 +246,18 @@ async function main() {
           console.info(`    ${scoreBadge(0)} ${p.content}  [${p.type}]  score=${p.relevanceScore.toFixed(2)}`)
 
         // 5. Score against ground truth.
-        const score = scoreSession(
-          corpus.sessionId || title,
-          parsed.pills,
-          corpus.groundTruthChips.pills,
-        )
-        ;(score as unknown).elapsedMs = elapsedMs
-        ;(score as unknown).promptTokens = promptTokens
-        ;(score as unknown).completionTokens = completionTokens
-        ;(score as unknown).promptFrame = cfg.promptFrame
-        ;(score as unknown).constrainTypeEnum = !!cfg.constrainTypeEnum
+        const score: EvaluatedSessionScore = {
+          ...scoreSession(
+            corpus.sessionId || title,
+            parsed.pills,
+            corpus.groundTruthChips.pills,
+          ),
+          elapsedMs,
+          promptTokens,
+          completionTokens,
+          promptFrame: cfg.promptFrame,
+          constrainTypeEnum: !!cfg.constrainTypeEnum,
+        }
         console.info(
           `  sim=${score.evidenceSpannedSimilarity.toFixed(3)} prec=${score.precision.toFixed(3)} `
           + `f1=${score.meanTokenF1.toFixed(3)} type=${score.typeAgreement.toFixed(2)} `

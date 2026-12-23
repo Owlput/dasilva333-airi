@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ChatProvider, SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { Message } from '@xsai/shared-chat'
 
 import { settle } from '@proj-airi/inference-sdk/consume'
@@ -283,11 +284,11 @@ async function playAudioPhrase(text: string) {
 
     const speechProv = props.selectedSpeechProvider || speechStore.activeSpeechProvider
     if (speechProv) {
-      const providerInstance = await providersStore.getProviderInstance(speechProv)
+      const providerInstance = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(speechProv)
       if (providerInstance) {
         const model = props.selectedSpeechModel || speechStore.activeSpeechModel || ''
         const voiceId = props.selectedSpeechVoiceId || speechStore.activeSpeechVoiceId || ''
-        const buf = await speechStore.speech(providerInstance as unknown, model, text, voiceId)
+        const buf = await speechStore.speech(providerInstance, model, text, voiceId)
         if (buf && buf.byteLength > 0) {
           const blob = new Blob([buf], { type: 'audio/wav' })
           const url = URL.createObjectURL(blob)
@@ -575,7 +576,7 @@ async function startLabTurn() {
 
   try {
     // Fetch provider instance & stream via LLM store
-    const providerInstance = await providersStore.getProviderInstance(activeBrainProvider.value) as unknown
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(activeBrainProvider.value)
     if (!providerInstance) {
       throw new Error(`Provider "${activeBrainProvider.value}" is not configured or unavailable. Please check settings.`)
     }

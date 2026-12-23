@@ -49,7 +49,7 @@ function recursivelyFindAtAssets(propertyMaybeObjectOrScalar: unknown, fn: (valu
     return
   }
   if (Array.isArray(propertyMaybeObjectOrScalar)) {
-    const array = propertyMaybeObjectOrScalar as unknown[]
+    const array = propertyMaybeObjectOrScalar
     for (let i = 0; i < array.length; i++) {
       const value = array[i]
       recursivelyFindAtAssets(value, fn)

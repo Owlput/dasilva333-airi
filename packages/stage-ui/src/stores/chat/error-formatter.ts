@@ -26,11 +26,20 @@ export function formatChatError(
 
   if (error && typeof error === 'object') {
     const errObj = error as Record<string, unknown>
-    errorMessage = errObj.message || 'An object error occurred.'
+    if (typeof errObj.message === 'string')
+      errorMessage = errObj.message || 'An object error occurred.'
+    else if (errObj.message != null)
+      errorMessage = String(errObj.message)
+    else
+      errorMessage = 'An object error occurred.'
 
     // Handle XSAIError or similar with response/data info
     try {
-      const detail = errObj.response || errObj.data || errObj.body || (errObj.cause as unknown)?.response
+      const cause = errObj.cause
+      const causeResponse = cause && typeof cause === 'object' && 'response' in cause
+        ? cause.response
+        : undefined
+      const detail = errObj.response || errObj.data || errObj.body || causeResponse
       if (detail) {
         technicalDetail = typeof detail === 'string'
           ? detail

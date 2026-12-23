@@ -194,7 +194,7 @@ export function inspectAuthoredPrompt(text: string, record: StoredLive2DModel): 
       const [, rawKind, key] = pair
       const kind = rawKind.toLowerCase()
       // Only a cue is a name to look up. `intensity="0.8"` and `duration="1.5"` are parameters of the cue beside them,
-      // and reporting them as unknown would put a warning on every correctly parameterised token.
+      // and reporting them would put a warning on every correctly parameterised token.
       if (kind !== 'emotion' && kind !== 'motion')
         continue
       const token = kind === 'emotion'

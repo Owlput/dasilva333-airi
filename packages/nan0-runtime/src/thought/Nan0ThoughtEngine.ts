@@ -499,7 +499,7 @@ function parsePayload(raw: string): ThoughtModelPayload {
 
   // Fast path: standard JSON.parse
   try {
-    const parsed = JSON.parse(cleaned) as unknown
+    const parsed: unknown = JSON.parse(cleaned)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
       return parsed as ThoughtModelPayload
   }
@@ -510,7 +510,7 @@ function parsePayload(raw: string): ThoughtModelPayload {
   // Attempt A: Strip trailing commas
   let sanitized = cleaned.replace(/,\s*([}\]])/g, '$1')
   try {
-    const parsed = JSON.parse(sanitized) as unknown
+    const parsed: unknown = JSON.parse(sanitized)
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
       return parsed as ThoughtModelPayload
   }
@@ -518,7 +518,7 @@ function parsePayload(raw: string): ThoughtModelPayload {
     // Attempt B: Replace unescaped raw newlines inside strings
     sanitized = sanitized.replace(/(?<=:\s*"[^"]*)\n(?=[^"]*")/g, '\\n')
     try {
-      const parsed = JSON.parse(sanitized) as unknown
+      const parsed: unknown = JSON.parse(sanitized)
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
         return parsed as ThoughtModelPayload
     }
@@ -556,7 +556,7 @@ function parsePayload(raw: string): ThoughtModelPayload {
         return {
           interpretation: interpretation ?? '',
           privateText: privateText ?? '',
-          decision: (decision ?? 'SILENCE') as unknown,
+          decision: decision ?? 'SILENCE',
           speakability: speakability ?? 0.5,
           confidence: confidence ?? 0.5,
           mood: mood ?? 'neutral',

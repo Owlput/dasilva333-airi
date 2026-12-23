@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { artistryGenerateHeadless, runArtistryJob } from '@proj-airi/stage-shared'
 import {
@@ -33,7 +34,7 @@ const generationError = ref('')
 const generationLatency = ref('')
 const generatedImageUrl = ref('')
 
-const generateInvoke = (window as unknown)?.electron
+const generateInvoke = typeof window !== 'undefined' && window.electron
   ? useElectronEventaInvoke(artistryGenerateHeadless)
   : null
 
@@ -116,7 +117,7 @@ async function runGeneration() {
   }
   catch (err: unknown) {
     console.error('[ArtPreviewModal] Generation failed:', err)
-    generationError.value = err?.message || 'Image generation failed. Please check your provider settings.'
+    generationError.value = errorMessageFrom(err) ?? 'Image generation failed. Please check your provider settings.'
   }
   finally {
     isGenerating.value = false

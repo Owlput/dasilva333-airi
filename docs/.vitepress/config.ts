@@ -199,15 +199,7 @@ export default defineConfig({
   ],
   base: env.BASE_URL || '/',
   vue: {
-    template: {
-      transformAssetUrls: {
-        video: false,
-        source: false,
-        audio: false,
-        ThemedVideo: false,
-        ThemedImage: false,
-      } as unknown,
-    },
+    template: {},
   },
   lastUpdated: true,
   sitemap: {

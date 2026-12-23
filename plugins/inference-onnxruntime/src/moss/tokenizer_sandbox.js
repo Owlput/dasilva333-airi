@@ -5835,7 +5835,7 @@ const createSentencePieceModule = (() => {
     const requireRegisteredType = (rawType, humanName) => {
       const impl = registeredTypes[rawType]
       if (void 0 === impl) {
-        throwBindingError(`${humanName} has unknown type ${getTypeName(rawType)}`)
+        throwBindingError(`${humanName} has an unknown type ${getTypeName(rawType)}`)
       }
       return impl
     }

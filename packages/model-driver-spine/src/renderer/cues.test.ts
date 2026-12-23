@@ -209,7 +209,7 @@ describe('eXPRESSION', () => {
     expect(f.calls.expressions[0]?.options).toEqual({ intensity: 0.5, holdMs: 500 })
   })
 
-  it('refuses a key the model cannot draw as unknown-key', async () => {
+  it('refuses a key the model cannot draw as an unknown key', async () => {
     const f = fixture()
     const answer = await send(f, [
       { kind: CueKind.EXPRESSION, key: 'ghost-face' },
@@ -271,7 +271,7 @@ describe('aCT', () => {
     expect(other.ok && other.value.results[0]?.status).toBe('rejected')
   })
 
-  it('refuses an unprojectable token as unknown-key, naming it', async () => {
+  it('refuses an unprojectable token as an unknown key, naming it', async () => {
     const f = fixture()
     const answer = await send(f, [
       { kind: CueKind.ACT, actToken: '<|ACT:costume="swimsuit"|>' },
@@ -292,7 +292,7 @@ describe('pROFILE', () => {
     expect(f.calls.profiles.map(call => call.adopt)).toEqual([true, false])
   })
 
-  it('refuses an unknown profile as unknown-key', async () => {
+  it('refuses an unknown profile as an unknown key', async () => {
     const f = fixture()
     const answer = await send(f, [
       { kind: CueKind.PROFILE, profileId: 'nope' },

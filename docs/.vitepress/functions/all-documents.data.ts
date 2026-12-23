@@ -4,7 +4,7 @@ import { createContentLoader } from 'vitepress'
 
 import { formatDate } from '../utils/utils'
 
-const config: SiteConfig = (globalThis as unknown).VITEPRESS_CONFIG
+const config: SiteConfig = VITEPRESS_CONFIG
 
 interface Document {
   title: string

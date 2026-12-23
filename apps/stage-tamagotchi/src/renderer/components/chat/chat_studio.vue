@@ -188,7 +188,7 @@ const characters = computed(() => {
   // Gen 1 Single Character Card fallback: coalesce using the card's root identity
   // Only inject when there are truly no actor-type concepts and no model bindings anywhere
   if (isGen1SingleCharacterCard) {
-    const displayName = (activeCard.value as unknown).nickname || activeCard.value.name || 'Main Character'
+    const displayName = activeCard.value.nickname || activeCard.value.name || 'Main Character'
     const mainModelId = cardModules.displayModelId
     const speech = cardModules.speech
     let avatarUrl = getModelPreviewUrl(mainModelId)

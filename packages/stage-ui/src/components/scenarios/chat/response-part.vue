@@ -23,8 +23,43 @@ const scrollContainerRef = ref<HTMLDivElement | null>(null)
 const pacingLedgerContainerRef = ref<HTMLDivElement | null>(null)
 const liveElapsedSec = ref<number>(0)
 
+function isPacingMetrics(value: unknown): value is PacingMetrics {
+  return typeof value === 'object'
+    && value !== null
+    && 'turnId' in value
+    && 'providerKey' in value
+    && 'deadlineMs' in value
+    && 'fillerOutcome' in value
+    && 'interrupted' in value
+}
+
+function getStoredPacingMetrics(message: ChatAssistantMessage): PacingMetrics | undefined {
+  const categorization = message.categorization
+  if (!categorization || !('pacingMetrics' in categorization))
+    return
+  return isPacingMetrics(categorization.pacingMetrics) ? categorization.pacingMetrics : undefined
+}
+
+function getReasoningDurationSec(message: ChatAssistantMessage): number | undefined {
+  const categorization = message.categorization
+  if (!categorization || !('reasoningDurationSec' in categorization))
+    return
+  const durationSec = categorization.reasoningDurationSec
+  return typeof durationSec === 'number' ? durationSec : undefined
+}
+
+function setStoredPacingMetrics(message: ChatAssistantMessage, metrics: PacingMetrics) {
+  if (message.categorization)
+    Object.assign(message.categorization, { pacingMetrics: metrics })
+}
+
+function setReasoningDurationSec(message: ChatAssistantMessage, durationSec: number) {
+  if (message.categorization)
+    Object.assign(message.categorization, { reasoningDurationSec: durationSec })
+}
+
 const localPacingMetrics = ref<PacingMetrics | null>(null)
-watch(() => (props.message.categorization as unknown)?.pacingMetrics, (metrics) => {
+watch(() => getStoredPacingMetrics(props.message), (metrics) => {
   if (metrics) {
     localPacingMetrics.value = metrics
   }
@@ -43,9 +78,7 @@ watch(latestPacingTelemetry, (telemetry) => {
     return
   if (telemetry.turnId === props.message.id || (isStreamingThisMessage.value && (!telemetry.turnId || telemetry.turnId === props.message.id))) {
     localPacingMetrics.value = telemetry
-    if (props.message.categorization) {
-      ;(props.message.categorization as unknown).pacingMetrics = telemetry
-    }
+    setStoredPacingMetrics(props.message, telemetry)
   }
 })
 
@@ -116,7 +149,7 @@ const hasContentText = computed(() => {
     return !!content.trim()
   }
   else if (Array.isArray(content)) {
-    return content.some(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && !!(part as unknown).text?.trim())
+    return content.some(part => part && typeof part === 'object' && 'type' in part && part.type === 'text' && !!part.text?.trim())
   }
   return false
 })
@@ -141,15 +174,14 @@ watch([isStreamingThisMessage, hasContentText], ([streaming, hasText]) => {
   else {
     stopTimer()
     if (props.message.categorization && liveElapsedSec.value > 0) {
-      if (!(props.message.categorization as unknown).reasoningDurationSec) {
-        ;(props.message.categorization as unknown).reasoningDurationSec = liveElapsedSec.value
-      }
+      if (!getReasoningDurationSec(props.message))
+        setReasoningDurationSec(props.message, liveElapsedSec.value)
     }
   }
 }, { immediate: true })
 
 const durationSec = computed<number | null>(() => {
-  const stored = (props.message.categorization as unknown)?.reasoningDurationSec
+  const stored = getReasoningDurationSec(props.message)
   if (typeof stored === 'number' && stored > 0) {
     return stored
   }

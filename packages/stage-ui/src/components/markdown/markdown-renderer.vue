@@ -141,7 +141,7 @@ function applyHighlight(el: HTMLElement, activeText: string, actorColor?: string
     return
   }
 
-  const highlightsRegistry = (CSS as unknown).highlights
+  const highlightsRegistry = CSS.highlights
 
   if (!activeText || !activeText.trim()) {
     lastMatchIndex = 0
@@ -271,7 +271,7 @@ function applyHighlight(el: HTMLElement, activeText: string, actorColor?: string
     range.setStart(startNode, startOffset)
     range.setEnd(endNode, endOffset)
 
-    const highlight = new (window as unknown).Highlight(range)
+    const highlight = new Highlight(range)
     if (highlightsRegistry) {
       highlightsRegistry.set('spoken-highlight', highlight)
     }

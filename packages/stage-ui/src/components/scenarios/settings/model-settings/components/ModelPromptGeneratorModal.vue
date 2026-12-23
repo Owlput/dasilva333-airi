@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
+
+import { errorMessageFrom } from '@moeru/std'
 import { Button } from '@proj-airi/ui'
 import {
   DialogContent,
@@ -94,7 +98,7 @@ async function generateSuggestion(isRefining = false) {
   errorMessage.value = ''
 
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
+    const activeProvider = await providersStore.getProviderInstance<ChatProvider>(providerId)
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }
@@ -129,7 +133,7 @@ End the instruction block with multiple concrete, realistic multi-role dialogue 
 
     const systemPromptContent = `${systemInstruction}\n\nCore Character/Model Context:\n${contextDescription}\n\nCharacter Name: ${airiCardStore.activeCard?.name || 'Companion'}`
 
-    const messages: { role: 'system' | 'user', content: string }[] = [
+    const messages: Message[] = [
       {
         role: 'system',
         content: systemPromptContent,
@@ -171,7 +175,7 @@ End the instruction block with multiple concrete, realistic multi-role dialogue 
     }
   }
   catch (err: unknown) {
-    errorMessage.value = err.message || 'An error occurred during prompt generation.'
+    errorMessage.value = errorMessageFrom(err) ?? 'An error occurred during prompt generation.'
     console.error('[ModelPromptGeneratorModal] Generation failed:', err)
   }
   finally {

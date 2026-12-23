@@ -45,7 +45,7 @@ export class CanvasRenderer {
     await this.page.goto(`${baseUrl}/render.html`, { waitUntil: 'load' })
     const deadline = Date.now() + 30_000
     while (Date.now() < deadline) {
-      const ready = await this.page.evaluate(() => (window as unknown).__renderReady === true).catch(() => false)
+      const ready = await this.page.evaluate(() => window.__renderReady === true).catch(() => false)
       if (ready) {
         // Warm the execution context so a brand-new tab's session-restore
         // teardown can't race the first real evaluate (observed 2026-08-24).
@@ -59,15 +59,15 @@ export class CanvasRenderer {
 
   async render(spec: RenderSpec): Promise<RenderOutcome> {
     await this.page.evaluate((s) => {
-      (window as unknown).__RWkvNextRender = s
+      window.__RWkvNextRender = s
     }, spec)
     const timeoutMs = (spec.timeoutMs ?? 30_000) + 10_000
     const result = await Promise.race([
       this.page.evaluate(async () => {
-        const g = (window as unknown).__renderSketch
+        const g = window.__renderSketch
         if (!g)
           throw new Error('render page not ready: __renderSketch missing')
-        return await g((window as unknown).__RWkvNextRender)
+        return await g(window.__RWkvNextRender)
       }),
       new Promise<never>((_, reject) => {
         setTimeout(() => reject(new Error(`render driver timed out after ${timeoutMs}ms`)), timeoutMs)

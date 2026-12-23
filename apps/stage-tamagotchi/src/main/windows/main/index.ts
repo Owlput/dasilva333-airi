@@ -101,8 +101,8 @@ export async function setupMainWindow(params: {
   window.setAlwaysOnTop(true, 'screen-saver', 2)
 
   // Attach config for RPC sync
-  ;(window as unknown).__airi_config = mainWindowConfig
-  ;(window as unknown).__is_main_window = true
+  window.__airi_config = mainWindowConfig
+  window.__is_main_window = true
 
   window.setMovable(!mainWindowConfig?.locked)
   window.setResizable(false)
@@ -202,7 +202,7 @@ export async function setupMainWindow(params: {
       return
     }
 
-    const state = (window as unknown).__control_strip_state
+    const state = window.__control_strip_state
     if (!state) {
       // Skip saving bounds if the renderer hasn't synced the control strip state yet.
       // This prevents startup and shutdown bounds-changed events from overwriting
@@ -258,7 +258,7 @@ export async function setupMainWindow(params: {
         backgroundColor: state.backgroundColor,
       }
       config.windows.push(newWin)
-      ;(window as unknown).__airi_config = newWin
+      window.__airi_config = newWin
     }
     else {
       const currentConfig = config.windows[existingConfigIndex]
@@ -273,12 +273,12 @@ export async function setupMainWindow(params: {
         backgroundColor: state.backgroundColor,
       }
       config.windows[existingConfigIndex] = updatedWin
-      ;(window as unknown).__airi_config = updatedWin
+      window.__airi_config = updatedWin
     }
 
     // console.log('[MainWindow] handleNewBounds saving updated config:', JSON.stringify((window as any).__airi_config, null, 2))
     updateConfig(config)
-    window.webContents.send('eventa:event:electron:windows:main:config-changed', (window as unknown).__airi_config)
+    window.webContents.send('eventa:event:electron:windows:main:config-changed', window.__airi_config)
   }
 
   const throttledHandleNewBounds = throttle(handleNewBounds, 200)

@@ -241,7 +241,7 @@ function handleApplyAutoVoices(payload: Record<string, { baseProvider: string, b
 
   for (const [actorKey, voice] of Object.entries(payload)) {
     if (nextAssets[actorKey]) {
-      const asset = nextAssets[actorKey] as unknown
+      const asset = nextAssets[actorKey]
       asset.speech = {
         provider: voice.baseProvider,
         model: voice.baseModel,

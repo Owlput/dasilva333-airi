@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+import type { Message } from '@xsai/shared-chat'
+
+import type { StreamOptions } from '../../../../../../stores/llm'
+
+import { errorMessageFrom } from '@moeru/std'
 import { Button } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -13,8 +19,15 @@ import { useConsciousnessStore } from '../../../../../../stores/modules/consciou
 import { useVisionStore } from '../../../../../../stores/modules/vision'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
+import { getOnboardingCardData } from '../../card-data'
 import { resolvePersona } from '../composables/useStarterCardCommit'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
+
+type VlmPlaygroundProvider = ChatProvider & {
+  captionImage?: (image: string, options?: { prompt?: string }) => Promise<string>
+  loadModel?: () => Promise<unknown>
+  isModelLoaded?: { value?: boolean }
+}
 
 const props = defineProps<{
   onNext: () => void
@@ -102,7 +115,7 @@ async function handleStartCloudflareAuth() {
     selectAccountVisionModel(activeModel.value || accountVisionModels.value[0]?.id || '')
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Authentication failed')
+    toast.error(errorMessageFrom(err) ?? 'Authentication failed')
   }
 }
 
@@ -144,16 +157,17 @@ const characterName = computed(() => draftStore.state.companionName || resolvedP
 const characterPersonaContext = computed(() => {
   const p = resolvedPersona.value
   const name = characterName.value
+  const cardBundle = getOnboardingCardData(draftStore.state.customCharacterCardBundle)
   const desc = p.description
-    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.description
+    || cardBundle?.description
     || (draftStore.state.customCharacterTags?.length
       ? `Tags: ${draftStore.state.customCharacterTags.join(', ')}`
       : '')
   const personality = p.personality
-    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.personality
+    || cardBundle?.personality
   const scenario = p.scenario
-    || (draftStore.state.customCharacterProposal as unknown)?.scenario
-    || (draftStore.state.customCharacterCardBundle as unknown)?.data?.scenario
+    || draftStore.state.customCharacterProposal?.scenario
+    || cardBundle?.scenario
 
   const parts: string[] = [`You are ${name}.`]
 
@@ -208,7 +222,7 @@ function syncDraft() {
 }
 
 const filteredModels = computed(() => {
-  return providerModels.value.filter((model: unknown) => model.capabilities?.includes('vision'))
+  return providerModels.value.filter(model => model.capabilities?.includes('vision'))
 })
 
 async function syncOrAdoptModel(provider: string) {
@@ -218,18 +232,20 @@ async function syncOrAdoptModel(provider: string) {
   await visionStore.loadModelsForProvider(provider)
 
   const availableModels = filteredModels.value
-  const isCurrentModelValid = activeModel.value && availableModels.some((m: unknown) => m.id === activeModel.value)
+  const isCurrentModelValid = activeModel.value && availableModels.some(m => m.id === activeModel.value)
 
   if (!isCurrentModelValid) {
     const providerConfig = providersStore.getProviderConfig(provider)
     const providerMetadata = providersStore.getProviderMetadata(provider)
-    const configuredModel = providerConfig?.model as string | undefined
-    const defaultModel = providerMetadata?.defaultOptions?.()?.model as string | undefined
+    const configuredModel = typeof providerConfig?.model === 'string' ? providerConfig.model : undefined
+    const defaultModel = providerMetadata?.defaultOptions?.()?.model
+      ? String(providerMetadata.defaultOptions().model)
+      : undefined
 
-    if (configuredModel && availableModels.some((m: unknown) => m.id === configuredModel)) {
+    if (configuredModel && availableModels.some(m => m.id === configuredModel)) {
       activeModel.value = configuredModel
     }
-    else if (defaultModel && availableModels.some((m: unknown) => m.id === defaultModel)) {
+    else if (defaultModel && availableModels.some(m => m.id === defaultModel)) {
       activeModel.value = defaultModel
     }
     else if (configuredModel) {
@@ -373,7 +389,7 @@ async function runSimulation() {
   const hop1Start = performance.now()
 
   try {
-    const vlmProvider = await providersStore.getProviderInstance<unknown>(activeProvider.value)
+    const vlmProvider = await providersStore.getProviderInstance<VlmPlaygroundProvider>(activeProvider.value)
     if (!vlmProvider) {
       throw new Error(`Unable to initialize vision provider "${activeProvider.value}".`)
     }
@@ -408,7 +424,7 @@ async function runSimulation() {
     else {
       // General multi-modal LLM / VLM
       const dataUrl = await fileToDataUrl(testImageFile.value)
-      const vlmMessages = [
+      const vlmMessages: Message[] = [
         {
           role: 'user' as const,
           content: [
@@ -421,7 +437,7 @@ async function runSimulation() {
         },
       ]
 
-      const vlmOptions: unknown = { vision: true }
+      const vlmOptions: StreamOptions = { vision: true }
       if (draftStore.state.overrideLimits && draftStore.state.maxTokens) {
         vlmOptions.max_tokens = draftStore.state.maxTokens
       }
@@ -429,7 +445,7 @@ async function runSimulation() {
       const vlmResponse = await llmStore.generate(
         activeModel.value,
         vlmProvider,
-        vlmMessages as unknown,
+        vlmMessages,
         vlmOptions,
       )
       hop1Result.value = vlmResponse.text || '[No visual description generated]'
@@ -448,7 +464,11 @@ async function runSimulation() {
         const hop2Start = performance.now()
 
         try {
-          const consciousnessProvider = await providersStore.getProviderInstance(consciousProviderId) as unknown
+          const consciousnessProvider = await providersStore.getProviderInstance<ChatProvider>(consciousProviderId)
+          if (!consciousnessProvider) {
+            hop2Result.value = `[Hop 2 Consciousness Error: provider "${consciousProviderId}" is unavailable]`
+            return
+          }
           const brevityGuidance = draftStore.state.overrideLimits && draftStore.state.customProse
             ? `[RESPONSE LENGTH & FORMAT INSTRUCTION]:\n${draftStore.state.customProse}`
             : 'Keep your response short, punchy, and conversational (strictly at most 1 short paragraph, like a quick chat message or instant reply). Do not write multi-paragraph stories, extensive stage narration, or internal monologues.'
@@ -458,7 +478,7 @@ async function runSimulation() {
             brevityGuidance,
           ].join('\n\n')
 
-          const consciousnessMessages = [
+          const consciousnessMessages: Message[] = [
             { role: 'system' as const, content: systemPrompt },
             {
               role: 'user' as const,
@@ -466,7 +486,7 @@ async function runSimulation() {
             },
           ]
 
-          const consciousOptions: unknown = {}
+          const consciousOptions: StreamOptions = {}
           if (draftStore.state.overrideLimits && draftStore.state.maxTokens) {
             consciousOptions.max_tokens = draftStore.state.maxTokens
           }
@@ -474,14 +494,15 @@ async function runSimulation() {
           const consciousnessResponse = await llmStore.generate(
             consciousModelId,
             consciousnessProvider,
-            consciousnessMessages as unknown,
+            consciousnessMessages,
             consciousOptions,
           )
 
           hop2Result.value = consciousnessResponse.text || '[No character response generated]'
         }
         catch (err: unknown) {
-          hop2Result.value = `[Hop 2 Consciousness Error: ${err.message || String(err)}]`
+          const message = errorMessageFrom(err) ?? String(err)
+          hop2Result.value = `[Hop 2 Consciousness Error: ${message}]`
         }
         finally {
           hop2Latency.value = Math.round(performance.now() - hop2Start)
@@ -494,7 +515,7 @@ async function runSimulation() {
     }
   }
   catch (err: unknown) {
-    simulationError.value = err.message || 'Vision simulation failed.'
+    simulationError.value = errorMessageFrom(err) ?? 'Vision simulation failed.'
   }
   finally {
     isSimulating.value = false

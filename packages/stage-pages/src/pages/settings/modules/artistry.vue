@@ -278,13 +278,16 @@ async function setAsStageBackground(item: GeneratedPreviewItem) {
     // Assign to active card
     const activeCard = airiCardStore.activeCard
     if (activeCard) {
-      if (!activeCard.extensions)
-        activeCard.extensions = {} as unknown
-      if (!(activeCard.extensions as unknown).airi)
-        (activeCard.extensions as unknown).airi = {}
-      if (!(activeCard.extensions as unknown).airi.modules)
-        (activeCard.extensions as unknown).airi.modules = {}
-      ;(activeCard.extensions as unknown).airi.modules.activeBackgroundId = bgId
+      activeCard.extensions = {
+        ...activeCard.extensions,
+        airi: {
+          ...activeCard.extensions?.airi,
+          modules: {
+            ...activeCard.extensions?.airi?.modules,
+            activeBackgroundId: bgId,
+          },
+        },
+      }
     }
 
     notificationMessage.value = '✨ Successfully set as active stage background!'

@@ -70,7 +70,7 @@ export function createPluginService(rootDir?: string): PluginService {
       }
 
       try {
-        const parsed = safeParse(manifestV1Schema, JSON.parse(await readFile(join(rootDir, dirent.name, PLUGIN_MANIFEST_FILENAME), 'utf8')) as unknown)
+        const parsed = safeParse(manifestV1Schema, JSON.parse(await readFile(join(rootDir, dirent.name, PLUGIN_MANIFEST_FILENAME), 'utf8')))
         if (parsed.success) {
           plugins.push({ slug: dirent.name, manifest: parsed.output })
         }

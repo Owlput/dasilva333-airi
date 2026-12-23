@@ -78,7 +78,7 @@ describe('message-port platform transport', () => {
     await expect(pending).resolves.toEqual({ outcome: 'message', message: original })
   })
 
-  it('settles as unknown when the peer port has no listener and works once it starts listening', async () => {
+  it('settles unresolved when the peer port has no listener and works once it starts listening', async () => {
     const channel = new MessageChannel()
     const caller = createPlatformInstance({
       platformId: 'platform-port',

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
+import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
+
 import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
 import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
@@ -257,10 +261,10 @@ async function runVisualExtractionAndGenerate() {
           providersStore.providerRuntimeState[providerId].isConfigured = true
         }
 
-        const providerInstance = await providersStore.getProviderInstance<unknown>(providerId)
+        const providerInstance = await providersStore.getProviderInstance<ImageCaptionProvider>(providerId)
         if (providerInstance) {
           await providerInstance.loadModel({
-            onProgress: (progress: unknown) => {
+            onProgress: (progress) => {
               if (progress?.percent) {
                 modelLoadProgress.value = Math.round(progress.percent * 100)
               }
@@ -323,7 +327,7 @@ async function generateSuggestion(isRefining = false) {
   errorMessage.value = ''
 
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
+    const activeProvider = await providersStore.getProviderInstance<ChatProvider>(providerId)
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }

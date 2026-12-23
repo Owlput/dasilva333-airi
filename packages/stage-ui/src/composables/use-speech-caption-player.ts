@@ -1,3 +1,5 @@
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
 import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
@@ -92,7 +94,7 @@ export function useSpeechCaptionPlayer() {
       const wrapperProviderId = providerDeclaring(PROVIDER_SERVICES.virtualVoiceProfiles)
       if (!wrapperProviderId)
         throw new Error('No provider replays saved voice profiles in this build.')
-      const provider = await providersStore.getProviderInstance(wrapperProviderId)
+      const provider = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(wrapperProviderId)
       if (!provider)
         throw new Error('The saved-profile provider is not active.')
       if (signal.aborted)
@@ -102,7 +104,7 @@ export function useSpeechCaptionPlayer() {
 
       const audioItems = await Promise.all(
         sentences.map(async (sentence) => {
-          const audioData = await speechStore.speech(provider as unknown, 'virtual', sentence, id)
+          const audioData = await speechStore.speech(provider, 'virtual', sentence, id)
           if (signal.aborted)
             throw new DOMException('Aborted', 'AbortError')
           const audioUrl = URL.createObjectURL(createAudioBlob(audioData))

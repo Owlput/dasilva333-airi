@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
+import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
 
 import { DEFAULT_POST_HISTORY_INSTRUCTIONS } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
 import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
@@ -278,7 +281,7 @@ async function generateVisualDescription() {
 
   generatingDescription.value = true
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
+    const activeProvider = await providersStore.getProviderInstance<ChatProvider>(providerId)
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }
@@ -344,7 +347,7 @@ async function generateImagePrompt() {
 
   generatingPrefix.value = true
   try {
-    const activeProvider = await providersStore.getProviderInstance(providerId) as unknown
+    const activeProvider = await providersStore.getProviderInstance<ChatProvider>(providerId)
     if (!activeProvider) {
       throw new Error(`Failed to instantiate provider: ${providerId}`)
     }
@@ -370,7 +373,7 @@ async function generateImagePrompt() {
               providersStore.providerRuntimeState[providerIdBlip].isConfigured = true
             }
 
-            const providerInstance = await providersStore.getProviderInstance<unknown>(providerIdBlip)
+            const providerInstance = await providersStore.getProviderInstance<ImageCaptionProvider>(providerIdBlip)
             if (providerInstance) {
               await providerInstance.loadModel()
               const tags = await providerInstance.captionImage(model.previewImage)

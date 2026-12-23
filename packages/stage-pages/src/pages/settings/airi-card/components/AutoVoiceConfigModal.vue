@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ChatProvider, SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { createAudioBlob } from '@proj-airi/stage-shared'
 import { useIdleAnimations } from '@proj-airi/stage-ui/composables'
@@ -19,6 +21,8 @@ import {
 } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
+
+import { createLegacyVoiceProfile } from '../voice-profile'
 
 interface Character {
   id: string
@@ -382,7 +386,7 @@ Description/Traits: ${c.tags}`
     if (!activeModel || !activeProviderName) {
       throw new Error('No active LLM configured in settings.')
     }
-    const providerInstance = await providersStore.getProviderInstance(activeProviderName)
+    const providerInstance = await providersStore.getProviderInstance<ChatProvider>(activeProviderName)
     if (!providerInstance) {
       throw new Error('Failed to retrieve active provider instance.')
     }
@@ -424,7 +428,7 @@ Return ONLY a raw JSON array matching this schema (no markdown formatting, no wr
 
     const userMsg = `AVAILABLE VOICES FOR PROVIDER:\n${voicesList}\n\nCHARACTERS & AVAILABLE IDLE MOTIONS:\n${characterMotionsText}\n\nCHARACTERS PROFILE INFO:\n${castList}`
 
-    const response = await llmStore.generate(activeModel, providerInstance as unknown, [
+    const response = await llmStore.generate(activeModel, providerInstance, [
       { role: 'system', content: systemMsg },
       { role: 'user', content: userMsg },
     ])
@@ -484,7 +488,7 @@ async function playPreview(rec: Recommendation) {
   activePlayingId.value = rec.characterId
 
   try {
-    const provider = await providersStore.getProviderInstance(wrapperProviderId.value)
+    const provider = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(wrapperProviderId.value)
     if (!provider) {
       throw new Error('The saved-profile provider is not active.')
     }
@@ -498,7 +502,7 @@ async function playPreview(rec: Recommendation) {
 
     // Save a temporary voice profile to speechStore to run pitch and rate effects via the proxy
     const tempProfileId = 'voice_profile_auto_preview'
-    const tempProfile = {
+    const tempProfile = createLegacyVoiceProfile({
       id: tempProfileId,
       name: 'Voice Profile Auto Preview',
       baseProvider,
@@ -514,18 +518,7 @@ async function playPreview(rec: Recommendation) {
         reverb: 0,
         spatial: 0,
       },
-      ust: {
-        enabled: true,
-        mode: 'flatten' as unknown,
-        customStripChars: '*_[]()<>"\'',
-        stripEmojis: true,
-        tildeReplacement: '',
-        autoLowercaseCapsThreshold: 2,
-        autoLowercaseCapsExclude: [],
-        convertBracketsToTokenFormat: true,
-        customReplacements: [],
-      },
-    }
+    }, 'flatten')
 
     console.info('[AutoVoiceConfigModal] Saving temporary preview voice profile:', tempProfile)
 
@@ -535,15 +528,15 @@ async function playPreview(rec: Recommendation) {
     ]
     const profileIdx = currentProfiles.findIndex(p => p.id === tempProfileId)
     if (profileIdx !== -1) {
-      currentProfiles[profileIdx] = tempProfile as unknown
+      currentProfiles[profileIdx] = tempProfile
     }
     else {
-      currentProfiles.push(tempProfile as unknown)
+      currentProfiles.push(tempProfile)
     }
     speechStore.savedVoiceProfiles = currentProfiles
 
     const audioData = await speechStore.speech(
-      provider as unknown,
+      provider,
       'virtual',
       testText,
       tempProfileId,
@@ -583,7 +576,7 @@ function handleApply() {
   recommendations.value.forEach((rec) => {
     const profileId = `voice_profile_${rec.name.trim()}_auto`
 
-    const newProfile = {
+    const newProfile = createLegacyVoiceProfile({
       id: profileId,
       name: `${rec.name} (Auto)`,
       baseProvider,
@@ -599,27 +592,16 @@ function handleApply() {
         reverb: 0,
         spatial: 0,
       },
-      ust: {
-        enabled: true,
-        mode: 'flatten' as unknown,
-        customStripChars: '*_[]()<>"\'',
-        stripEmojis: true,
-        tildeReplacement: '',
-        autoLowercaseCapsThreshold: 2,
-        autoLowercaseCapsExclude: [],
-        convertBracketsToTokenFormat: true,
-        customReplacements: [],
-      },
-    }
+    }, 'flatten')
 
     console.info(`[AutoVoiceConfigModal] Saving final configured voice profile for ${rec.name}:`, newProfile)
 
     const profileIdx = currentProfiles.findIndex(p => p.id === profileId)
     if (profileIdx !== -1) {
-      currentProfiles[profileIdx] = newProfile as unknown
+      currentProfiles[profileIdx] = newProfile
     }
     else {
-      currentProfiles.push(newProfile as unknown)
+      currentProfiles.push(newProfile)
     }
 
     payload[rec.characterId] = {

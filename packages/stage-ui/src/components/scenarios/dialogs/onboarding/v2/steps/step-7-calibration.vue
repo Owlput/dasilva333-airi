@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { VoiceProfile } from '../../../../../../stores/providers'
+
 import { errorMessageFrom } from '@moeru/std'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -11,6 +13,7 @@ import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useOnboardingStore } from '../../../../../../stores/onboarding'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
+import { getOnboardingCardData } from '../../card-data'
 import { useOnboardingV2Draft } from '../draft-store'
 
 // V2 onboarding — Step 7: Stage Calibration & Victory Launch.
@@ -47,8 +50,19 @@ const resolvedPersona = computed(() => {
   const persona = draftStore.state.persona
 
   if (persona.importedCardDraft) {
-    const rawData = persona.importedCardDraft as unknown
-    const data = rawData.data || rawData
+    const data = getOnboardingCardData(persona.importedCardDraft)
+    if (!data) {
+      return {
+        name: 'AI Companion',
+        description: 'Your default AI companion on stage.',
+        personality: 'Friendly, caring, and bright assistant.',
+        scenario: '',
+        systemPrompt: '',
+        postHistoryInstructions: DEFAULT_POST_HISTORY_INSTRUCTIONS,
+        greetings: [],
+        messageExample: [],
+      }
+    }
     return {
       name: data.nickname || data.name || 'AI Companion',
       description: data.description || 'Your default AI companion on stage.',
@@ -84,9 +98,9 @@ const resolvedPersona = computed(() => {
     }
   }
 
-  const installedCard = cardStore.getCard(cardId) as unknown
+  const installedCard = getOnboardingCardData(cardStore.getCard(cardId))
   if (installedCard) {
-    const data = installedCard.data || installedCard
+    const data = installedCard
     return {
       name: data.nickname || data.name || 'AI Companion',
       description: data.description || 'Your default AI companion on stage.',
@@ -303,7 +317,7 @@ async function handleFinish() {
         const userNameStr = draft.userProfile.name || 'User'
         const profileId = `voice_profile_user_${userNameStr.toLowerCase().replace(/\s+/g, '_')}`
 
-        const newProfile = {
+        const newProfile: VoiceProfile = {
           id: profileId,
           name: `${userNameStr}'s Voice`,
           baseProvider,
@@ -321,18 +335,24 @@ async function handleFinish() {
           },
           ust: {
             enabled: true,
-            mode: 'mute' as unknown,
+            asterisks: 'mute',
+            squareBrackets: 'mute',
+            parentheses: 'mute',
+            angleBrackets: 'mute',
+            customBracketEnabled: false,
+            customBracketStart: '',
+            customBracketEnd: '',
+            customBracketAction: 'ignore',
+            mode: 'mute',
             customStripChars: '*_[]()<>"\'',
             stripEmojis: true,
+            stripSymbols: false,
             tildeReplacement: '',
-            autoLowercaseCapsThreshold: 2,
-            autoLowercaseCapsExclude: [],
-            convertBracketsToTokenFormat: true,
             customReplacements: [],
           },
         }
 
-        speechStore.saveVoiceProfile(newProfile as unknown)
+        speechStore.saveVoiceProfile(newProfile)
         userProfileStore.voiceProfileId = profileId
       }
       catch (err) {
@@ -350,7 +370,7 @@ async function handleFinish() {
       const charBaseModel = draft.speech.model || ''
       charProfileId = `voice_profile_${charName.toLowerCase().replace(/\s+/g, '_')}`
 
-      const charVoiceProfile = {
+      const charVoiceProfile: VoiceProfile = {
         id: charProfileId,
         name: `${charName}'s Voice`,
         baseProvider: charBaseProvider,
@@ -368,18 +388,24 @@ async function handleFinish() {
         },
         ust: {
           enabled: true,
-          mode: 'mute' as unknown,
+          asterisks: 'mute',
+          squareBrackets: 'mute',
+          parentheses: 'mute',
+          angleBrackets: 'mute',
+          customBracketEnabled: false,
+          customBracketStart: '',
+          customBracketEnd: '',
+          customBracketAction: 'ignore',
+          mode: 'mute',
           customStripChars: '*_[]()<>"\'',
           stripEmojis: true,
+          stripSymbols: false,
           tildeReplacement: '',
-          autoLowercaseCapsThreshold: 2,
-          autoLowercaseCapsExclude: [],
-          convertBracketsToTokenFormat: true,
           customReplacements: [],
         },
       }
 
-      speechStore.saveVoiceProfile(charVoiceProfile as unknown)
+      speechStore.saveVoiceProfile(charVoiceProfile)
       speechStore.activeSpeechProvider = charBaseProvider
       speechStore.activeSpeechModel = charBaseModel
       speechStore.activeSpeechVoiceId = charProfileId

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { UnifiedVesselItem } from '../components/vessel-coverflow.vue'
 
+import { errorMessageFrom } from '@moeru/std'
 import { SPOTLIGHT_MODELS } from '@proj-airi/stage-ui/constants'
 import { Button } from '@proj-airi/ui'
 import { useFileDialog } from '@vueuse/core'
@@ -176,21 +177,9 @@ const activeModel = computed<UnifiedVesselItem>(() => {
   )
 })
 
-function applyVesselToDraft(modelId: string, visualPrompt?: string) {
-  if (typeof (draft as unknown).setVessel === 'function') {
-    draft.setVessel(modelId, visualPrompt)
-  }
-  else if (draft.state) {
-    draft.state.vesselDisplayModelId = modelId
-    if (visualPrompt !== undefined) {
-      draft.state.artistryVisualPrompt = visualPrompt
-    }
-  }
-}
-
 function handleSelectModel(model: UnifiedVesselItem) {
   selectedModelId.value = model.id
-  applyVesselToDraft(model.id, model.prompt)
+  draft.setVessel(model.id, model.prompt)
 }
 
 watch(
@@ -198,7 +187,7 @@ watch(
   (newId) => {
     const model = allModels.value.find(m => m.id === newId)
     if (model) {
-      applyVesselToDraft(model.id, model.prompt)
+      draft.setVessel(model.id, model.prompt)
     }
   },
   { immediate: true },
@@ -210,7 +199,7 @@ function handleActionButtonClick() {
     toast.info(`Opening download page for ${activeModel.value.name}...`)
   }
   else {
-    applyVesselToDraft(activeModel.value.id, activeModel.value.prompt)
+    draft.setVessel(activeModel.value.id, activeModel.value.prompt)
     toast.success(`Mounted ${activeModel.value.name} as companion vessel!`)
   }
 }
@@ -241,7 +230,7 @@ async function processModelFile(file: File) {
   }
   catch (error: unknown) {
     console.error('[Step 5 Vessel] Failed to upload model file:', error)
-    toast.error(`Failed to load avatar: ${error?.message || 'Invalid model file'}`)
+    toast.error(`Failed to load avatar: ${errorMessageFrom(error) ?? 'Invalid model file'}`)
   }
   finally {
     isUploading.value = false

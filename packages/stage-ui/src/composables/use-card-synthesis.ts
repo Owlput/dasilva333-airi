@@ -1,3 +1,5 @@
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import { DEFAULT_POST_HISTORY_INSTRUCTIONS } from '../constants/prompts/character-defaults'
 import { useLLM } from '../stores/llm'
 import { useProvidersStore } from '../stores/providers'
@@ -554,7 +556,7 @@ export function useCardSynthesis() {
     }
 
     try {
-      const providerInstance = await providersStore.getProviderInstance(activeProviderName)
+      const providerInstance = await providersStore.getProviderInstance<ChatProvider>(activeProviderName)
       if (!providerInstance) {
         throw new Error(`Provider instance for ${activeProviderName} not available`)
       }
@@ -605,10 +607,10 @@ Return ONLY a raw JSON array. No markdown codeblock fences, no extra text.`
         ? `\n\nRefinement request: ${guidance}`
         : ''}`
 
-      const response = await llmStore.generate(activeModel, providerInstance as unknown, [
+      const response = await llmStore.generate(activeModel, providerInstance, [
         { role: 'system', content: systemMsg },
         { role: 'user', content: userMsg },
-      ] as unknown)
+      ])
 
       const cleaned = response.text?.trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim()
       const parsed = JSON.parse(cleaned || '[]')

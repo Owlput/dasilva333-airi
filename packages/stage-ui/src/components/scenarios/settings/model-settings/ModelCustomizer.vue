@@ -3,9 +3,10 @@ import type { Live2dCapabilities } from '@proj-airi/stage-ui-live2d'
 import type { DiscoveredMeshNode } from '@proj-airi/stage-ui-three'
 
 import type { ExpressionCategory } from '../../../../libs/character/expression-noise-gate'
-import type { ModelCapabilityItem } from '../../../../stores/display-models'
+import type { DisplayModel, ModelCapabilityItem } from '../../../../stores/display-models'
 import type { AiriOutfit } from '../../../../stores/modules/airi-card'
 
+import { errorMessageFrom } from '@moeru/std'
 import {
   introspectLive2dManifest,
   useDslIntimacyStore,
@@ -148,7 +149,7 @@ function handleSelectChoice(choiceText: string, nextMtn?: string) {
   toast.info(`Selected: ${choiceText}`)
 }
 
-function handleTriggerReaction(reaction: unknown) {
+function handleTriggerReaction(reaction: Live2dCapabilities['reactions'][number]) {
   if (reaction.sound) {
     try {
       const audio = new Audio(reaction.sound)
@@ -240,7 +241,7 @@ const newKeywordInputs = ref<Record<string, string>>({
 const capabilitiesLoading = ref(false)
 const modelOutfits = ref<AiriOutfit[]>([])
 
-function applyModelMappings(model?: unknown) {
+function applyModelMappings(model?: DisplayModel) {
   if (!model)
     return
   if (model.expressionCapabilities) {
@@ -295,7 +296,7 @@ watch(() => props.modelId, async (newId) => {
   if (!model) {
     const rawModel = await displayModelsStore.getDisplayModel(newId)
     if (rawModel)
-      model = rawModel as unknown
+      model = rawModel
   }
 
   console.info(`[ModelCustomizer] modelId changed → ${newId}`, {
@@ -437,10 +438,10 @@ const rawMotions = computed<UnifiedMotion[]>(() => {
 
     if (mType === 'live2d') {
       isActive = live2dStore.currentMotion?.group === item.rawKey
-      const cutscene = live2dCaps.value.reactions.find((c: unknown) =>
+      const cutscene = live2dCaps.value.reactions.find(c =>
         c.group === item.rawKey || (c.sound && (c.sound.includes(item.rawKey) || item.rawKey.includes(c.sound.split(/[\\/]/).pop() || ''))),
       )
-      const available = live2dStore.availableMotions.find((m: unknown) =>
+      const available = live2dStore.availableMotions.find(m =>
         m.fileName === item.rawKey || m.motionName === item.rawKey,
       )
       hasSound = Boolean(cutscene?.sound || available?.sound)
@@ -531,7 +532,7 @@ function openEmotionCalibration() {
 }
 
 // === Inline Wardrobe Builder State ===
-const isElectron = computed(() => typeof window !== 'undefined' && !!(window as unknown).electron)
+const isElectron = computed(() => typeof window !== 'undefined' && !!window.electron)
 const isBuildingOutfit = ref(false)
 const isSavingOutfit = ref(false)
 const isSyncingStageMate = ref(false)
@@ -595,7 +596,7 @@ async function handleManualStageMateSync() {
     }
   }
   catch (err: unknown) {
-    toast.error(`Failed to sync Stage-Mate: ${err?.message || 'Unknown error'}`, { id: toastId })
+    toast.error(`Failed to sync Stage-Mate: ${errorMessageFrom(err) ?? 'Unknown error'}`, { id: toastId })
   }
   finally {
     isSyncingStageMate.value = false
@@ -742,7 +743,7 @@ async function saveOutfitSlot() {
   }
   catch (err: unknown) {
     console.error('[ModelCustomizer] Failed to save outfit slot:', err)
-    toast.error(`Failed to save outfit: ${err?.message || 'Unknown error'}`, { id: toastId })
+    toast.error(`Failed to save outfit: ${errorMessageFrom(err) ?? 'Unknown error'}`, { id: toastId })
   }
   finally {
     isSavingOutfit.value = false
@@ -846,7 +847,7 @@ function triggerMotionEffect(key: string) {
   if (modelType.value === 'live2d') {
     live2dStore.triggerMotion(key)
     const base = key.split(/[\\/]/).pop() || key
-    const cutscene = live2dCaps.value.reactions.find((c: unknown) =>
+    const cutscene = live2dCaps.value.reactions.find(c =>
       c.group === key || (c.sound && (c.sound.includes(base) || base.includes(c.sound.split(/[\\/]/).pop() || ''))),
     )
     if (cutscene?.sound) {

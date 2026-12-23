@@ -14,8 +14,11 @@ import type {
   Nan0StateStore,
   Nan0SubconsciousShadowEngine,
   Nan0SystemOneProvider,
+  Nan0SystemOneTurnState,
 } from '@proj-airi/nan0-runtime'
+import type { ChatProvider } from '@xsai-ext/providers/utils'
 
+import type { EntityType } from '../../libs/search/entity-ledger'
 import type { CoreMood, MoodState } from '../../types/mood'
 
 import { isStageTamagotchi } from '@proj-airi/stage-shared'
@@ -39,6 +42,44 @@ function loadNan0Runtime() {
   if (!nan0RuntimePromise)
     nan0RuntimePromise = import('@proj-airi/nan0-runtime')
   return nan0RuntimePromise
+}
+
+interface PromptStringState {
+  toPromptString: () => string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function hasPromptString(value: object): value is PromptStringState {
+  return 'toPromptString' in value && typeof value.toPromptString === 'function'
+}
+
+function isSystemOneTurnState(value: object): value is Nan0SystemOneTurnState {
+  if (!('target_turn' in value))
+    return false
+  const target = value.target_turn
+  return isRecord(target)
+    && 'speaker' in target
+    && typeof target.speaker === 'string'
+    && 'text' in target
+    && typeof target.text === 'string'
+}
+
+function toEntityType(value: string | undefined): EntityType {
+  switch (value) {
+    case 'person':
+    case 'animal':
+    case 'place':
+    case 'organization':
+    case 'activity':
+    case 'concept':
+    case 'unknown':
+      return value
+    default:
+      return 'unknown'
+  }
 }
 
 // NOTICE: Multi-window single-leader model (Pass 11 & Domain 5).
@@ -434,10 +475,10 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
 
   // NOTICE: Secondary windows must never boot or orchestrate Nan0Kernel.
   // All kernel operations are strictly owned by the main stage window.
-  async function ensureKernel(cardId?: string, config?: Nan0KernelConfig): Promise<Nan0Kernel> {
+  async function ensureKernel(cardId?: string, config?: Nan0KernelConfig): Promise<Nan0Kernel | null> {
     if (!isMainWindow()) {
       console.warn('[Nan0Store] Secondary renderer window detected. Nan0Kernel orchestration is restricted to the main stage window.')
-      return kernel.value as unknown
+      return kernel.value
     }
 
     const targetCardId = cardId || activeCardId.value || 'default'
@@ -467,7 +508,7 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
         const providersStore = useProvidersStore()
         const pId = config?.providerId || 'openrouter'
         const mId = config?.modelId || 'auto'
-        const provider = await providersStore.getProviderInstance(pId)
+        const provider = await providersStore.getProviderInstance<ChatProvider>(pId)
         const providerCfg = providersStore.getProviderConfig(pId)
         const headers = {
           ...(providerCfg?.headers as Record<string, string> | undefined),
@@ -476,10 +517,10 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
 
         const res = await llmStore.generate(
           mId,
-          provider as unknown,
+          provider,
           [
             { role: 'system', content: request.system },
-            ...request.messages.map(m => ({ role: m.role as unknown, content: m.content })),
+            ...request.messages.map(m => ({ role: m.role, content: m.content })),
           ],
           {
             headers,
@@ -502,11 +543,11 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
       }
       const stateStr = typeof state === 'string'
         ? state
-        : typeof (state as unknown)?.toPromptString === 'function'
-          ? (state as unknown).toPromptString()
-          : (state && typeof state === 'object' && 'target_turn' in state)
-              ? formatSystemOnePromptState(state as unknown)
-              : JSON.stringify(state)
+        : hasPromptString(state)
+          ? state.toPromptString()
+          : isSystemOneTurnState(state)
+            ? formatSystemOnePromptState(state)
+            : JSON.stringify(state)
       const res = await systemOneStore.execute(stateStr, questions, model)
       const normalizedAnswers: Record<string, { choice: string, confidence?: number, probabilities?: Record<string, number> }> = {}
       for (const [k, ans] of Object.entries(res.answers || {})) {
@@ -525,8 +566,8 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
 
     const entityLedgerStore = useEntityLedgerStore()
     const entityLedger: Nan0EntityLedgerAdapter = {
-      getOrCreateEntity: (label, type, attrs) => entityLedgerStore.activeLedger.getOrCreateEntity(label, type as unknown, attrs),
-      applyPCLClaim: claim => entityLedgerStore.activeLedger.applyPCLClaim(claim as unknown),
+      getOrCreateEntity: (label, type, attrs) => entityLedgerStore.activeLedger.getOrCreateEntity(label, toEntityType(type), attrs),
+      applyPCLClaim: claim => entityLedgerStore.activeLedger.applyPCLClaim(claim),
       queryClaims: (subject, predicate, currentOnly) => entityLedgerStore.activeLedger.queryClaims(subject, predicate, currentOnly),
     }
 
@@ -548,17 +589,17 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
           signal: controller.signal,
         })
         const facts: Nan0EpistemicFact[] = results.map(res => ({
-          source: (res as unknown).isKgClaim
+          source: res.isKgClaim
             ? 'entity_ledger'
-            : (res as unknown).kind === 'stmm_summary'
-                ? 'stmm'
-                : 'journal',
+            : res.kind === 'stmm_summary'
+              ? 'stmm'
+              : 'journal',
           title: res.title,
           content: res.content,
           relevance: res.score,
-          subject: (res as unknown).subject,
-          predicate: (res as unknown).predicate,
-          object: (res as unknown).object,
+          subject: res.subject,
+          predicate: res.predicate,
+          object: res.object,
           date: res.createdAt
             ? new Date(res.createdAt).toISOString()
             : undefined,
@@ -577,7 +618,7 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
     const userProfileStore = useSettingsUserProfile()
     const airiCardStore = useAiriCardStore()
     const currentCard = airiCardStore.cards.get(targetCardId) || airiCardStore.activeCard
-    const cardAnchor = (currentCard as unknown)?.extensions?.airi?.cognition?.affect?.companionAnchorOverride?.trim()
+    const cardAnchor = currentCard?.extensions?.airi?.cognition?.affect?.companionAnchorOverride?.trim()
     const globalName = userProfileStore.name?.trim()
     const effectiveOwnerName = cardAnchor || globalName || 'User'
 
@@ -670,6 +711,8 @@ export const useNan0Store = defineStore('nan0-cognition', () => {
     try {
       const cardId = observation.metadata?.cardId as string | undefined
       const k = await ensureKernel(cardId, kernelConfig)
+      if (!k)
+        throw new Error('[Nan0Store] ensureKernel did not return a kernel.')
 
       // Connect Consumer 4 Dreaming emotional afterglow to Nan0 morning restoration deltas
       const dreamMood = observation.metadata?.pendingDreamMood as string | undefined

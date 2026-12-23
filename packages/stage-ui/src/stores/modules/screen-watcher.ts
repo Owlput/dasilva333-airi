@@ -1,3 +1,5 @@
+import type { ChatProvider } from '@xsai-ext/providers/utils'
+
 import type { ScreenWatchingConfig } from './airi-card'
 
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
@@ -266,7 +268,7 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         return
       }
 
-      const activeProvider = (await providersStore.getProviderInstance(activeProviderId)) as unknown
+      const activeProvider = await providersStore.getProviderInstance<ChatProvider>(activeProviderId)
       if (!activeProvider) {
         console.warn('[ScreenWatcher:Reaction] Aborted: Failed to instantiate LLM provider.')
         return
@@ -344,13 +346,18 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
         // 2. BroadcastChannel to caption overlay / head-tether plank
         let bc: BroadcastChannel | null = null
         try {
+          const airiExtension = activeCard.value?.extensions?.airi
+          const theme = airiExtension && 'theme' in airiExtension ? airiExtension.theme : undefined
+          const primaryColor = theme && typeof theme === 'object' && 'primaryColor' in theme && typeof theme.primaryColor === 'string'
+            ? theme.primaryColor
+            : '#8B5CF6'
           bc = new BroadcastChannel('airi-caption-overlay')
           bc.postMessage({
             type: 'caption-assistant',
             segments: [
               {
                 text: chunkText,
-                color: (activeCard.value?.extensions?.airi as unknown)?.theme?.primaryColor || '#8B5CF6',
+                color: primaryColor,
                 actorId: activeCard.value?.name || 'assistant',
                 isActive: true,
               },
@@ -825,11 +832,11 @@ export const useScreenWatcherStore = defineStore('screen-watcher', () => {
 
   // Diagnostic Hook for console inspection
   if (typeof window !== 'undefined') {
-    (window as unknown).triggerScreenCaptureTick = () => {
+    window.triggerScreenCaptureTick = () => {
       console.info('[ScreenWatcher:Diagnostic] Manual capture tick triggered via window.triggerScreenCaptureTick()')
       return captureAndProcess()
     }
-    ;(window as unknown).screenWatcherStatus = () => {
+    window.screenWatcherStatus = () => {
       return {
         isRunning: isRunning.value,
         isCapturing: isCapturing.value,

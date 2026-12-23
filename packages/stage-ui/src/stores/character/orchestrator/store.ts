@@ -245,7 +245,7 @@ export const useCharacterOrchestratorStore = defineStore('character-orchestrator
       startTicker()
 
       if (typeof window !== 'undefined')
-        (window as unknown).simulateAssistant = simulateAssistant
+        window.simulateAssistant = simulateAssistant
 
       ready.value = true
       debug(`[CharacterOrchestrator] attention runtime started (${reason ?? 'initialize'})`)

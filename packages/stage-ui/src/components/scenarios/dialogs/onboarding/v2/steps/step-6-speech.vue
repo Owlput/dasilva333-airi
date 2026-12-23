@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
+import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
+
+import type { VoiceInfo } from '../../../../../../stores/providers'
+
+import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -11,6 +17,7 @@ import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
+import { getOnboardingCardData } from '../../card-data'
 import { useOnboardingV2Draft } from '../draft-store'
 import { onboardingV2GateKey } from '../gate'
 
@@ -113,8 +120,9 @@ const resolvedPersona = computed(() => {
   const userName = userProfileStore.name || 'Manager'
 
   if (persona.importedCardDraft) {
-    const rawData = persona.importedCardDraft as unknown
-    const data = rawData.data || rawData
+    const data = getOnboardingCardData(persona.importedCardDraft)
+    if (!data)
+      return { name: 'Companion', greeting: '' }
     const greeting = data.first_mes || data.greetings?.[0]
     return {
       name: data.nickname || data.name || 'Companion',
@@ -208,8 +216,13 @@ const availableModels = computed(() => {
   if (declared.length > 0)
     return declared.map(model => ({ id: model.id, label: model.name }))
 
-  return providerModels.value.map((model: unknown) => ({ id: model.id, label: model.name || model.id }))
+  return providerModels.value.map(model => ({ id: model.id, label: model.name || model.id }))
 })
+
+function getVoiceLanguage(voice: VoiceInfo): string | undefined {
+  return 'lang' in voice && typeof voice.lang === 'string' ? voice.lang : undefined
+}
+
 const availableVoices = computed(() => {
   const providerId = selectedProvider.value
   if (!providerId)
@@ -217,14 +230,15 @@ const availableVoices = computed(() => {
 
   // The voices the provider has listed win: they include its cloned and remote voices.
   if (providerVoices.value.length > 0) {
-    return providerVoices.value.map((voice: unknown) => ({
-      id: voice.id,
-      label: voice.name
-        ? `${voice.name}${voice.lang
-          ? ` (${voice.lang})`
-          : ''}`
-        : voice.id,
-    }))
+    return providerVoices.value.map((voice) => {
+      const lang = getVoiceLanguage(voice)
+      return {
+        id: voice.id,
+        label: voice.name
+          ? `${voice.name}${lang ? ` (${lang})` : ''}`
+          : voice.id,
+      }
+    })
   }
 
   return (getProviderDefinition(providerId)?.taskVoices?.speech ?? [])
@@ -285,11 +299,12 @@ async function activateAndDownloadEngine() {
     await activateEngine(engineId, {
       profileId: DEFAULT_PROVIDER_PROFILE_ID,
       model: selectedModel.value,
-      onProgress: (p: unknown) => {
+      onProgress: (p: ProgressPayload) => {
         downloadProgress.value = Math.round(p.percent ?? (p.loaded && p.total
           ? (p.loaded / p.total) * 100
           : 0))
-        downloadStatusText.value = p.file || p.name || p.message || 'Downloading voice weights...'
+        const legacyName = 'name' in p && typeof p.name === 'string' ? p.name : ''
+        downloadStatusText.value = p.file || legacyName || p.message || 'Downloading voice weights...'
       },
     })
 
@@ -299,7 +314,7 @@ async function activateAndDownloadEngine() {
   }
   catch (err: unknown) {
     console.error('[Step 6 Speech] Download error:', err)
-    downloadError.value = err?.message || 'Failed to download TTS weights'
+    downloadError.value = errorMessageFrom(err) ?? 'Failed to download TTS weights'
     toast.error(downloadError.value)
     isEngineReady.value = false
   }
@@ -320,7 +335,7 @@ async function refreshVoices() {
     }
   }
   catch (err: unknown) {
-    toast.error(err?.message || 'Could not load voices')
+    toast.error(errorMessageFrom(err) ?? 'Could not load voices')
   }
 }
 
@@ -390,7 +405,7 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
       : (selectedVoice.value || availableVoices.value[0]?.id || '')
     const modelId = selectedModel.value || availableModels.value[0]?.id || ''
 
-    const providerInstance = await providersStore.getProviderInstance(providerId)
+    const providerInstance = await providersStore.getProviderInstance<SpeechProviderWithExtraOptions<string, unknown>>(providerId)
     if (!providerInstance) {
       toast.error(`Speech provider "${providerId}" is not configured.`)
       isTargetPlaying.value = false
@@ -401,7 +416,7 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
       ? userName.value
       : companionName.value}'s voice audio preview...`)
     const audioData = await speechStore.speech(
-      providerInstance as unknown,
+      providerInstance,
       modelId,
       textToSpeak,
       voiceId,
@@ -430,7 +445,7 @@ async function togglePreview(target: 'companion' | 'user' = 'companion') {
   }
   catch (error: unknown) {
     console.error('[Step 6 Speech] Preview error:', error)
-    const msg: string = error?.message || ''
+    const msg: string = errorMessageFrom(error) ?? ''
     const isGated = msg.includes('HTTP 401') || msg.includes('gated') || msg.includes('HF token') || msg.includes('huggingface')
     if (isGated) {
       isHFTokenModalOpen.value = true

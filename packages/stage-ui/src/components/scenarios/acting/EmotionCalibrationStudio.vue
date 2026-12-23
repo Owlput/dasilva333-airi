@@ -992,7 +992,7 @@ const enableAutoCues = ref(false)
 const showProviderPicker = ref(false)
 
 const isCardAutoCuesInitiallyEnabled = computed(() => {
-  return Boolean((activeCard.value as unknown)?.extensions?.airi?.acting?.autoCuesEnabled)
+  return Boolean(activeCard.value?.extensions?.airi?.acting?.autoCuesEnabled)
 })
 
 const shouldShowAutoCuesPitch = computed(() => {
@@ -1039,7 +1039,7 @@ function handleFinish() {
 async function confirmFinish() {
   if (shouldShowAutoCuesPitch.value && enableAutoCues.value && activeCard.value && activeCardId.value) {
     try {
-      const currentCard = activeCard.value as unknown
+      const currentCard = activeCard.value
       const extensions = JSON.parse(JSON.stringify(currentCard.extensions || {}))
       if (!extensions.airi)
         extensions.airi = {}

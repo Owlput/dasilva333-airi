@@ -1,4 +1,4 @@
-import type { Rectangle } from 'electron'
+import type { Rectangle, WebContents } from 'electron'
 
 import type {
   StartupMilestoneId,
@@ -104,7 +104,7 @@ import { getStageVisibleState, isStageDisabledByFlag, setStageVisibleState, setu
 import { setupWidgetsWindowManager } from './windows/widgets'
 
 // Guard BrowserWindow prototype methods against destroyed window objects to prevent "Object has been destroyed" exceptions
-const dummyWebContents = new Proxy({} as unknown, {
+const dummyWebContents = new Proxy<WebContents>({} as WebContents, {
   get(_target, prop) {
     if (prop === 'isDestroyed')
       return () => true
@@ -135,7 +135,7 @@ if (webContentsDescriptor && webContentsDescriptor.get) {
   })
 }
 
-const proto = BrowserWindow.prototype as unknown
+const proto = BrowserWindow.prototype
 const methodsToGuard = [
   'show',
   'hide',
@@ -151,9 +151,9 @@ const methodsToGuard = [
   'getBounds',
 ] as const
 for (const method of methodsToGuard) {
-  const original = proto[method]
+  const original: unknown = Reflect.get(proto, method)
   if (typeof original === 'function') {
-    proto[method] = function (this: BrowserWindow, ...args: unknown[]) {
+    Reflect.set(proto, method, function (this: BrowserWindow, ...args: unknown[]) {
       if (this.isDestroyed()) {
         console.warn(`[WindowManager] Guarded call to ${method} on a destroyed window.`)
         if (method === 'getBounds') {
@@ -162,8 +162,12 @@ for (const method of methodsToGuard) {
         return
       }
       return original.apply(this, args)
-    }
+    })
   }
+}
+
+function hasErrorCode(error: unknown, code: string): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }
 
 function installStreamErrorGuards() {
@@ -233,7 +237,7 @@ if (!gotTheLock) {
 
 app.on('second-instance', () => {
   const allWindows = BrowserWindow.getAllWindows()
-  const mainWin = allWindows.find(w => !w.isDestroyed() && (w as unknown).__is_main_window) || allWindows[0]
+  const mainWin = allWindows.find(w => !w.isDestroyed() && w.__is_main_window) || allWindows[0]
   if (mainWin) {
     if (mainWin.isMinimized())
       mainWin.restore()
@@ -946,10 +950,10 @@ app.whenReady().then(async () => {
           return
 
         if (target === 'actor') {
-          ;(targetWin as unknown).__is_programmatic_resize = true
+          targetWin.__is_programmatic_resize = true
           setTimeout(() => {
             if (targetWin && !targetWin.isDestroyed()) {
-              ;(targetWin as unknown).__is_programmatic_resize = false
+              targetWin.__is_programmatic_resize = false
             }
           }, 500)
         }
@@ -1001,7 +1005,7 @@ app.whenReady().then(async () => {
         let boundsDetermined = false
         let newX: number | undefined = bounds?.x
         let newY: number | undefined = bounds?.y
-        if (preset && (preset as unknown) !== 'undefined') {
+        if (preset && preset !== 'undefined') {
           if (target === 'actor') {
             switch (preset) {
               case 'mini':
@@ -1027,7 +1031,7 @@ app.whenReady().then(async () => {
                 boundsDetermined = true
                 break
               case 'dating-sim-on': {
-                ;(targetWin as unknown).__is_dating_sim_active = true
+                targetWin.__is_dating_sim_active = true
 
                 // Save current bounds to 'actor-user' in persistent config
                 const userBounds = {
@@ -1075,7 +1079,7 @@ app.whenReady().then(async () => {
                 break
               }
               case 'dating-sim-off': {
-                ;(targetWin as unknown).__is_dating_sim_active = false
+                targetWin.__is_dating_sim_active = false
 
                 const currentAppConfig = deps.appConfig.get()
                 const userConfig = currentAppConfig?.windows?.find((w: unknown) => w.tag === 'actor-user')
@@ -1708,7 +1712,7 @@ app.whenReady().then(async () => {
           }
         }
         catch (error: unknown) {
-          if (error?.code === 'ENOENT') {
+          if (hasErrorCode(error, 'ENOENT')) {
             console.error(`[BYOS-FS] Failed to read file: ENOENT: no such file or directory, open '${fullPath}'`)
           }
           else {
@@ -1730,7 +1734,7 @@ app.whenReady().then(async () => {
           return { success: true }
         }
         catch (error) {
-          if ((error as unknown).code === 'ENOENT') {
+          if (hasErrorCode(error, 'ENOENT')) {
             return { success: true }
           }
           console.error('[BYOS-FS] Failed to delete file:', error)
@@ -1767,7 +1771,7 @@ app.whenReady().then(async () => {
           return { success: true, files: results }
         }
         catch (error) {
-          if ((error as unknown).code === 'ENOENT') {
+          if (hasErrorCode(error, 'ENOENT')) {
             return { success: true, files: [] }
           }
           console.error('[BYOS-FS] Failed to list files:', error)
@@ -1895,7 +1899,7 @@ app.on('activate', (event) => {
   }
 
   // 4. Fallback to Control Strip / Main Window
-  const mainWin = allWindows.find(w => !w.isDestroyed() && (w as unknown).__is_main_window === true)
+  const mainWin = allWindows.find(w => !w.isDestroyed() && w.__is_main_window === true)
   if (mainWin) {
     mainWin.show()
     mainWin.focus()

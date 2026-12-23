@@ -677,7 +677,7 @@ export function setupCaptionWindowManager(params: {
       console.info('[@proj-airi/stage-tamagotchi] [Main] Caption window shown, broadcasting state')
       const mainWin = (params.mainWindow && !params.mainWindow.isDestroyed())
         ? params.mainWindow
-        : ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
+        : ElectronBrowserWindow.getAllWindows().find(w => w.__is_main_window === true)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         mainWin.webContents.send('caption-window-state', true)
       }
@@ -689,7 +689,7 @@ export function setupCaptionWindowManager(params: {
       console.info('[@proj-airi/stage-tamagotchi] [Main] Caption window hidden, broadcasting state')
       const mainWin = (params.mainWindow && !params.mainWindow.isDestroyed())
         ? params.mainWindow
-        : ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
+        : ElectronBrowserWindow.getAllWindows().find(w => w.__is_main_window === true)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         mainWin.webContents.send('caption-window-state', false)
       }
@@ -725,7 +725,7 @@ export function setupCaptionWindowManager(params: {
       console.info('[@proj-airi/stage-tamagotchi] [Main] Caption window closed, broadcasting state')
       const mainWin = (params.mainWindow && !params.mainWindow.isDestroyed())
         ? params.mainWindow
-        : ElectronBrowserWindow.getAllWindows().find(w => (w as unknown).__is_main_window === true)
+        : ElectronBrowserWindow.getAllWindows().find(w => w.__is_main_window === true)
       if (mainWin && !mainWin.isDestroyed() && mainWin.webContents && !mainWin.webContents.isDestroyed()) {
         mainWin.webContents.send('caption-window-state', false)
       }

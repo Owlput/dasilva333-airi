@@ -40,6 +40,8 @@ import { useI18n } from 'vue-i18n'
 
 import DeleteCardDialog from './DeleteCardDialog.vue'
 
+import { getStringProperty } from '../../../shared/property-access'
+
 interface Props {
   modelValue: boolean
   cardId: string
@@ -239,22 +241,21 @@ const activeConcepts = computed<string[]>(() => airiExt.value?.active_concepts |
 
 const conceptsList = computed(() => {
   return Object.entries(visualAssets.value).map(([key, asset]) => {
-    const a = asset as unknown
-    const isBase = a?.isBase ?? false
+    const isBase = asset.isBase ?? false
     const isActiveConcept = activeConcepts.value.includes(key)
-    const modelId = a?.manifestation?.modelId
+    const modelId = asset.manifestation?.modelId
     const matchedModel = modelId
-      ? (displayModelsStore.displayModels || []).find((m: unknown) => m.id === modelId)
+      ? (displayModelsStore.displayModels || []).find(m => m.id === modelId)
       : null
     return {
       key,
-      name: a?.name || key,
+      name: getStringProperty(asset, 'name') || key,
       isBase,
       isActive: isActiveConcept,
       modelId,
       modelName: matchedModel?.name || modelId || '',
-      description: a?.description || '',
-      prompt: a?.prompt || '',
+      description: asset.description || '',
+      prompt: asset.prompt || '',
     }
   })
 })
@@ -467,15 +468,14 @@ const directives = computed<DirectiveItem[]>(() => {
   // 12. Custom Agent Prompts
   if (airiExt.value?.agents) {
     Object.entries(airiExt.value.agents).forEach(([agentKey, agentVal]) => {
-      const agentObj = agentVal as unknown
-      if (agentObj?.prompt) {
+      if (agentVal?.prompt) {
         list.push({
           id: `agent_${agentKey}`,
           title: `Agent Directive: ${agentKey}`,
           category: 'Subagents',
           categoryColor: 'violet',
           icon: 'i-solar:cpu-bolt-bold-duotone',
-          content: agentObj.prompt,
+          content: agentVal.prompt,
           isCustom: true,
           description: `Custom subagent instructions configured for ${agentKey}.`,
         })
@@ -493,7 +493,7 @@ const resolvedDisplayModel = computed(() => {
   const modelId = moduleSettings.value.displayModelId
   if (!modelId)
     return null
-  return (displayModelsStore.displayModels || []).find((m: unknown) => m.id === modelId)
+  return (displayModelsStore.displayModels || []).find(m => m.id === modelId)
 })
 
 const generationEnabled = computed(() => airiExt.value?.generation?.enabled ?? false)

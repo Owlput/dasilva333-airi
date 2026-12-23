@@ -27,6 +27,8 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
 
+import { getNumberProperty, getProperty, getRecordProperty, getStringProperty } from '../../../shared/property-access'
+
 export interface AudioServerVoice {
   id: string
   name: string
@@ -59,9 +61,10 @@ const route = useRoute()
 const providerId = String(route.params.providerId ?? route.path.split('/').filter(Boolean).pop() ?? '')
 const defaultModel = providerDefaultModel(providerId, 'text-to-speech')
 const fields = getProviderDefinition(providerId)?.fields
-const defaultBaseUrl = (fields
-  ? defaultsFromFields(fields as unknown)
-  : ({} as unknown))?.baseUrl || ''
+const defaultConfig = fields
+  ? defaultsFromFields<Record<string, unknown>>(fields)
+  : undefined
+const defaultBaseUrl = getStringProperty(defaultConfig, 'baseUrl') || ''
 
 const defaultVoiceSettings = {
   speed: 1.0,
@@ -69,28 +72,30 @@ const defaultVoiceSettings = {
 
 // Speed slider ref
 const speed = ref<number>(
-  (providers.value[providerId] as unknown)?.voiceSettings?.speed
-  || (providers.value[providerId] as unknown)?.speed
+  getNumberProperty(getRecordProperty(providers.value[providerId], 'voiceSettings'), 'speed')
+  || getNumberProperty(providers.value[providerId], 'speed')
   || defaultVoiceSettings.speed,
 )
 
 // Active Model
 const model = computed<string>({
-  get: () => (providers.value[providerId]?.model as string) || defaultModel,
+  get: () => getStringProperty(providers.value[providerId], 'model') || defaultModel,
   set: (value: string) => {
-    if (!providers.value[providerId])
-      providers.value[providerId] = {}
-    providers.value[providerId].model = value
+    providers.value[providerId] = {
+      ...providers.value[providerId],
+      model: value,
+    }
   },
 })
 
 // Active Voice
 const voice = computed<string>({
-  get: () => (providers.value[providerId]?.voice as string) || '',
+  get: () => getStringProperty(providers.value[providerId], 'voice') || '',
   set: (value: string) => {
-    if (!providers.value[providerId])
-      providers.value[providerId] = {}
-    providers.value[providerId].voice = value
+    providers.value[providerId] = {
+      ...providers.value[providerId],
+      voice: value,
+    }
   },
 })
 
@@ -138,14 +143,14 @@ const voiceToDelete = ref<AudioServerVoice | null>(null)
 const isDeletingVoice = ref(false)
 
 const baseUrl = computed<string>(() => {
-  const url = (providers.value[providerId]?.baseUrl as string) || defaultBaseUrl
+  const url = getStringProperty(providers.value[providerId], 'baseUrl') || defaultBaseUrl
   return url.endsWith('/')
     ? url
     : `${url}/`
 })
 
 function getAuthHeaders(): Record<string, string> {
-  const apiKey = (providers.value[providerId]?.apiKey as string)?.trim()
+  const apiKey = getStringProperty(providers.value[providerId], 'apiKey')?.trim()
   return apiKey
     ? { Authorization: `Bearer ${apiKey}` }
     : {}
@@ -167,9 +172,9 @@ function copyCommand(cmd: string, stepIndex: number) {
 // --- AIRI Audio Server Process Spawner & Lifecycle ---
 const audioSpawner = useProcessSpawner({
   storageKeyPrefix: 'settings/providers/airi-audio-server',
-  defaultSpawnCommand: (providers.value[providerId]?.spawnCommand as string) || '',
-  defaultStopCommand: (providers.value[providerId]?.stopCommand as string) || '',
-  defaultAutoSpawn: Boolean(providers.value[providerId]?.autoSpawnOnLaunch),
+  defaultSpawnCommand: getStringProperty(providers.value[providerId], 'spawnCommand') || '',
+  defaultStopCommand: getStringProperty(providers.value[providerId], 'stopCommand') || '',
+  defaultAutoSpawn: Boolean(getProperty(providers.value[providerId], 'autoSpawnOnLaunch')),
   spawnSuccessDelayMs: 1500,
   stopSuccessDelayMs: 1000,
   onSpawnSuccess: checkServerStatus,
@@ -679,30 +684,28 @@ function setActiveVoice(id: string) {
 
 // Watch speed slider changes
 watch(speed, async () => {
-  if (!providers.value[providerId])
-    providers.value[providerId] = {}
-  ;(providers.value[providerId] as unknown).speed = speed.value
-  ;(providers.value[providerId] as unknown).voiceSettings = {
-    ...defaultVoiceSettings,
+  providers.value[providerId] = {
+    ...providers.value[providerId],
     speed: speed.value,
+    voiceSettings: {
+      ...defaultVoiceSettings,
+      speed: speed.value,
+    },
   }
 })
 
 // Re-check server on baseUrl change
-watch(() => providers.value[providerId]?.baseUrl, () => {
+watch(() => getStringProperty(providers.value[providerId], 'baseUrl'), () => {
   checkServerStatus()
 })
 
 onMounted(async () => {
-  if (!providers.value[providerId]) {
-    providers.value[providerId] = {}
-  }
-  if (!providers.value[providerId].baseUrl) {
-    providers.value[providerId].baseUrl = defaultBaseUrl
-  }
-  if (!providers.value[providerId].model) {
-    providers.value[providerId].model = defaultModel
-  }
+  const config = { ...providers.value[providerId] }
+  if (!getStringProperty(config, 'baseUrl'))
+    config.baseUrl = defaultBaseUrl
+  if (!getStringProperty(config, 'model'))
+    config.model = defaultModel
+  providers.value[providerId] = config
   await checkServerStatus()
   if (serverOnline.value === false && audioSpawner.autoSpawnOnLaunch.value && audioSpawner.spawnCommand.value.trim() && audioSpawner.isElectron.value) {
     toast.info('AIRI Audio Server is unreachable. Auto-spawning configured server...')

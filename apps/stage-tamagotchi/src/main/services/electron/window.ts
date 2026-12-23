@@ -144,7 +144,7 @@ export function createWindowService(params: { context: ReturnType<typeof createC
 
     if (params.window.webContents.id === options?.raw?.ipcMainEvent?.sender.id) {
       if (flag) {
-        const level = (params.window as unknown).__is_main_window ? 2 : 1
+        const level = params.window.__is_main_window ? 2 : 1
         params.window.setAlwaysOnTop(true, 'screen-saver', level)
       }
       else {
