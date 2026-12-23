@@ -62,7 +62,7 @@ function fakeStorage() {
   }
 }
 
-function fakeServices(): { services: HostServices, published: ModelPromptPublication[] } {
+function fakeServices(): { services: Pick<HostServices, 'storage' | 'prompt'>, published: ModelPromptPublication[] } {
   const published: ModelPromptPublication[] = []
   return {
     published,
@@ -70,8 +70,9 @@ function fakeServices(): { services: HostServices, published: ModelPromptPublica
       storage: fakeStorage(),
       prompt: {
         publish: (pair: ModelPromptPublication) => published.push(pair),
+        onResolution: () => () => {},
       },
-    } as unknown as HostServices,
+    },
   }
 }
 

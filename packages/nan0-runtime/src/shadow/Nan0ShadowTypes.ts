@@ -192,11 +192,10 @@ export interface Nan0SystemOneTurnState {
   active_grievances?: string[]
 }
 
-// NOTICE: Context capacity & attention primacy:
-// TypeSafe Jev supports up to 32k tokens, and Laya (ModernBERT-large) natively supports 8,192 (8k)
-// tokens with RoPE/FlashAttention (not legacy BERT 512). We do not artificially gimp or truncate
-// the retrieved context; we place [TARGET UTTERANCE TO CLASSIFY] at the top for optimal attention
-// primacy across transformer classification heads.
+// NOTICE: Context capacity and attention primacy. TypeSafe Jev supports 32k
+// tokens; Laya (ModernBERT-large) natively supports 8,192 with RoPE/FlashAttention
+// (not legacy BERT 512). We do not truncate retrieved context and put
+// [TARGET UTTERANCE TO CLASSIFY] first for attention primacy.
 export function formatSystemOnePromptState(state: Nan0SystemOneTurnState): string {
   const sections: string[] = []
 

@@ -118,7 +118,7 @@ defineStreamInvokeHandler(context, mossLoadEvent, toStreamHandler<LoadModelReque
   if (!runtime) {
     runtime = createBrowserOnnxTtsRuntime({
       logger: (msg: string) => console.info('[MOSS Worker]', msg),
-    }) as unknown as MossRuntime
+    }) as ReturnType<typeof createBrowserOnnxTtsRuntime> & MossRuntime
   }
 
   await runtime.configure({

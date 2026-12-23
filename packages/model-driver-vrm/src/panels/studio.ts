@@ -75,11 +75,12 @@ function ownPublishedName(kind: AnnotationKind, item: { key?: string, label?: st
 }
 
 /** Apply one field-set to a catalogue item shape; shared by all three kinds. */
-function applyFields<T extends Record<string, unknown>>(
+function applyFields<T extends object>(
   item: T,
   kind: AnnotationKind,
   patch: StudioAnnotationFields,
 ): { changed: boolean, next: T } {
+  const current: Record<string, unknown> = Object.fromEntries(Object.entries(item))
   const fields: Array<[keyof StudioAnnotationFields, string | undefined]> = []
   if (patch.label !== undefined) {
     const value = normalizeAnnotationText(patch.label)
@@ -92,7 +93,7 @@ function applyFields<T extends Record<string, unknown>>(
             ? undefined
             : value)
         : (value === ''
-            ? (item.label as string)
+            ? (current.label as string)
             : value),
     ])
   }
@@ -118,16 +119,16 @@ function applyFields<T extends Record<string, unknown>>(
     ])
   }
 
-  const next: Record<string, unknown> = { ...item }
+  const next: Record<string, unknown> = { ...current }
   let changed = false
   for (const [field, value] of fields) {
-    if (item[field as string] === value)
+    if (current[field] === value)
       continue
     changed = true
     if (value === undefined)
-      delete next[field as string]
+      delete next[field]
     else
-      next[field as string] = value
+      next[field] = value
   }
   return { changed, next: next as T }
 }
@@ -149,7 +150,7 @@ export function applyStudioAnnotation(record: StoredVRM, custom: StoredVRMA[], p
         custom,
       }
     }
-    const item = record.expressions[index] as unknown as Record<string, unknown>
+    const item = record.expressions[index]
     if (patch.callName !== undefined) {
       const alias = normalizeTokenName(patch.callName)
       if (alias !== '' && alias !== item.key) {
@@ -175,7 +176,7 @@ export function applyStudioAnnotation(record: StoredVRM, custom: StoredVRMA[], p
       }
     }
     const expressions = [...record.expressions]
-    expressions[index] = next as unknown as StoredVRM['expressions'][number]
+    expressions[index] = next
     return {
       found: true,
       changed: true,
@@ -194,7 +195,7 @@ export function applyStudioAnnotation(record: StoredVRM, custom: StoredVRMA[], p
         custom,
       }
     }
-    const item = record.animations[index] as unknown as Record<string, unknown>
+    const item = record.animations[index]
     if (patch.callName !== undefined) {
       const alias = normalizeTokenName(patch.callName)
       if (alias !== '' && alias !== item.label) {
@@ -220,7 +221,7 @@ export function applyStudioAnnotation(record: StoredVRM, custom: StoredVRMA[], p
       }
     }
     const animations = [...record.animations]
-    animations[index] = next as unknown as StoredVRM['animations'][number]
+    animations[index] = next
     return {
       found: true,
       changed: true,
@@ -238,7 +239,7 @@ export function applyStudioAnnotation(record: StoredVRM, custom: StoredVRMA[], p
       custom,
     }
   }
-  const item = custom[index] as unknown as Record<string, unknown>
+  const item = custom[index]
   if (patch.callName !== undefined) {
     const alias = normalizeTokenName(patch.callName)
     if (alias !== '' && alias !== item.name) {
@@ -264,7 +265,7 @@ export function applyStudioAnnotation(record: StoredVRM, custom: StoredVRMA[], p
     }
   }
   const updated = [...custom]
-  updated[index] = next as unknown as StoredVRMA
+  updated[index] = next
   return {
     found: true,
     changed: true,
@@ -280,7 +281,7 @@ export function applyStudioAnnotation(record: StoredVRM, custom: StoredVRMA[], p
  * reconciliation the header describes, per profile, with the VRMA list the generated text is built from.
  */
 export async function commitStudioAnnotationEdit(
-  services: HostServices,
+  services: Pick<HostServices, 'storage' | 'prompt'>,
   modelId: ModelId,
   patch: StudioAnnotationPatch,
 ): Promise<StudioAnnotationOutcome> {

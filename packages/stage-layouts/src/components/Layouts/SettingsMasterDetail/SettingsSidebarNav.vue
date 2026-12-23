@@ -69,10 +69,6 @@ function isItemActive(to: string): boolean {
 
   return currentPath === targetPath || currentPath.startsWith(`${targetPath}/`)
 }
-
-function navigateTo(to: string) {
-  router.push(to)
-}
 </script>
 
 <template>
@@ -81,7 +77,7 @@ function navigateTo(to: string) {
     <div class="px-4 pb-3">
       <div
         class="group flex cursor-pointer items-center justify-between rounded-xl px-2.5 py-2 transition-all hover:bg-neutral-200/50 dark:hover:bg-neutral-800/50"
-        @click="navigateTo('/settings')"
+        @click="router.push('/settings')"
       >
         <div class="flex items-center gap-2.5">
           <div class="shadow-xs size-8 flex items-center justify-center rounded-lg bg-primary-500 text-white">
@@ -123,7 +119,7 @@ function navigateTo(to: string) {
                 ? 'bg-primary-500 text-white shadow-sm font-semibold'
                 : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-neutral-800/60 hover:text-neutral-900 dark:hover:text-neutral-200',
             ]"
-            @click="navigateTo(item.to)"
+            @click="router.push(item.to)"
           >
             <div class="min-w-0 flex items-center gap-2.5">
               <div
@@ -159,7 +155,7 @@ function navigateTo(to: string) {
       <button
         type="button"
         class="shadow-2xs w-full flex items-center justify-center gap-2 border border-neutral-200/60 rounded-xl bg-white/60 px-3 py-1.5 text-sm text-neutral-600 font-medium backdrop-blur-md transition-all active:scale-95 dark:border-neutral-800/60 dark:bg-neutral-900/60 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
-        @click="navigateTo('/')"
+        @click="router.push('/')"
       >
         <div class="i-solar:arrow-left-line-duotone size-4" />
         <span>Return to Stage</span>

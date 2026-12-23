@@ -79,10 +79,9 @@ export function createVADProvider(): VadProvider {
 
   const operationMutex = new Mutex()
 
-  // The residency host, GPU half unused: Silero runs on WASM, so this provider keeps
-  // its executor slot and VRAM token (it allocates for the session) but hands the
-  // worker's *lifetime* to the host — lazy spawn, one terminate, crash detection and
-  // restart backoff, which it had been reimplementing here by hand.
+  // Residency host owns worker lifetime: lazy spawn, terminate, crash detection,
+  // restart backoff. Silero is WASM-only; the provider still keeps its executor slot
+  // and VRAM token (allocated per session) while the host's GPU half stays unused.
   const host = createGpuWorkerHost({
     modelId: VAD_MODEL_ID,
     createWorker: () => {

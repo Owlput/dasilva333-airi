@@ -49,11 +49,11 @@ export async function decodeOrEstimateAudioDurationMs(buffer: ArrayBuffer): Prom
     const AudioCtx = window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext
     if (AudioCtx) {
       try {
-      const ctx = new AudioCtx()
-      const decoded = await ctx.decodeAudioData(buffer.slice(0))
-      const durationMs = Math.round(decoded.duration * 1000)
-      void ctx.close()
-      return Math.max(200, durationMs)
+        const ctx = new AudioCtx()
+        const decoded = await ctx.decodeAudioData(buffer.slice(0))
+        const durationMs = Math.round(decoded.duration * 1000)
+        void ctx.close()
+        return Math.max(200, durationMs)
       }
       catch {
         // Fallback to estimation if audio decoding is unsupported or failed

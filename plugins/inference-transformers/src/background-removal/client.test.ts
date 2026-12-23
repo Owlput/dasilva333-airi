@@ -139,17 +139,15 @@ describe('background removal provider - lifecycle', () => {
     const { createBackgroundRemovalProvider } = await import('./client')
     const provider = createBackgroundRemovalProvider()
 
-    // NOTICE:
-    // ImageData is a DOM type with no Node global. The not-loaded guard rejects
-    // before the provider ever reads the image, so a structural stand-in is enough.
-    // Root cause: this is a node-project unit test, not Vitest browser mode.
-    // Removal condition: move to a *.browser.test.ts if real ImageData (alpha
-    // mask application) handling needs coverage.
+    // NOTICE: ImageData is a DOM type with no Node global. The not-loaded guard
+    // rejects before reading the image, so a structural stand-in works.
+    // This is a node-project unit test; move to *.browser.test.ts if real
+    // alpha-mask handling needs coverage.
     const fakeImage = {
       data: new Uint8ClampedArray(4),
       width: 1,
       height: 1,
-    } as unknown as ImageData
+    } as ImageData
 
     await expect(settle(provider.invoke(fakeImage, { profileId: DEFAULT_PROVIDER_PROFILE_ID })))
       .rejects
@@ -193,11 +191,9 @@ describe('background removal provider - lifecycle', () => {
   })
 })
 
-// The webworkers `createContext` adapter is symmetric: it drives any endpoint
-// exposing `postMessage` + `onmessage`/`onerror`. We reuse it for the worker
-// side too, wiring a fake endpoint whose sends cross over to the MockWorker the
-// provider created — giving a real, in-process Eventa load/process round-trip
-// without a real Web Worker. Mirrors whisper/client.test.ts's bridgeWorker.
+// The webworkers `createContext` adapter is symmetric. We reuse it for the
+// worker side too, bridging a fake endpoint to the provider's MockWorker for a
+// real in-process Eventa load/process round-trip. Mirrors whisper/client.test.ts.
 function bridgeWorker(
   mockWorker: MockWorker,
   process: () => Promise<BackgroundRemovalResult>,
@@ -243,21 +239,10 @@ describe('background removal provider - worker error during processing', () => {
 
   // https://github.com/moeru-ai/airi PR review: chatgpt-codex-connector
   it('should preserve error state when a fatal worker error races an in-flight process (Issue: worker-error state masking)', async () => {
-    // ROOT CAUSE:
-    //
-    // If a fatal worker 'error' fires while convert() is in flight, the host's
-    // native error listener (handleWorkerError) flips phase -> 'error', cancels
-    // the mutex, and aborts the in-flight invoke via `inflightAbort`. The
-    // provider's catch ran the recovery path; an unconditional `setPhase('ready')`
-    // there would resurrect 'ready' over the host's 'error' and leave a dead
-    // worker installed, so later calls passed the ready-state guard and
-    // dispatched work to it.
-    //
-    // We fixed this by only restoring 'ready' for request-level failures
-    // (caller cancellation, where `options.signal` is aborted). A racing worker
-    // crash is not caller-aborted, so the catch rethrows and the host's 'error'
-    // phase is left intact (handleWorkerError is idempotent), and later calls
-    // fail the ready-state guard.
+    // ROOT CAUSE: A fatal worker error sets 'error', but the provider catch
+    // restored 'ready', hiding the dead worker. Fix: restore 'ready' only for
+    // caller-aborted, request-level failures; rethrow racing crashes to preserve
+    // the host's 'error'.
     let rejectProcess!: (reason: unknown) => void
     const processGate = new Promise<BackgroundRemovalResult>((_, reject) => {
       rejectProcess = reject
@@ -271,17 +256,14 @@ describe('background removal provider - worker error during processing', () => {
     await provider.activate({ profileId: DEFAULT_PROVIDER_PROFILE_ID })
     expect(provider.state).toBe('ready')
 
-    // NOTICE:
-    // ImageData is a DOM type with no Node global. The bridged process handler
-    // never reads the pixels (it awaits the gate), so a structural stand-in is
-    // enough. Root cause: this is a node-project unit test, not Vitest browser
-    // mode. Removal condition: move to a *.browser.test.ts if real ImageData
-    // (alpha mask application) handling needs coverage.
+    // NOTICE: ImageData is a DOM type with no Node global. The bridged process
+    // handler awaits the gate without reading pixels, so a structural stand-in
+    // works. Move to *.browser.test.ts if real alpha-mask handling needs coverage.
     const fakeImage = {
       data: new Uint8ClampedArray(4),
       width: 1,
       height: 1,
-    } as unknown as ImageData
+    } as ImageData
     const processing = settle(provider.invoke(fakeImage, { profileId: DEFAULT_PROVIDER_PROFILE_ID }))
 
     // Wait until the invoke has reached the (gated) worker handler so the

@@ -1,8 +1,8 @@
 import type { SerializableDesktopCapturerSource } from '@proj-airi/multimodal-sdk'
 import type { SourcesOptions } from 'electron'
 
-import { errorMessageFrom } from '@moeru/std'
 import { defineInvokeEventa } from '@moeru/eventa'
+import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { computed, onBeforeUnmount, ref } from 'vue'
 

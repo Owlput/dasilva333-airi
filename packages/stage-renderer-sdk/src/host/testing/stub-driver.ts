@@ -293,7 +293,7 @@ export function createStubMount(options: StubMountOptions, state: StubDriverStat
               width: 2,
               height: 2,
             },
-          } as unknown as CueOutcome)
+          } as CueOutcome)
           continue
         }
 
@@ -920,9 +920,9 @@ export function createStubManagerFactory(options: StubManagerOptions): (handle: 
           return answer
 
         // A load failure arrives as `{ failure }`, not as an ack: it fails the whole send.
-        const value = answer.value as unknown as { failure?: ContractFailure }
-        if (value.failure)
-          return { ok: false, error: value.failure }
+        const failure = 'failure' in answer.value ? answer.value.failure : undefined
+        if (failure)
+          return { ok: false, error: failure as ContractFailure }
         return ok(answer.value)
       },
 

@@ -177,7 +177,7 @@ export const StubPanelComponent = defineComponent({
   },
   emits: [],
   setup(props) {
-    const propsValue = props as unknown as ModelDriverPanelProps
+    const propsValue = props as ModelDriverPanelProps
     const note = ref('(not read yet)')
     const published = ref('(nothing published)')
 
@@ -235,7 +235,7 @@ export const StubPickerComponent = defineComponent({
   },
   emits: ['select', 'cancel'],
   setup(props, { emit }) {
-    const propsValue = props as unknown as ModelPickerProps
+    const propsValue = props as ModelPickerProps
     const session = stubWindowSession(propsValue.services.modelDriverId)
     const models = session
       ? [

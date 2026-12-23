@@ -817,8 +817,8 @@ function computeMetrics(scene: Object3D): { center: Vector3, size: Vector3 } {
   const size = box.getSize(new Vector3())
   const center = box.getCenter(new Vector3())
   // The legacy pivot rule: aim at the head, not the centroid. The box centre plus a fifth of the height
-  // approximates the neck for a standing VRM whose arms hang wide; accessories included above the head pull
-  // the box, so this is a compromise, exactly as the legacy fallback branch was.
+  // approximates the neck for a standing VRM whose arms hang wide; accessories above the head pull the
+  // box, so this is a compromise, like the legacy fallback branch.
   center.y = (box.max.y + box.min.y) / 2 + size.y * 0.12
   return { center, size }
 }

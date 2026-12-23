@@ -261,9 +261,9 @@ export function createManager(handle: RegistryHandle, options: VRMManagerOptions
 
       // The window reports a broken load as `{ failure }` rather than as an ack, because a load that broke is
       // the whole send's error (`LoadCue`); everything else is a per-slot rejection inside a normal ack.
-      const value = answer.value as unknown as { failure?: { code: ContractFailureCode, message: string } }
-      if (value.failure)
-        return { ok: false, error: value.failure }
+      const failure = 'failure' in answer.value ? answer.value.failure : undefined
+      if (failure)
+        return { ok: false, error: failure as { code: ContractFailureCode, message: string } }
       return ok(answer.value)
     },
 

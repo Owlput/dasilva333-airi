@@ -14,8 +14,8 @@ import type {
   UnloadModelOptions,
 } from './definitions'
 
-import { errorMessageFrom } from '@moeru/std'
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { errorMessageFrom } from '@moeru/std'
 import { isApplePlatform, isStageCapacitor } from '@proj-airi/stage-shared'
 
 export * from './definitions'

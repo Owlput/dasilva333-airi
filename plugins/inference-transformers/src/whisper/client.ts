@@ -268,13 +268,10 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
   ): Promise<ContractResult<string>> {
     const notReadyError = new Error('Model not loaded. Call activate() first.')
 
-    // Load-on-demand recovery: a wedge/crash restart respawns a bare worker
-    // ('idle'). Whisper is loaded lazily by design (~800 MB, never preloaded),
-    // so recover the same way — re-acquire the model on the next transcribe
-    // rather than eagerly after the restart. Done before runExclusive —
-    // activate() takes the same host mutex, so calling it inside would deadlock.
-    // Replay the model that was loaded so recovery restores the user's selected
-    // size, not the default.
+    // Load-on-demand recovery: a wedge/crash restart respawns an idle worker.
+    // Whisper is lazy-loaded (~800 MB, never preloaded), so re-acquire on the next
+    // transcribe, before runExclusive: activate() takes the same host mutex, so
+    // calling it inside would deadlock. Replay loaded.model to keep the user's size.
     if (host.phase === 'idle' && loaded) {
       const activated = await activate({ profileId: options?.profileId ?? DEFAULT_PROVIDER_PROFILE_ID, signal: options?.signal, model: loaded.model })
       if (!activated.ok)
@@ -334,13 +331,10 @@ export function createWhisperProvider(workerUrl?: string | URL): WhisperProvider
               }
             }
 
-            // NOTICE: The transcribe contract guarantees exactly one terminal
-            // `result` item (see WhisperTranscribeItem in contract.ts). If the
-            // stream closes without it (worker-side cancel/early return, transport
-            // close), an empty `text` is a dropped result, NOT a valid blank
-            // transcription — resolving with '' would hide the failure. The
-            // pre-Eventa provider rejected/timed out in this case rather than
-            // returning empty text. Mirrors consumeLoadStream's `ready` check.
+            // NOTICE: The contract guarantees one terminal `result` item. A stream
+            // that closes without it (cancel/early return, transport close) is a
+            // dropped result: an empty `text` is NOT a valid blank transcript, so
+            // fail loudly. Mirrors consumeLoadStream's `ready` check.
             if (!sawResult)
               throw new Error('inference: whisper transcribe stream ended without a result')
 

@@ -160,13 +160,10 @@ defineStreamInvokeHandler(context, blipLoadEvent, toStreamHandler<BlipLoadReques
 
   const isTagger = modelId.toLowerCase().includes('wd-v1-4') || modelId.toLowerCase().includes('wd14') || modelId.toLowerCase().includes('wd-') || modelId.toLowerCase().includes('tagger')
 
-  // NOTICE: a WD tagger cannot run on WASM. It ships no quantised export, and
-  // transformers.js on `wasm` asks for `model_quantized.onnx`, which no tagger
-  // repository has: the fetch 404s and reaches the caller as a bare "Failed to
-  // fetch", which reads like a network fault. The manifest already declares
-  // `requirements.webgpu`, so a downgrade is refused here — before the tag
-  // vocabulary or the weights are touched — with the reason that actually
-  // explains it.
+  // NOTICE: A WD tagger cannot run on WASM: no tagger repository ships the
+  // model_quantized.onnx that transformers.js requests, so the fetch 404 surfaces
+  // as a misleading "Failed to fetch". The manifest declares requirements.webgpu,
+  // so refuse the downgrade here with the real reason, before loading anything.
   if (isTagger && device !== 'webgpu') {
     throw new Error(
       `The WD tagger (${modelId}) requires a WebGPU adapter: it has no quantised export, so the CPU path requests `

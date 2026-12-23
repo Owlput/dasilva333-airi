@@ -17,13 +17,9 @@ const {
 } = storeToRefs(useSettings())
 const positioningStore = usePositioningStore()
 
-// NOTICE (redesign v24): all four sliders ride the host positioning record (`{x,y,scale}`) — exactly what
-// the driver mounts read, so nothing here touches the detached renderer store any more. Two removals:
-//  - the Z-depth slider wrote the legacy VRM scene offset; the host record has no z dimension, and view
-//    framing beyond the record is the driver panels' surface (Settings → Model).
-//  - the always-false `vrmControlsDisabled` gate (its lock flag died upstream).
-// VRM slider bounds were derived from the legacy renderer's measured model size; they become constants
-// generous enough to contain every previously storable position, like the other formats already had.
+// NOTICE (redesign v24): sliders use the host positioning record (`{x,y,scale}`),
+// not the detached renderer store. Z-depth and the dead `vrmControlsDisabled` gate
+// were removed; VRM bounds are constants spanning all legacy positions.
 
 const activeMode = computed(() => props.mode ?? mode.value)
 

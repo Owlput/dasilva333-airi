@@ -1,3 +1,5 @@
+import type { HostSharedValueInterface, HostStorageInterface } from '@proj-airi/stage-renderer-sdk'
+
 import type { VRMStore } from '../settings'
 
 import {
@@ -94,21 +96,31 @@ function registerTextEngine(
 function memoryStore(settings: Record<string, unknown> = {}): VRMStore {
   const live: Record<string, unknown> = { ...settings }
   const persisted: Record<string, unknown> = { ...settings }
-  return {
-    storage: {
-      get: async (key: string) => persisted[key],
-      set: async (key: string, value: unknown) => {
-        persisted[key] = value
-      },
+  const storage: HostStorageInterface = {
+    get: async <T>(key: string) => persisted[key] as T | undefined,
+    set: async <T>(key: string, value: T) => {
+      persisted[key] = value
     },
-    sharedValue: {
-      get: (key: string) => live[key],
-      set: (key: string, value: unknown) => {
-        live[key] = value
-      },
-      watch: () => () => {},
+    getBytes: async () => undefined,
+    setBytes: async () => {},
+    remove: async (key: string) => {
+      delete persisted[key]
     },
-  } as unknown as VRMStore
+    keys: async () => Object.keys(persisted),
+    watch: () => () => {},
+  }
+  const sharedValue: HostSharedValueInterface = {
+    get: <T>(key: string) => live[key] as T | undefined,
+    set: <T>(key: string, value: T) => {
+      live[key] = value
+    },
+    remove: (key: string) => {
+      delete live[key]
+    },
+    watch: () => () => {},
+    sync: () => {},
+  }
+  return { storage, sharedValue }
 }
 
 describe('generateProceduralMotion (the driver speaking only the SDK registry)', () => {

@@ -608,7 +608,7 @@ describe('nan0ThoughtEngine thought-first contract', () => {
 
   it('prevents a stale state from deleting a newer thought', async () => {
     const { kernel } = await preparedKernel()
-    const newer = kernel.getStateSnapshot() as ReturnType<Nan0Kernel['getStateSnapshot']> as any
+    const newer = kernel.getStateSnapshot()
     const stale = {
       ...structuredClone(newer),
       thoughts: [],

@@ -197,6 +197,6 @@ describe('driver storage namespaces', () => {
     // `getBytes` answers bytes only; `get` returns the value as stored, whatever its type.
     expect(await alpha.getBytes('settings')).toBeUndefined()
     expect(await alpha.get('settings')).toEqual({ scale: 1 })
-    expect(Array.from((await alpha.get('model.a.bytes')) as unknown as Uint8Array)).toEqual([1, 2, 3])
+    expect(Array.from((await alpha.get('model.a.bytes')) as Uint8Array)).toEqual([1, 2, 3])
   })
 })

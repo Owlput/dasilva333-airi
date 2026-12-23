@@ -10,11 +10,11 @@ export function listProviders(): ProviderDefinition[] {
     p => p.order,
     'name',
   ], ['asc', 'asc'])
-  return sorted as unknown as ProviderDefinition[]
+  return sorted as ProviderDefinition[]
 }
 
 export function getDefinedProvider(id: string): ProviderDefinition | undefined {
-  return providerRegistry.get(id) as unknown as ProviderDefinition | undefined
+  return providerRegistry.get(id) as ProviderDefinition | undefined
 }
 
 /**
@@ -26,7 +26,7 @@ export function defineProvider<T>(definition: ProviderDefinition<T>): ProviderDe
     ...definition,
   }
 
-  providerRegistry.set(definition.id, definition as unknown as ProviderDefinition<never>)
+  providerRegistry.set(definition.id, definition as ProviderDefinition<never>)
 
   return provider
 }

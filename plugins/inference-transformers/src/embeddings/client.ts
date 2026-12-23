@@ -55,11 +55,10 @@ export async function getSearchWorker() {
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
 
-    // NOTICE: without this, a worker that fails to load (a moved entry, a blocked
-    // script, a dependency that throws at module scope) is invisible: `error`
-    // never reaches the `message` handler below, so every request posted to it
-    // waits forever. Rejecting them turns a hang into a diagnosable failure, and
-    // dropping the handle lets the next call respawn.
+    // NOTICE: A worker that fails to load (moved entry, blocked script, module
+    // error) never reaches the message handler, so requests would wait forever.
+    // Rejecting pending work turns the hang into a diagnosable failure; dropping
+    // the handle lets the next call respawn.
     const failPending = (reason: string) => {
       const error = new Error(`search worker failed: ${reason}`)
       for (const [id, promise] of pending) {

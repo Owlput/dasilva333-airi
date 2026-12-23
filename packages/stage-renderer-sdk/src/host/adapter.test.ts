@@ -213,7 +213,7 @@ function createFakeHost(options: {
     async withdrawCues() {
       return {
         ok: true,
-        value: { kind: 'abort', count: 0, results: [] } as unknown as CueWithdrawalReport,
+        value: { kind: 'abort', count: 0, results: [] } as CueWithdrawalReport,
       }
     },
 

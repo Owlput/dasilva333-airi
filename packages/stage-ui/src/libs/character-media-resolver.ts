@@ -127,7 +127,7 @@ export async function extractModelIcon(displayModelId: string): Promise<string |
     // Locals are explicitly released in finally: zipData holds the full binary,
     // zip the inflated copy, fileData the base64 — none may linger per tick.
     let zipData: Blob | File | null = null
-  let zip: JSZip | null = null
+    let zip: JSZip | null = null
     let fileData: string | null = null
     try {
       const fullModel = await displayModelsStore.getDisplayModel(displayModelId)

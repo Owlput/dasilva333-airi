@@ -89,11 +89,11 @@ export function createPocketTtsProvider(): PocketTtsProvider {
   let loadedLanguage: string | null = null
   const mutex = new Mutex()
 
-  // Residency host, GPU half unused: Pocket TTS is WASM with its own thread
-  // budget. It owns spawn, teardown, crash detection, restart backoff and the
-  // OOM-storm halt. The provider keeps its own lock for critical sections spanning
-  // status transitions the host does not know. TTL is off — no unload-weights op,
-  // so an idle eviction would only cost a re-download.
+  // Residency host, GPU half unused: Pocket TTS runs WASM with its own thread
+  // budget. The host owns spawn, teardown, crash detection, restart backoff, and
+  // OOM-storm halting. The provider keeps its lock for critical sections across
+  // host-unaware transitions. TTL is off: no unload-weights op exists; idle
+  // eviction only forces a re-download.
   const host = createGpuWorkerHost({
     modelId: POCKET_STATUS_ID,
     createWorker: () => {

@@ -77,7 +77,7 @@ describe('driver registry', () => {
 
     expect(captured).toBeDefined()
     // Main has no IndexedDB, so the handle carries no storage; a manager asks a renderer for data.
-    expect('storage' in (captured as unknown as Record<string, unknown>)).toBe(false)
+    expect('storage' in captured!).toBe(false)
     expect(typeof captured!.requestRenderer).toBe('function')
     expect(typeof captured!.listDrivers).toBe('function')
     expect(typeof captured!.isEnabled).toBe('function')

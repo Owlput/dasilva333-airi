@@ -311,26 +311,27 @@ export class MMDView {
     mesh.traverse((object) => {
       if (!(object instanceof MeshCls))
         return
-      const materials = (Array.isArray(object.material)
+      const materials = Array.isArray(object.material)
         ? object.material
-        : [object.material]) as unknown as MMDColorMaterial[]
+        : [object.material]
       for (const material of materials) {
-        if (material.map)
-          material.map.colorSpace = SRGBColorSpace
-        if (material.emissive) {
-          if (material.map && material.color) {
-            material.emissiveMap = material.map
-            material.emissive.copy(material.color)
+        const mapped = material as MMDColorMaterial
+        if (mapped.map)
+          mapped.map.colorSpace = SRGBColorSpace
+        if (mapped.emissive) {
+          if (mapped.map && mapped.color) {
+            mapped.emissiveMap = mapped.map
+            mapped.emissive.copy(mapped.color)
           }
           else {
-            material.emissiveMap = null
-            material.emissive.setScalar(0)
+            mapped.emissiveMap = null
+            mapped.emissive.setScalar(0)
           }
-          if (typeof material.emissiveIntensity === 'number')
-            material.emissiveIntensity = glow
+          if (typeof mapped.emissiveIntensity === 'number')
+            mapped.emissiveIntensity = glow
         }
-        if (material.emissiveMap)
-          material.emissiveMap.colorSpace = SRGBColorSpace
+        if (mapped.emissiveMap)
+          mapped.emissiveMap.colorSpace = SRGBColorSpace
         material.needsUpdate = true
       }
     })

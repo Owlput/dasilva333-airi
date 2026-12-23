@@ -44,10 +44,9 @@ function memoryStorage(): HostStorageInterface {
   }
 }
 
-function fakeServices(storage: HostStorageInterface): { services: HostServices, published: ModelPromptPublication[] } {
+function fakeServices(storage: HostStorageInterface): { services: Pick<HostServices, 'storage' | 'prompt'>, published: ModelPromptPublication[] } {
   const published: ModelPromptPublication[] = []
   const services = {
-    modelDriverId: 'vrm',
     storage,
     prompt: {
       publish: (publication: ModelPromptPublication) => {
@@ -55,7 +54,7 @@ function fakeServices(storage: HostStorageInterface): { services: HostServices, 
       },
       onResolution: () => () => {},
     },
-  } as unknown as HostServices
+  }
   return { services, published }
 }
 

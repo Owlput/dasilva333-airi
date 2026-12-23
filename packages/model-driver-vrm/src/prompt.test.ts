@@ -58,21 +58,15 @@ function fakeStorage(): HostStorageInterface & { rows: Map<string, unknown> } {
   }
 }
 
-function fakeServices() {
+function fakeServices(): { services: Pick<HostServices, 'storage' | 'prompt'>, published: ModelPromptPublication[] } {
   const published: ModelPromptPublication[] = []
   const services = {
     storage: fakeStorage(),
-    sharedValue: {
-      get: () => undefined,
-      set: () => {},
-      remove: () => {},
-      watch: () => () => {},
-      sync: () => {},
-    },
     prompt: {
       publish: (publication: ModelPromptPublication) => published.push(publication),
+      onResolution: () => () => {},
     },
-  } as unknown as HostServices
+  }
   return { services, published }
 }
 

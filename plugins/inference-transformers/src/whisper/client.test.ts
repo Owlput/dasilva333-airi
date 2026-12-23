@@ -241,11 +241,9 @@ describe('whisper provider - device loss resilience', () => {
   })
 })
 
-// The webworkers `createContext` adapter is symmetric: it drives any endpoint
-// exposing `postMessage` + `onmessage`/`onerror`. We reuse it for the worker
-// side too, wiring a fake endpoint whose sends cross over to the MockWorker the
-// provider created — giving a real, in-process Eventa load/transcribe round-trip
-// without a real Web Worker or the global-`self` worker adapter.
+// The webworkers `createContext` adapter is symmetric, so we reuse it for the
+// worker side too. A fake endpoint bridges to the provider's MockWorker for a
+// real in-process Eventa load/transcribe round-trip without a browser Web Worker.
 type TranscribeGen = (req: { language: string }) => AsyncGenerator<WhisperTranscribeItem>
 
 function bridgeWorker(mockWorker: MockWorker, transcribe: TranscribeGen): void {
@@ -325,28 +323,10 @@ describe('whisper provider - transcribe stream completion', () => {
 
   // https://github.com/moeru-ai/airi PR review: chatgpt-codex-connector
   it('should fail when the transcribe stream ends without a result item (Issue: missing terminal result)', async () => {
-    // ROOT CAUSE:
-    //
-    // The transcribe contract guarantees exactly one terminal `result` item
-    // (WhisperTranscribeItem in contract.ts), but the provider's stream loop did
-    // not enforce it. If the stream closed after only `progress` items (worker-
-    // side cancel/early return, transport close), `text` stayed `[]`:
-    //
-    //   for await (const item of stream) { ...else text = item.text }
-    //   const output = text[0] ?? ''            // -> ''
-    //   emit({ type: 'inference-result', ... }) // bogus blank transcript
-    //   state = 'ready'
-    //   return output                           // resolves successfully
-    //
-    // So a dropped result was indistinguishable from a valid blank transcript.
-    // The pre-Eventa provider rejected/timed out instead (waitForMessage only
-    // resolved on the terminal 'inference-result' message).
-    //
-    // We fixed this by tracking whether a `result` item was seen and throwing
-    // when the stream ends without one (mirrors consumeLoadStream's `ready`
-    // check), which routes through the existing catch -> state='error' + error
-    // event. A genuine empty transcription still arrives as a `result` item, so
-    // this does not break blank transcripts.
+    // ROOT CAUSE: The contract guarantees one terminal `result`, but the stream
+    // loop did not enforce it. Closing after only progress left `text` as [], so
+    // a dropped result emitted a bogus blank transcript. Fix: track whether a
+    // result arrived and throw when it did not.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       yield {
         kind: 'progress',
@@ -398,21 +378,10 @@ describe('whisper provider - transcribe worker crash', () => {
   })
 
   it('should fail an in-flight transcribe immediately on a worker crash (Issue: held GPU slot)', async () => {
-    // ROOT CAUSE:
-    //
-    // transcribe runs inside the shared, concurrency-1 GPU executor slot. Under
-    // @moeru/eventa@1.0.0-beta.5 a stream invoke does NOT reject on worker death
-    // (worker.terminate() sends no error message), so the `for await` parked on
-    // the next chunk would hang until signalWithTimeout fired at TRANSCRIBE_TIMEOUT
-    // (120s) — holding the single executor slot the whole time and stalling every
-    // other provider's GPU work (loads + inference).
-    //
-    //   for await (const item of stream) { ... }  // parks forever on crash
-    //   // slot only released when the 120s timeout signal aborts the stream
-    //
-    // We fixed this with `inflightAbort`: handleWorkerError aborts it, and it is
-    // OR-combined (AbortSignal.any) into the stream signal, so the stream errors
-    // and the transcribe settles right away, freeing the slot.
+    // ROOT CAUSE: With @moeru/eventa@1.0.0-beta.5, a stream invoke does not reject
+    // when the worker dies, so `for await` hangs for the full 120s timeout while
+    // holding the single GPU execution slot. Fix: handleWorkerError aborts an
+    // inflight signal OR-combined into the stream, freeing the slot immediately.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       yield {
         kind: 'progress',
@@ -478,12 +447,10 @@ describe('whisper provider - transcribe inactivity timeout', () => {
   })
 
   it('should restart a wedged worker via the inactivity timeout without counting it as a device loss', async () => {
-    // A worker that streams no progress is wedged, not crashed: the native
-    // 'error' listener never fires. The provider's first-output deadline
-    // (TIMEOUTS.WHISPER_TRANSCRIBE_FIRST_CHUNK) aborts the stream and surfaces a
-    // TIMEOUT failure, which the catch routes through host.handleWorkerError so
-    // the worker is torn down and restarted. A wedge is a TIMEOUT, not a
-    // DEVICE_LOST, so device-loss accounting stays untouched.
+    // A worker that streams no progress is wedged, not crashed: the native 'error'
+    // listener never fires. The first-output deadline aborts the stream as a
+    // TIMEOUT, and the catch sends it through host.handleWorkerError so the worker
+    // restarts. Device-loss accounting stays untouched.
     MockWorker.onCreate = worker => bridgeWorker(worker, async function* () {
       // Never yields an item; the worker "hangs" before producing any progress.
       await new Promise<never>(() => {})

@@ -58,7 +58,7 @@ export function normalizeIntensity(value: number): number {
  * means the caller and the renderer disagree about the language. Whether a named *key* exists is the renderer's
  * answer against the catalogue, not this parser's.
  */
-export function parseMMDActToken(token: string): MMDActToken | undefined {
+export function parseMMDActToken(token: unknown): MMDActToken | undefined {
   if (typeof token !== 'string')
     return undefined
   const body = bodyOf(token)

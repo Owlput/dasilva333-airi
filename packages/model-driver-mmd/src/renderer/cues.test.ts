@@ -87,7 +87,7 @@ function fixture(overrides: Partial<MMDRenderer> = {}): Fixture {
       return { dataUrl: 'data:,frame', width: 100, height: 100 }
     },
     ...overrides,
-  } as unknown as MMDRenderer
+  } as MMDRenderer
   return { renderer, calls, rejected, finished }
 }
 
@@ -113,7 +113,7 @@ describe('readiness gating', () => {
   it('refuses every non-LOAD slot before a model exists and reports each to the observer', async () => {
     const f = fixture({
       state: () => ({ readiness: Readiness.READY_FOR_MODEL }),
-    } as Partial<MMDRenderer> as MMDRenderer)
+    })
     const answer = await send(f, [
       { kind: CueKind.EXPRESSION, key: 'smile' },
       { kind: CueKind.MOTION, key: 'wave' },
@@ -290,7 +290,7 @@ describe('pROFILE', () => {
   it('refuses without a model (the state read is per slot, after a possible LOAD)', async () => {
     const f = fixture({
       state: () => ({ readiness: Readiness.MODEL_LOADED, profileId: 'profile_1' }),
-    } as Partial<MMDRenderer> as MMDRenderer)
+    })
     const answer = await send(f, [
       { kind: CueKind.PROFILE, profileId: 'profile_1' },
     ])
@@ -323,7 +323,7 @@ describe('gAZE and RESET', () => {
   it('profile-scope reset needs a shown profile', async () => {
     const f = fixture({
       state: () => ({ readiness: Readiness.MODEL_LOADED, modelId: 'model_1' }),
-    } as Partial<MMDRenderer> as MMDRenderer)
+    })
     const answer = await send(f, [
       { kind: CueKind.RESET, scope: ResetScope.PROFILE },
     ])
@@ -356,7 +356,7 @@ describe('cAPTURE', () => {
   it('a null capture fails the whole send as internal (no half-frame acks)', async () => {
     const f = fixture({
       async capture() { return null },
-    } as Partial<MMDRenderer> as MMDRenderer)
+    })
     const answer = await send(f, [
       { kind: CueKind.CAPTURE },
     ])

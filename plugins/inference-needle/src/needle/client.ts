@@ -92,10 +92,10 @@ export function createNeedleProvider(): NeedleProvider {
   // to the rule provider immediately instead of waiting out the 60 s download timeout.
   let onWorkerFailure: (() => void) | null = null
 
-  // The residency host, GPU half unused: needle runs WASM in its own worker. It owns
-  // spawn, the single `terminate()`, crash detection and restart backoff; the provider
-  // keeps its own prepare/generate bookkeeping. TTL is off — the 14 MB asset has no
-  // unload-weights op here, so evicting an idle worker would only cost a re-download.
+  // Residency host, GPU half unused: needle runs WASM in its own worker. The host
+  // owns spawn, terminate(), crash detection, and restart backoff; the provider
+  // keeps prepare/generate bookkeeping. TTL is off because the 14 MB asset has no
+  // unload-weights op, so idle eviction would only force a re-download.
   const host = createGpuWorkerHost({
     modelId: 'needle',
     createWorker: () => {

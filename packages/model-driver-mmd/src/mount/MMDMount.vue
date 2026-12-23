@@ -123,9 +123,8 @@ onMounted(() => {
 
   const services = mmdSession.hostServices()
   if (!services) {
-    // A mount is mounted by a window whose provider entry is already running, so this is a broken boot rather
-    // than a transient: the renderer cannot read the model it is about to be told to load, and saying so is
-    // better than an empty box that answers every cue with a refusal.
+    // The window should already run the provider entry, so this is a broken boot rather than a transient.
+    // Report the cause instead of showing an empty box that answers every cue with a refusal.
     emit('error', { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: 'The MMD provider entry is not running in this window' })
     return
   }

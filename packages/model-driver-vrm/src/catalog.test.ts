@@ -10,6 +10,11 @@ import { describe, expect, it } from 'vitest'
 
 import { downloadModel, VRM_DOWNLOADABLE_MODELS } from './catalog'
 
+/** Test boundary: replace `fetch` with the response factory this case needs. */
+function asFetch(handler: unknown): typeof fetch {
+  return handler as typeof fetch
+}
+
 describe('downloadable model catalog', () => {
   it('names every row with a unique id, an https source and a file name the probe can read', () => {
     expect(VRM_DOWNLOADABLE_MODELS.length).toBeGreaterThan(0)
@@ -32,7 +37,7 @@ describe('downloadModel', () => {
   it('streams the body into a File and counts progress against the declared length', async () => {
     const payload = new TextEncoder().encode('hello vrm').slice()
     const original = globalThis.fetch
-    globalThis.fetch = (async () => new Response(
+    globalThis.fetch = asFetch(async () => new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
           controller.enqueue(payload.subarray(0, 4))
@@ -45,7 +50,7 @@ describe('downloadModel', () => {
           'content-length': String(payload.byteLength),
         },
       },
-    )) as unknown as typeof fetch
+    ))
     try {
       const progress: number[] = []
       const file = await downloadModel(sample, {
@@ -63,7 +68,7 @@ describe('downloadModel', () => {
 
   it('falls back to the catalog estimate when the response declares no length', async () => {
     const original = globalThis.fetch
-    globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3]))) as unknown as typeof fetch
+    globalThis.fetch = asFetch(async () => new Response(new Uint8Array([1, 2, 3])))
     try {
       const seen: Array<{ received: number, total: number }> = []
       const file = await downloadModel(sample, {
@@ -82,7 +87,7 @@ describe('downloadModel', () => {
   it('refuses a failed response before reading a byte', async () => {
     const original = globalThis.fetch
     let bodyRead = false
-    globalThis.fetch = (async () => {
+    globalThis.fetch = asFetch(async () => {
       const response = new Response('nope', { status: 404 })
       return {
         ok: response.ok,
@@ -93,7 +98,7 @@ describe('downloadModel', () => {
           return response.body
         },
       }
-    }) as unknown as typeof fetch
+    })
     try {
       await expect(downloadModel(sample)).rejects.toThrow('HTTP 404')
       expect(bodyRead).toBe(false)

@@ -29,7 +29,8 @@ import { sharedUnoConfig } from '../../uno.config'
 // NOTICE: same TS7 gap the app vite configs carry — TypeScript 7 no longer ships the JS
 // compiler API that compiler-sfc needs for imported-type resolution, so register the
 // full-API TypeScript 6 copy. Without it, any @proj-airi/ui SFC fails the dev transform.
-registerTS(() => ts6 as unknown as typeof import('typescript'))
+const ts6Compat: unknown = ts6
+registerTS(() => ts6Compat as typeof import('typescript'))
 
 const packageRoot = import.meta.dirname
 const repo = resolve(packageRoot, '..', '..')

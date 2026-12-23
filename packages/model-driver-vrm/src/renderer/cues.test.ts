@@ -456,7 +456,7 @@ describe('applyCueEnvelope: profiles, gaze, reset, capture', () => {
   it('refuses a cue kind this driver never declared', async () => {
     const renderer = fakeRenderer()
     const answer = await applyCueEnvelope(renderer, envelope([
-      { kind: CueKind.EFFECT } as unknown as Cue,
+      { kind: CueKind.EFFECT } as Cue,
     ]), { mountId: 'm1' })
     expect(answer.ok).toBe(true)
     if (!answer.ok)

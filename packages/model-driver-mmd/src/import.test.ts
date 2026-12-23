@@ -72,7 +72,7 @@ async function zipBytes(entries: Array<[string, Uint8Array]>): Promise<Uint8Arra
   return new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' }))
 }
 
-const file = (name: string, bytes: Uint8Array, type = 'application/octet-stream') => new File([bytes as unknown as BlobPart], name, { type })
+const file = (name: string, bytes: Uint8Array, type = 'application/octet-stream') => new File([bytes as BlobPart], name, { type })
 
 describe('inspectArchiveEntries (pure listing)', () => {
   const sizes = new Map<string, number>([

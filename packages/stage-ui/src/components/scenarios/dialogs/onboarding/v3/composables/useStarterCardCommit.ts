@@ -1,8 +1,8 @@
 import type { Card, ccv3 } from '@proj-airi/ccc'
 
 import type { DisplayModel } from '../../../../../../stores/display-models'
-import type { VoiceProfile } from '../../../../../../stores/providers/types'
 import type { AiriExtension } from '../../../../../../stores/modules/airi-card'
+import type { VoiceProfile } from '../../../../../../stores/providers/types'
 import type { ChatHistoryItem, ChatSlices } from '../../../../../../types/chat'
 import type { OnboardingV3DraftState } from '../stores/useOnboardingV3Draft'
 

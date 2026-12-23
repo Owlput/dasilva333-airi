@@ -21,21 +21,23 @@ function createServices(overrides: Partial<DriverWindowServicesOptions> = {}) {
     warn: vi.fn(),
     error: vi.fn(),
   }
-  const cues = {
+  const cues: CueChannel = {
     send: vi.fn(),
-    withdraw: vi.fn(),
-  } as unknown as CueChannel
-  const storage = {
+    subscribe: vi.fn(),
+  }
+  const storage: HostStorageInterface = {
     get: vi.fn(),
     set: vi.fn(),
+    getBytes: vi.fn(),
+    setBytes: vi.fn(),
     remove: vi.fn(),
     keys: vi.fn(),
     watch: vi.fn(),
-  } as unknown as HostStorageInterface
-  const prompt = {
+  }
+  const prompt: HostPromptService = {
     publish: vi.fn(),
     onResolution: vi.fn(),
-  } as unknown as HostPromptService
+  }
 
   const services = createDriverWindowServices({
     driverId: DRIVER,
@@ -95,7 +97,7 @@ describe('driver window services', () => {
 
   it('passes a window\'s real pointer hub through when the host has one', () => {
     const subscribe = vi.fn(() => () => {})
-    const pointer = { subscribe } as unknown as RendererPointerService
+    const pointer: RendererPointerService = { subscribe }
     const { services } = createServices({ pointer })
     const handler = vi.fn()
 

@@ -330,10 +330,6 @@ export function evaluateEmotionDrivenGoalFormation(input: {
   }
 }
 
-function hasNegation(text: string): boolean {
-  return /\b(?:not|no|haven't|didn't|never|cannot|failed|won't)\b/i.test(text)
-}
-
 function directionTerms(goal: Readonly<Nan0Goal>): Set<string> {
   return new Set(`${goal.title} ${goal.description} ${goal.motivation}`.toLowerCase().match(/[a-z0-9]{5,}/g) ?? [])
 }
@@ -348,7 +344,7 @@ export function updateGoalProgressFromObservation(input: {
     : ''
   const progressed: Nan0Goal[] = []
   const goals = input.goals.map((goal) => {
-    if (goal.status !== 'active' || !text || hasNegation(text))
+    if (goal.status !== 'active' || !text || /\b(?:not|no|haven't|didn't|never|cannot|failed|won't)\b/i.test(text))
       return normalizeNan0Goal(goal)
     const terms = directionTerms(goal)
     const overlap = [...terms].filter(term => text.includes(term)).length

@@ -25,6 +25,9 @@ import { animationTokenName, expressionTokenName, modelNote, vrmaDisplayName, vr
 import { VRM_DRIVER_ID } from './manifest'
 import { modelProfileKey, readModelRecord } from './storage'
 
+/** The host ports prompt reconciliation reads and writes. */
+type PromptHostServices = Pick<HostServices, 'storage' | 'prompt'>
+
 /** One stored publication, in the driver's own namespace. The host's copy is separate on purpose (D26). */
 export interface StoredVRMPrompt {
   text: string
@@ -277,7 +280,7 @@ function publicationFor(
  * changed, e.g. a custom VRMA was added) rebuilds and bumps only when the text or tokens really differ.
  */
 export async function publishVRMPrompt(options: {
-  services: HostServices
+  services: PromptHostServices
   record: StoredVRM
   profileId: ModelProfileId
   custom?: StoredVRMA[]
@@ -317,7 +320,7 @@ export async function publishVRMPrompt(options: {
  * Custom VRMA records are read per model so a commit from either import path is spoken about immediately.
  */
 export async function publishAllVRMPrompts(
-  services: HostServices,
+  services: PromptHostServices,
   records: StoredVRM[],
   customFor?: (modelId: ModelId) => Promise<StoredVRMA[]>,
 ): Promise<void> {
@@ -338,7 +341,7 @@ export async function publishAllVRMPrompts(
 
 /** Publish a prompt for every profile of the models an import just committed. */
 export async function publishPromptsForCommittedModels(
-  services: HostServices,
+  services: PromptHostServices,
   modelIds: ModelId[],
   customFor?: (modelId: ModelId) => Promise<StoredVRMA[]>,
 ): Promise<void> {
@@ -356,7 +359,7 @@ export async function publishPromptsForCommittedModels(
  * one AIRI holds without the host minting anything (it mints only after an arbitration, D26).
  */
 export async function saveAuthoredPrompt(options: {
-  services: HostServices
+  services: PromptHostServices
   record: StoredVRM
   profileId: ModelProfileId
   text: string
@@ -382,7 +385,7 @@ export async function saveAuthoredPrompt(options: {
  * AIRI now holds instead of being discarded as stale. It is **not** republished: the host already stored it.
  */
 export async function publishResolvedPrompt(options: {
-  services: HostServices
+  services: PromptHostServices
   modelId: ModelId
   profileId: ModelProfileId
   text: string

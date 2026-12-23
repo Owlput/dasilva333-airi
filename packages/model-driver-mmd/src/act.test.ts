@@ -63,7 +63,7 @@ describe('parseMMDActToken', () => {
   it('refuses junk and non-strings', () => {
     expect(parseMMDActToken('happy')).toBeUndefined()
     expect(parseMMDActToken('')).toBeUndefined()
-    expect(parseMMDActToken(undefined as unknown as string)).toBeUndefined()
+    expect(parseMMDActToken(undefined)).toBeUndefined()
   })
 
   it('ignores non-negative nonsense parameters but keeps the actions', () => {

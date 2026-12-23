@@ -228,9 +228,10 @@ describe('the stub migration surface', () => {
     const window = host.openWindow('background')
     await window.openEntry({ driverId: STUB_DRIVER_ID })
 
-    const result = window.runtime()!.restoreLegacy!('model_never_migrated') as never as { ok: boolean, error?: { code: string } }
+    const result = await window.runtime()!.restoreLegacy!('model_never_migrated')
     expect(result.ok).toBe(false)
-    expect(result.error?.code).toBe(ContractFailureCode.ASSET_MISSING)
+    if (!result.ok)
+      expect(result.error.code).toBe(ContractFailureCode.ASSET_MISSING)
 
     await host.close()
   })

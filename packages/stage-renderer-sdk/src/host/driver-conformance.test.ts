@@ -12,6 +12,7 @@ import type { DriverContributionHarness } from './driver-conformance'
 import { describe, expect, it } from 'vitest'
 
 import { RendererRequestRefusal as Refusal } from '../contract'
+import { createMountRegistry } from './core/mounts'
 import { createDriverRegistry } from './core/registry'
 import { assertDriverContribution, driverKitManifest, driverKitNamespace, kitDriverId } from './driver-conformance'
 import { createDriversSdkHook } from './drivers-sdk-hook'
@@ -32,11 +33,9 @@ const frozenRendererHost: RendererHostPort = {
 function realLane() {
   const handle = createDriversSdkHook(silentLogger)
   const registry = createDriverRegistry({
-    // The kit battery never asks the registry to reach a renderer; these ports
-    // are inert by design (`requestRenderer` refuses, no windows exist).
-    mounts: {
-      snapshot: () => [],
-    } as unknown as Parameters<typeof createDriverRegistry>[0]['mounts'],
+    // The kit battery never asks the registry to reach a renderer; an empty real
+    // registry is inert (`requestRenderer` refuses, no windows exist).
+    mounts: createMountRegistry(),
     rendererHost: frozenRendererHost,
     logger: silentLogger,
   })

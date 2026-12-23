@@ -92,10 +92,10 @@ export function createMossProvider(): MossProvider {
     }
   }
 
-  // Residency host, GPU half unused: MOSS runs on WASM with its own thread budget,
-  // allocating no VRAM or shared GPU slot. It buys supervision: lazy spawn, one
-  // terminate() owner, crash detection, restart backoff and the OOM-storm halt.
-  // TTL is off — no unload-weights op; the 100 MB model re-downloads on reload.
+  // Residency host, GPU half unused: MOSS runs WASM with its own thread budget,
+  // no VRAM, and no shared GPU slot. It provides lazy spawn, one terminate(),
+  // crash detection, restart backoff, and the OOM-storm halt. TTL is off: there is
+  // no unload-weights op, so the 100 MB model re-downloads on reload.
   const host = createGpuWorkerHost({
     modelId: MOSS_STATUS_ID,
     createWorker: () => {

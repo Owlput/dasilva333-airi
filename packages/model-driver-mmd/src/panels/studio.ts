@@ -165,7 +165,7 @@ export function applyStudioAnnotation(
  * equal to what the old record generated is rebuilt; a copy that differs is authored text, left alone.
  */
 export async function commitStudioAnnotationEdit(
-  services: HostServices,
+  services: Pick<HostServices, 'storage' | 'prompt'>,
   modelId: ModelId,
   patch: StudioAnnotationPatch,
 ): Promise<StudioAnnotationOutcome> {

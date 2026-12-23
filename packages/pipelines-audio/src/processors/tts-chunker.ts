@@ -247,11 +247,10 @@ export async function chunkEmitter(
     cleanedText = processNarrative(cleanedText, options)
     cleanedText = cleanedText.trim()
 
-    // Drop chunks that carry no speakable words — e.g. a lone closing `"`,
-    // a stray `...`, or a bare `:` left over after sentence-ending punctuation
-    // flushes the buffer.  The chunker's hard-punc logic correctly splits text,
-    // but punctuation-only remnants must be silently discarded here rather than
-    // dispatched to the TTS API where they produce audible artifacts.
+    // Drop punctuation-only remnants (a lone quote, `...`, or `:`) left after
+    // sentence-ending punctuation flushes the buffer. The chunker splits text
+    // correctly, but these must not reach the TTS API, where they cause audible
+    // artifacts.
     if (cleanedText.length > 0) {
       const words = [
         ...sanitizeSegmenter.segment(cleanedText),

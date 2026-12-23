@@ -88,74 +88,72 @@ function whisperMelBins(modelId: string): number {
 
 let resolvedDevice: 'webgpu' | 'wasm' | 'cpu' = 'webgpu'
 
-class AutomaticSpeechRecognitionPipeline {
-  static model_id: string | null = null
-  static tokenizer?: Promise<PreTrainedTokenizer>
-  static processor?: Promise<Processor>
-  static model?: Promise<PreTrainedModel>
+let loadedModelId: string | null = null
+let tokenizerPromise: Promise<PreTrainedTokenizer> | undefined
+let processorPromise: Promise<Processor> | undefined
+let modelPromise: Promise<PreTrainedModel> | undefined
 
-  static async getInstance(
-    progress_callback?: ProgressCallback,
-    device: 'webgpu' | 'wasm' | 'cpu' = 'webgpu',
-    // Default to the currently-loaded model so transcribe (which calls without a
-    // model id) reuses what load() initialized, falling back to the built-in default.
-    modelId: string = this.model_id ?? MODEL_ID,
-  ) {
-    // Switching models: drop the cached singletons so they re-instantiate for the
-    // new repo (downloads are still served from the browser cache when present).
-    if (this.model_id != null && this.model_id !== modelId) {
-      this.tokenizer = undefined
-      this.processor = undefined
-      this.model = undefined
-    }
-    this.model_id = modelId
-
-    const negotiated = await resolveInferenceDevice(device)
-    if (negotiated.downgraded)
-      console.warn('[Whisper Worker] WebGPU not available, falling back to WASM')
-    const actualDevice = negotiated.device
-    resolvedDevice = actualDevice
-
-    this.tokenizer ??= AutoTokenizer.from_pretrained(this.model_id, {
-      progress_callback,
-    })
-
-    this.processor ??= AutoProcessor.from_pretrained(this.model_id, {
-      progress_callback,
-    })
-
-    // NOTICE: fp16 encoder may fail on some devices/browsers. Fall back to fp32
-    // if the initial load fails. Decoder fp16 is known broken (see Issue #989).
-    // https://github.com/huggingface/transformers.js/issues/989
-    this.model ??= (async () => {
-      try {
-        return await WhisperForConditionalGeneration.from_pretrained(this.model_id!, {
-          dtype: {
-            encoder_model: 'fp16',
-            decoder_model_merged: 'q4',
-          },
-          device: actualDevice,
-          progress_callback,
-        })
-      }
-      catch (error) {
-        console.warn(
-          '[Whisper Worker] fp16 encoder failed, falling back to fp32:',
-          errorMessageFrom(error) ?? 'unknown error',
-        )
-        return await WhisperForConditionalGeneration.from_pretrained(this.model_id!, {
-          dtype: {
-            encoder_model: 'fp32',
-            decoder_model_merged: 'q4',
-          },
-          device: actualDevice,
-          progress_callback,
-        })
-      }
-    })()
-
-    return Promise.all([this.tokenizer, this.processor, this.model])
+async function getWhisperPipelineInstance(
+  progress_callback?: ProgressCallback,
+  device: 'webgpu' | 'wasm' | 'cpu' = 'webgpu',
+  // Default to the currently-loaded model so transcribe (which calls without a
+  // model id) reuses what load() initialized, falling back to the built-in default.
+  modelId: string = loadedModelId ?? MODEL_ID,
+) {
+  // Switching models: drop the cached singletons so they re-instantiate for the
+  // new repo (downloads are still served from the browser cache when present).
+  if (loadedModelId != null && loadedModelId !== modelId) {
+    tokenizerPromise = undefined
+    processorPromise = undefined
+    modelPromise = undefined
   }
+  loadedModelId = modelId
+
+  const negotiated = await resolveInferenceDevice(device)
+  if (negotiated.downgraded)
+    console.warn('[Whisper Worker] WebGPU not available, falling back to WASM')
+  const actualDevice = negotiated.device
+  resolvedDevice = actualDevice
+
+  tokenizerPromise ??= AutoTokenizer.from_pretrained(modelId, {
+    progress_callback,
+  })
+
+  processorPromise ??= AutoProcessor.from_pretrained(modelId, {
+    progress_callback,
+  })
+
+  // NOTICE: fp16 encoder may fail on some devices/browsers. Fall back to fp32
+  // if the initial load fails. Decoder fp16 is known broken (see Issue #989).
+  // https://github.com/huggingface/transformers.js/issues/989
+  modelPromise ??= (async () => {
+    try {
+      return await WhisperForConditionalGeneration.from_pretrained(modelId, {
+        dtype: {
+          encoder_model: 'fp16',
+          decoder_model_merged: 'q4',
+        },
+        device: actualDevice,
+        progress_callback,
+      })
+    }
+    catch (error) {
+      console.warn(
+        '[Whisper Worker] fp16 encoder failed, falling back to fp32:',
+        errorMessageFrom(error) ?? 'unknown error',
+      )
+      return await WhisperForConditionalGeneration.from_pretrained(modelId, {
+        dtype: {
+          encoder_model: 'fp32',
+          decoder_model_merged: 'q4',
+        },
+        device: actualDevice,
+        progress_callback,
+      })
+    }
+  })()
+
+  return Promise.all([tokenizerPromise, processorPromise, modelPromise])
 }
 
 /**
@@ -199,7 +197,7 @@ defineStreamInvokeHandler(context, whisperLoadEvent, toStreamHandler<LoadModelRe
     payload: { phase: 'download', percent: -1, message: 'Loading model...' },
   })
 
-  const [_tokenizer, _processor, model] = await AutomaticSpeechRecognitionPipeline.getInstance((x) => {
+  const [_tokenizer, _processor, model] = await getWhisperPipelineInstance((x) => {
     if (x.status === 'progress') {
       emit({
         kind: 'progress',
@@ -232,21 +230,12 @@ defineStreamInvokeHandler(context, whisperLoadEvent, toStreamHandler<LoadModelRe
     payload: { phase: 'warmup', percent: -1, message: 'Compiling shaders and warming up model...' },
   })
 
-  // Warm up the encoder with a dummy input so WebGPU shaders are compiled before
-  // the first real transcription. Best-effort: a warm-up failure must not fail the
-  // load — the model is already usable — so it is swallowed and we continue.
+  // Warm up the encoder so WebGPU shaders compile before the first transcription;
+  // failures are ignored.
   //
-  // NOTICE:
-  // Why: Whisper's encoder `input_features` has a FIXED shape
-  // [batch, n_mels, n_frames] — n_frames is 3000 and n_mels is 128 for large-v3
-  // (turbo) or 80 for smaller sizes (see whisperMelBins). The time axis is static
-  // in the ONNX graph.
-  // Root cause: warming up with [1, 128, 1] (a prior "reduce latency" attempt) makes
-  // OrtRun reject the input — "Got invalid dimensions for input: input_features …
-  // index 2 Got 1 Expected 3000" — and would not have pre-compiled kernels for the
-  // real shape anyway, since WebGPU kernels are shape-specialized.
-  // Source: onnx-community Whisper encoder input shapes.
-  // Removal condition: keep — the encoder geometry is fixed by the model.
+  // NOTICE: The encoder input is fixed at [n_mels, 3000] (n_mels 128 for
+  // large-v3, else 80). ORT rejected the old [1, 128, 1] warm-up: 1 != 3000.
+  // Keep this fixed shape; the ONNX graph is static.
   try {
     await model.generate({
       input_features: full([
@@ -287,7 +276,7 @@ defineStreamInvokeHandler(context, whisperTranscribeEvent, toStreamHandler<Whisp
     })
 
     const audioData = payload.audioFloat32 ?? await base64ToFeatures(payload.audio!)
-    const [tokenizer, processor, model] = await AutomaticSpeechRecognitionPipeline.getInstance()
+    const [tokenizer, processor, model] = await getWhisperPipelineInstance()
 
     let startTime: number | undefined
     let numTokens = 0
@@ -319,9 +308,8 @@ defineStreamInvokeHandler(context, whisperTranscribeEvent, toStreamHandler<Whisp
 
     const inputs = await processor(audioData)
 
-    const modelId = AutomaticSpeechRecognitionPipeline.model_id
-    const isEnglishOnly = modelId
-      ? modelId.endsWith('.en')
+    const isEnglishOnly = loadedModelId
+      ? loadedModelId.endsWith('.en')
       : false
 
     const generateOptions: Parameters<PreTrainedModel['generate']>[0] = {

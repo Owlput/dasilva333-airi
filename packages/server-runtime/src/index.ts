@@ -452,14 +452,10 @@ export function setupApp(options?: AppOptions): { app: H3, closeAllPeers: () => 
       let event: WebSocketEvent
 
       try {
-        // NOTICE: SDK clients send events using superjson.stringify, so we must use
-        // superjson.parse here instead of message.json() (which uses JSON.parse).
-        // Using JSON.parse on a superjson-encoded string returns the wrapper object
-        // { json: {...}, meta: {...} } with type=undefined, which breaks all event routing.
-        //
-        // However, external clients may send plain JSON (not superjson-encoded).
-        // superjson.parse on plain JSON returns undefined since there is no `json` wrapper key.
-        // In that case, fall back to JSON.parse so external clients can interoperate.
+        // NOTICE: SDK clients use superjson.stringify, so parse with superjson;
+        // JSON.parse would return the { json, meta } wrapper with type undefined and
+        // break routing. Plain-JSON external clients lack that wrapper, so fall back
+        // to JSON.parse when superjson returns undefined.
         const text = message.text()
         const parsed = parse<WebSocketEvent>(text)
         const potentialEvent = (parsed && typeof parsed === 'object' && 'type' in parsed)

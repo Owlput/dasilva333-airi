@@ -182,11 +182,10 @@ export default defineConfig({
         allow: ['warn', 'error', 'info'],
       },
     ],
-    // Catches the manual `error instanceof Error ? error.message : ...`
-    // pattern AGENTS.md forbids. The selector matches a ConditionalExpression
-    // whose test is `<x> instanceof Error` and whose consequent is `<x>.message`,
-    // so it does NOT false-positive on `error instanceof Error ? error : new Error(...)`
-    // (where the consequent is the error itself, not its `.message`).
+    // Catches the manual `error instanceof Error ? error.message : ...` pattern
+    // AGENTS.md forbids. The selector matches a ConditionalExpression testing
+    // `<x> instanceof Error` with `<x>.message` as consequent, so it does NOT
+    // false-positive on `error instanceof Error ? error : new Error(...)`.
     'no-restricted-syntax': ['error', ...sharedRestrictedSyntax],
     'pnpm/json-enforce-catalog': 'off',
     'pnpm/json-valid-catalog': 'off',
@@ -199,12 +198,10 @@ export default defineConfig({
     'yaml/plain-scalar': 'off',
   },
 }, {
-  // The ONNX runtime is pinned in exactly one package. `packages/onnx-runner`
-  // owns the dependency, the bundled wasm artifacts and the environment
-  // configuration, so anything else that imports `onnxruntime-web` is either a
-  // second pin (old binaries loading beside new JavaScript) or a hand-written
-  // wasm URL — both fail only in a browser, never in CI. Enforced instead of
-  // documented.
+  // `packages/onnx-runner` alone owns the pinned ONNX dependency, bundled wasm
+  // artifacts, and environment configuration. Importing `onnxruntime-web`
+  // elsewhere risks a second pin (old binaries beside new JS) or a hand-written
+  // wasm URL. Both fail only in a browser, never in CI, so enforce the boundary.
   files: ['**/*.{ts,tsx,vue,js,mjs,cjs}'],
   ignores: [
     'packages/onnx-runner/**',
@@ -223,11 +220,10 @@ export default defineConfig({
     ],
   },
 }, {
-  // The app talks to providers, not to inference frameworks. `plugins/inference-*`
-  // owns the framework choice and the worker boundary; a main-thread import of a
-  // framework here is either a second copy of a provider (see the old MODNet
-  // devtools page) or ONNX/transformers pulled into the main chunk. The provider
-  // registry in `libs/inference/provider-registry.ts` is the way in.
+  // The app talks to providers, not inference frameworks. `plugins/inference-*`
+  // owns framework choice and the worker boundary. A main-thread framework
+  // import duplicates a provider or pulls ONNX/transformers into the main chunk;
+  // use `libs/inference/provider-registry.ts` instead.
   files: ['packages/stage-ui/src/**/*.{ts,tsx,vue}', 'apps/*/src/**/*.{ts,tsx,vue}'],
   ignores: [
     '**/node_modules/**',

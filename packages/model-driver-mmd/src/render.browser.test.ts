@@ -70,7 +70,7 @@ const i18n = createI18n({
   legacy: false,
   locale: 'en',
   fallbackLocale: 'en',
-  messages: { en: driverLocales.en as unknown as LocaleMessages<object> },
+  messages: { en: driverLocales.en as LocaleMessages<object> },
 })
 
 const quiet: HostLogger = {

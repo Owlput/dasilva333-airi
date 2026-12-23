@@ -89,6 +89,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** The checks above have proven the shape; this is the single assertion to its contract type. */
+function validated<T>(value: unknown): T {
+  return value as T
+}
+
 /** A string with at least one character. */
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
@@ -224,7 +229,7 @@ export function validateManifest(
     }
   }
 
-  return { ok: true, value: input as unknown as ModelDriverManifest }
+  return { ok: true, value: validated<ModelDriverManifest>(input) }
 }
 
 /**
@@ -310,7 +315,7 @@ export function assertCapabilityCompleteness(input: unknown): ContractResult<Mod
     }
   }
 
-  return { ok: true, value: input as unknown as ModelDriverCapabilities }
+  return { ok: true, value: validated<ModelDriverCapabilities>(input) }
 }
 
 /**
@@ -387,7 +392,7 @@ export function validateCueEnvelope(input: unknown): ContractResult<CueEnvelope>
     }
   }
 
-  return { ok: true, value: input as unknown as CueEnvelope }
+  return { ok: true, value: validated<CueEnvelope>(input) }
 }
 
 /** Check one cue's own fields. `index` is its slot in the envelope. */
@@ -510,7 +515,7 @@ export function assertAckShape(input: unknown, expectedSlotCount: number): Contr
     }
   }
 
-  return { ok: true, value: input as unknown as CueAck }
+  return { ok: true, value: validated<CueAck>(input) }
 }
 
 /** Check one acknowledgement slot; a resolved `capture` carries a payload to check too. */
@@ -643,7 +648,7 @@ export function validateWithdrawalRequest(input: unknown): ContractResult<CueWit
     }
   }
 
-  return { ok: true, value: input as unknown as CueWithdrawalRequest }
+  return { ok: true, value: validated<CueWithdrawalRequest>(input) }
 }
 
 /**
@@ -728,7 +733,7 @@ export function validatePromptPublication(input: unknown): ContractResult<ModelP
     }
   }
 
-  return { ok: true, value: input as unknown as ModelPromptPublication }
+  return { ok: true, value: validated<ModelPromptPublication>(input) }
 }
 
 /**

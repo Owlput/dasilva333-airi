@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
-
 import { errorMessageFrom } from '@moeru/std'
 import { ProviderRequirementNotice } from '@proj-airi/inference-sdk/provider-settings'
 import { estimateTokens, formatTokenCount } from '@proj-airi/stage-shared'
@@ -105,7 +103,7 @@ function handleScreenshotClick() {
 }
 
 // --- Token Counter ---
-const historyMessages = computed(() => messages.value as unknown as ChatHistoryItem[])
+const historyMessages = computed(() => messages.value)
 
 const sessionTokenCount = computed(() => {
   let total = 0

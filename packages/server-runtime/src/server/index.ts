@@ -177,11 +177,9 @@ export function createServer(opts?: ServerOptions): Server {
         }
       }
 
-      // Port 0 is an ephemeral bind: the OS picked the port, and `ready()`/`url`
-      // is where srvx surfaces it. The TCP probe is skipped on this path —
-      // `ready()` already proves the listener is up, and a loopback probe right
-      // after an ephemeral bind hits a Windows quirk (EADDRNOTAVAIL on the
-      // probe's own source-port selection).
+      // Port 0 is an ephemeral bind: the OS chooses the port and srvx exposes it
+      // through `url`. Skip the TCP probe; `ready()` proves the listener is up, and a
+      // loopback probe after an ephemeral bind hits a Windows EADDRNOTAVAIL quirk.
       let boundPort = port
       if (port === 0) {
         await instance.ready()
