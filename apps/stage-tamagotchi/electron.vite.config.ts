@@ -1,3 +1,5 @@
+import process from 'node:process'
+
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'

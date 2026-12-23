@@ -525,7 +525,14 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 14,
     parentId: 'area-modules',
     kind: 'page',
-    keywords: ['plugin', 'plugins', 'extension', 'extensions', 'addon', 'mod'],
+    keywords: [
+      'plugin',
+      'plugins',
+      'extension',
+      'extensions',
+      'addon',
+      'mod',
+    ],
   },
 
   // ── Level 2: Providers Categories (under area-providers) ──
@@ -589,7 +596,17 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 1,
     parentId: 'prov-cat-vision',
     kind: 'page',
-    keywords: ['waifu diffusion', 'wd tagger', 'wd14', 'danbooru', 'vision', 'tagger', 'image tagging', 'anime', 'blip'],
+    keywords: [
+      'waifu diffusion',
+      'wd tagger',
+      'wd14',
+      'danbooru',
+      'vision',
+      'tagger',
+      'image tagging',
+      'anime',
+      'blip',
+    ],
   },
   {
     id: 'prov-moondream-local',
@@ -603,7 +620,16 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
     order: 2,
     parentId: 'prov-cat-vision',
     kind: 'page',
-    keywords: ['moondream', 'moondream2', 'vlm', 'vision', 'local', 'webgpu', 'image to text', 'vlm model'],
+    keywords: [
+      'moondream',
+      'moondream2',
+      'vlm',
+      'vision',
+      'local',
+      'webgpu',
+      'image to text',
+      'vlm model',
+    ],
   },
   {
     id: 'prov-cat-artistry',
@@ -1017,7 +1043,18 @@ export const SETTINGS_CATALOG_ITEMS: CatalogNodeItem[] = [
   },
 ]
 
-const CATEGORY_PARENT_MAP: Record<string, string> = { chat: 'prov-cat-chat', speech: 'prov-cat-speech', transcription: 'prov-cat-stt', hearing: 'prov-cat-stt', vision: 'prov-cat-vision', artistry: 'prov-cat-artistry', motion: 'prov-cat-motion', cloud: 'prov-cat-cloud', storage: 'prov-cat-cloud', embed: 'prov-cat-chat' }
+const CATEGORY_PARENT_MAP: Record<string, string> = {
+  chat: 'prov-cat-chat',
+  speech: 'prov-cat-speech',
+  transcription: 'prov-cat-stt',
+  hearing: 'prov-cat-stt',
+  vision: 'prov-cat-vision',
+  artistry: 'prov-cat-artistry',
+  motion: 'prov-cat-motion',
+  cloud: 'prov-cat-cloud',
+  storage: 'prov-cat-cloud',
+  embed: 'prov-cat-chat',
+}
 
 /** Which section's URL a provider page lives under, when it differs from its category. */
 export const PROVIDER_ROUTE_CATEGORY: Record<string, string> = {
@@ -1076,7 +1113,9 @@ export function getAllCatalogItems(
 
   let providerList: Array<any> = []
   if (customProviders) {
-    providerList = Array.isArray(customProviders) ? customProviders : Object.values(customProviders)
+    providerList = Array.isArray(customProviders)
+      ? customProviders
+      : Object.values(customProviders)
   }
   else if (typeof listProviderDefinitions === 'function') {
     providerList = listProviderDefinitions()
@@ -1089,7 +1128,9 @@ export function getAllCatalogItems(
 
     const candidateId = `prov-${p.id}`
     const rawCategory = (p.category || 'chat').toLowerCase()
-    const routeCategory = rawCategory === 'transcription' || rawCategory === 'hearing' ? 'transcription' : rawCategory
+    const routeCategory = rawCategory === 'transcription' || rawCategory === 'hearing'
+      ? 'transcription'
+      : rawCategory
     const candidateRoute = `/settings/providers/${routeCategory}/${p.id}`
 
     if (!existingIds.has(candidateId) && !existingRoutes.has(candidateRoute)) {
@@ -1158,7 +1199,9 @@ export function buildSettingsCatalogTopology(
 export function resolvePath(topology: SettingsTopology, activeId: string): string[] {
   const { rootId, nodesById } = topology
   if (!nodesById[activeId]) {
-    return rootId ? [rootId] : []
+    return rootId
+      ? [rootId]
+      : []
   }
 
   const path: string[] = []
@@ -1191,7 +1234,11 @@ export function resolvePathFromRoute(
   hash?: string,
 ): { nodeId: string, path: string[] } {
   const normalizedRoute = routePath.replace(/\/$/, '') || '/'
-  const cleanHash = hash ? (hash.startsWith('#') ? hash : `#${hash}`) : ''
+  const cleanHash = hash
+    ? (hash.startsWith('#')
+        ? hash
+        : `#${hash}`)
+    : ''
   const fullRouteWithHash = `${normalizedRoute}${cleanHash}`
   const { rootId, nodesById } = topology
 
@@ -1273,7 +1320,9 @@ export function resolveSettingsBackRoute(
     if (category === 'free-hub') {
       return '/settings/providers'
     }
-    const hash = category && category !== 'chat' ? `#${category}` : '#chat'
+    const hash = category && category !== 'chat'
+      ? `#${category}`
+      : '#chat'
     return `/settings/providers${hash}`
   }
 
