@@ -32,6 +32,7 @@
     "@proj-airi/model-driver-mediapipe": "workspace:^",
     "@proj-airi/multimodal-sdk": "workspace:^",
     "@proj-airi/pipelines-audio": "workspace:^",
+    "@proj-airi/platform": "workspace:^",
     "@proj-airi/plugin-sdk": "workspace:^",
     "@proj-airi/provider-local": "workspace:^",
     "@proj-airi/provider-online": "workspace:^",

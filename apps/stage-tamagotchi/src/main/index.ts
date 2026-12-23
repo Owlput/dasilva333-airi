@@ -79,6 +79,7 @@ import { createVisionService } from './services/electron/vision'
 import { createModelDriverHostService } from './services/model-drivers'
 import { firstPartyDriverTable } from './services/model-drivers/driver-table'
 import { createModelDriverStateStore } from './services/model-drivers/state-store'
+import { setupDesktopPlatform } from './services/platform'
 import { createSensorsService } from './services/sensors'
 import { cleanupMicToggleShortcut } from './services/shortcuts/mic-toggle'
 import { createDesktopStorageService } from './services/storage'
@@ -385,11 +386,15 @@ app.whenReady().then(async () => {
     }
   })
 
+  const context = createContext(ipcMain).context
+
+  // Register the platform IPC handlers before the first renderer can boot, but do not
+  // wait for the master to finish starting: the splash window must still paint immediately.
+  const platformHostPromise = setupDesktopPlatform(context)
+
   // Start splash window immediately (<100ms) so OS paints the frameless card
   // and index.html pre-bootstrap CSS before heavy DI or Vite compilation.
   const splashWindowManager = await setupSplashWindowManager()
-
-  const context = createContext(ipcMain).context
 
   // NOTICE: Coordinated startup splash relay (Main is the single authority).
   // The milestone table lives here because Pinia stores are per-window memory
@@ -486,6 +491,10 @@ app.whenReady().then(async () => {
         { key: 'model-drivers', hook: driversHook.hook },
       ],
     }),
+  })
+
+  const platformHost = injeca.provide('modules:platform', {
+    build: async () => await platformHostPromise,
   })
 
   const beatSync = injeca.provide('windows:beat-sync', () => setupBeatSync())
@@ -628,6 +637,7 @@ app.whenReady().then(async () => {
       i18n,
       onboardingWindowManager,
       appConfig,
+      platformHost,
     },
     // NOTICE: Initial show is deferred until `electronSplashDismiss` fires.
     build: async ({ dependsOn }) => setupMainWindow({ ...dependsOn, deferInitialShow: true }),

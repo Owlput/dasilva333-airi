@@ -56,6 +56,7 @@
     "@proj-airi/model-driver-vrm": "workspace:^",
     "@proj-airi/motion-driver-magic": "workspace:^",
     "@proj-airi/multimodal-sdk": "workspace:^",
+    "@proj-airi/platform": "workspace:^",
     "@proj-airi/plugin-sdk": "workspace:^",
     "@proj-airi/provider-local": "workspace:^",
     "@proj-airi/provider-online": "workspace:^",

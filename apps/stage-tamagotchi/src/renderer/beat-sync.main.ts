@@ -13,6 +13,11 @@ import {
 } from '@proj-airi/stage-shared/beat-sync'
 
 import { TAMAGOTCHI_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
+import { startRendererPlatformHost } from './libs/platform-host'
+
+void startRendererPlatformHost().catch((error) => {
+  console.warn('[platform] beat-sync renderer instance unavailable', error)
+})
 
 // Runtime getters are synchronous; load the plugin-SDK-discovered providers before boot.
 // eslint-disable-next-line antfu/no-top-level-await

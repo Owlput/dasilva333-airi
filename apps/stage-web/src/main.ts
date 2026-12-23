@@ -7,6 +7,10 @@ import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
+import {
+  createLocalPlatformInspectorBridge,
+  usePlatformInspectorStore,
+} from '@proj-airi/platform/inspector'
 import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
 import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { modelDriverHostKey } from '@proj-airi/stage-ui/libs/model-drivers/host'
@@ -30,6 +34,7 @@ import App from './App.vue'
 
 import { startWebModelDriverHost } from './libs/model-drivers/host'
 import { WEB_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
+import { startWebPlatformHost } from './libs/platform-host'
 import { startServedPluginHost } from './libs/plugin-host'
 import { attachPluginInspectorBridge } from './libs/plugin-inspector-bridge'
 import { publishDebugBridge } from './modules/debug-bridge'
@@ -70,6 +75,12 @@ const modelDriverHost = {
 setupWebCorsProxy()
 
 const pinia = createPinia()
+
+void startWebPlatformHost()
+  .then(instance => usePlatformInspectorStore(pinia).setBridge(createLocalPlatformInspectorBridge(instance)))
+  .catch((error: unknown) => console.warn('[platform] web instance unavailable', {
+    error: String(error),
+  }))
 
 // Served disk plugins (handover plan §9 P5): apps/server's `/api/plugins` tree,
 // hosted through the same providers hook as the bundled packages above. Never

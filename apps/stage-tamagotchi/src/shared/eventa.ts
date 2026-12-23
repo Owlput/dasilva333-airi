@@ -1,4 +1,5 @@
 import type { Locale } from '@intlify/core'
+import type { PlatformWireReply, PlatformWireRequest } from '@proj-airi/platform'
 
 import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
 
@@ -10,6 +11,17 @@ export const electronSettingsNavigate = defineEventa<{ route: string }>('eventa:
 export const electronOpenChat = defineInvokeEventa('eventa:invoke:electron:windows:chat:open')
 export const electronOpenSettingsDevtools = defineInvokeEventa('eventa:invoke:electron:windows:settings:devtools:open')
 export const electronOpenDevtoolsWindow = defineInvokeEventa<void, { route?: string }>('eventa:invoke:electron:windows:devtools:open')
+
+// RFC 0011 platform transport. Main is the receiving boundary: it derives the caller's
+// instance from the sending webContents, never from a renderer-supplied instance id.
+export interface ElectronPlatformRegistration {
+  instanceId: string
+  masterInstanceId: string
+}
+export const electronPlatformRegister = defineInvokeEventa<ElectronPlatformRegistration>('eventa:invoke:electron:platform:register')
+export const electronPlatformWireRequest = defineInvokeEventa<PlatformWireReply, { targetInstanceId: string, request: PlatformWireRequest }>('eventa:invoke:electron:platform:wire-request')
+export const electronPlatformListPeers = defineInvokeEventa<string[]>('eventa:invoke:electron:platform:list-peers')
+export const electronPlatformIncoming = defineInvokeEventa<PlatformWireReply, { fromInstanceId: string, request: PlatformWireRequest }>('eventa:invoke:electron:platform:incoming')
 
 export interface ElectronServerChannelTlsConfig {
   [key: string]: unknown

@@ -11,6 +11,11 @@ import {
   electronSplashStateChanged,
   electronStageRelease,
 } from '../shared/eventa'
+import { startRendererPlatformHost } from './libs/platform-host'
+
+void startRendererPlatformHost().catch((error) => {
+  console.warn('[platform] splash renderer instance unavailable', error)
+})
 
 // NOTICE: Milestone labels for the dedicated splash screen.
 // Kept self-contained so the splash paints instantly (<10ms) without waiting

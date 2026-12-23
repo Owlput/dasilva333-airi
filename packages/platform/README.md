@@ -209,9 +209,22 @@ server-runtime now requests port reuse only on platforms other than Windows.
 ## Not in this slice
 
 The configured master path does not use heartbeats or membership-change notifications,
-or handle election and automatic replacement. Eventa/IPC transport wiring, production SDK
-adapters and application startup integration are not implemented; the adapters above are
-test-local.
+or handle election and automatic replacement. Production SDK adapters are not implemented;
+the adapters above are test-local.
+
+Application startup now hosts the platform: desktop main starts the explicit `main` master and
+each renderer window joins as a `renderer-<webContents id>` slave. Its Eventa transport is
+scoped by the sending webContents at the main boundary; the wire protocol is unchanged.
+The web app starts one `web-main` master per document. Desktop and web attach the in-process
+inspector bridge from `@proj-airi/platform/inspector`, and `/devtools/platform` renders
+`src/inspector/PlatformInspector.vue` through a thin app route wrapper. The subpath owns the
+inspector's Pinia/Vue/UI dependencies so the package root stays framework-free. Main's master
+SDKs are not operable from the renderer inspector; no production SDK definitions are registered yet.
+
+The inspector UI is exercised in a real Chromium page by
+`packages/handover-e2e/src/devtools-platform-inspector.browser.test.ts` (mount the shipped
+route wrapper + component, stop/restart real SDKs, refresh, and disband). Run it with
+`pnpm -F @proj-airi/handover-e2e exec vitest run src/devtools-platform-inspector.browser.test.ts`.
 
 Run the contract suite with:
 

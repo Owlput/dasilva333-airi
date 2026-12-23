@@ -6,5 +6,9 @@
  * process keeps a normal frame budget while it does (`backgroundThrottling: false` is set by main).
  */
 import { bootstrapModelDriverAdapter } from './libs/model-drivers'
+import { startRendererPlatformHost } from './libs/platform-host'
 
 void bootstrapModelDriverAdapter()
+void startRendererPlatformHost().catch((error) => {
+  console.warn('[platform] background renderer instance unavailable', error)
+})

@@ -71,6 +71,7 @@ export default defineConfig({
         exclude: [
           '@proj-airi/electron-eventa',
           '@proj-airi/electron-vueuse',
+          '@proj-airi/platform',
           '@proj-airi/plugin-sdk',
           // NOTICE: Main loads these drivers' declarations and managers at boot (`services/model-drivers/
           // driver-table.ts` for Live2D; `services/airi/plugins/bundled.ts` for the VRM, MMD and Spine plugin records),

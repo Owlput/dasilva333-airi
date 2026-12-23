@@ -1290,6 +1290,9 @@ importers:
       '@proj-airi/multimodal-sdk':
         specifier: workspace:^
         version: link:../../packages/multimodal/multimodal-sdk
+      '@proj-airi/platform':
+        specifier: workspace:^
+        version: link:../../packages/platform
       '@proj-airi/plugin-sdk':
         specifier: workspace:^
         version: link:../../packages/plugin-sdk
@@ -1783,6 +1786,9 @@ importers:
       '@proj-airi/pipelines-audio':
         specifier: workspace:^
         version: link:../../packages/pipelines-audio
+      '@proj-airi/platform':
+        specifier: workspace:^
+        version: link:../../packages/platform
       '@proj-airi/plugin-sdk':
         specifier: workspace:^
         version: link:../../packages/plugin-sdk
@@ -2343,6 +2349,9 @@ importers:
       '@proj-airi/model-driver-vrm':
         specifier: workspace:^
         version: link:../model-driver-vrm
+      '@proj-airi/platform':
+        specifier: workspace:^
+        version: link:../platform
       '@proj-airi/plugin-protocol':
         specifier: workspace:^
         version: link:../plugin-protocol
@@ -3175,6 +3184,19 @@ importers:
         version: 1.0.2
 
   packages/platform:
+    dependencies:
+      '@proj-airi/ui':
+        specifier: workspace:^
+        version: link:../ui
+      pinia:
+        specifier: 'catalog:'
+        version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@7.0.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)
+      vue-sonner:
+        specifier: 'catalog:'
+        version: 2.0.9(@nuxt/kit@3.20.2(magicast@0.5.5))(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
     devDependencies:
       '@proj-airi/inference-sdk':
         specifier: workspace:^
@@ -3203,6 +3225,9 @@ importers:
       vitest:
         specifier: catalog:vitest
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+      vue-tsc:
+        specifier: ^3.4.1
+        version: 3.4.1(patch_hash=91704c3e28328ccf5794d8c37525385331d3c424fa9aa8f4cc8a88f7440e92df)(typescript@7.0.2)
 
   packages/plugin-protocol:
     dependencies:
@@ -3409,6 +3434,9 @@ importers:
       '@proj-airi/model-driver-vrm':
         specifier: workspace:^
         version: link:../model-driver-vrm
+      '@proj-airi/platform':
+        specifier: workspace:^
+        version: link:../platform
       '@proj-airi/server':
         specifier: workspace:*
         version: link:../../apps/server

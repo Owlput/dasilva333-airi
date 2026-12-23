@@ -5,6 +5,10 @@ import Tres from '@tresjs/core'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
+import {
+  createLocalPlatformInspectorBridge,
+  usePlatformInspectorStore,
+} from '@proj-airi/platform/inspector'
 import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
@@ -16,6 +20,7 @@ import { routes } from 'vue-router/auto-routes'
 import App from './App.vue'
 
 import { TAMAGOTCHI_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
+import { startRendererPlatformHost } from './libs/platform-host'
 import { setupRendererPluginHost } from './libs/plugin-host'
 import { i18n } from './modules/i18n'
 
@@ -75,6 +80,15 @@ const app = createApp(App)
 Promise.all([
   setupRendererPluginHost(inferenceHost),
   startMultimodalRuntimeHost({ entries: TAMAGOTCHI_MULTIMODAL_RUNTIME_RECORDS }),
+  startRendererPlatformHost()
+    .then((instance) => {
+      if (instance)
+        usePlatformInspectorStore(pinia).setBridge(createLocalPlatformInspectorBridge(instance))
+    })
+    .catch((error) => {
+      // The platform is an inspectable composition layer, not a boot gate for the shell.
+      console.error('[main] renderer platform failed to start', error)
+    }),
 ])
   .catch((error) => {
     // NOTICE: a failed platform must not blank the window. The shell and every

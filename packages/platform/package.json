@@ -18,6 +18,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./in-memory": "./src/in-memory.ts",
+    "./inspector": "./src/inspector/index.ts",
+    "./inspector/PlatformInspector.vue": "./src/inspector/PlatformInspector.vue",
     "./transport": "./src/transport.ts",
     "./transport/message-port": "./src/transport/message-port.ts"
   },
@@ -25,7 +27,13 @@
     "pretest:e2e": "pnpm -F @proj-airi/plugin-protocol build && pnpm -F @proj-airi/server-shared build && pnpm -F @proj-airi/plugin-sdk build && pnpm -F @proj-airi/server-sdk build && pnpm -F @proj-airi/server-runtime build",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@proj-airi/ui": "workspace:^",
+    "pinia": "catalog:",
+    "vue": "catalog:",
+    "vue-sonner": "catalog:"
   },
   "devDependencies": {
     "@proj-airi/inference-sdk": "workspace:^",
@@ -36,6 +44,7 @@
     "@proj-airi/stage-renderer-sdk": "workspace:^",
     "@proj-airi/storage-sdk": "workspace:^",
     "@proj-airi/worker-sdk": "workspace:^",
-    "vitest": "catalog:vitest"
+    "vitest": "catalog:vitest",
+    "vue-tsc": "^3.4.1"
   }
 }

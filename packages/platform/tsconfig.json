@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ESNext",
+    "jsx": "preserve",
     "lib": [
       "DOM",
       "DOM.Iterable",
@@ -25,6 +26,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "src/**/*.vue",
     "tests/**/*.ts"
   ],
   "exclude": [

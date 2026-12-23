@@ -76,6 +76,10 @@ const alias = [
     replacement: at('inference-sdk', 'src'),
   },
   {
+    find: '@proj-airi/platform',
+    replacement: at('platform', 'src'),
+  },
+  {
     find: '@proj-airi/model-driver-live2d',
     replacement: at('model-driver-live2d', 'src'),
   },
@@ -155,6 +159,7 @@ const workspaceIds = [
   '@proj-airi/inference-web-rwkv',
   '@proj-airi/model-driver-live2d',
   '@proj-airi/model-driver-vrm',
+  '@proj-airi/platform',
   '@proj-airi/plugin-protocol',
   '@proj-airi/plugin-sdk',
   '@proj-airi/stage-renderer-sdk',
@@ -207,6 +212,7 @@ export default defineConfig({
           filesystem: [
             resolve(repo, 'packages/handover-e2e/src/**/*.test.ts'),
             resolve(repo, 'packages/ui/src/**/*.{vue,ts}'),
+            resolve(repo, 'packages/platform/src/**/*.{vue,ts}'),
             resolve(repo, 'packages/stage-ui/src/**/*.{vue,ts}'),
             resolve(repo, 'packages/model-driver-vrm/src/**/*.{vue,ts}'),
             resolve(repo, 'packages/model-driver-live2d/src/**/*.{vue,ts}'),
