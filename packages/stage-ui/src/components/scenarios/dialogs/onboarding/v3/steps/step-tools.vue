@@ -73,7 +73,7 @@ async function triggerPrewarmMotion() {
   isPrewarming.value = true
   motionDownloadProgress.value = { percentage: 0, status: '' }
   try {
-    const { generateFlowmdmMotion } = await import('@proj-airi/model-driver-vrm/motion')
+    const { generateFlowmdmMotion } = await import('@proj-airi/inference-sdk/flowmdm-motion')
     await generateFlowmdmMotion('wave hello', {
       onProgress: (progress) => {
         motionDownloadProgress.value = {

@@ -28,6 +28,7 @@
     "./consume": "./src/consume.ts",
     "./contract": "./src/contract.ts",
     "./coordinator": "./src/coordinator.ts",
+    "./flowmdm-motion": "./src/flowmdm-motion.ts",
     "./gpu-executor": "./src/gpu-executor.ts",
     "./gpu-resource-coordinator": "./src/gpu-resource-coordinator.ts",
     "./gpu-worker-host": "./src/gpu-worker-host.ts",

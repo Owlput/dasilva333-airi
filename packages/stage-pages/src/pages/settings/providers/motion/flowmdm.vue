@@ -6,9 +6,9 @@ import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 
-// This page is FlowMDM's playground: it calls the FlowMDM engine of the VRM
-// driver directly. Which engine AIRI uses is the driver's own setting, picked in
-// the driver's Motion panel (Settings → Model → VRM → Motion).
+// This page is FlowMDM's playground: it calls the provider-generic FlowMDM
+// helper in the inference SDK. Which engine AIRI uses is the driver's own
+// setting, picked in the driver's Motion panel (Settings → Model → VRM → Motion).
 
 interface MotionResult {
   buffer: Uint8Array
@@ -42,7 +42,7 @@ async function handleGenerateMotion() {
   addLog(`Initiating Motion Generation for prompt: "${prompt.value}"`)
 
   try {
-    const { generateFlowmdmMotion } = await import('@proj-airi/model-driver-vrm/motion')
+    const { generateFlowmdmMotion } = await import('@proj-airi/inference-sdk/flowmdm-motion')
     const motion = await generateFlowmdmMotion(prompt.value, {
       seqLen: Number(outputLength.value),
       onLog: addLog,

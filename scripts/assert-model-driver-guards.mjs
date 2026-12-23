@@ -30,7 +30,7 @@
  */
 import process from 'node:process'
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -108,6 +108,126 @@ const files = [
   ...walk(resolve(ROOT, 'apps')),
 ]
 
+/**
+ * Real model drivers are the RFC 0002 packages that register the `model-drivers` SDK key. A package name
+ * containing "driver" is not enough: `model-driver-lipsync` and `model-driver-magic-live2d` are documented
+ * name collisions, not avatar-format drivers.
+ */
+function discoverModelDrivers() {
+  const packagesRoot = resolve(ROOT, 'packages')
+  const drivers = []
+  for (const entry of readdirSync(packagesRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory())
+      continue
+    const directory = join(packagesRoot, entry.name)
+    const pluginManifestPath = join(directory, 'airi_plugin_manifest.json')
+    const packageManifestPath = join(directory, 'package.json')
+    if (!existsSync(pluginManifestPath) || !existsSync(packageManifestPath))
+      continue
+    const pluginManifest = JSON.parse(readFileSync(pluginManifestPath, 'utf8'))
+    if (!Array.isArray(pluginManifest.sdkKeys) || !pluginManifest.sdkKeys.includes('model-drivers'))
+      continue
+    const packageManifest = JSON.parse(readFileSync(packageManifestPath, 'utf8'))
+    if (typeof packageManifest.name === 'string')
+      drivers.push({ directory: entry.name, name: packageManifest.name })
+  }
+  return drivers
+}
+
+const modelDrivers = discoverModelDrivers()
+const modelDriverNames = modelDrivers.map(driver => driver.name)
+const modelDriverNameSet = new Set(modelDriverNames)
+const modelDriverDirectories = new Set(modelDrivers.map(driver => `packages/${driver.directory}`))
+const WORKSPACE_PACKAGE_ROOTS = ['packages', 'plugins', 'integrations', 'examples', 'docs']
+  .filter(root => existsSync(resolve(ROOT, root)))
+
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const driverNamesPattern = modelDriverNames.map(escapeRegExp).join('|')
+const driverImportPattern = `(?:from\\s*|import\\s*\\(\\s*|import\\s*|require\\s*\\(\\s*)['"]((?:${driverNamesPattern})(?:/[^'"]*)?)['"]`
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+
+/** Driver e2e harnesses are tests, not host packages; their whole job is to import the driver. */
+const DRIVER_TEST_HARNESS = /(?:^|\/)[^/]+-e2e\//
+
+function packageManifests() {
+  const manifests = []
+  function collect(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRECTORIES.has(entry.name))
+          collect(join(directory, entry.name))
+        continue
+      }
+      if (entry.name === 'package.json')
+        manifests.push(join(directory, entry.name))
+    }
+  }
+  for (const root of WORKSPACE_PACKAGE_ROOTS)
+    collect(resolve(ROOT, root))
+  return manifests
+}
+
+const dependencyFiles = WORKSPACE_PACKAGE_ROOTS.flatMap(root => walk(resolve(ROOT, root)))
+
+function inspectModelDriverDependencyDirection(guard) {
+  const allowed = new Set(guard.allow ?? [])
+  const usedAllowed = new Set()
+  const violationsByPath = new Map()
+
+  function addViolation(repoPath, line, text) {
+    const entry = violationsByPath.get(repoPath) ?? { path: repoPath, hits: [] }
+    if (entry.hits.length < 5)
+      entry.hits.push({ line, text })
+    violationsByPath.set(repoPath, entry)
+  }
+
+  for (const file of packageManifests()) {
+    const repoPath = toRepoPath(file)
+    if (DRIVER_TEST_HARNESS.test(repoPath))
+      continue
+    const source = readFileSync(file, 'utf8')
+    const manifest = JSON.parse(source)
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const name of Object.keys(manifest[field] ?? {})) {
+        if (!modelDriverNameSet.has(name))
+          continue
+        const edge = `${repoPath} -> ${name}`
+        if (allowed.has(edge)) {
+          usedAllowed.add(edge)
+          continue
+        }
+        const index = source.indexOf(`"${name}"`)
+        addViolation(repoPath, index < 0 ? 1 : source.slice(0, index).split('\n').length, `${field}: ${name}`)
+      }
+    }
+  }
+
+  for (const file of dependencyFiles) {
+    const repoPath = toRepoPath(file)
+    if (DRIVER_TEST_HARNESS.test(repoPath))
+      continue
+    if ([...modelDriverDirectories].some(directory => repoPath.startsWith(`${directory}/`)))
+      continue
+    const source = readFileSync(file, 'utf8')
+    const expression = new RegExp(driverImportPattern, 'gm')
+    let match
+    while ((match = expression.exec(source)) !== null) {
+      const edge = `${repoPath} -> ${match[1]}`
+      if (allowed.has(edge)) {
+        usedAllowed.add(edge)
+        continue
+      }
+      const line = source.slice(0, match.index).split('\n').length
+      addViolation(repoPath, line, match[0])
+    }
+  }
+
+  return {
+    violations: [...violationsByPath.values()],
+    stale: [...allowed].filter(edge => !usedAllowed.has(edge)),
+  }
+}
+
 function matches(file, pattern) {
   const source = readFileSync(file, 'utf8')
   const expression = new RegExp(pattern, 'gm')
@@ -124,6 +244,8 @@ function matches(file, pattern) {
 
 if (update) {
   for (const guard of guards) {
+    if (guard.kind === 'driver-dependency-direction')
+      continue
     const found = []
     for (const file of files) {
       const repoPath = toRepoPath(file)
@@ -144,6 +266,18 @@ let failures = 0
 const report = []
 
 for (const guard of guards) {
+  if (guard.kind === 'driver-dependency-direction') {
+    const { violations, stale } = inspectModelDriverDependencyDirection(guard)
+    if (violations.length > 0 || stale.length > 0) {
+      failures += 1
+      report.push({ guard, violations, stale })
+    }
+    else {
+      console.info(`ok   ${guard.id}: ${guard.allow?.length ?? 0} allowlisted, no new matches`)
+    }
+    continue
+  }
+
   const allowed = new Set(guard.allow ?? [])
   const violations = []
 

@@ -29,7 +29,6 @@
     "@proj-airi/electron-vueuse": "workspace:*",
     "@proj-airi/i18n": "workspace:*",
     "@proj-airi/inference-sdk": "workspace:*",
-    "@proj-airi/model-driver-vrm": "workspace:^",
     "@proj-airi/platform": "workspace:^",
     "@proj-airi/server": "workspace:*",
     "@proj-airi/server-sdk": "workspace:*",

@@ -3471,9 +3471,6 @@ importers:
       '@proj-airi/inference-sdk':
         specifier: workspace:*
         version: link:../inference-sdk
-      '@proj-airi/model-driver-vrm':
-        specifier: workspace:^
-        version: link:../model-driver-vrm
       '@proj-airi/platform':
         specifier: workspace:^
         version: link:../platform

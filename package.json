@@ -43,6 +43,7 @@
     "dev:tamagotchi": "pnpm -rF @proj-airi/stage-tamagotchi run dev",
     "dev:web:full": "pnpm -rF @proj-airi/stage-web -F @proj-airi/server run --parallel dev",
     "docs:avif": "tsx docs/scripts/avif.ts",
+    "guard:model-drivers": "node scripts/assert-model-driver-guards.mjs",
     "harness:attention": "tsx scripts/tests/attention-ecology-harness/eval-attention-ecology.ts",
     "harness:attention:dashboard": "tsx scripts/tests/attention-ecology-harness/live-desktop-dashboard.ts",
     "harness:attention:desktop": "tsx scripts/tests/attention-ecology-harness/live-desktop-observer.ts",
