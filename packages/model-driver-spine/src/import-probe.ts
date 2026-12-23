@@ -14,7 +14,8 @@ import type { StoredSpine } from './storage'
  * discovered at import is a version the mount never has to guess at. Binary headers live in the first bytes
  * and JSZip hands back the whole entry — skeleton sizes are single-digit MB at worst, well under the archive.
  *
- * **The archive is the asset** (D5): a ZIP is stored verbatim, never re-packed. Loose files (a dragged
+ * **The archive is the asset** (D5): a ZIP is stored verbatim, never re-packed (except a Spine 3.x archive,
+ * which the driver upgrades to 4.1 before storing). Loose files (a dragged
  * skeleton + atlas + textures) are re-packed once, at commit — with basenames kept **case-preserving**, unlike
  * the MMD driver's lowercasing: Spine atlas page lines are matched case-sensitively against the archive, and
  * silently renaming `Body.png` to `body.png` is precisely how a loose import used to lose its textures.
@@ -24,6 +25,7 @@ import JSZip from 'jszip'
 import { errorMessageFrom } from '@moeru/std'
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
 
+import { upgradeLegacySpineZip } from './spine/converter/upgrade-zip'
 import { basename, detectSpineVariants, dirname, extensionOf, isAudioPath, isMacOSJunk } from './spine/layout'
 import { parseModel0 } from './spine/model0'
 import { DEFAULT_SPINE_VERSION, detectSpineVersionFromBinary, detectSpineVersionFromJson } from './spine/version'
@@ -257,12 +259,34 @@ export async function inspectSpineFile(file: File): Promise<ContractResult<Spine
 /**
  * Normalize whatever the caller supplied into the ONE archive shape this driver stores.
  *
- * A ZIP input is stored verbatim. Loose files are re-packed into one ZIP keyed by **case-preserved**
- * basenames (single-level: folder structure collapses, which is what a dragged outfit folder becomes once
- * the OS hands over flat `File` objects). Because the drop flattened the paths, the listing is re-inspected
- * against the names the stored archive will actually have, and the version is read from the skeleton file
- * itself rather than trusting the probe's first file.
+ * A ZIP input is stored verbatim unless its skeleton needs the Spine 3.x runtime upgrade. Loose files are
+ * re-packed into one ZIP keyed by **case-preserved** basenames (single-level: folder structure collapses,
+ * which is what a dragged outfit folder becomes once the OS hands over flat `File` objects). Because the
+ * drop flattened the paths, the listing is re-inspected against the names the stored archive will actually
+ * have, and the version is read from the skeleton file itself rather than trusting the probe's first file.
  */
+async function upgradeSpineArchiveIfNeeded(
+  bytes: Uint8Array,
+  inspection: SpineArchiveInspection,
+  archiveName: string,
+): Promise<ContractResult<{ bytes: Uint8Array, inspection: SpineArchiveInspection }>> {
+  if (!inspection.spineVersion.startsWith('3.'))
+    return ok({ bytes, inspection })
+
+  try {
+    const upgraded = await upgradeLegacySpineZip(bytes)
+    if (!upgraded)
+      return fail(ContractFailureCode.INVALID_PACKAGE, 'Spine 3.x skeleton detected but no skeleton entry could be upgraded')
+    const inspected = await inspectSpineArchiveBytes(upgraded.bytes, archiveName)
+    if (!inspected.ok)
+      return inspected
+    return ok({ bytes: upgraded.bytes, inspection: inspected.value })
+  }
+  catch (error) {
+    return fail(ContractFailureCode.ASSET_CORRUPT, `Could not upgrade the Spine 3.x skeleton: ${errorMessageFrom(error) ?? (String(error))}`)
+  }
+}
+
 export async function normalizeSpineImportFiles(files: File[]): Promise<ContractResult<{ bytes: Uint8Array, inspection: SpineArchiveInspection }>> {
   const first = files[0]
   if (!first)
@@ -274,7 +298,7 @@ export async function normalizeSpineImportFiles(files: File[]): Promise<Contract
     return single
 
   if (isZipBytes(firstBytes))
-    return ok({ bytes: firstBytes, inspection: single.value })
+    return upgradeSpineArchiveIfNeeded(firstBytes, single.value, first.name)
 
   const zip = new JSZip()
   const atlasTexts: Record<string, string> = {}
@@ -321,10 +345,11 @@ export async function normalizeSpineImportFiles(files: File[]): Promise<Contract
       ? { model0 }
       : {}),
   }
-  return ok({
-    bytes: new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })),
+  return upgradeSpineArchiveIfNeeded(
+    new Uint8Array(await zip.generateAsync({ type: 'arraybuffer' })),
     inspection,
-  })
+    first.name,
+  )
 }
 
 export interface SpineProbeOptions {
@@ -364,7 +389,6 @@ export async function probeSpineFile(options: SpineProbeOptions): Promise<Contra
   const commit = (confirm: ModelConfirmOptions): Promise<ContractResult<ModelImportCommit>> =>
     commitSpineImport({
       files: options.input.files,
-      inspection,
       storage: options.storage,
       driverId: options.driverId,
       selections: confirm.selections,
@@ -414,7 +438,6 @@ async function isZipLike(file: File): Promise<boolean> {
 
 interface CommitOptions {
   files: File[]
-  inspection: SpineArchiveInspection
   storage: HostStorageInterface
   driverId: ModelDriverId
   selections: ModelImportSelection[]
@@ -422,10 +445,11 @@ interface CommitOptions {
 }
 
 async function commitSpineImport(options: CommitOptions): Promise<ContractResult<ModelImportCommit>> {
-  const { files, inspection, storage, driverId, selections, notify } = options
+  const { files, storage, driverId, selections, notify } = options
   const normalized = await normalizeSpineImportFiles(files)
   if (!normalized.ok)
     return normalized
+  const effectiveInspection = normalized.value.inspection
 
   const entries: ModelImportCommitEntry[] = []
 
@@ -433,13 +457,13 @@ async function commitSpineImport(options: CommitOptions): Promise<ContractResult
     try {
       const record: StoredSpine = {
         modelId: selection.modelId,
-        name: selection.name ?? inspection.name,
+        name: selection.name ?? effectiveInspection.name,
         importedAt: Date.now(),
         byteSize: normalized.value.bytes.byteLength,
-        spineVersion: inspection.spineVersion,
-        variants: inspection.variants,
-        ...(inspection.model0
-          ? { model0: inspection.model0 }
+        spineVersion: effectiveInspection.spineVersion,
+        variants: effectiveInspection.variants,
+        ...(effectiveInspection.model0
+          ? { model0: effectiveInspection.model0 }
           : {}),
         profiles: [
           { profileId: selection.profileId, name: 'Default' },
@@ -507,7 +531,6 @@ export async function importSpineFile(options: {
 
   const commit = await commitSpineImport({
     files: options.files,
-    inspection: inspected.value,
     storage: options.storage,
     driverId: options.driverId,
     selections: [

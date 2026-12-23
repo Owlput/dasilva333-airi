@@ -124,7 +124,7 @@ export default defineConfig({
     // Vendored Emscripten/Transformers.js runtime and Spine WASM converter.
     'plugins/inference-onnxruntime/src/moss/tokenizer_sandbox.js',
     'plugins/inference-onnxruntime/src/moss/browser_onnx_runtime.js',
-    'packages/stage-ui/src/utils/spine-converter/SpineSkeletonDataConverter.js',
+    'packages/model-driver-spine/src/spine/converter/SpineSkeletonDataConverter.js',
     // Tracked scratch response dump; contains concatenated JSON objects, not valid JSON source.
     'packages/stage-pages/src/pages/settings/providers/transcription/scratch_examples.json',
     // NOTICE: @unocss/eslint-plugin 66.14 treats Markdown paths as config files on Windows.
