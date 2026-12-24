@@ -611,7 +611,7 @@ Two implementations exist today, and they are the same language written twice:
 - **In the model bundle.** A Live2D manifest carries DSL fields on motion entries — `VarFloats`,
   `Choices`, `Command`, `PostCommand`, `NextMtn`, `Intimacy`, `TimeLimit` — captured before the zip
   loader sanitizes them away (`stage-ui-live2d/src/runtime/dsl-capture.ts:52-79`) and interpreted by
-  `packages/live2d-runtime`. The model author, not the character author, decides what the character
+  `plugins/live2d-runtime`. The model author, not the character author, decides what the character
   does.
 - **In the host.** `stores/dating-sim.ts:561-591` already parses `start_mtn`, `clear_exp`,
   `motions enable|disable` and `change_cos`, dispatches `window` CustomEvents, and

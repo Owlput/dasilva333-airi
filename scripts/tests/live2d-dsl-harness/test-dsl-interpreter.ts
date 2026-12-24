@@ -13,12 +13,12 @@
  *                             gates the ladder, Bonus writes back to the host intimacy
  *                             store (NOT the heap), Max gates the low-intimacy line.
  *
- * Imported by relative source path (matching packages/live2d-runtime/test conventions),
+ * Imported by relative source path (matching plugins/live2d-runtime/test conventions),
  * so no build step / dist is required. Run via: pnpm harness:live2d-dsl
  */
 
-import type { DslMotionGroup } from '../../../packages/live2d-runtime/src/dsl/types'
-import type { Live2DRuntimePorts } from '../../../packages/live2d-runtime/src/ports'
+import type { DslMotionGroup } from '../../../plugins/live2d-runtime/src/dsl/types'
+import type { Live2DRuntimePorts } from '../../../plugins/live2d-runtime/src/ports'
 
 import process from 'node:process'
 
@@ -27,8 +27,8 @@ import { fileURLToPath } from 'node:url'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import { DSLVirtualMachine } from '../../../packages/live2d-runtime/src/dsl/interpreter'
-import { captureDslGroups } from '../../../packages/stage-ui-live2d/src/runtime/dsl-capture'
+import { captureDslGroups } from '../../../plugins/live2d-runtime/src/dsl/capture'
+import { DSLVirtualMachine } from '../../../plugins/live2d-runtime/src/dsl/interpreter'
 
 // ---------------------------------------------------------------------------
 // Fixture locations (two pre-extracted model manifests).

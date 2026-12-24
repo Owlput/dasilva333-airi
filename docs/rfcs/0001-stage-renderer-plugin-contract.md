@@ -1602,7 +1602,7 @@ renderer contract, and **speech reading is now plugin-level**: `HostSpeechAnalyz
 the old `HostAudioInterface` tap.
 
 The Live2D DSL has eight verbs and a VarFloat/intimacy/time-limit instruction set
-(`packages/live2d-runtime/src/dsl/command-parser.ts:55-99`,
+(`plugins/live2d-runtime/src/dsl/command-parser.ts:55-99`,
 `interpreter.ts`). The table is what each verb wanted; the rulings below say which of those wants stay
 outside the contract:
 

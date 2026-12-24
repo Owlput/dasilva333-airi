@@ -16,7 +16,7 @@ export default defineConfig({
       'packages/pipelines-audio',
       'packages/server-runtime',
       'packages/channel-core',
-      'packages/live2d-runtime',
+      'plugins/live2d-runtime',
       'packages/i18n',
       'packages/stage-renderer-sdk',
     ],

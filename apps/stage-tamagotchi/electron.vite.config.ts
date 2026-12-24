@@ -188,8 +188,6 @@ export default defineConfig({
         // Internal Packages
         '@proj-airi/stage-ui',
         '@proj-airi/stage-ui/*',
-        '@proj-airi/stage-ui-three',
-        '@proj-airi/stage-ui-three/*',
         // Each inference plugin spawns its own worker with
         // `new Worker(new URL('./worker.ts', import.meta.url))`; pre-bundled, that
         // rewrite points into `.vite/deps/` where no worker exists.
@@ -255,7 +253,7 @@ export default defineConfig({
         // Headless DSL runtime ships TS source only (no build step); alias to source for dev HMR.
         {
           find: '@proj-airi/live2d-runtime',
-          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'live2d-runtime', 'src')),
+          replacement: resolve(join(import.meta.dirname, '..', '..', 'plugins', 'live2d-runtime', 'src')),
         },
         {
           find: '@proj-airi/i18n',
@@ -264,10 +262,6 @@ export default defineConfig({
         {
           find: '@proj-airi/stage-ui',
           replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui', 'src')),
-        },
-        {
-          find: '@proj-airi/stage-ui-three',
-          replacement: resolve(join(import.meta.dirname, '..', '..', 'packages', 'stage-ui-three', 'src')),
         },
         {
           find: '@proj-airi/stage-pages',

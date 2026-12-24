@@ -5,6 +5,7 @@
  * See docs/project-standalone-live2d-engine-plan.md §0 (Reconciled Architecture).
  */
 
+export { captureDslGroups, hasDslPayload } from './dsl/capture'
 export { parseCommandChain, parseMotionRef } from './dsl/command-parser'
 
 export { DSLVirtualMachine } from './dsl/interpreter'

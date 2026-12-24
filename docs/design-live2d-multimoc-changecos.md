@@ -1,8 +1,8 @@
 # Architectural Design: Multi-MOC Packages, `ChangeCos` Hot-Swapping & Ingestion Normalization
 
 **Status:** Technical Architecture & UX Specification
-**Target Package:** `packages/stage-ui-live2d` & `packages/live2d-runtime`
-**Key Files:** [`packages/stage-ui-live2d/src/utils/live2d-zip-loader.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui-live2d/src/utils/live2d-zip-loader.ts) & [`packages/live2d-runtime/src/dsl/interpreter.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/live2d-runtime/src/dsl/interpreter.ts)
+**Target Package:** `packages/stage-ui-live2d` & `plugins/live2d-runtime`
+**Key Files:** [`packages/stage-ui-live2d/src/utils/live2d-zip-loader.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui-live2d/src/utils/live2d-zip-loader.ts) & [`plugins/live2d-runtime/src/dsl/interpreter.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/plugins/live2d-runtime/src/dsl/interpreter.ts)
 
 ---
 

@@ -971,9 +971,6 @@ importers:
       '@proj-airi/stage-ui':
         specifier: workspace:^
         version: link:../../packages/stage-ui
-      '@proj-airi/stage-ui-three':
-        specifier: workspace:^
-        version: link:../../packages/stage-ui-three
       '@proj-airi/stream-kit':
         specifier: workspace:^
         version: link:../../packages/stream-kit
@@ -1332,15 +1329,6 @@ importers:
       '@proj-airi/stage-ui':
         specifier: workspace:^
         version: link:../../packages/stage-ui
-      '@proj-airi/stage-ui-live2d':
-        specifier: workspace:^
-        version: link:../../packages/stage-ui-live2d
-      '@proj-airi/stage-ui-mmd':
-        specifier: workspace:^
-        version: link:../../packages/stage-ui-mmd
-      '@proj-airi/stage-ui-three':
-        specifier: workspace:^
-        version: link:../../packages/stage-ui-three
       '@proj-airi/storage-adapter-filesystem':
         specifier: workspace:^
         version: link:../../packages/storage-adapter-filesystem
@@ -1828,9 +1816,6 @@ importers:
       '@proj-airi/stage-ui':
         specifier: workspace:^
         version: link:../../packages/stage-ui
-      '@proj-airi/stage-ui-three':
-        specifier: workspace:^
-        version: link:../../packages/stage-ui-three
       '@proj-airi/stream-kit':
         specifier: workspace:^
         version: link:../../packages/stream-kit
@@ -2674,12 +2659,6 @@ importers:
         specifier: ^3.4.1
         version: 3.4.1(patch_hash=91704c3e28328ccf5794d8c37525385331d3c424fa9aa8f4cc8a88f7440e92df)(typescript@7.0.2)
 
-  packages/live2d-runtime:
-    devDependencies:
-      vitest:
-        specifier: catalog:vitest
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
-
   packages/model-driver-lipsync:
     dependencies:
       wlipsync:
@@ -3371,9 +3350,6 @@ importers:
       '@proj-airi/stage-ui':
         specifier: workspace:*
         version: link:../stage-ui
-      '@proj-airi/stage-ui-three':
-        specifier: workspace:*
-        version: link:../stage-ui-three
       '@proj-airi/ui':
         specifier: workspace:*
         version: link:../ui
@@ -3489,15 +3465,6 @@ importers:
       '@proj-airi/stage-ui':
         specifier: workspace:*
         version: link:../stage-ui
-      '@proj-airi/stage-ui-live2d':
-        specifier: workspace:*
-        version: link:../stage-ui-live2d
-      '@proj-airi/stage-ui-mmd':
-        specifier: workspace:*
-        version: link:../stage-ui-mmd
-      '@proj-airi/stage-ui-three':
-        specifier: workspace:*
-        version: link:../stage-ui-three
       '@proj-airi/ui':
         specifier: workspace:*
         version: link:../ui
@@ -3759,18 +3726,6 @@ importers:
       '@proj-airi/stage-shared':
         specifier: workspace:^
         version: link:../stage-shared
-      '@proj-airi/stage-ui-live2d':
-        specifier: workspace:^
-        version: link:../stage-ui-live2d
-      '@proj-airi/stage-ui-mmd':
-        specifier: workspace:^
-        version: link:../stage-ui-mmd
-      '@proj-airi/stage-ui-spine':
-        specifier: workspace:^
-        version: link:../stage-ui-spine
-      '@proj-airi/stage-ui-three':
-        specifier: workspace:^
-        version: link:../stage-ui-three
       '@proj-airi/ui':
         specifier: workspace:^
         version: link:../ui
@@ -4119,7 +4074,7 @@ importers:
         version: 7.4.3
       '@proj-airi/live2d-runtime':
         specifier: workspace:^
-        version: link:../live2d-runtime
+        version: link:../../plugins/live2d-runtime
       '@proj-airi/model-driver-magic-live2d':
         specifier: workspace:^
         version: link:../model-driver-magic-live2d
@@ -4866,6 +4821,12 @@ importers:
       vite:
         specifier: ~8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
+      vitest:
+        specifier: catalog:vitest
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  plugins/live2d-runtime:
+    devDependencies:
       vitest:
         specifier: catalog:vitest
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))

@@ -145,11 +145,22 @@ const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const driverNamesPattern = modelDriverNames.map(escapeRegExp).join('|')
 const driverImportPattern = `(?:from\\s*|import\\s*\\(\\s*|import\\s*|require\\s*\\(\\s*)['"]((?:${driverNamesPattern})(?:/[^'"]*)?)['"]`
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
+const legacyRendererPackageNames = new Set(config.legacyRendererPackages ?? [])
+const legacyRendererManifestRoots = [...new Set([...WORKSPACE_PACKAGE_ROOTS, 'apps'])]
+const legacyRendererSourceRoots = [...new Set([...WORKSPACE_PACKAGE_ROOTS, 'apps', 'scripts'])]
+const legacyRendererDirectories = new Map(
+  [...legacyRendererPackageNames].map(name => [
+    resolve(ROOT, 'packages', name.replace('@proj-airi/', '')),
+    name,
+  ]),
+)
+const legacyRendererSourceExtensions = new Set([...SCAN_EXTENSIONS, '.mts', '.cts'])
+const legacyRendererImportPattern = /(?:from\s*|import\s*\(\s*|import\s*|require\s*\(\s*|require\.resolve\s*\(\s*|import\.meta\.resolve\s*\(\s*)['"]([^'"]+)['"]/g
 
 /** Driver e2e harnesses are tests, not host packages; their whole job is to import the driver. */
 const DRIVER_TEST_HARNESS = /(?:^|\/)[^/]+-e2e\//
 
-function packageManifests() {
+function packageManifests(roots = WORKSPACE_PACKAGE_ROOTS) {
   const manifests = []
   function collect(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -162,12 +173,96 @@ function packageManifests() {
         manifests.push(join(directory, entry.name))
     }
   }
-  for (const root of WORKSPACE_PACKAGE_ROOTS)
+  for (const root of roots)
     collect(resolve(ROOT, root))
   return manifests
 }
 
 const dependencyFiles = WORKSPACE_PACKAGE_ROOTS.flatMap(root => walk(resolve(ROOT, root)))
+
+function walkLegacyRendererSources(directory, files = []) {
+  for (const entry of readdirSync(directory)) {
+    if (SKIP_DIRECTORIES.has(entry))
+      continue
+    const path = join(directory, entry)
+    const stats = statSync(path)
+    if (stats.isDirectory()) {
+      walkLegacyRendererSources(path, files)
+      continue
+    }
+    if (![...legacyRendererSourceExtensions].some(extension => entry.endsWith(extension)))
+      continue
+    files.push(path)
+  }
+  return files
+}
+
+const legacyRendererSourceFiles = legacyRendererSourceRoots
+  .filter(root => existsSync(resolve(ROOT, root)))
+  .flatMap(root => walkLegacyRendererSources(resolve(ROOT, root)))
+
+function legacyRendererPackageAtPath(path) {
+  const absolute = resolve(path)
+  for (const [directory, name] of legacyRendererDirectories) {
+    if (absolute === directory || absolute.startsWith(`${directory}${sep}`))
+      return name
+  }
+}
+
+function legacyRendererPackageOfSpecifier(specifier) {
+  for (const name of legacyRendererPackageNames) {
+    if (specifier === name || specifier.startsWith(`${name}/`))
+      return name
+  }
+}
+
+function inspectLegacyRendererBoundary() {
+  const violationsByPath = new Map()
+
+  function addViolation(repoPath, line, text) {
+    const entry = violationsByPath.get(repoPath) ?? { path: repoPath, hits: [] }
+    if (entry.hits.length < 5)
+      entry.hits.push({ line, text })
+    violationsByPath.set(repoPath, entry)
+  }
+
+  for (const file of packageManifests(legacyRendererManifestRoots)) {
+    const repoPath = toRepoPath(file)
+    const source = readFileSync(file, 'utf8')
+    const manifest = JSON.parse(source)
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const name of Object.keys(manifest[field] ?? {})) {
+        if (!legacyRendererPackageNames.has(name))
+          continue
+        const index = source.indexOf(`"${name}"`)
+        addViolation(repoPath, index < 0 ? 1 : source.slice(0, index).split('\n').length, `${field}: ${name}`)
+      }
+    }
+  }
+
+  for (const file of legacyRendererSourceFiles) {
+    const source = readFileSync(file, 'utf8')
+    const currentPackage = legacyRendererPackageAtPath(file)
+    const expression = new RegExp(legacyRendererImportPattern.source, 'g')
+    let match
+    while ((match = expression.exec(source)) !== null) {
+      const specifier = match[1]
+      const targetPackage = legacyRendererPackageOfSpecifier(specifier)
+        ?? (specifier.startsWith('.')
+          ? legacyRendererPackageAtPath(resolve(dirname(file), specifier.split(/[?#]/)[0]))
+          : undefined)
+      if (!targetPackage || targetPackage === currentPackage)
+        continue
+      const line = source.slice(0, match.index).split('\n').length
+      addViolation(toRepoPath(file), line, match[0])
+    }
+  }
+
+  return {
+    violations: [...violationsByPath.values()],
+    stale: [],
+  }
+}
 
 function inspectModelDriverDependencyDirection(guard) {
   const allowed = new Set(guard.allow ?? [])
@@ -244,7 +339,7 @@ function matches(file, pattern) {
 
 if (update) {
   for (const guard of guards) {
-    if (guard.kind === 'driver-dependency-direction')
+    if (guard.kind === 'driver-dependency-direction' || guard.kind === 'legacy-renderer-boundary')
       continue
     const found = []
     for (const file of files) {
@@ -266,6 +361,18 @@ let failures = 0
 const report = []
 
 for (const guard of guards) {
+  if (guard.kind === 'legacy-renderer-boundary') {
+    const { violations, stale } = inspectLegacyRendererBoundary()
+    if (violations.length > 0 || stale.length > 0) {
+      failures += 1
+      report.push({ guard, violations, stale })
+    }
+    else {
+      console.info(`ok   ${guard.id}: 0 allowlisted, no imports or dependencies`)
+    }
+    continue
+  }
+
   if (guard.kind === 'driver-dependency-direction') {
     const { violations, stale } = inspectModelDriverDependencyDirection(guard)
     if (violations.length > 0 || stale.length > 0) {

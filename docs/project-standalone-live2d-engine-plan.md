@@ -139,7 +139,7 @@ Parses `;`-delimited command chains from `Command`/`PostCommand` fields. **Lane/
 ## 4. Phase-by-Phase Implementation Plan
 
 ### Phase 1: Headless DSL VM + Vitest Suite (DONE — see §4.2)
-1. Scaffold `packages/live2d-runtime` (`@proj-airi/live2d-runtime`) as pure TS; add to `pnpm-workspace`/Vitest `projects`. Wire `typecheck`.
+1. Scaffold `plugins/live2d-runtime` (`@proj-airi/live2d-runtime`) as pure TS; add to `pnpm-workspace`/Vitest `projects`. Wire `typecheck`.
 2. Implement `dsl/` (types, var-store, command-parser, selector, template, interpreter) and `ports.ts` interfaces.
 3. Isolated Vitest suite built directly from [`design-live2d-dsl-test-cases.md`](./design-live2d-dsl-test-cases.md) and `research-live2d-special-sauce.md` fixtures: operator superset, atomic guard→mutate toggles, `assign rand(20,25)`, OpenChat toggle, Flandre `Tapbody` intimacy ladder, weighted `Update7#98` Intimacy→IntimacyVI mapping, `change_cos` heap-preservation.
 
@@ -158,7 +158,7 @@ Parses `;`-delimited command chains from `Command`/`PostCommand` fields. **Lane/
    - Picking or importing Live2D models via `ModelSelectorDialog` into a clean WebGL canvas runner.
    - Inspecting the `VarFloats` state heap in real-time.
    - Exercising interactive choice menus and intimacy triggers in isolation without loading full AIRI app overhead or clobbering live user settings.
-3. **Vite Monorepo Import Resolution**: Add `@proj-airi/live2d-runtime` workspace path aliases to Vite configuration files (`apps/stage-tamagotchi/electron.vite.config.ts`, `apps/stage-web/vite.config.ts`) so Vite resolves `@proj-airi/live2d-runtime` directly to TypeScript source (`packages/live2d-runtime/src/index.ts`) in dev mode.
+3. **Vite Monorepo Import Resolution**: Add `@proj-airi/live2d-runtime` workspace path aliases to Vite configuration files (`apps/stage-tamagotchi/electron.vite.config.ts`, `apps/stage-web/vite.config.ts`) so Vite resolves `@proj-airi/live2d-runtime` directly to TypeScript source (`plugins/live2d-runtime/src/index.ts`) in dev mode.
 
 ---
 
@@ -166,7 +166,7 @@ Parses `;`-delimited command chains from `Command`/`PostCommand` fields. **Lane/
 
 | Phase | Status | Key artifacts |
 | :--- | :--- | :--- |
-| **1** Headless DSL VM + Vitest | ✅ Landed (`cec8a0f71`) | `packages/live2d-runtime/` — `ReactiveVarStore`, `command-parser`, `selector`, `template`, `DSLVirtualMachine`; 78/78 tests; typecheck clean |
+| **1** Headless DSL VM + Vitest | ✅ Landed (`cec8a0f71`) | `plugins/live2d-runtime/` — `ReactiveVarStore`, `command-parser`, `selector`, `template`, `DSLVirtualMachine`; 78/78 tests; typecheck clean |
 | **2** Multi-gen adapter & Motion Gating | ✅ Landed (`52/52 harness passed`) | `Live2DRuntimeAdapter` + `dsl-capture` + `motionGroupEnabled` gating in `Model.vue` & `live2d-runtime-adapter.ts`. Intimacy `Bonus` store persistence proof in harness Scenario 6 |
 | **3** App integration (choices+intimacy) | ✅ Landed (`7727a13a6`, `c11bb292d`) | `live2d-dsl-bridge` choice round-trip + `dsl-intimacy` raw store (0–100k→0–100 display projection). Integration preserved via git commits |
 | **3.x** change_cos hot-swap | ⏸️ Deferred | Awaits unified multi-`.moc3` ingestion (see challenge doc) |

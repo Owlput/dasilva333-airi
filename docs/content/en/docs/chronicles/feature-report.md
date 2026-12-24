@@ -292,7 +292,7 @@ Standardizing the 2D/3D model experiences to match the premium VRM feature set.
 - **Compact UI Optimization**: A specialized **compact mode** for tabbed navigation with shortened terminology (e.g., "Head & Face" → "Face") for 100% visibility in narrow side-panels.
 - **AiriCard Integration**: All Live2D customization data — expressions, motions, and emotion mappings — persists inside the character's `AiriCard`, ensuring total portability.
 - **Live2D Mobile POS Pinch-to-Scale** *(new)*: Native two-finger pinch-to-scale gesture support for Live2D models in mobile POS mode (`apps/stage-pocket`).
-- **Live2D Scripting DSL VM** *(new)*: a custom scripting virtual machine (`packages/live2d-runtime`) driving models' native script layer — `start_mtn`, `clear_exp` commands, a VarFloats heap with automatic declaration tracking, motion group dispatch, costume hot-swaps (`change_cos`) with state preservation, and intimacy store harnesses; covered by a headless DSL test harness (42+/52+/67+ passing scenario suites) and a `/playground/live2d` web playground.
+- **Live2D Scripting DSL VM** *(new)*: a custom scripting virtual machine (`plugins/live2d-runtime`) driving models' native script layer — `start_mtn`, `clear_exp` commands, a VarFloats heap with automatic declaration tracking, motion group dispatch, costume hot-swaps (`change_cos`) with state preservation, and intimacy store harnesses; covered by a headless DSL test harness (42+/52+/67+ passing scenario suites) and a `/playground/live2d` web playground.
 - **Multi-File Import Queue** *(new)*: bulk Live2D imports run as a queue with progress toasts and macOS ZIP-artifact cleanup.
 
 ### Spine

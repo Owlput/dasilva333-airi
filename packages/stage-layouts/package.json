@@ -40,7 +40,6 @@
     "@proj-airi/server": "workspace:*",
     "@proj-airi/server-sdk": "workspace:*",
     "@proj-airi/stage-ui": "workspace:*",
-    "@proj-airi/stage-ui-three": "workspace:*",
     "@proj-airi/ui": "workspace:*",
     "@vueuse/core": "catalog:",
     "@vueuse/shared": "catalog:",
