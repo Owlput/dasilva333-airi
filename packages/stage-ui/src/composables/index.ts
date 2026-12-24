@@ -15,6 +15,7 @@ export * from './use-chat-session/summary'
 export * from './use-chromatic-colors'
 export * from './use-chromatic-hue'
 export * from './use-control-strip-action'
+export * from './use-devtools-lag-overlay'
 export * from './use-idle-animations'
 
 export * from './use-native-app-modal'

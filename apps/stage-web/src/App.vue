@@ -5,6 +5,7 @@ import ToasterRoot from '@proj-airi/stage-ui/components/scenarios/toasters/toast
 
 import { debug } from '@proj-airi/stage-shared'
 import { useChromaticHue } from '@proj-airi/stage-ui/composables/use-chromatic-hue'
+import { useDevtoolsLagOverlay } from '@proj-airi/stage-ui/composables/use-devtools-lag-overlay'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
@@ -20,7 +21,6 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'v
 import { RouterView } from 'vue-router'
 import { toast, Toaster } from 'vue-sonner'
 
-import { useDevtoolsLagOverlay } from './composables/use-devtools-lag-overlay'
 import { useGetAppPopup } from './composables/use-get-app-popup'
 import { setLocale } from './modules/i18n'
 import { usePWAStore } from './stores/pwa'
