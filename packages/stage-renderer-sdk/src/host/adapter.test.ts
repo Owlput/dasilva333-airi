@@ -730,6 +730,25 @@ describe('model driver adapter', () => {
       expect((mount.value as unknown as { name: string }).name).toBe('RuntimeMount')
   })
 
+  it('loads the new mount module when a reloaded manager resolves a different entry URL', async () => {
+    const entrypoints: Partial<Record<ModelDriverEntryKind, string>> = {
+      [ModelDriverEntryKind.MOUNT]: `data:text/javascript,${encodeURIComponent('export default { name: \'FirstMount\' }')}`,
+    }
+    const { adapter } = await createAdapter({ entrypoints })
+
+    const first = await adapter.mountComponent({ driverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE })
+    expect(first.ok).toBe(true)
+    if (first.ok)
+      expect((first.value as unknown as { name: string }).name).toBe('FirstMount')
+
+    entrypoints[ModelDriverEntryKind.MOUNT] = `data:text/javascript,${encodeURIComponent('export default { name: \'ReloadedMount\' }')}`
+    const second = await adapter.mountComponent({ driverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE })
+
+    expect(second.ok).toBe(true)
+    if (second.ok)
+      expect((second.value as unknown as { name: string }).name).toBe('ReloadedMount')
+  })
+
   it('exposes the services a panel or picker is mounted with, once the entry has started', async () => {
     const { adapter, driver } = await createAdapter()
     expect(adapter.servicesFor(DRIVER_ID)).toBeUndefined()

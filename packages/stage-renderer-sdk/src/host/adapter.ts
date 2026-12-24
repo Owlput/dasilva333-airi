@@ -436,47 +436,67 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
   /**
    * Resolve one kind, import the module the manager named, and return what it exported.
    */
+  const loadEntryModuleForSpecifier = async (request: EntrypointRequest, specifier: string): Promise<ContractResult<unknown>> => {
+    const load = resolveEntryModuleLoader(request.kind, specifier)
+    if (!load)
+      return invalidEntrypoint(`This build ships no \`${request.kind}\` module for \`${specifier}\``)
+
+    try {
+      return { ok: true, value: await load() }
+    }
+    catch (error) {
+      return invalidEntrypoint(`The \`${request.kind}\` module \`${specifier}\` failed to load: ${errorMessageFrom(error) ?? (String(error))}`)
+    }
+  }
+
   const loadEntryModule = async (request: EntrypointRequest): Promise<ContractResult<unknown>> => {
     const specifier = await entrySpecifier(request)
     if (!specifier.ok)
       return specifier
     if (specifier.value === null)
       return { ok: true, value: null }
-
-    const load = resolveEntryModuleLoader(request.kind, specifier.value)
-    if (!load)
-      return invalidEntrypoint(`This build ships no \`${request.kind}\` module for \`${specifier.value}\``)
-
-    try {
-      return { ok: true, value: await load() }
-    }
-    catch (error) {
-      return invalidEntrypoint(`The \`${request.kind}\` module \`${specifier.value}\` failed to load: ${errorMessageFrom(error) ?? (String(error))}`)
-    }
+    return await loadEntryModuleForSpecifier(request, specifier.value)
   }
 
   /**
-   * One imported mount module per address, memoized; a refusal is forgotten, a loaded module is final.
+   * One imported mount module per address/specifier, memoized; a refusal is forgotten, and a
+   * manager that resolves a different specifier after reload gets a fresh module.
    */
   const mountModules = new Map<string, Promise<ContractResult<RendererMountComponentModule | null>>>()
 
-  const loadMountModule = (input: {
+  const loadMountModule = async (input: {
     driverId: ModelDriverId
     surface: RendererMountSurfaceKind
     purpose: RendererMountPurpose
   }): Promise<ContractResult<RendererMountComponentModule | null>> => {
-    const key = `${input.driverId}\u0000${input.surface}\u0000${input.purpose}`
+    const request: EntrypointRequest = {
+      driverId: input.driverId,
+      kind: ModelDriverEntryKind.MOUNT,
+      surface: input.surface,
+      purpose: input.purpose,
+    }
+    const specifier = await entrySpecifier(request)
+    if (!specifier.ok)
+      return specifier
+    if (specifier.value === null)
+      return { ok: true, value: null }
+
+    const resolvedSpecifier = specifier.value
+    const prefix = `${input.driverId}\u0000${input.surface}\u0000${input.purpose}\u0000`
+    const key = `${prefix}${resolvedSpecifier}`
     const existing = mountModules.get(key)
     if (existing)
       return existing
 
+    // A reload changes the manager's answer, not this driver's identity: drop the prior
+    // specifier's entry so the map follows the live manager rather than accumulating rows.
+    for (const cachedKey of mountModules.keys()) {
+      if (cachedKey.startsWith(prefix) && cachedKey !== key)
+        mountModules.delete(cachedKey)
+    }
+
     const loading = (async () => {
-      const loaded = await loadEntryModule({
-        driverId: input.driverId,
-        kind: ModelDriverEntryKind.MOUNT,
-        surface: input.surface,
-        purpose: input.purpose,
-      })
+      const loaded = await loadEntryModuleForSpecifier(request, resolvedSpecifier)
       if (!loaded.ok)
         return loaded
       if (loaded.value === null)
