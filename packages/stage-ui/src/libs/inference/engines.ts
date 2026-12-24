@@ -24,7 +24,7 @@ import { requireInferenceHostCapability } from './host'
 /** The capability names an engine plugin may install. */
 export type EngineCapability = Extract<
   ProviderPluginService,
-  'streamInputTranscription' | 'configureEmbeddingStatusSink' | 'embeddingSearchWorker' | 'exportMotionToVRMA'
+  'streamInputTranscription' | 'configureEmbeddingStatusSink' | 'embeddingSearchWorker'
 >
 
 /** A platform-backed stand-in for the glob pull, same contract as the catalogue's. */

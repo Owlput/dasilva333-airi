@@ -28,6 +28,11 @@ export interface SdkStartContext {
 
 export interface SdkRuntime {
   /**
+   * Opaque public API handle contributed by this SDK while it is active. The
+   * platform never inspects it; hosts retrieve it with `lookupSdk(identity)`.
+   */
+  api?: unknown
+  /**
    * Receive one opaque SDK message. The SDK owns the message shape, validation
    * and outcomes; the platform only carries the bytes.
    */
@@ -151,7 +156,12 @@ export interface CapabilityWithdrawnResult {
 
 export type CapabilityWithdrawalResult = CapabilityWithdrawnResult | FailureResult
 
-export interface PlatformInstance {
+export interface SdkLookup {
+  /** The active SDK's opaque API handle, or undefined while it is unavailable. */
+  lookupSdk: <T = unknown>(sdkIdentity: string) => T | undefined
+}
+
+export interface PlatformInstance extends SdkLookup {
   readonly platformId: string
   readonly instanceId: string
   /** The configured coordination role, or null for an uncoordinated instance. */

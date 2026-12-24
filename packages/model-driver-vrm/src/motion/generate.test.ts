@@ -1,16 +1,21 @@
+import type { InferenceApi } from '@proj-airi/inference-sdk/inference-api'
 import type { HostSharedValueInterface, HostStorageInterface } from '@proj-airi/stage-renderer-sdk'
 
 import type { VRMStore } from '../settings'
 
 import {
+  findProviders,
   INFERENCE_PROVIDER_CONTRACT_VERSION,
   registerProvider,
   resetProviderRegistry,
 } from '@proj-airi/inference-sdk/provider-contract'
-import { resetProviderPluginServices, setProviderPluginService } from '@proj-airi/inference-sdk/provider-plugin'
+import { resetProviderPluginServices } from '@proj-airi/inference-sdk/provider-plugin'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { FLOWMDM_PROVIDER_ID, generateFlowmdmMotion, generateMotion, generateProceduralMotion } from './generate'
+
+const inference = { findProviders } as InferenceApi
+const sdkLookup = { lookupSdk: <T>(identity: string): T | undefined => identity === 'inference' ? inference as unknown as T : undefined }
 
 const VALID_SPEC = {
   name: 'nod_yes',
@@ -137,6 +142,7 @@ describe('generateProceduralMotion (the driver speaking only the SDK registry)',
     const logs: string[] = []
 
     const motion = await generateProceduralMotion('nod yes', {
+      sdkLookup,
       onLog: m => logs.push(m),
     })
 
@@ -155,7 +161,7 @@ describe('generateProceduralMotion (the driver speaking only the SDK registry)',
   it('forgives fenced and prose-wrapped JSON', async () => {
     const seen: Array<{ modelId: string, messages: Array<{ content: string }> }> = []
     registerTextEngine('web-llm', [`Here you go:\n\`\`\`json\n${JSON.stringify(VALID_SPEC)}\n\`\`\`\nEnjoy!`], seen)
-    const motion = await generateProceduralMotion('nod')
+    const motion = await generateProceduralMotion('nod', { sdkLookup })
     expect(gltfMagic(motion.buffer)).toBe('glTF')
   })
 
@@ -168,6 +174,7 @@ describe('generateProceduralMotion (the driver speaking only the SDK registry)',
     const logs: string[] = []
 
     const motion = await generateProceduralMotion('nod', {
+      sdkLookup,
       onLog: m => logs.push(m),
     })
 
@@ -184,7 +191,7 @@ describe('generateProceduralMotion (the driver speaking only the SDK registry)',
   it('fails the call, not silently, when every attempt is garbage', async () => {
     const seen: Array<{ modelId: string, messages: Array<{ content: string }> }> = []
     registerTextEngine('web-llm', ['{}', '{"name": 42}', 'nope'], seen)
-    await expect(generateProceduralMotion('nod')).rejects.toThrowError(/after 3 attempts/)
+    await expect(generateProceduralMotion('nod', { sdkLookup })).rejects.toThrowError(/after 3 attempts/)
     expect(seen).toHaveLength(3)
   })
 
@@ -195,21 +202,24 @@ describe('generateProceduralMotion (the driver speaking only the SDK registry)',
         throw new Error('engine offline')
       },
     ], seen)
-    await expect(generateProceduralMotion('nod')).rejects.toThrowError('engine offline')
+    await expect(generateProceduralMotion('nod', { sdkLookup })).rejects.toThrowError('engine offline')
   })
 
-  it('asks whichever registered engine the caller names', async () => {
+  it('filters the capability query result by the driver-approved provider name', async () => {
     const seen: Array<{ modelId: string, messages: Array<{ content: string }> }> = []
     registerTextEngine('other-llm', [
+      'wrong provider',
+    ], seen)
+    registerTextEngine('web-llm', [
       JSON.stringify(VALID_SPEC),
     ], seen)
-    const motion = await generateProceduralMotion('nod', { engineId: 'other-llm' })
+    const motion = await generateProceduralMotion('nod', { sdkLookup })
     expect(gltfMagic(motion.buffer)).toBe('glTF')
     expect(seen[0].modelId).toBe('stub-text-model')
   })
 
   it('names the registry as the cause when no engine answers', async () => {
-    await expect(generateProceduralMotion('nod')).rejects.toThrowError(/No `web-llm` provider is registered in the inference provider registry/)
+    await expect(generateProceduralMotion('nod', { sdkLookup })).rejects.toThrowError(/No `web-llm` provider satisfies text motion generation/)
   })
 
   it('reports a provider that has no model loaded as an error', async () => {
@@ -217,7 +227,7 @@ describe('generateProceduralMotion (the driver speaking only the SDK registry)',
     registerTextEngine('web-llm', [
       JSON.stringify(VALID_SPEC),
     ], seen, null)
-    await expect(generateProceduralMotion('nod')).rejects.toThrowError(/no model loaded yet/)
+    await expect(generateProceduralMotion('nod', { sdkLookup })).rejects.toThrowError(/no model loaded yet/)
     expect(seen).toHaveLength(0)
   })
 
@@ -227,17 +237,34 @@ describe('generateProceduralMotion (the driver speaking only the SDK registry)',
       JSON.stringify(VALID_SPEC),
     ], seen)
     const motion = await generateMotion('nod yes', {
+      sdkLookup,
       store: memoryStore(),
     })
     expect(gltfMagic(motion.buffer)).toBe('glTF')
     expect(seen).toHaveLength(1)
   })
+
+  it('reports inference-unavailable without breaking when the adapter supplies no SDK lookup', async () => {
+    await expect(generateProceduralMotion('nod', {})).rejects.toThrowError(/inference SDK is unavailable/)
+    await expect(generateFlowmdmMotion('nod', {})).rejects.toThrowError(/inference SDK is unavailable/)
+    await expect(generateMotion('nod', { store: memoryStore() })).rejects.toThrowError(/inference SDK is unavailable/)
+  })
+
+  it('treats a failed SDK lookup as unavailable', async () => {
+    const failingLookup = {
+      lookupSdk: () => {
+        throw new Error('platform unavailable')
+      },
+    }
+    await expect(generateProceduralMotion('nod', { sdkLookup: failingLookup }))
+      .rejects
+      .toThrowError(/inference SDK is unavailable/)
+  })
 })
 
-describe('generateFlowmdmMotion (registry + plugin-service bag, no app imports)', () => {
+describe('generateFlowmdmMotion (inference API and driver-owned pure exporter)', () => {
   afterEach(() => {
     resetProviderRegistry()
-    resetProviderPluginServices()
   })
 
   function registerFlowmdmStub(onInvoke?: (input: any) => void) {
@@ -250,7 +277,7 @@ describe('generateFlowmdmMotion (registry + plugin-service bag, no app imports)'
         contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
         reads: ['text'],
         writes: 'motion',
-        shape: 'unary',
+        shape: 'progressive',
         residency: 'perCall',
         determinism: 'sampled',
         statefulness: 'stateless',
@@ -264,7 +291,7 @@ describe('generateFlowmdmMotion (registry + plugin-service bag, no app imports)'
           return (async function* () {
             yield {
               value: {
-                features: new Float32Array([1, 2, 3, 4]),
+                features: new Float32Array(input.seqLen * 263),
                 seqLen: input.seqLen,
               },
               done: true,
@@ -275,18 +302,13 @@ describe('generateFlowmdmMotion (registry + plugin-service bag, no app imports)'
     })
   }
 
-  it('resolves the engine from the SDK registry and exports through the installed service', async () => {
+  it('queries the provider and exports with the driver-owned pure exporter', async () => {
     let seenInput: { prompt: string, seqLen: number, numSteps: number } | undefined
     registerFlowmdmStub(input => (seenInput = input))
-    const exporterCalls: Array<{ features: Float32Array, seqLen?: number, logged: string[] }> = []
-    setProviderPluginService('exportMotionToVRMA', (features: Float32Array, seqLen?: number, onLog?: (m: string) => void) => {
-      onLog?.('exporting')
-      exporterCalls.push({ features, seqLen, logged: [] })
-      return new Uint8Array([0x67, 0x6C, 0x54, 0x46, 1, 0, 0, 0])
-    })
 
     const logs: string[] = []
     const motion = await generateFlowmdmMotion('Wave Hello', {
+      sdkLookup,
       seqLen: 30,
       onLog: m => logs.push(m),
       onProgress: p => logs.push(`progress ${p.percent}`),
@@ -295,28 +317,20 @@ describe('generateFlowmdmMotion (registry + plugin-service bag, no app imports)'
     expect(seenInput).toMatchObject({ prompt: 'Wave Hello', seqLen: 30 })
     // numSteps defaults to the pipeline constant; the caller may still override.
     expect(seenInput!.numSteps).toBeGreaterThan(1)
-    expect(exporterCalls).toHaveLength(1)
-    expect(exporterCalls[0].features).toHaveLength(4)
-    expect(exporterCalls[0].seqLen).toBe(30)
-    expect(logs).toContain('exporting')
+    expect(logs).toContain('De-normalizing HumanML3D motion features...')
     expect(logs).toContain('progress 40')
     expect(motion.name).toBe('wave_hello')
     expect(gltfMagic(motion.buffer)).toBe('glTF')
   })
 
   it('names the registry as the cause when the provider is absent', async () => {
-    await expect(generateFlowmdmMotion('nod', {})).rejects.toThrowError(/No `flowmdm` provider is registered in the inference provider registry/)
-  })
-
-  it('refuses through the SDK require when no plugin installed the exporter', async () => {
-    registerFlowmdmStub()
-    await expect(generateFlowmdmMotion('nod', {})).rejects.toThrowError('exportMotionToVRMA')
+    await expect(generateFlowmdmMotion('nod', { sdkLookup })).rejects.toThrowError(/No `flowmdm` provider satisfies motion generation/)
   })
 
   it('generateMotion follows the driver\'s own settings.motion engine choice', async () => {
     registerFlowmdmStub()
-    setProviderPluginService('exportMotionToVRMA', () => new Uint8Array([0x67, 0x6C, 0x54, 0x46]))
     const motion = await generateMotion('nod', {
+      sdkLookup,
       store: memoryStore({
         'settings.motion': { engine: 'flowmdm' },
       }),

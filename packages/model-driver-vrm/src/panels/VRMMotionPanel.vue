@@ -25,6 +25,8 @@ import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel, StatusBadge }
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import VRMFlowMDMPlayground from './VRMFlowMDMPlayground.vue'
+
 import { publishVRMPrompt } from '../prompt'
 import { DEFAULT_MOTION_SETTINGS, readMotionSettings, writeMotionSettings } from '../settings'
 import { listVrmaRecords, readVrmaRecord, removeVrma, writeVrmaBytes, writeVrmaRecord } from '../storage'
@@ -231,6 +233,8 @@ watch(() => [props.modelId, props.profileId], () => void load())
       >
         <SelectTab v-model="engine" :options="engineOptions" size="sm" :disabled="props.readOnly" />
       </SettingsGroup>
+
+      <VRMFlowMDMPlayground :services="props.services" :read-only="props.readOnly" />
 
       <SettingsGroup
         :title="t('model-drivers.vrm.motion.clips', { count: clips.length })"

@@ -1,3 +1,5 @@
+import type { SdkLookup } from '@proj-airi/platform'
+
 /**
  * `HostServices` for one driver in one window.
  * `pointer` and `sharedValue` default to inert per-window values; `theme` is a fixed default.
@@ -34,6 +36,8 @@ export interface DriverWindowServicesOptions {
   pointer?: RendererPointerService
   /** Overrides the contract revision, for a test that wants to prove a mismatched driver is refused. */
   contract?: ModelDriverContractVersion
+  /** Platform-owned SDK lookup handed to the driver. */
+  sdkLookup?: SdkLookup
 }
 
 /** Builds one driver's container; omitted ports fall back to inert defaults. */
@@ -73,6 +77,7 @@ export function createDriverWindowServices(options: DriverWindowServicesOptions)
     storage: options.storage,
     sharedValue,
     prompt: options.prompt,
+    ...(options.sdkLookup ? { sdkLookup: options.sdkLookup } : {}),
     cues: options.cues,
     pointer,
     theme,

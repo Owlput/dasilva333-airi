@@ -38,6 +38,7 @@ import {
 } from '@proj-airi/stage-renderer-sdk/host'
 import { storage } from '@proj-airi/stage-ui/database/storage'
 
+import { startWebPlatformHost } from '../platform-host'
 import { driverLoaders } from './loaders'
 import { createRendererHostStorage } from './storage'
 
@@ -205,11 +206,16 @@ export function startWebModelDriverHost(lane: ServedPluginLane): Promise<WebMode
       onPromptResolution: handler => subscribe(promptResolutions, handler),
     }
 
+    const sdkLookup = await startWebPlatformHost()
+      .then(platform => ({ lookupSdk: platform.lookupSdk }))
+      .catch(() => undefined)
+
     const adapter = await createModelDriverAdapter({
       client,
       storage: hostStorage.port,
       prompts: hostStorage.prompts,
       loaders: driverLoaders,
+      sdkLookup,
       logger,
     })
 

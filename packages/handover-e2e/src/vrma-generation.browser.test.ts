@@ -155,18 +155,15 @@ describe('the VRMA door, called directly as the host\'s generation surfaces do',
 })
 
 describe('motion generation behind the ./motion door (SDK contracts only, no app code)', () => {
-  it('generateFlowmdmMotion resolves the engine from the SDK registry and exports through the plugin-service bag', async () => {
+  it('generateFlowmdmMotion queries the inference API and uses the supplied pure exporter', async () => {
     const { generateFlowmdmMotion } = await import('@proj-airi/model-driver-vrm/motion')
-    const { buildVRMA } = await import('@proj-airi/model-driver-vrm/vrma')
+    const { createInferenceApi } = await import('@proj-airi/inference-sdk/inference-api')
+    const sdkLookup = { lookupSdk: <T>(identity: string): T | undefined => identity === 'inference' ? createInferenceApi() as unknown as T : undefined }
     const {
       INFERENCE_PROVIDER_CONTRACT_VERSION,
       registerProvider,
       resetProviderRegistry,
     } = await import('@proj-airi/inference-sdk/provider-contract')
-    const {
-      resetProviderPluginServices,
-      setProviderPluginService,
-    } = await import('@proj-airi/inference-sdk/provider-plugin')
 
     let seenInput: Record<string, unknown> | undefined
     try {
@@ -179,7 +176,7 @@ describe('motion generation behind the ./motion door (SDK contracts only, no app
           contractVersion: INFERENCE_PROVIDER_CONTRACT_VERSION,
           reads: ['text'],
           writes: 'motion',
-          shape: 'unary',
+          shape: 'progressive',
           residency: 'perCall',
           determinism: 'sampled',
           statefulness: 'stateless',
@@ -193,7 +190,7 @@ describe('motion generation behind the ./motion door (SDK contracts only, no app
             return (async function* () {
               yield {
                 value: {
-                  features: new Float32Array(270),
+                  features: new Float32Array((input.seqLen as number) * 263),
                   seqLen: input.seqLen as number,
                 },
                 done: true,
@@ -202,13 +199,9 @@ describe('motion generation behind the ./motion door (SDK contracts only, no app
           },
         }) as never,
       })
-      // The real pipeline's exporter (inference-onnxruntime) retargets HumanML3D
-      // features; the stub stands in with a genuine VRMA — the door only ever
-      // sees `exportMotionToVRMA(features, seqLen, log)`, wherever it comes from.
-      setProviderPluginService('exportMotionToVRMA', () => new Uint8Array(buildVRMA(WAVE_SPEC)))
-
       const progress: string[] = []
       const motion = await generateFlowmdmMotion('Wave Hello', {
+        sdkLookup,
         seqLen: 30,
         onProgress: p => progress.push(`${p.percent}`),
       })
@@ -220,11 +213,12 @@ describe('motion generation behind the ./motion door (SDK contracts only, no app
     }
     finally {
       resetProviderRegistry()
-      resetProviderPluginServices()
     }
   })
   it('generateProceduralMotion resolves its text engine from the SDK registry and retries on one transcript', async () => {
     const { generateProceduralMotion } = await import('@proj-airi/model-driver-vrm/motion')
+    const { createInferenceApi } = await import('@proj-airi/inference-sdk/inference-api')
+    const sdkLookup = { lookupSdk: <T>(identity: string): T | undefined => identity === 'inference' ? createInferenceApi() as unknown as T : undefined }
     const {
       INFERENCE_PROVIDER_CONTRACT_VERSION,
       registerProvider,
@@ -275,6 +269,7 @@ describe('motion generation behind the ./motion door (SDK contracts only, no app
 
       const logs: string[] = []
       const motion = await generateProceduralMotion('wave at a friend', {
+        sdkLookup,
         onLog: m => logs.push(m),
       })
 

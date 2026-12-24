@@ -52,6 +52,10 @@ if (request.outcome === 'granted')
   platform instance becomes active. A failed SDK start is reported as `Stopped` with a
   failed outcome, or `Lost` if cleanup cannot be confirmed; it withdraws its supplied
   capability and does not hide the other SDKs' states.
+- An SDK may return an opaque public `api` value on its `SdkRuntime`. Local host code
+  retrieves it through `platform.lookupSdk<T>(sdkIdentity)`, which returns `undefined`
+  before the SDK is `Active`, after it stops, or when its start failed. The platform
+  never inspects the handle; it only passes the contributed value to callers that ask.
 - A host `supply()` returns individual `HostCapability` values. The platform passes their
   opaque values to the SDK and revokes each capability on SDK stop. It can also withdraw
   one capability through `withdrawHostCapability(sdkIdentity, capabilityId)` without
@@ -150,7 +154,7 @@ success. It is exported from the package root and from
 ## SDK package e2e
 
 `pnpm -F @proj-airi/platform test:e2e` runs the opt-in
-`tests/sdk-e2e/sdks-on-platform.e2e.test.ts`. The master-role instance hosts
+`packages/handover-e2e/src/platform-sdks.e2e.test.ts`. The master-role instance hosts
 definitions backed by all seven `*-sdk` packages; a second platform instance reaches each
 one through a `MessagePort` grant. The byte operations are owned by test-local adapters,
 not production APIs.

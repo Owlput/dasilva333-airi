@@ -955,6 +955,13 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
     })
   }
 
+  function lookupSdk<T>(sdkIdentity: string): T | undefined {
+    const record = sdkRecords.get(sdkIdentity)
+    if (record?.state !== 'Active')
+      return undefined
+    return record.runtime?.api as T | undefined
+  }
+
   function disbandPlatform(): Promise<void> {
     return enqueue(async () => {
       if (!isMaster)
@@ -1098,6 +1105,7 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
     get sdks() {
       return sdkSnapshots()
     },
+    lookupSdk,
     start: startInstance,
     stop: stopInstance,
     stopSdk: stopSdkByIdentity,

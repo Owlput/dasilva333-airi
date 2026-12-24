@@ -1,42 +1,69 @@
 /**
  * Motion generation, driver-side.
  *
- * Both routes speak `@proj-airi/inference-sdk` vocabulary and resolve their
- * provider from the SDK provider registry. Which providers exist, when they
- * were registered, and how their models reached the device is the host's
- * business — the driver only resolves an id and asks it for text. Online
- * providers arrive in the same registry (the xsai-wrapper design in
- * `docs/design-online-providers.md`) and will need no change here.
+ * Both routes receive the host's InferenceApi through HostServices. They query
+ * providers by declared capabilities and filter by the driver's allowed provider
+ * name; registry ownership and model loading remain host business.
  *
- * - `generateProceduralMotion` asks a registered text engine (default
- *   `web-llm`, whose `modelId` + `messages` contract the request follows) for
- *   a VRMA spec; the validate/retry loop against the domain prompt and schema
- *   is motion knowledge, which is why it lives here, then compiles the spec.
- * - FlowMDM is provider orchestration, not VRM domain logic, so its generator
- *   lives in `@proj-airi/inference-sdk/flowmdm-motion`. This door re-exports it
- *   for the callers that already own a VRM motion workflow.
+ * - `generateProceduralMotion` asks the text provider for a VRMA spec, validates
+ *   and retries against the domain prompt and schema, then compiles the spec.
+ * - `generateFlowmdmMotion` queries the motion provider, invokes it, then calls
+ *   the driver-owned pure `exportFlowMDMToVRMA` exporter.
  */
-import type { MotionArtifact } from '@proj-airi/inference-sdk/flowmdm-motion'
+import type { InferenceApi } from '@proj-airi/inference-sdk/inference-api'
 import type { ProgressPayload } from '@proj-airi/inference-sdk/protocol'
-import type { InferenceProvider } from '@proj-airi/inference-sdk/provider-contract'
+import type { InferenceProvider, MotionClip } from '@proj-airi/inference-sdk/provider-contract'
 import type { WebLlmChatMessage, WebLlmGenerateRequest } from '@proj-airi/inference-sdk/providers/web-llm'
+import type { SdkLookup } from '@proj-airi/stage-renderer-sdk'
 
 import type { VRMStore } from '../settings'
 import type { VRMAMotionSpec } from '../vrma-builder'
 
 import { errorMessageFrom } from '@moeru/std'
 import { settle } from '@proj-airi/inference-sdk/consume'
-import { FLOWMDM_PROVIDER_ID, generateFlowmdmMotion } from '@proj-airi/inference-sdk/flowmdm-motion'
-import { DEFAULT_PROVIDER_PROFILE_ID, resolveProvider } from '@proj-airi/inference-sdk/provider-contract'
+import { INFERENCE_SDK_IDENTITY } from '@proj-airi/inference-sdk/inference-api'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract/profile'
 
 import * as v from 'valibot'
 
 import { readMotionSettings } from '../settings'
 import { buildVRMA } from '../vrma-builder'
 import { VRMA_SYSTEM_PROMPT, VRMAMotionSpecSchema } from '../vrma-schema'
+import { exportFlowMDMToVRMA } from './flowmdm-vrma'
 
-export { FLOWMDM_PROVIDER_ID, generateFlowmdmMotion }
-export type { FlowmdmMotionOptions, MotionArtifact } from '@proj-airi/inference-sdk/flowmdm-motion'
+export { exportFlowMDMToVRMA } from './flowmdm-vrma'
+
+export interface MotionArtifact {
+  buffer: Uint8Array
+  name: string
+}
+
+export const FLOWMDM_PROVIDER_ID = 'flowmdm'
+
+export const INFERENCE_UNAVAILABLE_MESSAGE = 'The inference SDK is unavailable in this window.'
+
+/**
+ * Resolve the inference handle through the adapter-supplied SDK lookup. The
+ * lookup is optional and may fail without breaking the rest of the driver.
+ */
+export function lookupInferenceApi(sdkLookup?: SdkLookup): InferenceApi | undefined {
+  if (!sdkLookup)
+    return undefined
+  try {
+    const api = sdkLookup.lookupSdk<InferenceApi>(INFERENCE_SDK_IDENTITY)
+    return api && typeof api.findProviders === 'function' ? api : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+function requireInferenceApi(sdkLookup?: SdkLookup): InferenceApi {
+  const inference = lookupInferenceApi(sdkLookup)
+  if (!inference)
+    throw new Error(INFERENCE_UNAVAILABLE_MESSAGE)
+  return inference
+}
 
 /** The registry id of the SDK's messages-shaped text engine. */
 export const LOCAL_TEXT_ENGINE_ID = 'web-llm'
@@ -46,13 +73,8 @@ type WebLlmProvider = InferenceProvider<'text', WebLlmGenerateRequest, string> &
 }
 
 export interface ProceduralMotionOptions {
-  /**
-   * Registry id of the text engine to ask. The request follows the SDK's
-   * WebLLM contract — the registered engine whose input is a message
-   * transcript. Other text writers (rwkv takes a prompt, needle a probe) are
-   * mapped onto a transcript by the host's provider layer, not by this domain.
-   */
-  engineId?: string
+  /** Adapter-provided platform lookup used to resolve the inference SDK handle. */
+  sdkLookup?: SdkLookup
   /** Validation-retry budget, mirroring the app's structured-output loop. */
   maxAttempts?: number
   onLog?: (message: string) => void
@@ -70,20 +92,24 @@ function extractJson(text: string): string {
     : text.trim()
 }
 
-export async function generateProceduralMotion(prompt: string, options: ProceduralMotionOptions = {}): Promise<MotionArtifact> {
+export async function generateProceduralMotion(prompt: string, options: ProceduralMotionOptions): Promise<MotionArtifact> {
   const maxAttempts = options.maxAttempts ?? 3
   const log = options.onLog ?? (() => {})
-  const engineId = options.engineId ?? LOCAL_TEXT_ENGINE_ID
+  const engineId = LOCAL_TEXT_ENGINE_ID
 
   // Resolved once, asked repeatedly: the transcript — including the engine's
   // own past failures — grows in place, so a stateless engine still sees them.
-  let engine: WebLlmProvider
-  try {
-    engine = await resolveProvider(engineId) as WebLlmProvider
-  }
-  catch (error) {
-    throw new Error(`No \`${engineId}\` provider is registered in the inference provider registry: ${errorMessageFrom(error) ?? (String(error))}`)
-  }
+  const inference = requireInferenceApi(options.sdkLookup)
+  const candidates = await inference.findProviders({
+    kind: 'generate',
+    reads: ['text'],
+    writes: 'text',
+    shape: 'streaming',
+    statefulness: 'stateless',
+  })
+  const engine = candidates.find(candidate => candidate.manifest.id === engineId) as WebLlmProvider | undefined
+  if (!engine)
+    throw new Error(`No \`${engineId}\` provider satisfies text motion generation`)
 
   // Which text model to ask is the provider's own state: WebLLM's provider keeps
   // the model it has resident (`loaded`). The driver never reads host settings
@@ -138,6 +164,42 @@ export async function generateProceduralMotion(prompt: string, options: Procedur
   throw new Error(`Motion spec generation failed after ${maxAttempts} attempts: ${lastFailure}`)
 }
 
+/** The provider's one call: a request in, the motion stream out. */
+interface FlowmdmProvider extends InferenceProvider<'motion', { prompt: string, seqLen: number, numSteps: number }, MotionClip> {}
+
+export interface FlowmdmMotionOptions {
+  /** Adapter-provided platform lookup used to resolve the inference SDK handle. */
+  sdkLookup?: SdkLookup
+  seqLen?: number
+  numSteps?: number
+  onLog?: (message: string) => void
+  onProgress?: (progress: ProgressPayload) => void
+  signal?: AbortSignal
+}
+
+export async function generateFlowmdmMotion(prompt: string, options: FlowmdmMotionOptions): Promise<MotionArtifact> {
+  const log = options.onLog ?? (() => {})
+  const seqLen = options.seqLen ?? 60
+  const inference = requireInferenceApi(options.sdkLookup)
+  const candidates = await inference.findProviders({
+    kind: 'generate',
+    reads: ['text'],
+    writes: 'motion',
+    shape: 'progressive',
+    statefulness: 'stateless',
+  })
+  const provider = candidates.find(candidate => candidate.manifest.id === FLOWMDM_PROVIDER_ID) as FlowmdmProvider | undefined
+  if (!provider)
+    throw new Error(`No \`${FLOWMDM_PROVIDER_ID}\` provider satisfies motion generation`)
+
+  const clip = await settle(provider.invoke(
+    { prompt, seqLen, numSteps: options.numSteps ?? 50 },
+    { profileId: DEFAULT_PROVIDER_PROFILE_ID, signal: options.signal, onProgress: options.onProgress },
+  ))
+  const cleanName = prompt.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 20) || 'flowmdm_motion'
+  return { buffer: exportFlowMDMToVRMA(clip.features, seqLen, log), name: cleanName }
+}
+
 export interface MotionGenerationOptions {
   /**
    * The driver's own host services: the caller hands the driver its context so
@@ -152,6 +214,8 @@ export interface MotionGenerationOptions {
   /** FlowMDM knobs. */
   seqLen?: number
   numSteps?: number
+  /** Adapter-provided platform lookup used to resolve the inference SDK handle. */
+  sdkLookup?: SdkLookup
 }
 
 /**
@@ -168,10 +232,12 @@ export async function generateMotion(prompt: string, options: MotionGenerationOp
       onLog: options.onLog,
       onProgress: options.onProgress,
       signal: options.signal,
+      sdkLookup: options.sdkLookup,
     })
   }
   return generateProceduralMotion(prompt, {
     maxAttempts: options.maxAttempts,
     onLog: options.onLog,
+    sdkLookup: options.sdkLookup,
   })
 }

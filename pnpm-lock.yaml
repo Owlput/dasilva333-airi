@@ -2349,6 +2349,9 @@ importers:
       '@proj-airi/model-driver-vrm':
         specifier: workspace:^
         version: link:../model-driver-vrm
+      '@proj-airi/multimodal-sdk':
+        specifier: workspace:^
+        version: link:../multimodal/multimodal-sdk
       '@proj-airi/platform':
         specifier: workspace:^
         version: link:../platform
@@ -2358,12 +2361,24 @@ importers:
       '@proj-airi/plugin-sdk':
         specifier: workspace:^
         version: link:../plugin-sdk
+      '@proj-airi/server-runtime':
+        specifier: workspace:^
+        version: link:../server-runtime
+      '@proj-airi/server-sdk':
+        specifier: workspace:^
+        version: link:../server-sdk
       '@proj-airi/stage-renderer-sdk':
         specifier: workspace:^
         version: link:../stage-renderer-sdk
       '@proj-airi/stage-ui':
         specifier: workspace:^
         version: link:../stage-ui
+      '@proj-airi/storage-sdk':
+        specifier: workspace:^
+        version: link:../storage-sdk
+      '@proj-airi/worker-sdk':
+        specifier: workspace:^
+        version: link:../worker-sdk
     devDependencies:
       '@date-fns/utc':
         specifier: ^2.1.1
@@ -2603,6 +2618,9 @@ importers:
       '@proj-airi/multimodal-sdk':
         specifier: workspace:^
         version: link:../multimodal/multimodal-sdk
+      '@proj-airi/platform':
+        specifier: workspace:^
+        version: link:../platform
       '@proj-airi/stage-shared':
         specifier: workspace:^
         version: link:../stage-shared
@@ -3217,9 +3235,6 @@ importers:
         specifier: 'catalog:'
         version: 2.0.9(@nuxt/kit@3.20.2(magicast@0.5.5))(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
     devDependencies:
-      '@proj-airi/inference-sdk':
-        specifier: workspace:^
-        version: link:../inference-sdk
       '@proj-airi/multimodal-sdk':
         specifier: workspace:^
         version: link:../multimodal/multimodal-sdk
@@ -3232,9 +3247,6 @@ importers:
       '@proj-airi/server-sdk':
         specifier: workspace:^
         version: link:../server-sdk
-      '@proj-airi/stage-renderer-sdk':
-        specifier: workspace:^
-        version: link:../stage-renderer-sdk
       '@proj-airi/storage-sdk':
         specifier: workspace:^
         version: link:../storage-sdk
@@ -3580,6 +3592,9 @@ importers:
       '@moeru/std':
         specifier: 'catalog:'
         version: 0.1.0-beta.17
+      '@proj-airi/platform':
+        specifier: workspace:^
+        version: link:../platform
     devDependencies:
       vitest:
         specifier: catalog:vitest

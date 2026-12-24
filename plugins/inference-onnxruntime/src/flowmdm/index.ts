@@ -14,7 +14,7 @@
  * - `worker.ts` runs CLIP, the ONNX session and the DDIM loop off the main
  *   thread, served through `@proj-airi/worker-sdk` against `./contract`.
  * - `client.ts` owns the GPU slot, the typed call and cancellation.
- * - `vrmaExporter.ts` stays on the main thread — pure CPU work over ~63 KB.
+ * - VRMA export is driver-owned (`model-driver-vrm`); this plugin returns motion features only.
  *
  * This barrel is deliberately narrow: only what a main-thread consumer may use.
  * `getClipEmbedding`, `getDenoisingSession` and `runDdimLoop` are worker
@@ -33,4 +33,3 @@ export type {
   FlowMdmResultEvent,
 } from './contract'
 export { flowMdmContract } from './contract'
-export { exportFlowMDMToVRMA } from './vrmaExporter'

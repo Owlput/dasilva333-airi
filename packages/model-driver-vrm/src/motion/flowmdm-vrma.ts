@@ -1,7 +1,7 @@
-import type { Quat, Vec3 } from './math'
+import type { Quat, Vec3 } from './flowmdm-vrma-math'
 
-import { hmlMean, hmlStd, jointToNodeMap, NODE_BONES, refNodes } from './constants'
-import { normalizeVec3, quatInvert, quatMultiply, quatNormalize, shortestArcQuaternion } from './math'
+import { hmlMean, hmlStd, jointToNodeMap, NODE_BONES, refNodes } from './flowmdm-vrma-constants'
+import { normalizeVec3, quatInvert, quatMultiply, quatNormalize, shortestArcQuaternion } from './flowmdm-vrma-math'
 
 export function exportFlowMDMToVRMA(motionDataNormalized: Float32Array, seqLen: number = 60, onLog?: (msg: string) => void): Uint8Array {
   onLog?.('De-normalizing HumanML3D motion features...')

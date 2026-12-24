@@ -1,3 +1,5 @@
+import type { SdkLookup } from '@proj-airi/platform'
+
 /**
  * The per-window adapter: the object each renderer window keeps to carry the host's protocol.
  * It owns no transport (everything crosses through `HostClient`) and composes per-driver storage from this
@@ -59,6 +61,8 @@ export interface ModelDriverAdapterOptions {
   prompts: PromptSink
   /** The specifiers this build can run; required, because that is host policy. */
   loaders: DriverLoaderTable
+  /** Platform-owned SDK lookup handed to a driver through its services. */
+  sdkLookup?: SdkLookup
   windowKind?: HostWindowKind
   logger?: HostLogger
 }
@@ -309,6 +313,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       logger,
       windowKind: options.windowKind ?? HostWindowKind.UNKNOWN,
       pointer: pointer.service,
+      sdkLookup: options.sdkLookup,
     })
     services.set(driverId, created)
     return created

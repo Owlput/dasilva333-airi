@@ -707,9 +707,11 @@ async function createMotion() {
     const services = adapter.servicesFor(VRM_DRIVER_ID)
     if (!services)
       throw new Error('The VRM model driver has no running entry in this window.')
+    if (!services.sdkLookup)
+      throw new Error('This window has no SDK lookup for the VRM model driver.')
 
     const { generateMotion } = await import('@proj-airi/model-driver-vrm/motion')
-    const motion = await generateMotion(prompt, { store: services })
+    const motion = await generateMotion(prompt, { store: services, sdkLookup: services.sdkLookup })
 
     useDownload(new Blob([motion.buffer.buffer as ArrayBuffer], { type: 'model/gltf-binary' }), `${motion.name}_${Date.now()}.vrma`).download()
     toast.success('Motion exported to disk — import it through the driver\'s motion panel to use it.')

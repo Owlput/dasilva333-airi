@@ -36,7 +36,6 @@ export type ProviderPluginService
   = | 'streamInputTranscription'
     | 'configureEmbeddingStatusSink'
     | 'embeddingSearchWorker'
-    | 'exportMotionToVRMA'
 
 /** App state a vendor definition may ask about. Every member is optional. */
 export interface ProviderSessionRuntime {

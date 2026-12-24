@@ -75,6 +75,16 @@ describe('driver window services', () => {
     expect(services.runtime.windowKind).toBe(HostWindowKind.ACTING)
   })
 
+  it('handles the platform SDK lookup through to the driver', () => {
+    const handle = { call: () => 'ready' }
+    const sdkLookup = { lookupSdk: <T>(identity: string): T | undefined => identity === 'inference' ? handle as T : undefined }
+    const { services } = createServices({ sdkLookup })
+
+    expect(services.sdkLookup).toBe(sdkLookup)
+    expect(services.sdkLookup?.lookupSdk<typeof handle>('inference')).toBe(handle)
+    expect(services.sdkLookup?.lookupSdk('missing')).toBeUndefined()
+  })
+
   it('lets a host build the container for a revision it validated a manifest against', () => {
     const { services } = createServices({
       contract: { major: 1, minor: 4, patch: 0 },

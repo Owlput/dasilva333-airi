@@ -336,3 +336,65 @@ describe('platform instance lifecycle', () => {
     expect([...revoked].sort()).toEqual(['a:1', 'a:2', 'b:1'])
   })
 })
+
+describe('platform SDK API lookup', () => {
+  it('returns an active SDK handle opaquely and clears it when the SDK stops', async () => {
+    const firstHandle = { call: () => 'first' }
+    const secondHandle = { call: () => 'second' }
+    let handle = firstHandle
+    const platform = createPlatformInstance({
+      platformId: 'platform-a',
+      instanceId: 'window',
+      sdks: [
+        {
+          identity: 'inference',
+          declaration: { service: 'inference' },
+          start: () => ({ api: handle }),
+        },
+        {
+          identity: 'no-api',
+          declaration: {},
+          start: () => ({}),
+        },
+      ],
+    })
+
+    expect(platform.lookupSdk('inference')).toBeUndefined()
+    await platform.start()
+    expect(platform.lookupSdk<typeof firstHandle>('inference')).toBe(firstHandle)
+    expect(platform.lookupSdk('no-api')).toBeUndefined()
+    expect(platform.lookupSdk('missing')).toBeUndefined()
+
+    await platform.stopSdk('inference')
+    expect(platform.lookupSdk('inference')).toBeUndefined()
+
+    handle = secondHandle
+    await platform.restartSdk('inference')
+    expect(platform.lookupSdk<typeof secondHandle>('inference')).toBe(secondHandle)
+    await platform.stop()
+    expect(platform.lookupSdk('inference')).toBeUndefined()
+  })
+
+  it('does not expose a handle from an SDK that failed to start', async () => {
+    const platform = createPlatformInstance({
+      platformId: 'platform-a',
+      instanceId: 'window',
+      sdks: [
+        {
+          identity: 'failed',
+          declaration: {},
+          start: () => {
+            throw new Error('unavailable')
+          },
+        },
+      ],
+    })
+
+    await platform.start()
+    expect(platform.sdks).toEqual([
+      { identity: 'failed', state: 'Stopped', outcome: 'failed' },
+    ])
+    expect(platform.lookupSdk('failed')).toBeUndefined()
+    await platform.stop()
+  })
+})

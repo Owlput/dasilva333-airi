@@ -2,6 +2,8 @@
  * Services the host injects into a model driver at activation; the driver MUST NOT reach around them.
  * The container is pull-shaped, except `prompt`, the one member the host hands a resolution back through.
  */
+import type { SdkLookup } from '@proj-airi/platform'
+
 import type { CueChannel } from './cues'
 import type { ModelId, ModelProfileId } from './model'
 import type {
@@ -12,6 +14,8 @@ import type {
   RendererMountPoint,
   Unsubscribe,
 } from './shared'
+
+export type { SdkLookup }
 
 /** Driver-scoped logging, tagged with a caller-supplied scope. */
 export interface HostLogger {
@@ -236,6 +240,8 @@ export interface HostServices {
   sharedValue: HostSharedValueInterface
   /** The prompt channel for the model and profile this driver serves. */
   prompt: HostPromptService
+  /** Platform-owned lookup for opaque SDK API handles. */
+  sdkLookup?: SdkLookup
   /** Cue bus shared by the host, all windows, and this renderer. */
   cues: CueChannel
   /** Pointer input, delivered per mount; a second conversion creates a second coordinate space. */

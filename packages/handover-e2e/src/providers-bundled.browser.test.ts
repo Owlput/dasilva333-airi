@@ -157,13 +157,12 @@ describe('the production bundled table on the real platform', () => {
     for (const id of ['groq', 'ollama', 'lm-studio'])
       expect(ids).toContain(id)
 
-    // The engines record installs no definitions and four named capabilities (§6.3).
+    // The engines record installs no definitions and three named capabilities (§6.3).
     expect(registry.ownerOf('groq')).toBe(ONLINE_ADDRESS)
     const engineServices = [
       'streamInputTranscription',
       'configureEmbeddingStatusSink',
       'embeddingSearchWorker',
-      'exportMotionToVRMA',
     ] as const
     for (const service of engineServices)
       expect(getProviderPluginService(service), service).toBeDefined()
@@ -357,7 +356,7 @@ describe('the production bundled table on the real platform', () => {
     // The motion exporter is pure math over the ONNX feature contract [263, seqLen]:
     // run it with synthetic frames and read the bytes back. VRMA is a GLB — the magic
     // is the proof the whole encode path (de-normalize, decode, retarget, write) executed.
-    const exportMotion = getProviderPluginService('exportMotionToVRMA') as (motion: Float32Array, seqLen?: number, onLog?: (msg: string) => void) => Uint8Array
+    const { exportFlowMDMToVRMA: exportMotion } = await import('@proj-airi/model-driver-vrm/motion')
     expect(typeof exportMotion).toBe('function')
     const seqLen = 20
     const motion = new Float32Array(263 * seqLen)

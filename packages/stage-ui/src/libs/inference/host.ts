@@ -99,12 +99,6 @@ export interface InferenceHostCapabilities {
   /** The embedding worker instance the memory index runs through. */
   embeddingSearchWorker?: EmbeddingSearchWorker
 
-  /** `${features}, ${seqLen}, ${onLog}` → a `.vrma` clip the avatar driver can play. */
-  exportMotionToVRMA?: (
-    motionDataNormalized: Float32Array,
-    sequenceLength?: number,
-    onLog?: (message: string) => void,
-  ) => Uint8Array
 }
 
 /**
@@ -118,8 +112,6 @@ export function configureInferenceHost(next: InferenceHostCapabilities): void {
     setProviderPluginService('configureEmbeddingStatusSink', next.configureEmbeddingStatusSink)
   if (next.embeddingSearchWorker)
     setProviderPluginService('embeddingSearchWorker', next.embeddingSearchWorker)
-  if (next.exportMotionToVRMA)
-    setProviderPluginService('exportMotionToVRMA', next.exportMotionToVRMA)
 }
 
 /** What the plugins have installed so far. Empty before configuration. */
@@ -128,7 +120,6 @@ export function getInferenceHostCapabilities(): Readonly<InferenceHostCapabiliti
     streamInputTranscription: getProviderPluginService<InferenceHostCapabilities['streamInputTranscription']>('streamInputTranscription'),
     configureEmbeddingStatusSink: getProviderPluginService<InferenceHostCapabilities['configureEmbeddingStatusSink']>('configureEmbeddingStatusSink'),
     embeddingSearchWorker: getProviderPluginService<InferenceHostCapabilities['embeddingSearchWorker']>('embeddingSearchWorker'),
-    exportMotionToVRMA: getProviderPluginService<InferenceHostCapabilities['exportMotionToVRMA']>('exportMotionToVRMA'),
   }
 }
 

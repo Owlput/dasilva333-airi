@@ -22,6 +22,7 @@ import { createModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
 import { createHostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 import { storage } from '@proj-airi/stage-ui/database/storage'
 
+import { startRendererPlatformHost } from '../platform-host'
 import { createEventaHostClient } from './eventa-client'
 import { driverLoaders } from './loaders'
 import { createRendererHostStorage } from './storage'
@@ -56,11 +57,13 @@ export function bootstrapModelDriverAdapter(options?: { windowKind?: HostWindowK
     // The one place the app's database is wired in: the adapter takes the window's primitives and composes the
     // driver namespaces itself, so it can run against a map in a test and against IndexedDB here (§4.6).
     const hostStorage = createRendererHostStorage(storage)
+    const platform = await startRendererPlatformHost().catch(() => null)
 
     adapter = await createModelDriverAdapter({
       client: createEventaHostClient(context),
       storage: hostStorage.port,
       prompts: hostStorage.prompts,
+      sdkLookup: platform ? { lookupSdk: platform.lookupSdk } : undefined,
       // What this build can run, which is app policy rather than contract policy: the stub exists in a
       // development build only (§4.8).
       loaders: driverLoaders,

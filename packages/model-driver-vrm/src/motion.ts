@@ -1,14 +1,13 @@
 /**
- * Motion generation door (plan: the driver owns the VRMA domain).
+ * Motion generation door (the driver owns the VRMA domain).
  *
  * `@proj-airi/model-driver-vrm/motion` generates motion for VRM-specific
- * callers — procedural (engine-written VRMA spec) and FlowMDM (diffusion
- * features) — speaking only `@proj-airi/inference-sdk` contracts.
- * Providers are whatever the host registered in the SDK registry; this door
- * resolves ids and never learns how they got there. Host callers invoke the
- * provider-generic FlowMDM helper through `@proj-airi/inference-sdk/flowmdm-motion`.
+ * callers: procedural (LLM-written VRMA spec) and FlowMDM (diffusion features).
+ * Callers supply the host's InferenceApi in the options; providers are queried
+ * by capability, then filtered by name. The pure VRMA exporter is owned here.
  */
 export {
+  exportFlowMDMToVRMA,
   FLOWMDM_PROVIDER_ID,
   generateFlowmdmMotion,
   generateMotion,

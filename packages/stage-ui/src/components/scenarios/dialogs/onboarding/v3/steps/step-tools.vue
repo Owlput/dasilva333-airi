@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { DisplayModelFormat, useDisplayModelsStore } from '../../../../../../stores/display-models'
@@ -35,11 +35,6 @@ const isVrmModel = computed(() => {
   return false
 })
 
-const isPrewarming = ref(false)
-const prewarmDone = ref(false)
-// Provider-reported prewarm progress: FlowMDM reports its own download/denoise events.
-const motionDownloadProgress = ref({ percentage: 0, status: '' })
-
 onMounted(async () => {
   if (displayModelsStore.displayModels.length === 0) {
     await displayModelsStore.loadDisplayModelsFromIndexedDB?.(true)
@@ -61,36 +56,6 @@ function handleToggleFilesystem() {
 function handleToggleMotionGenerator() {
   const nextState = !draftStore.state.toolMotionGeneratorEnabled
   draftStore.setTools({ toolMotionGeneratorEnabled: nextState })
-  if (nextState && !prewarmDone.value && !isPrewarming.value) {
-    void triggerPrewarmMotion()
-  }
-}
-
-async function triggerPrewarmMotion() {
-  if (isPrewarming.value)
-    return
-
-  isPrewarming.value = true
-  motionDownloadProgress.value = { percentage: 0, status: '' }
-  try {
-    const { generateFlowmdmMotion } = await import('@proj-airi/inference-sdk/flowmdm-motion')
-    await generateFlowmdmMotion('wave hello', {
-      onProgress: (progress) => {
-        motionDownloadProgress.value = {
-          percentage: Math.max(0, progress.percent),
-          status: progress.message ?? '',
-        }
-      },
-    })
-    prewarmDone.value = true
-  }
-  catch (err) {
-    console.warn('[StepTools] Motion prewarm fallback:', err)
-    prewarmDone.value = true
-  }
-  finally {
-    isPrewarming.value = false
-  }
 }
 
 const activeToolCount = computed(() => {
@@ -289,75 +254,6 @@ const activeToolCount = computed(() => {
             >
             <div :class="['w-11 h-6 bg-neutral-200 dark:bg-neutral-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-empty after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-rose-600']" />
           </label>
-        </div>
-
-        <!-- Expanded Pre-warm & Download Panel when Enabled -->
-        <div
-          v-if="draftStore.state.toolMotionGeneratorEnabled"
-          :class="['flex flex-col gap-2.5 pt-2 border-t border-rose-500/20']"
-        >
-          <div :class="['flex items-center justify-between gap-3 flex-wrap']">
-            <div :class="['flex items-center gap-2 text-xs font-semibold text-rose-900 dark:text-rose-200']">
-              <div :class="['i-solar:cpu-bolt-bold text-rose-500']" />
-              <span>Engine Status: {{ prewarmDone ? 'Primed & Ready' : isPrewarming ? 'Pre-warming Shards...' : 'Enabled' }}</span>
-            </div>
-
-            <button
-              type="button"
-              :disabled="isPrewarming"
-              :class="[
-                'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-all cursor-pointer shadow-sm',
-                isPrewarming
-                  ? 'bg-rose-500/20 border-rose-500/40 text-rose-600 dark:text-rose-300 animate-pulse'
-                  : prewarmDone
-                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                    : 'bg-rose-600 hover:bg-rose-500 text-white border-transparent shadow-rose-600/25',
-              ]"
-              @click="triggerPrewarmMotion"
-            >
-              <div v-if="isPrewarming" :class="['i-solar:restart-bold w-3.5 h-3.5 animate-spin text-rose-500']" />
-              <div v-else-if="prewarmDone" :class="['i-solar:check-circle-bold w-3.5 h-3.5 text-emerald-500']" />
-              <div v-else :class="['i-solar:download-minimalistic-bold w-3.5 h-3.5']" />
-
-              <span>
-                {{
-                  isPrewarming
-                    ? `Downloading Shards (${motionDownloadProgress.percentage || 15}%)...`
-                    : prewarmDone
-                      ? 'Pre-warmed & Cached'
-                      : 'Pre-warm & Download Engine'
-                }}
-              </span>
-            </button>
-          </div>
-
-          <!-- Progress Bar when Downloading / Pre-warming -->
-          <div
-            v-if="isPrewarming"
-            :class="['rounded-xl bg-rose-500/10 border border-rose-500/20 p-2.5 flex flex-col gap-1.5']"
-          >
-            <div :class="['flex items-center justify-between text-[11px] font-mono text-rose-700 dark:text-rose-300']">
-              <span>{{ motionDownloadProgress.status || 'Loading CLIP Encoder & ONNX Denoiser...' }}</span>
-              <span>{{ motionDownloadProgress.percentage || 15 }}%</span>
-            </div>
-            <div :class="['w-full h-1.5 bg-rose-500/20 rounded-full overflow-hidden']">
-              <div
-                :class="['h-full bg-rose-500 rounded-full transition-all duration-300']"
-                :style="{ width: `${motionDownloadProgress.percentage || 15}%` }"
-              />
-            </div>
-          </div>
-
-          <div
-            v-else
-            :class="['rounded-xl bg-rose-500/10 border border-rose-500/20 p-2.5 text-[11px] text-rose-800 dark:text-rose-200 flex items-start gap-2']"
-          >
-            <div :class="['i-solar:info-circle-bold text-rose-500 text-sm shrink-0 mt-0.5']" />
-            <div :class="['leading-relaxed']">
-              Output motions compile directly to VRMA binary tracks and play live on Stage.
-              <span v-if="!isVrmModel" class="text-amber-600 font-semibold dark:text-amber-300"> Note: Your selected vessel (Live2D/Spine) uses 2D animation channels. Switch to a VRM vessel in Step 5 for full 3D motion playback.</span>
-            </div>
-          </div>
         </div>
       </div>
     </div>

@@ -38,17 +38,17 @@ import { RouterLink } from 'vue-router'
       <div class="flex items-center justify-between gap-4">
         <div>
           <h4 class="text-sm text-neutral-800 font-bold dark:text-neutral-100">
-            FlowMDM Provider Playground
+            FlowMDM Playground
           </h4>
           <p class="mt-0.5 text-xs text-neutral-400 dark:text-neutral-500">
-            Test custom text prompts, preview motion tensor outputs, and download the generated .vrma animation.
+            Generate test VRMAs from the VRM driver's Motion panel, then download them and import them for playback.
           </p>
         </div>
         <RouterLink
-          to="/settings/providers/motion/flowmdm"
+          to="/settings/models"
           class="flex items-center gap-2 rounded-xl bg-neutral-100 px-4 py-2 text-xs text-neutral-700 font-medium transition-colors dark:bg-neutral-800 hover:bg-neutral-200 dark:text-neutral-200 dark:hover:bg-neutral-700"
         >
-          <span>Open Playground</span>
+          <span>Open Model settings</span>
           <div class="i-solar:alt-arrow-right-bold" />
         </RouterLink>
       </div>

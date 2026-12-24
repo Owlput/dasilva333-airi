@@ -202,7 +202,7 @@ describe('provider plugin services', () => {
   it('answers undefined for a service no plugin offers', () => {
     resetProviderPluginServices()
 
-    expect(getProviderPluginService('exportMotionToVRMA')).toBeUndefined()
+    expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
   })
 
   it('throws when a required service has no implementation', () => {
@@ -267,7 +267,7 @@ describe('provider plugin registry', () => {
   it('removeByOwner withdraws exactly that contribution and bumps once', () => {
     const { registry, bumps } = createRegistry()
     setProviderPluginService('embeddingSearchWorker', { worker: 'x' }, 'owner-one')
-    setProviderPluginService('exportMotionToVRMA', () => new Uint8Array(), 'owner-two')
+    setProviderPluginService('configureEmbeddingStatusSink', () => {}, 'owner-two')
     registry.host.addProviders([
       { id: 'a' },
       { id: 'b' },
@@ -283,7 +283,7 @@ describe('provider plugin registry', () => {
     expect(registry.providers().map(p => p.id)).toEqual(['c'])
     expect(registry.ownerOf('a')).toBeUndefined()
     expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
-    expect(getProviderPluginService('exportMotionToVRMA')).toBeDefined()
+    expect(getProviderPluginService('configureEmbeddingStatusSink')).toBeDefined()
     // The removal is a catalogue change; the install already bumped once each.
     expect(bumps()).toBe(bumpsAfterInstall + 1)
   })
@@ -383,14 +383,14 @@ describe('per-record service ownership', () => {
     const plugin = defineProviderPlugin({
       id: 'provider-owned',
       providers: [],
-      install: scoped => scoped.addService('exportMotionToVRMA', () => new Uint8Array(), 'addr:override'),
+      install: scoped => scoped.addService('embeddingSearchWorker', () => new Uint8Array(), 'addr:override'),
     })
 
     installProviderPlugins({
       './plugin.ts': { default: plugin },
     }, host)
 
-    expect(getProviderPluginServiceOwner('exportMotionToVRMA')).toBe('addr:override')
+    expect(getProviderPluginServiceOwner('embeddingSearchWorker')).toBe('addr:override')
   })
 
   it('keeps the session getter live through the scoped host', () => {
@@ -426,15 +426,13 @@ describe('per-record service ownership', () => {
   it('withdraw removes only that owner services', () => {
     resetProviderPluginServices()
     setProviderPluginService('embeddingSearchWorker', { worker: 'a' }, 'owner-a')
-    setProviderPluginService('exportMotionToVRMA', () => new Uint8Array(), 'owner-b')
-    setProviderPluginService('configureEmbeddingStatusSink', () => {}, 'owner-a')
+    setProviderPluginService('configureEmbeddingStatusSink', () => {}, 'owner-b')
 
     withdrawProviderPluginServices('owner-a')
 
     expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
-    expect(getProviderPluginService('configureEmbeddingStatusSink')).toBeUndefined()
-    expect(getProviderPluginService('exportMotionToVRMA')).toBeDefined()
-    expect(getProviderPluginServiceOwner('exportMotionToVRMA')).toBe('owner-b')
+    expect(getProviderPluginService('configureEmbeddingStatusSink')).toBeDefined()
+    expect(getProviderPluginServiceOwner('configureEmbeddingStatusSink')).toBe('owner-b')
   })
 
   it('does not withdraw a slot a later owner took over', () => {

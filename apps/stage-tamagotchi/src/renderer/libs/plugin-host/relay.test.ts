@@ -72,7 +72,7 @@ async function writeEchoPlugin(manifest: Record<string, unknown> = echoManifest(
   // imports a sibling chunk by RELATIVE specifier — only real module loading proves
   // that resolves.
   await writeFile(join(dir, 'chunk.mjs'), `export const chunkNote = 'chunk-loaded'\nexport async function echoComplete(text) {\n  const res = await fetch('http://echo.local/complete', { method: 'POST', body: text })\n  const reader = res.body.getReader()\n  const dec = new TextDecoder()\n  let out = ''\n  while (true) {\n    const { done, value } = await reader.read()\n    if (done)\n      break\n    out += dec.decode(value, { stream: true })\n  }\n  return out + '@' + chunkNote\n}\n`)
-  await writeFile(join(dir, 'entry.mjs'), `const { echoComplete, chunkNote } = await import('./chunk.mjs')\nexport default {\n  apiVersion: 1,\n  id: 'com.example.echo',\n  providers: [{\n    id: 'echo-chat',\n    name: 'Echo',\n    fields: [{ key: 'apiKey', type: 'credential', label: 'API key' }],\n    createProvider: () => ({ complete: echoComplete }),\n  }],\n  install: (host) => { host.addService('exportMotionToVRMA', () => new TextEncoder().encode(chunkNote)) },\n}\n`)
+  await writeFile(join(dir, 'entry.mjs'), `const { echoComplete, chunkNote } = await import('./chunk.mjs')\nexport default {\n  apiVersion: 1,\n  id: 'com.example.echo',\n  providers: [{\n    id: 'echo-chat',\n    name: 'Echo',\n    fields: [{ key: 'apiKey', type: 'credential', label: 'API key' }],\n    createProvider: () => ({ complete: echoComplete }),\n  }],\n  install: (host) => { host.addService('embeddingSearchWorker', () => new TextEncoder().encode(chunkNote)) },\n}\n`)
   return dir
 }
 

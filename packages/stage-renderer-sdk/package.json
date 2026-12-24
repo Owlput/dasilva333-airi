@@ -28,7 +28,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@moeru/std": "catalog:"
+    "@moeru/std": "catalog:",
+    "@proj-airi/platform": "workspace:^"
   },
   "devDependencies": {
     "vitest": "catalog:vitest",

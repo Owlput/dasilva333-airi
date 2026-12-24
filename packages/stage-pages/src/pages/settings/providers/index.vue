@@ -132,7 +132,7 @@ const allMotionProvidersMetadata = computed(() => {
       description: 'On-device 3D motion diffusion using CLIP text encoding + ONNX WebGPU.',
       localizedDescription: 'On-device 3D motion diffusion using CLIP text encoding + ONNX WebGPU.',
       configured: true,
-      to: '/settings/providers/motion/flowmdm',
+      to: '/settings/models',
       pricing: 'free',
       deployment: 'local',
       beginnerRecommended: true,

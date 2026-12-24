@@ -130,7 +130,6 @@ export function registerLocalEngines(): void {
 export { streamWebSpeechAPITranscription } from './providers/browser-web-speech-api'
 
 /** FlowMDM motion features → a `.vrma` clip. `(features, seqLen?, onLog?) => Uint8Array`. */
-export { exportFlowMDMToVRMA } from '@proj-airi/inference-onnxruntime/flowmdm'
 
 /** The embedding worker the app's memory index runs through, and its status sink. */
 export { configureEmbeddingStatusSink, searchWorker } from '@proj-airi/inference-transformers/embeddings'

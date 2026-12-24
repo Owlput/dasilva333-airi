@@ -58,7 +58,7 @@ function createTestDestination() {
 function pluginNamespace(
   id: string,
   providerIds: string[],
-  service?: [name: 'embeddingSearchWorker' | 'exportMotionToVRMA', impl: unknown],
+  service?: [name: 'embeddingSearchWorker' | 'embeddingSearchWorker', impl: unknown],
 ) {
   const plugin = defineProviderPlugin<{ id: string }>({
     id,
@@ -146,7 +146,7 @@ describe('bundled provider chain end to end (plan E2E-1, §6.2)', () => {
       bundledEntry('alpha', async () => {
         loads++
         return pluginNamespace('provider-alpha', ['alpha-chat'], [
-          'exportMotionToVRMA',
+          'embeddingSearchWorker',
           () => new Uint8Array(1),
         ])
       }),
@@ -159,7 +159,7 @@ describe('bundled provider chain end to end (plan E2E-1, §6.2)', () => {
     await platform.disable('ai.moeru.alpha')
 
     expect(registry.providers().map(p => p.id)).toEqual(['beta-chat'])
-    expect(getProviderPluginService('exportMotionToVRMA')).toBeUndefined()
+    expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
     expect(registry.ownerOf('alpha-chat')).toBeUndefined()
     expect(loads).toBe(1)
 
@@ -168,7 +168,7 @@ describe('bundled provider chain end to end (plan E2E-1, §6.2)', () => {
     // Re-enable re-hands the CACHED namespace: no new byte acquisition (§7.2).
     expect(loads).toBe(1)
     expect(registry.ownerOf('alpha-chat')).toBe('ai.moeru.alpha')
-    expect(getProviderPluginService('exportMotionToVRMA')).toBeDefined()
+    expect(getProviderPluginService('embeddingSearchWorker')).toBeDefined()
   })
 
   it('a namespace with no ProviderPlugin fails the SDK status, not the record (§5.2, §7.5)', async () => {

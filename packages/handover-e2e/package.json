@@ -18,17 +18,23 @@
   "scripts": {
     "assets": "tsx scripts/prepare-assets.ts",
     "test": "vitest run",
+    "test:platform": "vitest run --config vitest.platform.config.ts",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/model-driver-live2d": "workspace:^",
     "@proj-airi/model-driver-vrm": "workspace:^",
+    "@proj-airi/multimodal-sdk": "workspace:^",
     "@proj-airi/platform": "workspace:^",
     "@proj-airi/plugin-protocol": "workspace:^",
     "@proj-airi/plugin-sdk": "workspace:^",
+    "@proj-airi/server-runtime": "workspace:^",
+    "@proj-airi/server-sdk": "workspace:^",
     "@proj-airi/stage-renderer-sdk": "workspace:^",
-    "@proj-airi/stage-ui": "workspace:^"
+    "@proj-airi/stage-ui": "workspace:^",
+    "@proj-airi/storage-sdk": "workspace:^",
+    "@proj-airi/worker-sdk": "workspace:^"
   },
   "devDependencies": {
     "@date-fns/utc": "^2.1.1",

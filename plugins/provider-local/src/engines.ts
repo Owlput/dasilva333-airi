@@ -14,7 +14,6 @@ import { defineProviderPlugin } from '@proj-airi/inference-sdk/provider-plugin'
 
 import {
   configureEmbeddingStatusSink,
-  exportFlowMDMToVRMA,
   registerLocalEngines,
   searchWorker,
   streamWebSpeechAPITranscription,
@@ -30,6 +29,5 @@ export default defineProviderPlugin({
     host.addService('streamInputTranscription', streamWebSpeechAPITranscription)
     host.addService('configureEmbeddingStatusSink', configureEmbeddingStatusSink)
     host.addService('embeddingSearchWorker', searchWorker)
-    host.addService('exportMotionToVRMA', exportFlowMDMToVRMA)
   },
 })

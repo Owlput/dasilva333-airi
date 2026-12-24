@@ -8,6 +8,7 @@ import type {
 import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
 import { errorMessageFrom } from '@moeru/std'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
+import { createInferenceSdkDefinition } from '@proj-airi/inference-sdk/inference-api'
 import { createPlatformInstance } from '@proj-airi/platform'
 
 import {
@@ -30,7 +31,13 @@ function wireFailure(error: unknown): PlatformWireReply {
  * main's master id from that boundary, and joins the one explicit master through Eventa.
  * The local instance has no SDK definitions yet; the platform layer itself is now live.
  */
-export async function startRendererPlatformHost(): Promise<PlatformInstance | null> {
+let starting: Promise<PlatformInstance | null> | undefined
+
+export function startRendererPlatformHost(): Promise<PlatformInstance | null> {
+  return starting ??= startRendererPlatformHostOnce()
+}
+
+async function startRendererPlatformHostOnce(): Promise<PlatformInstance | null> {
   const context = getElectronEventaContext()
   if (!context)
     return null
@@ -57,6 +64,7 @@ export async function startRendererPlatformHost(): Promise<PlatformInstance | nu
     instanceId: registration.instanceId,
     role: 'slave',
     masterInstanceId: registration.masterInstanceId,
+    sdks: [createInferenceSdkDefinition()],
     transport: {
       async listen(handler) {
         incomingHandler = handler
