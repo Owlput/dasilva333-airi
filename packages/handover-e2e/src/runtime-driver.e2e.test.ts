@@ -13,9 +13,13 @@ function moduleUrl(source: string): string {
   return `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}`
 }
 
-const globalProbe = globalThis as typeof globalThis & { __runtimeDriverProviderStarts?: number }
+const globalProbe = globalThis as typeof globalThis & {
+  __runtimeDriverDependency?: unknown
+  __runtimeDriverProviderStarts?: number
+}
 
 afterEach(() => {
+  delete globalProbe.__runtimeDriverDependency
   delete globalProbe.__runtimeDriverProviderStarts
 })
 
@@ -28,20 +32,25 @@ describe('runtime model-driver plugin loading', () => {
       '}',
     ].join('\n'))
     const driverManifest = driverKitManifest({ id: DRIVER_ID })
+    const inferenceProxy = { invoke: async () => 'proxied answer' }
     const driverEntry = [
       `const manifest = ${JSON.stringify(driverManifest)}`,
       'export { manifest }',
-      'export const createManager = async () => ({',
+      'export const createManager = async (_handle, dependencies) => {',
+      '  globalThis.__runtimeDriverDependency = dependencies?.get("inference-proxy")',
+      '  return {',
       '  deliver: async () => ({ ok: false, error: { code: "internal", message: "fixture does not deliver" } }),',
       '  listModels: async () => ({ ok: true, value: [] }),',
       '  resolveEntrypoint: async request => request.kind === "provider" ? { ok: true, value: { specifier: "./provider.mjs" } } : { ok: true, value: null },',
       '  onModelsChanged: () => () => {},',
-      '})',
+      '  }',
+      '}',
     ].join('\n')
     const pluginManifest = bundledManifest({
       id: DRIVER_ID,
       name: 'runtime-driver-fixture',
       sdkKeys: ['model-drivers'],
+      dependencies: ['inference-proxy'],
       entrypoints: { node: 'entry.mjs', web: 'entry.mjs' },
     })
     const source: PluginSource = {
@@ -55,7 +64,10 @@ describe('runtime model-driver plugin loading', () => {
         }]
       },
     }
-    const platform = createPlatform({ store: null })
+    const platform = createPlatform({
+      store: null,
+      dependencies: { 'inference-proxy': inferenceProxy },
+    })
     const drivers = createDriversSdkHook({
       info: () => {},
       warn: () => {},
@@ -79,6 +91,7 @@ describe('runtime model-driver plugin loading', () => {
       expect(host.service.registry.isKnown(DRIVER_ID)).toBe(true)
       expect(host.service.registry.isEnabled(DRIVER_ID)).toBe(true)
       expect(host.service.registry.get(DRIVER_ID)).toBeDefined()
+      expect(globalProbe.__runtimeDriverDependency).toBe(inferenceProxy)
 
       await host.openWindow('runtime-window')
       const opened = await host.service.registry.requestRenderer({ driverId: DRIVER_ID })

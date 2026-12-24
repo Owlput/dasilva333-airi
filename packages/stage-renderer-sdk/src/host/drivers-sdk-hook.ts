@@ -18,7 +18,7 @@
  * authoritative for plugin-sourced drivers; the registry flags are derived cache).
  */
 
-import type { ModelDriverManagerFactory, ModelDriverManifest } from '../contract'
+import type { ModelDriverDependencies, ModelDriverManagerFactory, ModelDriverManifest } from '../contract'
 import type { DriverRegistry, DriverTableEntry } from './core/registry'
 
 /** What the entry module hands over (§7.1): the declaration half, never an instance. */
@@ -33,10 +33,14 @@ export interface DriversHookRecord {
   id: string | null
 }
 
+export interface DriversHookContext {
+  dependencies: ModelDriverDependencies
+}
+
 export interface DriversSdkHook {
   handoffTimeoutMs: number
   disableTimeoutMs: number
-  onHandoffInProcess: (namespace: unknown, info: DriversHookRecord) => Promise<void> | void
+  onHandoffInProcess: (namespace: unknown, info: DriversHookRecord, context?: DriversHookContext) => Promise<void> | void
   onDisable: (info: DriversHookRecord) => Promise<void> | void
 }
 
@@ -66,6 +70,7 @@ interface ContributionCell {
   pluginId: string
   manifest: ModelDriverManifest
   createManager: ModelDriverManagerFactory
+  dependencies?: ModelDriverDependencies
 }
 
 export interface DriversSdkHookHandle {
@@ -132,11 +137,11 @@ export function createDriversSdkHook(log: DriversSdkHookLog, options: DriversSdk
 
   const wrapManagerFactory = (factory: ModelDriverManagerFactory, address: string, driverId: string): ModelDriverManagerFactory => {
     const resolve = options.resolveEntrypointSpecifier
-    if (!resolve)
-      return factory
 
     return async (handle) => {
-      const manager = await factory(handle)
+      const manager = await factory(handle, contributions.get(address)?.dependencies)
+      if (!resolve)
+        return manager
       return {
         ...manager,
         async resolveEntrypoint(request) {
@@ -185,7 +190,7 @@ export function createDriversSdkHook(log: DriversSdkHookLog, options: DriversSdk
     handoffTimeoutMs: 15_000,
     disableTimeoutMs: 5_000,
 
-    onHandoffInProcess: async (namespace, info) => {
+    onHandoffInProcess: async (namespace, info, context) => {
       const contribution = driverContributionOf(namespace)
       if (!contribution) {
         throw new TypeError(`"${info.address}" declares the model-drivers SDK but hands off no { manifest, createManager } pair (§7.1)`)
@@ -211,6 +216,7 @@ export function createDriversSdkHook(log: DriversSdkHookLog, options: DriversSdk
         // The declaration pair is replaced first: the table entry's loaders read live values.
         existing.manifest = manifest
         existing.createManager = createManager
+        existing.dependencies = context?.dependencies
         if (registry) {
           // §7.4: a platform re-enable restores the derived flag (and creates the
           // manager); a hand-off over an already-running driver is §10.6's driver
@@ -228,6 +234,7 @@ export function createDriversSdkHook(log: DriversSdkHookLog, options: DriversSdk
         pluginId: info.id ?? manifest.id,
         manifest,
         createManager,
+        dependencies: context?.dependencies,
       })
       log.info('model driver contributed', { address: info.address, driverId: manifest.id })
 

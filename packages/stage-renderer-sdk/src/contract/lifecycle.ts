@@ -209,5 +209,19 @@ export interface ModelDriverRegistration {
   info: DriverInfo
 }
 
+/**
+ * Read-only host values exposed to a driver plugin under the names its plugin manifest
+ * declares. The plugin platform owns the values and the declaration check; the driver
+ * SDK only forwards this record-scoped container during manager creation.
+ */
+export interface ModelDriverDependencies {
+  get: <T = unknown>(name: string) => T | undefined
+  require: <T = unknown>(name: string) => T
+  has: (name: string) => boolean
+}
+
 /** The shape a driver's `entry.manager` module exports; `createManager` runs once per driver. */
-export type ModelDriverManagerFactory = (handle: RegistryHandle) => MaybePromise<ModelDriverManager>
+export type ModelDriverManagerFactory = (
+  handle: RegistryHandle,
+  dependencies?: ModelDriverDependencies,
+) => MaybePromise<ModelDriverManager>

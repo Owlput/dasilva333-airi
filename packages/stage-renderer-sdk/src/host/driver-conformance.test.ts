@@ -5,7 +5,7 @@
  * two sabotaged destinations that must FAIL the kit, proving it is not vacuous.
  */
 
-import type { HostLogger } from '../contract'
+import type { HostLogger, ModelDriverDependencies } from '../contract'
 import type { RendererHostPort } from './core/registry'
 import type { DriverContributionHarness } from './driver-conformance'
 import type { DriversSdkHookOptions } from './drivers-sdk-hook'
@@ -214,6 +214,36 @@ describe('assertDriverContribution (§10.1)', () => {
     expect(registry.isEnabled(driverId)).toBe(true)
     expect(registry.get(driverId)).toBeDefined()
     expect(created).toEqual([1, 2])
+  })
+
+  it('forwards the plugin platform dependency context into createManager', async () => {
+    const { handle, registry } = realLane()
+    const driverId = kitDriverId('dependencies')
+    const manifest = driverKitManifest({ id: driverId })
+    const inferenceProxy = { invoke: async () => 'proxied' }
+    const dependencies = {
+      get: <T>(name: string) => (name === 'inference-proxy' ? inferenceProxy : undefined) as T | undefined,
+      require: <T>(name: string) => {
+        if (name !== 'inference-proxy')
+          throw new Error(`Plugin dependency "${name}" was not provided`)
+        return inferenceProxy as T
+      },
+      has: (name: string) => name === 'inference-proxy',
+    } satisfies ModelDriverDependencies
+    const received: Array<ModelDriverDependencies | undefined> = []
+    const base = driverKitNamespace(manifest)
+    const createManager = base.createManager as (handle: unknown, dependencies?: ModelDriverDependencies) => Promise<unknown>
+    await handle.hook.onHandoffInProcess({
+      ...base,
+      createManager: async (factoryHandle: unknown, injected?: ModelDriverDependencies) => {
+        received.push(injected)
+        return await createManager(factoryHandle, injected)
+      },
+    }, { address: `kit:${driverId}`, id: driverId }, { dependencies })
+
+    await registry.load(handle.tableEntries())
+
+    expect(received).toEqual([dependencies])
   })
 })
 

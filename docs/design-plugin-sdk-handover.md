@@ -21,7 +21,10 @@
 > The driver manager returns renderer entries as `./`/`../` plugin-relative paths (resolved by
 > the host against the plugin's served entry URL) or as absolute allowed module URLs
 > (`http(s):`, `airi-plugin:`, `blob:`, `data:`). `pnpm -F @proj-airi/handover-e2e test:platform`
-> proves discovery, late registration and provider launch through the real adapter. Sections
+> proves discovery, late registration and provider launch through the real adapter. Declared
+> plugin `dependencies` reach `createManager(handle, dependencies)` through the existing
+> plugin-SDK hook context, so a runtime driver can receive host-owned interfaces without
+> adding another SDK lookup. Sections
 > below that describe runtime drivers as out of scope remain the historical bundled-driver plan.
 
 ---
