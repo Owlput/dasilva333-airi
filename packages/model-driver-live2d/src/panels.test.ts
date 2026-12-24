@@ -4,7 +4,7 @@
  * Only the declarations are asserted: resolving a component means importing a `.vue` file, which is the host's job
  * (`DriverPanelHost`) and needs an SFC build this Node suite does not have. What can be checked here is the part the
  * adapter validates — unique ids, labels an i18n lookup can try, a lazy factory per panel — plus the fact that the
- * driver declares the eight panels it advertises through `capabilities.panels`.
+ * driver declares the ten panels it advertises through `capabilities.panels`.
  *
  * The label check is the one that has teeth: a declaration is built outside any component instance, so its label
  * cannot be a `useI18n()` result. A key that is not under the driver's own namespace would render as itself in every
@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { declarations } from './panels'
 
 describe('live2d panels', () => {
-  it('declares appearance, parameters, motion, render, prompt, capabilities, studio and the inspector, in that order', () => {
+  it('declares the settings panels and devtools in order', () => {
     expect(declarations().map(panel => panel.id)).toEqual([
       'live2d-appearance',
       'live2d-parameters',
@@ -25,6 +25,8 @@ describe('live2d panels', () => {
       'live2d-capabilities',
       'live2d-studio',
       'live2d-lhack',
+      'live2d-devtools',
+      'live2d-polaroid',
     ])
   })
 
@@ -57,6 +59,6 @@ describe('live2d panels', () => {
       component: async () => ({ default: {} as never }),
     })
 
-    expect(declarations()).toHaveLength(8)
+    expect(declarations()).toHaveLength(10)
   })
 })

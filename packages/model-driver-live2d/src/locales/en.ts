@@ -27,6 +27,8 @@ export default {
         capabilities: 'Capabilities',
         studio: 'Studio',
         lhack: 'L-HACK',
+        devtools: 'Devtools',
+        polaroid: 'Photo Booth',
       },
       picker: {
         'title': 'Live2D models',

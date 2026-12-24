@@ -157,8 +157,12 @@ const legacyRendererDirectories = new Map(
 const legacyRendererSourceExtensions = new Set([...SCAN_EXTENSIONS, '.mts', '.cts'])
 const legacyRendererImportPattern = /(?:from\s*|import\s*\(\s*|import\s*|require\s*\(\s*|require\.resolve\s*\(\s*|import\.meta\.resolve\s*\(\s*)['"]([^'"]+)['"]/g
 
-/** Driver e2e harnesses are tests, not host packages; their whole job is to import the driver. */
-const DRIVER_TEST_HARNESS = /(?:^|\/)[^/]+-e2e\//
+/** Test harnesses are not host packages; their whole job is to compose drivers. Keep the exception explicit. */
+const driverTestHarnesses = config.driverTestHarnesses ?? []
+
+function isDriverTestHarness(repoPath) {
+  return driverTestHarnesses.some(directory => repoPath === directory || repoPath.startsWith(`${directory}/`))
+}
 
 function packageManifests(roots = WORKSPACE_PACKAGE_ROOTS) {
   const manifests = []
@@ -179,6 +183,41 @@ function packageManifests(roots = WORKSPACE_PACKAGE_ROOTS) {
 }
 
 const dependencyFiles = WORKSPACE_PACKAGE_ROOTS.flatMap(root => walk(resolve(ROOT, root)))
+
+/** All workspace packages, including applications, are dependency targets of a model driver. */
+const workspacePackageRecords = packageManifests([...WORKSPACE_PACKAGE_ROOTS, 'apps'])
+  .map((file) => {
+    const manifest = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof manifest.name !== 'string')
+      return undefined
+    return {
+      file,
+      repoPath: toRepoPath(file),
+      name: manifest.name,
+      directory: dirname(file),
+      manifest,
+    }
+  })
+  .filter(Boolean)
+const workspacePackageNames = new Set(workspacePackageRecords.map(record => record.name))
+const workspacePackageNamesByLength = [...workspacePackageNames].sort((a, b) => b.length - a.length)
+const workspacePackageDirectories = [...workspacePackageRecords].sort((a, b) => b.directory.length - a.directory.length)
+const ALLOWED_DRIVER_WORKSPACE_DEPENDENCY = /^@proj-airi\/(?:ui|[^/]+-sdk)$/
+
+function workspacePackageOfSpecifier(specifier) {
+  for (const name of workspacePackageNamesByLength) {
+    if (specifier === name || specifier.startsWith(`${name}/`))
+      return name
+  }
+}
+
+function workspacePackageAtPath(path) {
+  const absolute = resolve(path)
+  for (const record of workspacePackageDirectories) {
+    if (absolute === record.directory || absolute.startsWith(`${record.directory}${sep}`))
+      return record.name
+  }
+}
 
 function walkLegacyRendererSources(directory, files = []) {
   for (const entry of readdirSync(directory)) {
@@ -278,7 +317,7 @@ function inspectModelDriverDependencyDirection(guard) {
 
   for (const file of packageManifests()) {
     const repoPath = toRepoPath(file)
-    if (DRIVER_TEST_HARNESS.test(repoPath))
+    if (isDriverTestHarness(repoPath))
       continue
     const source = readFileSync(file, 'utf8')
     const manifest = JSON.parse(source)
@@ -299,7 +338,7 @@ function inspectModelDriverDependencyDirection(guard) {
 
   for (const file of dependencyFiles) {
     const repoPath = toRepoPath(file)
-    if (DRIVER_TEST_HARNESS.test(repoPath))
+    if (isDriverTestHarness(repoPath))
       continue
     if ([...modelDriverDirectories].some(directory => repoPath.startsWith(`${directory}/`)))
       continue
@@ -323,6 +362,60 @@ function inspectModelDriverDependencyDirection(guard) {
   }
 }
 
+/**
+ * A model driver is a leaf of the workspace graph: it may consume the SDK contract, shared UI and SDK packages, but
+ * not a host package or another driver. Check manifests and source imports, because an undeclared import is still a
+ * dependency edge even when pnpm happens to resolve it through the workspace.
+ */
+function inspectDriverWorkspaceDependencies() {
+  const violationsByPath = new Map()
+
+  function addViolation(repoPath, line, text) {
+    const entry = violationsByPath.get(repoPath) ?? { path: repoPath, hits: [] }
+    if (entry.hits.length < 5)
+      entry.hits.push({ line, text })
+    violationsByPath.set(repoPath, entry)
+  }
+
+  for (const driver of modelDrivers) {
+    const record = workspacePackageRecords.find(candidate => candidate.name === driver.name)
+    if (!record)
+      continue
+
+    const manifestSource = readFileSync(record.file, 'utf8')
+    for (const field of DEPENDENCY_FIELDS) {
+      for (const [name, version] of Object.entries(record.manifest[field] ?? {})) {
+        const isWorkspaceDependency = workspacePackageNames.has(name) || String(version).startsWith('workspace:')
+        if (!isWorkspaceDependency || name === driver.name || ALLOWED_DRIVER_WORKSPACE_DEPENDENCY.test(name))
+          continue
+        const index = manifestSource.indexOf(`"${name}"`)
+        addViolation(record.repoPath, index < 0 ? 1 : manifestSource.slice(0, index).split('\n').length, `${field}: ${name}`)
+      }
+    }
+
+    for (const file of walk(record.directory)) {
+      const source = readFileSync(file, 'utf8')
+      const expression = new RegExp(legacyRendererImportPattern.source, 'g')
+      let match
+      while ((match = expression.exec(source)) !== null) {
+        const specifier = match[1]
+        const targetPackage = workspacePackageOfSpecifier(specifier)
+          ?? (specifier.startsWith('.')
+            ? workspacePackageAtPath(resolve(dirname(file), specifier.split(/[?#]/)[0]))
+            : undefined)
+        if (!targetPackage || targetPackage === driver.name || ALLOWED_DRIVER_WORKSPACE_DEPENDENCY.test(targetPackage))
+          continue
+        addViolation(toRepoPath(file), source.slice(0, match.index).split('\n').length, match[0])
+      }
+    }
+  }
+
+  return {
+    violations: [...violationsByPath.values()],
+    stale: [],
+  }
+}
+
 function matches(file, pattern) {
   const source = readFileSync(file, 'utf8')
   const expression = new RegExp(pattern, 'gm')
@@ -339,7 +432,7 @@ function matches(file, pattern) {
 
 if (update) {
   for (const guard of guards) {
-    if (guard.kind === 'driver-dependency-direction' || guard.kind === 'legacy-renderer-boundary')
+    if (guard.kind === 'driver-dependency-direction' || guard.kind === 'driver-workspace-dependencies' || guard.kind === 'legacy-renderer-boundary')
       continue
     const found = []
     for (const file of files) {
@@ -381,6 +474,18 @@ for (const guard of guards) {
     }
     else {
       console.info(`ok   ${guard.id}: ${guard.allow?.length ?? 0} allowlisted, no new matches`)
+    }
+    continue
+  }
+
+  if (guard.kind === 'driver-workspace-dependencies') {
+    const { violations, stale } = inspectDriverWorkspaceDependencies()
+    if (violations.length > 0 || stale.length > 0) {
+      failures += 1
+      report.push({ guard, violations, stale })
+    }
+    else {
+      console.info(`ok   ${guard.id}: no disallowed workspace dependencies or imports`)
     }
     continue
   }

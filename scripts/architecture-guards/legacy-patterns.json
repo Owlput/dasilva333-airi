@@ -1,5 +1,10 @@
 {
   "skipTestFiles": true,
+  "driverTestHarnesses": [
+    "packages/handover-e2e",
+    "packages/inference-e2e",
+    "packages/multimodal/multimodal-e2e"
+  ],
   "generatedAt": "2026-12-24",
   "legacyRendererPackages": [
     "@proj-airi/stage-ui-live2d",
@@ -175,7 +180,16 @@
     {
       "id": "driver-dependency-direction",
       "kind": "driver-dependency-direction",
-      "why": "Host packages depend on the SDK contract, not on a model driver; only applications and the driver e2e harness compose drivers. Drivers are discovered from their airi_plugin_manifest.json `model-drivers` SDK key, so every RFC 0002 driver (and every future one) is covered. Entries are exact source/import or manifest/dependency edges: no package may add a driver dependency without this guard failing.",
+      "pattern": "workspace package → model driver dependency (custom scanner)",
+      "why": "Shared workspace packages depend on the SDK contract, not on a model driver; only applications and the explicitly allowlisted test harnesses compose drivers. Drivers are discovered from their airi_plugin_manifest.json `model-drivers` SDK key, so every RFC 0002 driver (and every future one) is covered. Entries are exact source/import or manifest/dependency edges: no package may add a driver dependency without this guard failing.",
+      "landedInPhase": 27,
+      "allow": []
+    },
+    {
+      "id": "driver-workspace-dependencies",
+      "kind": "driver-workspace-dependencies",
+      "pattern": "model driver → workspace package dependency (custom scanner)",
+      "why": "A model driver may depend on workspace packages that are `@proj-airi/ui` or an SDK (`@proj-airi/*-sdk`), and may import its own package. Every other workspace dependency is forbidden: drivers must not pull in host packages or peer drivers. The check covers both package manifests and source imports.",
       "landedInPhase": 27,
       "allow": []
     }
