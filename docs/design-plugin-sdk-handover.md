@@ -15,6 +15,15 @@
 > model-driver host (`packages/stage-renderer-sdk`, RFC 0002), with the Live2D driver
 > (`packages/model-driver-live2d`) as the pilot source for the latter.
 
+> **Runtime-driver addendum (2026-12-24).** Model drivers may now arrive through the same
+> plugin platform as providers. A record hand-off after `registry.load` installs the driver
+> through `registry.registerDriver`; it is no longer limited to the build-time loader table.
+> The driver manager returns renderer entries as `./`/`../` plugin-relative paths (resolved by
+> the host against the plugin's served entry URL) or as absolute allowed module URLs
+> (`http(s):`, `airi-plugin:`, `blob:`, `data:`). `pnpm -F @proj-airi/handover-e2e test:platform`
+> proves discovery, late registration and provider launch through the real adapter. Sections
+> below that describe runtime drivers as out of scope remain the historical bundled-driver plan.
+
 ---
 
 ## 1. Summary

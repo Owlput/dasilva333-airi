@@ -21,6 +21,7 @@ import { createProviderPluginRegistry, resetProviderPluginServices } from '@proj
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
 import { createDirectorySource } from '@proj-airi/plugin-sdk/plugin-host/node'
+import { resolveRuntimeDriverModuleSpecifier } from '@proj-airi/stage-renderer-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { decodeServeToken, serveTokenFor, toRelayEntries } from '../../../main/services/airi/plugins/relay'
@@ -266,6 +267,8 @@ describe('relay projection, electron-free (main side)', () => {
     const echo = entries.find(e => e.address === 'com.example.echo')
     expect(echo?.enabled).toBe(true)
     expect(echo?.importUrl).toBe(`airi-plugin://local/${echo?.serveToken}/entry.mjs`)
+    expect(resolveRuntimeDriverModuleSpecifier(echo!.importUrl!, './panels.mjs'))
+      .toBe(`airi-plugin://local/${echo?.serveToken}/panels.mjs`)
     expect(decodeServeToken(serveTokenFor('user:/whatever:x'))).toBe('user:/whatever:x')
 
     // Invalid grammar is listed on the canonical instance and NEVER mirrored.

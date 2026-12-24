@@ -74,6 +74,23 @@ export async function importRuntimeDriverModule(
   return await importModule(specifier)
 }
 
+/**
+ * Resolve a plugin-relative entry path against the plugin's served entry URL.
+ * Runtime managers use this for modules beside their entry; the host owns the base URL.
+ */
+export function resolveRuntimeDriverModuleSpecifier(baseUrl: string, specifier: string): string | undefined {
+  if (!specifier.startsWith('./') && !specifier.startsWith('../'))
+    return undefined
+
+  try {
+    const resolved = new URL(specifier, baseUrl).href
+    return isRuntimeDriverModuleSpecifier(resolved) ? resolved : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
 /** A table that ships only the providers it is given, for the in-process harness and tests. */
 export function providerOnlyLoaderTable(
   resolveProvider: (specifier: string) => DriverEntryModuleLoader | undefined,

@@ -47,6 +47,19 @@ export interface DriversSdkHookLog {
   error?: (message: string, fields?: Record<string, unknown>) => void
 }
 
+export interface DriversSdkHookOptions {
+  /**
+   * Turn a runtime manager's plugin-relative entry path (`./panels.mjs`) into an absolute
+   * URL the renderer can import. The host knows the plugin's served base URL; the driver
+   * manager only names the file beside its own entry.
+   */
+  resolveEntrypointSpecifier?: (input: {
+    address: string
+    driverId: string
+    specifier: string
+  }) => string | undefined
+}
+
 /** A live contribution: the record's current pair, mutable so a reload swaps in place. */
 interface ContributionCell {
   address: string
@@ -113,9 +126,32 @@ export function driverContributionOf(namespace: unknown): ModelDriverContributio
     : null)
 }
 
-export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHandle {
+export function createDriversSdkHook(log: DriversSdkHookLog, options: DriversSdkHookOptions = {}): DriversSdkHookHandle {
   const contributions = new Map<string, ContributionCell>()
   let registry: DriverRegistry | null = null
+
+  const wrapManagerFactory = (factory: ModelDriverManagerFactory, address: string, driverId: string): ModelDriverManagerFactory => {
+    const resolve = options.resolveEntrypointSpecifier
+    if (!resolve)
+      return factory
+
+    return async (handle) => {
+      const manager = await factory(handle)
+      return {
+        ...manager,
+        async resolveEntrypoint(request) {
+          const result = await manager.resolveEntrypoint(request)
+          if (!result.ok || result.value === null)
+            return result
+          const specifier = result.value.specifier
+          if (!specifier.startsWith('./') && !specifier.startsWith('../'))
+            return result
+          const resolved = resolve({ address, driverId, specifier })
+          return resolved === undefined ? result : { ok: true, value: { specifier: resolved } }
+        },
+      }
+    }
+  }
 
   const tableEntryFor = (cell: ContributionCell) => ({
     driverId: cell.manifest.id,
@@ -143,7 +179,8 @@ export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHand
         throw new TypeError(`"${info.address}" declares the model-drivers SDK but hands off no { manifest, createManager } pair (§7.1)`)
       }
 
-      const { manifest, createManager } = contribution
+      const { manifest } = contribution
+      const createManager = wrapManagerFactory(contribution.createManager, info.address, manifest.id)
       // §8.2: the plugin manifest id must equal the driver manifest id — the
       // adapter asserts it, so a mismatched pair faults the hand-off, not the record.
       if (info.id !== null && manifest.id !== info.id) {

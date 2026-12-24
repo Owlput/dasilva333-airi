@@ -8,10 +8,11 @@
 import type { HostLogger } from '../contract'
 import type { RendererHostPort } from './core/registry'
 import type { DriverContributionHarness } from './driver-conformance'
+import type { DriversSdkHookOptions } from './drivers-sdk-hook'
 
 import { describe, expect, it } from 'vitest'
 
-import { RendererRequestRefusal as Refusal } from '../contract'
+import { ModelDriverEntryKind, RendererRequestRefusal as Refusal } from '../contract'
 import { createMountRegistry } from './core/mounts'
 import { createDriverRegistry } from './core/registry'
 import { assertDriverContribution, driverKitManifest, driverKitNamespace, kitDriverId } from './driver-conformance'
@@ -30,8 +31,8 @@ const frozenRendererHost: RendererHostPort = {
   openProviderEntry: async () => ({ ok: false, reason: Refusal.WINDOW_UNAVAILABLE }),
 }
 
-function realLane() {
-  const handle = createDriversSdkHook(silentLogger)
+function realLane(options?: DriversSdkHookOptions) {
+  const handle = createDriversSdkHook(silentLogger, options)
   const registry = createDriverRegistry({
     // The kit battery never asks the registry to reach a renderer; an empty real
     // registry is inert (`requestRenderer` refuses, no windows exist).
@@ -147,6 +148,40 @@ describe('assertDriverContribution (§10.1)', () => {
     expect(registry.isKnown(innerId)).toBe(false)
     expect(registry.rejections().some(rejection => rejection.driverId === innerId)).toBe(true)
     expect(registry.isKnown(outerId)).toBe(true)
+  })
+
+  it('lets the host resolve a manager\'s plugin-relative runtime entrypath', async () => {
+    const { handle, registry } = realLane({
+      resolveEntrypointSpecifier: ({ specifier }) => `airi-plugin://local/token/${specifier.slice(2)}`,
+    })
+    const driverId = kitDriverId('relative')
+    const manifest = driverKitManifest({ id: driverId })
+    await handle.hook.onHandoffInProcess({
+      manifest,
+      createManager: async () => ({
+        deliver: async () => ({
+          ok: false,
+          error: { code: 'internal', message: 'kit stub manager delivers nothing' },
+        }),
+        listModels: async () => ({ ok: true, value: [] }),
+        resolveEntrypoint: async () => ({
+          ok: true,
+          value: { specifier: './panels.mjs' },
+        }),
+        onModelsChanged: () => () => {},
+      }) as never,
+    }, { address: `kit:${driverId}`, id: driverId })
+    await registry.load(handle.tableEntries())
+
+    const resolved = await registry.resolveEntrypoint({
+      driverId,
+      kind: ModelDriverEntryKind.PANELS,
+    })
+
+    expect(resolved).toEqual({
+      ok: true,
+      value: { specifier: 'airi-plugin://local/token/panels.mjs' },
+    })
   })
 })
 

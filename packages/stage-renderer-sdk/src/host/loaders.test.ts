@@ -8,6 +8,7 @@ import {
   importRuntimeDriverModule,
   isRuntimeDriverModuleSpecifier,
   providerOnlyLoaderTable,
+  resolveRuntimeDriverModuleSpecifier,
 } from './loaders'
 
 const PROVIDER = '@proj-airi/stage-renderer-sdk/host#someProvider'
@@ -83,5 +84,18 @@ describe('runtime driver module URLs', () => {
       called = true
     })).rejects.toThrow(/absolute allowed URL/)
     expect(called).toBe(false)
+  })
+
+  it('resolves plugin-relative entries against the host-owned plugin URL', () => {
+    expect(resolveRuntimeDriverModuleSpecifier(
+      'https://plugins.example/plugin/entry.mjs',
+      './panels.mjs',
+    )).toBe('https://plugins.example/plugin/panels.mjs')
+    expect(resolveRuntimeDriverModuleSpecifier(
+      'airi-plugin://local/token/plugin/entry.mjs',
+      '../shared/mount.mjs',
+    )).toBe('airi-plugin://local/token/shared/mount.mjs')
+    expect(resolveRuntimeDriverModuleSpecifier('https://plugins.example/entry.mjs', '@proj-airi/panels')).toBeUndefined()
+    expect(resolveRuntimeDriverModuleSpecifier('not a url', './panels.mjs')).toBeUndefined()
   })
 })

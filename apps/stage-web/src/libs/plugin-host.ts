@@ -29,6 +29,7 @@ import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
+import { resolveRuntimeDriverModuleSpecifier } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
@@ -103,7 +104,12 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
   // `model-drivers` key joins the same hook with no extra path (§11: hosts are transport, not policy).
   platform.addSource(createBundledSource('bundled-drivers', WEB_DRIVER_RECORDS))
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
-  const drivers = createDriversSdkHook(log)
+  const drivers = createDriversSdkHook(log, {
+    resolveEntrypointSpecifier: ({ driverId, specifier }) => {
+      const record = platform.view().find(entry => entry.address === driverId)
+      return record?.path ? resolveRuntimeDriverModuleSpecifier(record.path, specifier) : undefined
+    },
+  })
   await platform.registerSdkHook('model-drivers', drivers.hook)
   platform.addSource(createPluginsApiSource({ listUrl }))
 

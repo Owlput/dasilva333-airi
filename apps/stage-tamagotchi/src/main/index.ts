@@ -24,7 +24,7 @@ import { createContext } from '@moeru/eventa/adapters/electron/main'
 import { errorMessageFrom } from '@moeru/std'
 import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
 import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
-import { createConsoleLogger, createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
+import { createConsoleLogger, createDriversSdkHook, resolveRuntimeDriverModuleSpecifier } from '@proj-airi/stage-renderer-sdk/host'
 import { DEFAULT_CORS_BYPASS_URLS } from '@proj-airi/stage-shared'
 import { app, BrowserWindow, ipcMain, Notification, screen, session } from 'electron'
 import { createLoggLogger, injeca } from 'injeca'
@@ -74,6 +74,7 @@ import { createI18nService } from './services/airi/i18n'
 import { createMcpServersService, setupMcpStdioManager } from './services/airi/mcp-servers'
 import { setupPluginHost } from './services/airi/plugins'
 import { mainBundledPluginSources } from './services/airi/plugins/bundled'
+import { toRelayEntries } from './services/airi/plugins/relay'
 import { registerPluginSchemePrivileges } from './services/airi/plugins/scheme'
 import { createMicToggleService } from './services/airi/shortcuts/mic-toggle'
 import { createStageMateService } from './services/airi/stage-mate'
@@ -481,20 +482,36 @@ app.whenReady().then(async () => {
   // (§5.1) — and the registry binds later, in `services:model-drivers`. In-process
   // only: a bridge announce on this key stays an Unfulfilled status (§7.1, §12).
   const driversHookLog = useLogg('main/model-drivers-hook').useGlobalConfig()
+  let pluginHostService: Awaited<ReturnType<typeof setupPluginHost>> | undefined
   const driversHook = createDriversSdkHook({
     info: (message, fields) => driversHookLog.withFields(fields ?? {}).log(message),
     warn: (message, fields) => driversHookLog.withFields(fields ?? {}).warn(message),
+  }, {
+    // A runtime manager names ./provider.mjs beside its own entry. The renderer cannot
+    // read the main process file path, so translate it through the relay's owned URL.
+    resolveEntrypointSpecifier: ({ driverId, specifier }) => {
+      if (!pluginHostService)
+        return undefined
+      const importUrl = toRelayEntries(pluginHostService.platform)
+        .find(entry => entry.address === driverId)
+        ?.importUrl
+      return importUrl ? resolveRuntimeDriverModuleSpecifier(importUrl, specifier) : undefined
+    },
   })
 
   const pluginHost = injeca.provide('modules:plugin-host', {
     dependsOn: { serverChannel },
-    build: async ({ dependsOn }) => setupPluginHost({
-      serverChannel: dependsOn.serverChannel,
-      sources: mainBundledPluginSources(),
-      sdkHooks: [
-        { key: 'model-drivers', hook: driversHook.hook },
-      ],
-    }),
+    build: async ({ dependsOn }) => {
+      const service = await setupPluginHost({
+        serverChannel: dependsOn.serverChannel,
+        sources: mainBundledPluginSources(),
+        sdkHooks: [
+          { key: 'model-drivers', hook: driversHook.hook },
+        ],
+      })
+      pluginHostService = service
+      return service
+    },
   })
 
   const platformHost = injeca.provide('modules:platform', {
