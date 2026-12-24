@@ -683,10 +683,12 @@ describe('model driver adapter', () => {
     if (mount.ok)
       expect(mount.value).toBe(mountComponent as never)
 
-    const declarations = await adapter.panelDeclarations(DRIVER_ID)
-    expect(declarations.ok).toBe(true)
-    if (declarations.ok)
-      expect(declarations.value).toEqual(panels as never)
+    const loadedPanels = await adapter.loadEntryModule({ driverId: DRIVER_ID, kind: ModelDriverEntryKind.PANELS })
+    expect(loadedPanels.ok).toBe(true)
+    if (loadedPanels.ok) {
+      const panelsModule = loadedPanels.value as { declarations: () => unknown }
+      expect(await panelsModule.declarations()).toEqual(panels as never)
+    }
 
     const picker = await adapter.pickerComponent(DRIVER_ID)
     expect(picker.ok).toBe(true)

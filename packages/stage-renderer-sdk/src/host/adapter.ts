@@ -20,7 +20,7 @@ import type {
   RendererMountComponent,
   RendererMountComponentModule,
 } from '../contract'
-import type { ModelDriverPanelDeclaration, ModelImportEntry, ModelImportEntryModule } from '../contract/components'
+import type { ModelImportEntry, ModelImportEntryModule } from '../contract/components'
 import type { HostLogger, HostServices, HostStorageInterface, ModelPromptPublication } from '../contract/host-services'
 import type { ModelId, ModelProfileId } from '../contract/model'
 import type { ModelSummary } from '../contract/references'
@@ -36,7 +36,7 @@ import type {
 } from '../contract/shared'
 import type { HostClient, ModelDriverEntryRequest, ModelDriverHostState } from './client'
 import type { PointerHub } from './core/pointer'
-import type { DriverEntryStartOptions, DriverLoaderTable, DriverPanelsModule, DriverProviderEntry, DriverProviderModule } from './loaders'
+import type { DriverEntryStartOptions, DriverLoaderTable, DriverProviderEntry, DriverProviderModule } from './loaders'
 import type { PromptSink, WindowStorage } from './storage'
 
 import { errorMessageFrom } from '@moeru/std'
@@ -85,6 +85,8 @@ export interface ModelDriverAdapter {
   setReadiness: (mountId: MountId, readiness: RendererMountReadinessState) => Promise<ContractResult<void>>
   withdraw: (request: CueWithdrawalRequest) => Promise<ContractResult<CueWithdrawalReport>>
   resolveEntrypoint: (request: EntrypointRequest) => Promise<ContractResult<EntrypointResolution>>
+  /** Resolve one entry kind through the manager and import its module; `null` when the driver ships none. */
+  loadEntryModule: (request: EntrypointRequest) => Promise<ContractResult<unknown | null>>
   hostState: () => Promise<ModelDriverHostState>
   pullRows: (driverId: ModelDriverId) => Promise<ContractResult<ModelSummary[]>>
   setEnabled: (driverId: ModelDriverId, enabled: boolean) => Promise<ContractResult<void>>
@@ -106,8 +108,6 @@ export interface ModelDriverAdapter {
     surface: RendererMountSurfaceKind
     purpose: RendererMountPurpose
   }) => Promise<ContractResult<RendererMountComponent | null>>
-  /** The driver's panel declarations, or an empty list when it ships none. */
-  panelDeclarations: (driverId: ModelDriverId) => Promise<ContractResult<ModelDriverPanelDeclaration[]>>
   /** The driver's model picker component, or `null` when it ships none. */
   pickerComponent: (driverId: ModelDriverId) => Promise<ContractResult<ModelPickerComponent | null>>
   /** The driver's import surface, built with this window's container; `null` when it ships none. */
@@ -544,28 +544,6 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     return { ok: true, value: loaded.value.default }
   }
 
-  const panelDeclarations = async (driverId: ModelDriverId): Promise<ContractResult<ModelDriverPanelDeclaration[]>> => {
-    const loaded = await loadEntryModule({ driverId, kind: ModelDriverEntryKind.PANELS })
-    if (!loaded.ok)
-      return loaded
-    if (loaded.value === null)
-      return { ok: true, value: [] }
-
-    const module = loaded.value as DriverPanelsModule
-    // A constant list or a lazy function; a module with neither is a declaration bug, not an empty driver.
-    try {
-      const declarations = 'declarations' in module
-        ? await module.declarations()
-        : module.default
-      if (!Array.isArray(declarations))
-        return invalidEntrypoint('The panels module did not resolve a declaration list')
-      return { ok: true, value: declarations }
-    }
-    catch (error) {
-      return invalidEntrypoint(`The panels module failed to resolve its declarations: ${errorMessageFrom(error) ?? (String(error))}`)
-    }
-  }
-
   const pickerComponent = async (driverId: ModelDriverId): Promise<ContractResult<ModelPickerComponent | null>> => {
     const loaded = await loadEntryModule({ driverId, kind: ModelDriverEntryKind.PICKER })
     if (!loaded.ok)
@@ -675,7 +653,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     servicesFor: driverId => services.get(driverId),
 
     mountComponent,
-    panelDeclarations,
+    loadEntryModule,
     pickerComponent,
     importEntry,
 

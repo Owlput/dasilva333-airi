@@ -35,6 +35,8 @@ import { Button, Callout } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { loadPanelDeclarations } from '../../../../libs/model-drivers/panel-declarations'
+
 const props = withDefaults(defineProps<{
   adapter: ModelDriverAdapter
   driverId: ModelDriverId
@@ -170,7 +172,10 @@ async function load() {
   // not reactive, and a computed that read it before would cache "no services" for this frame's whole life.
   services.value = props.adapter.servicesFor(props.driverId)
 
-  const resolved = await props.adapter.panelDeclarations(props.driverId)
+  const resolved = await loadPanelDeclarations(
+    request => props.adapter.loadEntryModule(request),
+    props.driverId,
+  )
   if (!resolved.ok) {
     error.value = resolved.error.message
     return

@@ -29,7 +29,9 @@
 > mount, panel or picker module may default-export a registered custom-element tag instead of
 > a Vue component: the element owns its Vue app, receives host props as DOM properties, and
 > reports payloads through DOM `CustomEvent`s. The host unwraps those event details; its Vue
-> instance is never shared with the element. Sections
+> instance is never shared with the element. Renderer UI modules are loaded only through the
+> adapter after its manager query; the panel host owns panel declaration parsing over the
+> adapter's generic entry loader, so the adapter imports no panel shapes. Sections
 > below that describe runtime drivers as out of scope remain the historical bundled-driver plan.
 
 ---
