@@ -14,13 +14,13 @@ import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
+import { PerformanceOverlay } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue'
 import { RouterView } from 'vue-router'
 import { toast, Toaster } from 'vue-sonner'
 
-import PerformanceOverlay from './components/Devtools/PerformanceOverlay.vue'
-
+import { useDevtoolsLagOverlay } from './composables/use-devtools-lag-overlay'
 import { useGetAppPopup } from './composables/use-get-app-popup'
 import { setLocale } from './modules/i18n'
 import { usePWAStore } from './stores/pwa'
@@ -32,6 +32,8 @@ import { usePWAStore } from './stores/pwa'
 const OnboardingV3 = defineAsyncComponent(() => import('@proj-airi/stage-ui/components/scenarios/dialogs/onboarding/v3/onboarding-v3.vue'))
 
 usePWAStore()
+
+const { metrics: performanceOverlayMetrics, recording: performanceOverlayRecording, toggleRecording: togglePerformanceOverlayRecording } = useDevtoolsLagOverlay()
 
 const contextBridgeStore = useContextBridgeStore()
 // Locale is a document-level setting; bind the narrow store so the deprecated
@@ -136,7 +138,12 @@ function handleSetupSkipped() {
   <!-- Get Native App Dialog -->
   <GetNativeAppDialog />
 
-  <PerformanceOverlay />
+  <PerformanceOverlay
+    :metrics="performanceOverlayMetrics"
+    :recording="performanceOverlayRecording"
+    class="fixed bottom-3 left-3 z-50"
+    @toggle-recording="togglePerformanceOverlayRecording"
+  />
 </template>
 
 <style>

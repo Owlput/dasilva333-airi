@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { ButtonBar, CheckBar } from '@proj-airi/stage-ui/components'
+import { useDevtoolsLagStore } from '@proj-airi/stage-ui/stores/devtools-lag'
 import { useMagicKeys, whenever } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
-
-import { useDevtoolsLagStore } from '../../stores/devtools-lag'
 
 const lagStore = useDevtoolsLagStore()
 const { enabled, lastRecording, recording } = storeToRefs(lagStore)
