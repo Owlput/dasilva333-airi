@@ -153,17 +153,29 @@ export function createDriversSdkHook(log: DriversSdkHookLog, options: DriversSdk
     }
   }
 
-  const tableEntryFor = (cell: ContributionCell) => ({
-    driverId: cell.manifest.id,
-    // Diagnostic labels (§7.1): the contribution's own pair, never a specifier a
-    // renderer must resolve — those stay the app's loader table (§7.3).
-    manifestSpecifier: `plugin:${cell.address}#manifest`,
-    // The manifest names its own manager module, and the table agrees by construction:
-    // this is what lets the untouched §4.2 validation pass for a contributed driver.
-    managerSpecifier: cell.manifest.entry.manager,
-    loadManifest: async () => cell.manifest,
-    loadManager: async () => cell.createManager,
-  })
+  const tableEntryFor = (cell: ContributionCell) => {
+    const address = cell.address
+    const liveCell = () => {
+      const current = contributions.get(address)
+      if (!current)
+        throw new Error(`Driver contribution \`${address}\` was withdrawn`)
+      return current
+    }
+
+    return {
+      driverId: cell.manifest.id,
+      // Diagnostic labels (§7.1): the contribution's own pair, never a specifier a
+      // renderer must resolve — those stay the app's loader table (§7.3).
+      manifestSpecifier: `plugin:${address}#manifest`,
+      // The manifest names its own manager module, and the table agrees by construction:
+      // this is what lets the untouched §4.2 validation pass for a contributed driver.
+      managerSpecifier: cell.manifest.entry.manager,
+      // A disable removes the cell; a later enable inserts a new one under the same
+      // address. Startup table rows must follow that live cell, not retain the old pair.
+      loadManifest: async () => liveCell().manifest,
+      loadManager: async () => liveCell().createManager,
+    }
+  }
 
   const driverIdOf = (address: string): string | undefined => contributions.get(address)?.manifest.id
 

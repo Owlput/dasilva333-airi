@@ -183,6 +183,38 @@ describe('assertDriverContribution (§10.1)', () => {
       value: { specifier: 'airi-plugin://local/token/panels.mjs' },
     })
   })
+
+  it('uses the new contribution pair when a driver is re-enabled after disable', async () => {
+    const { handle, registry } = realLane()
+    const driverId = kitDriverId('reenable')
+    const manifest = driverKitManifest({ id: driverId })
+    const address = `kit:${driverId}`
+    const created: number[] = []
+    const namespace = (version: number) => {
+      const base = driverKitNamespace(manifest)
+      const createManager = base.createManager as (handle: unknown) => Promise<unknown>
+      return {
+        ...base,
+        createManager: async (handle: unknown) => {
+          created.push(version)
+          return await createManager(handle)
+        },
+      }
+    }
+
+    await handle.hook.onHandoffInProcess(namespace(1), { address, id: driverId })
+    await registry.load(handle.tableEntries())
+    handle.bind(registry)
+    expect(created).toEqual([1])
+
+    await handle.hook.onDisable({ address, id: null })
+    expect(registry.isEnabled(driverId)).toBe(false)
+    await handle.hook.onHandoffInProcess(namespace(2), { address, id: driverId })
+
+    expect(registry.isEnabled(driverId)).toBe(true)
+    expect(registry.get(driverId)).toBeDefined()
+    expect(created).toEqual([1, 2])
+  })
 })
 
 describe('kit sabotage lanes (the battery is not vacuous)', () => {
