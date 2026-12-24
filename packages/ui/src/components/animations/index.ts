@@ -1,3 +1,4 @@
+export { default as IconAnimation } from './icon-animation.vue'
 export { default as TransitionBidirectional } from './transition-bidirectional.vue'
 export {
   /**
