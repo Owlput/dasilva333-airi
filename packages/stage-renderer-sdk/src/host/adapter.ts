@@ -325,12 +325,23 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     error: { code: ContractFailureCode.INVALID_ENTRYPOINT, message },
   })
 
+  /**
+   * A build-shipped driver resolves through this window's static table. A runtime
+   * plugin names its renderer entries by absolute module URL (http(s), the Electron
+   * plugin scheme, or a blob), which is the only dynamic-import path the adapter allows.
+   */
+  const resolveEntryModuleLoader = (kind: ModelDriverEntryKind, specifier: string) =>
+    loaders.resolve(kind, specifier)
+    ?? (isRuntimeDriverModuleSpecifier(specifier)
+      ? () => importRuntimeDriverModule(specifier)
+      : undefined)
+
   /** Start a driver's provider entry in this window, or return the one already running. */
   const startProviderEntry = async (
     driverId: ModelDriverId,
     specifier: string,
   ): Promise<ContractResult<DriverProviderEntry>> => {
-    const load = loaders.resolve(ModelDriverEntryKind.PROVIDER, specifier)
+    const load = resolveEntryModuleLoader(ModelDriverEntryKind.PROVIDER, specifier)
     if (!load) {
       return invalidEntrypoint(`This build has no provider module for \`${specifier}\``)
     }
@@ -432,14 +443,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     if (specifier.value === null)
       return { ok: true, value: null }
 
-    // A build-shipped driver resolves through this window's static table. A runtime
-    // plugin names its renderer entries by absolute module URL (http(s), the Electron
-    // plugin scheme, or a blob), which is the only dynamic-import path the adapter allows.
-    const runtimeSpecifier = specifier.value
-    const load = loaders.resolve(request.kind, runtimeSpecifier)
-      ?? (isRuntimeDriverModuleSpecifier(runtimeSpecifier)
-        ? () => importRuntimeDriverModule(runtimeSpecifier)
-        : undefined)
+    const load = resolveEntryModuleLoader(request.kind, specifier.value)
     if (!load)
       return invalidEntrypoint(`This build ships no \`${request.kind}\` module for \`${specifier.value}\``)
 
