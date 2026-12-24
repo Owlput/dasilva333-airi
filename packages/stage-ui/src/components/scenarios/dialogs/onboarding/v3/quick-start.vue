@@ -51,7 +51,6 @@ interface StarterCompanion {
   previewImg: string
   greeting: (name: string) => string
   personaCardId: string
-  vesselModelId: string
   defaultKokoroVoice: string
   defaultPocketVoice: string
   defaultMossVoice?: string
@@ -67,7 +66,6 @@ const starterCompanions: StarterCompanion[] = [
     previewImg: new URL('../../../../../assets/live2d/models/hiyori/preview.png', import.meta.url).href,
     greeting: (name: string) => `Good morning, ${name || 'there'}! Nya~ I've been waiting for the screen to light up. Did you sleep well?`,
     personaCardId: 'default',
-    vesselModelId: 'preset-live2d-2',
     defaultKokoroVoice: 'af_bella',
     defaultPocketVoice: 'airi_relu',
     defaultMossVoice: 'airi_relu',
@@ -81,7 +79,6 @@ const starterCompanions: StarterCompanion[] = [
     previewImg: new URL('../../../../../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href,
     greeting: (name: string) => `Monitoring signal drift... Ah, you've returned, ${name || 'collaborator'}. Ready for another session of intellectual entropy?`,
     personaCardId: 'aria',
-    vesselModelId: 'preset-vrm-1',
     defaultKokoroVoice: 'af_sarah',
     defaultPocketVoice: 'airi_aria',
     defaultMossVoice: 'airi_aria',
@@ -95,7 +92,6 @@ const starterCompanions: StarterCompanion[] = [
     previewImg: new URL('../../../../../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href,
     greeting: (name: string) => `[nods] I've been watching the perimeter. All is secure, ${name || 'there'}.`,
     personaCardId: 'lupin',
-    vesselModelId: 'preset-vrm-2',
     defaultKokoroVoice: 'af_nicole',
     defaultPocketVoice: 'airi_lupin',
     defaultMossVoice: 'airi_lupin',
@@ -156,7 +152,6 @@ function selectCompanion(c: StarterCompanion) {
     companionName.value = c.name
   }
   draftStore.setPersona({ cardId: c.personaCardId, source: 'preset' })
-  draftStore.state.vesselDisplayModelId = c.vesselModelId
 
   // The voice follows the provider the user chose, not the companion.
   if (!isVoiceManuallyEdited.value) {
@@ -817,7 +812,6 @@ async function handleStartChatting() {
     draftStore.state.userName = userName.value
     draftStore.state.companionName = charName
     draftStore.state.personaCardId = selectedCompanionId.value
-    draftStore.state.vesselDisplayModelId = activeCompanion.value.vesselModelId || 'preset-live2d-2'
     draftStore.state.llmProvider = llmProvider.value
     draftStore.state.llmModel = llmModel.value
     draftStore.state.ttsProvider = ttsProvider.value

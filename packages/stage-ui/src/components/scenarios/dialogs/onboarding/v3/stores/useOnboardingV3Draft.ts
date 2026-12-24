@@ -308,6 +308,10 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
   if (!state.value.experienceArchetype) {
     state.value.experienceArchetype = 'casual'
   }
+  // Built-in display-model presets were removed from the host. A draft saved before
+  // that removal must not carry one of their ids into the starter card.
+  if (state.value.vesselDisplayModelId && /^preset-(?:live2d|vrm)-/.test(state.value.vesselDisplayModelId))
+    state.value.vesselDisplayModelId = ''
   if (state.value.experienceArchetype === 'performer') {
     state.value.experienceArchetype = 'swiss-army'
   }
@@ -357,9 +361,6 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
       state.value.heartbeatsEnabled = false
     }
     else {
-      if (!state.value.vesselDisplayModelId) {
-        state.value.vesselDisplayModelId = 'preset-live2d-2'
-      }
       if (archetype === 'copilot') {
         state.value.screenWatcherEnabled = true
         state.value.heartbeatsEnabled = false

@@ -322,6 +322,8 @@ specialTokenQueue.onHandlerEvent('delay', (delay) => {
   debug('[Stage] Delay token detected:', delay)
 })
 specialTokenQueue.onHandlerEvent('actor', (actorId) => {
+  if (typeof actorId !== 'string')
+    return
   // NOTICE: parser-level actor events fire for every ACTOR token during streaming,
   // including queued speakers. Writing the model here would clobber the current speaker
   // before audio. The playback handler (playFunction) is authoritative and activates

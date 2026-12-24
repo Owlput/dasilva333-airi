@@ -50,9 +50,6 @@ const props = defineProps<{
   onNext: () => void
   onPrevious: () => void
 }>()
-const presetLive2dPreview = new URL('../../../../../../assets/live2d/models/hiyori/preview.png', import.meta.url).href
-const presetVrmAvatarAPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href
-const presetVrmAvatarBPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
 
 const { t, te } = useI18n()
 
@@ -1109,13 +1106,7 @@ function selectProposal(id: string) {
 const vesselName = computed(() => {
   const id = draft.state.vesselDisplayModelId
   if (!id)
-    return 'Hiyori (Live2D)'
-  if (id === 'preset-live2d-2')
-    return 'Hiyori (Live2D)'
-  if (id === 'preset-vrm-2')
-    return 'Seed Girl (VRM)'
-  if (id === 'preset-vrm-1')
-    return 'AvatarSample_A (VRM)'
+    return ''
   const spotlight = SPOTLIGHT_MODELS.find(m => m.id === id)
   if (spotlight)
     return `${spotlight.name} (${spotlight.formatLabel || spotlight.format.toUpperCase()})`
@@ -1199,12 +1190,8 @@ async function generateStoryIdeas() {
 
 const vesselPreviewUrl = computed(() => {
   const id = draft.state.vesselDisplayModelId
-  if (!id || id === 'preset-live2d-2')
-    return presetLive2dPreview
-  if (id === 'preset-vrm-2')
-    return presetVrmAvatarBPreview
-  if (id === 'preset-vrm-1')
-    return presetVrmAvatarAPreview
+  if (!id)
+    return ''
 
   const spotlight = SPOTLIGHT_MODELS.find(m => m.id === id)
   if (spotlight?.previewUrl)
@@ -2089,9 +2076,11 @@ onBeforeUnmount(() => {
       <div :class="['text-[11px] text-neutral-400 font-medium truncate max-w-sm hidden sm:block text-center']">
         <span>Soul: </span>
         <span :class="['text-neutral-800 dark:text-neutral-200 font-bold']">{{ activePersonaLabel }}</span>
-        <span :class="['mx-1.5 text-neutral-300 dark:text-neutral-600']">•</span>
-        <span>Body: </span>
-        <span :class="['text-neutral-800 dark:text-neutral-200 font-bold']">{{ vesselName }}</span>
+        <template v-if="vesselName">
+          <span :class="['mx-1.5 text-neutral-300 dark:text-neutral-600']">•</span>
+          <span>Body: </span>
+          <span :class="['text-neutral-800 dark:text-neutral-200 font-bold']">{{ vesselName }}</span>
+        </template>
       </div>
 
       <Button

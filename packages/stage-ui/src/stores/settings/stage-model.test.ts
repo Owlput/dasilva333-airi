@@ -1,8 +1,21 @@
+import type { DisplayModel } from '../display-models'
+
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useDisplayModelsStore } from '../display-models'
+import { DisplayModelFormat, useDisplayModelsStore } from '../display-models'
 import { useSettingsStageModel } from './stage-model'
+
+function displayModelFixture(id: string): DisplayModel {
+  return {
+    id,
+    format: DisplayModelFormat.Live2dZip,
+    type: 'url',
+    url: 'https://example.invalid/model.zip',
+    name: 'Test display model',
+    importedAt: 0,
+  }
+}
 
 // The resolution is consumer-driven since the web shell stopped warming it at boot:
 // every surface that draws a model resolves it itself. That put two contracts on the
@@ -28,6 +41,7 @@ describe('stage model resolution', () => {
   it('awaits the catalog before resolving the selected model', async () => {
     const stageModel = useSettingsStageModel()
     const displayModels = useDisplayModelsStore()
+    vi.spyOn(displayModels, 'getDisplayModel').mockResolvedValue(displayModelFixture(stageModel.stageModelSelected))
     const ensureLoaded = vi.spyOn(displayModels, 'ensureLoaded')
 
     await stageModel.updateStageModel('test')
@@ -39,7 +53,7 @@ describe('stage model resolution', () => {
   it('resolves once when the boot queue carries the same request repeatedly', async () => {
     const stageModel = useSettingsStageModel()
     const displayModels = useDisplayModelsStore()
-    const lookup = vi.spyOn(displayModels, 'getDisplayModel')
+    const lookup = vi.spyOn(displayModels, 'getDisplayModel').mockResolvedValue(displayModelFixture(stageModel.stageModelSelected))
 
     // Boot queues the same id from both card watchers and the stage page's mount, and
     // every caller evaluates the resolution gate before the first one has awaited.
@@ -69,15 +83,12 @@ describe('stage model resolution', () => {
   it('resolves again when the selected model actually changes', async () => {
     const stageModel = useSettingsStageModel()
     const displayModels = useDisplayModelsStore()
-    const first = stageModel.stageModelSelected
-    await stageModel.updateStageModel('boot')
-
-    const next = displayModels.displayModels.find(model => model.id !== first)
-    if (!next) {
-      // Presets are always in the catalog, so this only guards future catalog changes.
-      return
-    }
+    const next = displayModelFixture(`${stageModel.stageModelSelected}-next`)
     const lookup = vi.spyOn(displayModels, 'getDisplayModel')
+      .mockResolvedValueOnce(displayModelFixture(stageModel.stageModelSelected))
+      .mockResolvedValue(next)
+    await stageModel.updateStageModel('boot')
+    lookup.mockClear()
 
     stageModel.stageModelSelected = next.id
     expect(stageModel.stageModelSelected).toBe(next.id)

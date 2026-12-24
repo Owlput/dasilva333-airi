@@ -109,6 +109,10 @@ Below is the comprehensive field-by-field and control breakdown for every page i
 └────┴────────────────────┴─────────────────────────┴───────────────────────────────┘
 ```
 
+Step 5 (`vessel`) is conditional: the wizard skips it when the window has no model-driver
+host or when no enabled driver resolves a `PICKER` entrypoint. No built-in preset list is
+recreated to fill the gap.
+
 ---
 
 ### Step 0: Welcome (`step-welcome.vue`)
@@ -186,9 +190,11 @@ Below is the comprehensive field-by-field and control breakdown for every page i
 ---
 
 ### Step 5: Physical Vessel (`step-vessel.vue`)
+- **Availability**: Step omitted without an enabled driver picker; the host built-in
+  preset models are gone rather than being recreated in onboarding.
 - **3D Vessel Coverflow (`vessel-coverflow.vue`)**:
   - 3D perspective carousel rendering avatar bodies.
-  - Unified catalog merging local avatars (`✓ Installed`) and downloadable community avatars (`🌐 Free Download`).
+  - Unified catalog merging existing user display models (`✓ Installed`) and downloadable community avatars (`🌐 Free Download`).
   - Format filters: `All`, `VRM (3D)`, `Live2D (2D)`, `Spine`, `MMD`.
   - Source filters: `All`, `Installed`, `Free Download`.
 - **Custom Model Import Seam**: Drag-and-drop file upload accepting `.vrm`, `.model3.json`, or model archives.
@@ -494,4 +500,3 @@ so a host that lies about the platform cannot make the test agree with itself.
   reported completion, so a fresh fast path finished with no companion card. It now commits
   and lets the stage report the unconfigured capability when it is used — the same contract
   the guided path already honoured.
-

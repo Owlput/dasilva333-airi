@@ -55,15 +55,10 @@ const displayModelsStore = useDisplayModelsStore()
 
 const { stageModelRenderer } = storeToRefs(settingsStore)
 
-// --- Fallback Image Previews ---
-const presetLive2dPreview = new URL('../../../../../../assets/live2d/models/hiyori/preview.png', import.meta.url).href
-const presetVrmAvatarAPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href
-const presetVrmAvatarBPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
-
 const activeModelId = computed(() => {
-  if (draft.state.experienceArchetype === 'quiet' || draft.state.vesselDisplayModelId === '')
-    return ''
-  return draft.state.vesselDisplayModelId || 'preset-live2d-2'
+  return draft.state.experienceArchetype === 'quiet'
+    ? ''
+    : (draft.state.vesselDisplayModelId || '')
 })
 
 const currentModel = computed(() => {
@@ -106,14 +101,7 @@ const modelType = computed<'live2d' | 'vrm' | 'mmd' | 'spine' | 'unknown'>(() =>
 
 const modelFormatLabel = computed(() => {
   const type = modelType.value
-  const name = currentModel.value?.name
-    || (activeModelId.value === 'preset-live2d-2'
-      ? 'Hiyori'
-      : activeModelId.value === 'preset-vrm-2'
-        ? 'Seed Girl'
-        : activeModelId.value === 'preset-vrm-1'
-          ? 'AvatarSample_A'
-          : activeModelId.value)
+  const name = currentModel.value?.name || activeModelId.value
   if (type === 'vrm')
     return `VRM (3D) - ${name}`
   if (type === 'live2d')
@@ -130,12 +118,6 @@ const avatarPreviewUrl = computed(() => {
     return currentModel.value.previewImage
   if (currentModel.value && 'authorIcon' in currentModel.value && currentModel.value.authorIcon)
     return currentModel.value.authorIcon
-  if (activeModelId.value === 'preset-live2d-2')
-    return presetLive2dPreview
-  if (activeModelId.value === 'preset-vrm-2')
-    return presetVrmAvatarBPreview
-  if (activeModelId.value === 'preset-vrm-1')
-    return presetVrmAvatarAPreview
   return undefined
 })
 
@@ -539,7 +521,7 @@ async function handleLaunch() {
         <!-- Avatar Viewport Frame -->
         <div :class="['flex-1 min-h-[260px] lg:min-h-0 relative rounded-2xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-900/90 overflow-hidden shadow-inner flex flex-col']">
           <!-- Top Left: Model Format Badge -->
-          <div :class="['absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-neutral-900/80 backdrop-blur-md border border-neutral-700/60 text-[11px] font-medium text-neutral-200 flex items-center gap-1.5 shadow-md']">
+          <div v-if="activeModelId" :class="['absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-neutral-900/80 backdrop-blur-md border border-neutral-700/60 text-[11px] font-medium text-neutral-200 flex items-center gap-1.5 shadow-md']">
             <div
               :class="[
                 modelType === 'vrm' || modelType === 'mmd' ? 'i-solar:box-bold text-sky-400' : 'i-solar:layers-minimalistic-bold text-emerald-400',
@@ -560,7 +542,7 @@ async function handleLaunch() {
             <div :class="['absolute w-36 h-36 rounded-full bg-primary-500/15 blur-2xl pointer-events-none z-0']" />
 
             <RendererStage
-              v-if="stageModelReady && stageModelRenderer && stageModelRenderer !== 'disabled' && (settingsStore.stageModelSelected === activeModelId || settingsStore.stageModelSelectedDisplayModel?.id === activeModelId)"
+              v-if="activeModelId && stageModelReady && stageModelRenderer && stageModelRenderer !== 'disabled' && (settingsStore.stageModelSelected === activeModelId || settingsStore.stageModelSelectedDisplayModel?.id === activeModelId)"
               v-model:state="stageState"
               :focus-at="{ x: 0, y: 0 }"
               :paused="false"
@@ -587,7 +569,7 @@ async function handleLaunch() {
                 :class="['h-44 w-44 object-contain rounded-2xl shadow-md border border-neutral-700/50 bg-black/40']"
               >
               <div
-                v-else
+                v-else-if="activeModelId"
                 :class="['h-44 w-44 rounded-2xl border border-neutral-700/50 bg-neutral-800/60 flex flex-col items-center justify-center gap-2 p-4 text-center shadow-md']"
               >
                 <div

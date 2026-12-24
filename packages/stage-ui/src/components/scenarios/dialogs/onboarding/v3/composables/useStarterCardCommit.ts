@@ -367,10 +367,6 @@ export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: unk
 }
 
 export function isVessel3D(modelId: string, displayModels: DisplayModel[] = []): boolean {
-  if (modelId === 'preset-vrm-1' || modelId === 'preset-vrm-2')
-    return true
-  if (modelId === 'preset-live2d-2')
-    return false
   const spotlight = SPOTLIGHT_MODELS.find(m => m.id === modelId)
   if (spotlight) {
     const fmt = spotlight.format.toLowerCase()
@@ -647,10 +643,9 @@ export function compileCardPayload(
   resolvedPersona: ResolvedPersona,
   displayModels: DisplayModel[] = [],
 ): CompiledCardPayload {
-  const isNoModel = draft.experienceArchetype === 'quiet' || draft.vesselDisplayModelId === ''
-  const activeModelId = isNoModel
+  const activeModelId = draft.experienceArchetype === 'quiet'
     ? ''
-    : (draft.vesselDisplayModelId || 'preset-live2d-2')
+    : (draft.vesselDisplayModelId || '')
 
   // If user used AI Character Creator or imported a card, preserve its assets and coalesce extensions.airi
   const rawTarget = draft.personaSource === 'creator'
@@ -843,10 +838,9 @@ export function useStarterCardCommit() {
     }
 
     // 4. Update Display Model Capabilities
-    const isNoModel = draft.experienceArchetype === 'quiet' || draft.vesselDisplayModelId === ''
-    const activeModelId = isNoModel
+    const activeModelId = draft.experienceArchetype === 'quiet'
       ? ''
-      : (draft.vesselDisplayModelId || 'preset-live2d-2')
+      : (draft.vesselDisplayModelId || '')
     if (draft.expressionMappings && Object.keys(draft.expressionMappings).length > 0 && activeModelId) {
       try {
         const model = await displayModelsStore.getDisplayModel(activeModelId)

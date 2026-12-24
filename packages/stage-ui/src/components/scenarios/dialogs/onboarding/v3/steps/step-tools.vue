@@ -15,7 +15,7 @@ const { t } = useI18n()
 const draftStore = useOnboardingV3Draft()
 const displayModelsStore = useDisplayModelsStore()
 
-const activeModelId = computed(() => draftStore.state.vesselDisplayModelId || 'preset-live2d-2')
+const activeModelId = computed(() => draftStore.state.vesselDisplayModelId || '')
 const currentModel = computed(() => {
   const targetId = activeModelId.value
   return displayModelsStore.displayModels.find((m: { id: string, format?: DisplayModelFormat }) =>

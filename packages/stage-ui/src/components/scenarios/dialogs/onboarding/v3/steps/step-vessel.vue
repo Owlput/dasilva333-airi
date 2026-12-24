@@ -23,51 +23,6 @@ const { t } = useI18n()
 const draft = useOnboardingV3Draft()
 const displayModelsStore = useDisplayModelsStore()
 
-// Real local assets
-const presetLive2dPreview = new URL('../../../../../../assets/live2d/models/hiyori/preview.png', import.meta.url).href
-const presetVrmAvatarAPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href
-const presetVrmAvatarBPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
-
-// Local pre-installed models
-const localPresetModels: UnifiedVesselItem[] = [
-  {
-    id: 'preset-live2d-2',
-    name: 'Hiyori (Student)',
-    format: 'live2d',
-    formatLabel: 'Live2D (2D)',
-    previewUrl: presetLive2dPreview,
-    isInstalled: true,
-    author: 'Live2D Inc.',
-    sourceSiteName: 'Official Live2D Sample',
-    description: 'Official Live2D Cubism 4 starter avatar with natural breathing, eye gaze physics, and blink sync.',
-    prompt: 'masterpiece, best quality, 1girl, hiyori, brown twin tails with blue hair ribbons, brown hair, gentle blue eyes, anime school uniform with blue ribbon tie, clean lineart, soft watercolor anime style,',
-  },
-  {
-    id: 'preset-vrm-2',
-    name: 'Seed Girl (VRM)',
-    format: 'vrm',
-    formatLabel: 'VRM (3D)',
-    previewUrl: presetVrmAvatarBPreview,
-    isInstalled: true,
-    author: 'VRM Consortium',
-    sourceSiteName: 'VRM Sample Model',
-    description: 'Official VRM 1.0 3D Humanoid companion with full blendshape facial expressions, spring bone hair physics, and full-body IK.',
-    prompt: 'masterpiece, best quality, 1girl, seed girl, long dual-tone silvery-blue hair with white highlights, glowing cyan iris, futuristic idol bodysuit with neon accents, cel-shaded 3D anime aesthetic,',
-  },
-  {
-    id: 'preset-vrm-1',
-    name: 'AvatarSample_A',
-    format: 'vrm',
-    formatLabel: 'VRM (3D)',
-    previewUrl: presetVrmAvatarAPreview,
-    isInstalled: true,
-    author: 'VRM Consortium',
-    sourceSiteName: 'VRM Starter Model',
-    description: 'Starter lightweight humanoid VRM companion with standard spring bone physics and expressive facial presets.',
-    prompt: 'masterpiece, best quality, 1girl, avatarsample a, shoulder length brown hair, brown eyes, casual school uniform, simple clean anime style,',
-  },
-]
-
 // Community spotlight models (ripped directly from explore.vue / SPOTLIGHT_MODELS)
 const communitySpotlightModels = computed<UnifiedVesselItem[]>(() => {
   return SPOTLIGHT_MODELS.map((m) => {
@@ -138,7 +93,6 @@ const userCustomModels = computed<UnifiedVesselItem[]>(() => {
 // Combined Unified Model Roster
 const allModels = computed<UnifiedVesselItem[]>(() => {
   return [
-    ...localPresetModels,
     ...userCustomModels.value,
     ...communitySpotlightModels.value,
   ]
@@ -167,7 +121,7 @@ const installedCount = computed(() => allModels.value.filter(m => m.isInstalled)
 const freeCount = computed(() => allModels.value.filter(m => !m.isInstalled).length)
 
 // Selection State
-const selectedModelId = ref(draft.state.vesselDisplayModelId || 'preset-live2d-2')
+const selectedModelId = ref(draft.state.vesselDisplayModelId || '')
 
 const activeModel = computed<UnifiedVesselItem>(() => {
   return (

@@ -23,7 +23,7 @@ Captures freeze CSS animations, so a screenshot is the chapter rather than a fra
 enter transition — an early run photographed the phone-width cards mid-fade as blank space.
 
 Output: `tmp/onboarding-ui-e2e/summary.json`, plus one screenshot per step
-(`00-welcome.png` … `18-finale.png`) and one per edge (`quickstart-cockpit.png`,
+(`00-welcome.png` … `17-finale.png`) and one per edge (`quickstart-cockpit.png`,
 `partial-finale.png`, `stale-speech.png`, `stale-artistry.png`, `narrow-welcome.png`,
 `narrow-triage.png`, `abandon-welcome.png`). Exit code is non-zero if any check fails. Each
 scenario gets its own browser context, so a card one scenario commits is not in the next
@@ -62,18 +62,18 @@ Mocked — the host, and only the host:
 
 **Run order.** Every scenario is independent: it opens its own context (fresh storage, its
 own network block) and one failure stops that scenario, not the run. No argument runs all
-ten, in this order — total **112 checks, 26 screenshots** (tour 24, quickstart 7, partial 20,
-cockpit-partial 9, legacy 13, stale 15, resume 8, prune 4, narrow 7, abandon 5).
+ten, in this order — total **113 checks, 25 screenshots** (tour 23, quickstart 7, partial 20,
+cockpit-partial 9, legacy 15, stale 15, resume 8, prune 4, narrow 7, abandon 5).
 
 | Order | Scenario | Opens on | Reaches | Leaves by |
 | ---: | :--- | :--- | :--- | :--- |
-| 1 | `tour` | Welcome | all 19 chapters, Finale | Launch → `finish` + card |
+| 1 | `tour` | Welcome | all 18 chapters, Finale | Launch → `finish` + card |
 | 2 | `quickstart` | Welcome | the 60-second cockpit | cockpit Launch → `finish` + card |
 | 3 | `partial` | **a stored draft** | Profile → Consciousness → Finale | Launch → `finish` + card |
 | 4 | `cockpit-partial` | **the same stored draft** | the cockpit | cockpit Launch → `finish` + card |
-| 5 | `legacy` | **three older stored drafts** | Welcome, Triage | reload, once per shape |
+| 5 | `legacy` | **four older stored drafts** | Welcome, Triage | reload, once per shape |
 | 6 | `stale` | **a draft naming absent providers** | Consciousness → Speech → Artistry → Finale | Launch → `finish` + card |
-| 7 | `resume` | Welcome | Profile → Vessel, then reload | Back, then a page reload |
+| 7 | `resume` | Welcome | Profile → Consciousness, then reload | Back, then a page reload |
 | 8 | `prune` | Welcome | Experience, then Persona | Continue onto a pruned journey |
 | 9 | `narrow` | Welcome at 390×844 | Triage | — (viewport only) |
 | 10 | `abandon` | Welcome | — | header close, then Setup Later |
@@ -94,33 +94,32 @@ is `NN-<chapter>.png`.
 | 1 | Account | Continue | chapter drawn; hands over to Remote Host |
 | 2 | Remote Host | Continue | chapter drawn (this build is the browser presenter) |
 | 3 | Appearance | Continue | chapter drawn; Continue is the only way forward |
-| 4 | Experience | asserts the `casual` journey is **exactly** the 16 chapters, clicks The Swiss Army Companion, waits | journey becomes **exactly** the 19 chapters |
+| 4 | Experience | asserts the `casual` journey is **exactly** the 15 chapters, clicks The Swiss Army Companion, waits | journey becomes **exactly** the 18 chapters |
 | 5 | User Profile | types `Rin` into the labelled field, Continue | `draft.userName === 'Rin'` |
-| 6 | Physical Vessel | Continue | chapter drawn; Continue is the only way forward |
-| 7 | Consciousness | asserts Skip is offered, Skip → Skip Anyway | `draft.llmProvider` is **empty** (no preselection) |
-| 8 | Soul & Persona | clicks its CTA (`Lock In …` / `Next: …`) | `draft.personaCardId` set |
-| 9 | Hearing | asserts Continue is disabled, clicks Setup Later | nothing was heard, so nothing unlocks |
-| 10 | Speech | asserts the draft, Continue | `draft.ttsProvider` is **empty** |
-| 11 | Thinking | Continue; if the filler prompt appears, Generate On-Demand Later | nothing is spent without consent |
-| 12 | Emotions | Continue | chapter drawn; Continue hands over to Vision |
-| 13 | Vision | Continue | chapter drawn; Continue hands over to Proactivity |
-| 14 | Proactivity | Continue (its own hard-coded CTA) | the chapter is in the widened journey |
-| 15 | Artistry | asserts the off switch and the draft, Continue | `None (Disabled)` drawn, `draft.artistryProvider` **empty**, no "is installed in this build" |
-| 16 | Memory | Continue | chapter drawn; Continue hands over to Tools |
-| 17 | Tools | Continue | chapter drawn; Continue hands over to Finale |
-| 18 | Finale | asserts no session yet, clicks Launch AIRI Stage, waits for `finish` | exactly one card, a ≥2-message Turn 0 session, one draft (`swiss-army`/`Rin`), a manifest that names neither an unchosen brain nor an unchosen voice, no uncaught error |
+| 6 | Consciousness | asserts Skip is offered, Skip → Skip Anyway | `draft.llmProvider` is **empty** (no preselection) |
+| 7 | Soul & Persona | clicks its CTA (`Lock In …` / `Next: …`) | `draft.personaCardId` set |
+| 8 | Hearing | asserts Continue is disabled, clicks Setup Later | nothing was heard, so nothing unlocks |
+| 9 | Speech | asserts the draft, Continue | `draft.ttsProvider` is **empty** |
+| 10 | Thinking | Continue; if the filler prompt appears, Generate On-Demand Later | nothing is spent without consent |
+| 11 | Emotions | Continue | chapter drawn; Continue hands over to Vision |
+| 12 | Vision | Continue | chapter drawn; Continue hands over to Proactivity |
+| 13 | Proactivity | Continue (its own hard-coded CTA) | the chapter is in the widened journey |
+| 14 | Artistry | asserts the off switch and the draft, Continue | `None (Disabled)` drawn, `draft.artistryProvider` **empty**, no "is installed in this build" |
+| 15 | Memory | Continue | chapter drawn; Continue hands over to Tools |
+| 16 | Tools | Continue | chapter drawn; Continue hands over to Finale |
+| 17 | Finale | asserts no session yet, clicks Launch AIRI Stage, waits for `finish` | exactly one card, a ≥2-message Turn 0 session, one draft (`swiss-army`/`Rin`), a manifest that names neither an unchosen brain nor an unchosen voice, no uncaught error |
 
 ### 2. The scenarios around the tour — what each one adds
 
 | Scenario | Walks | Asserts |
 | :--- | :--- | :--- |
 | `quickstart` | Welcome → Quick Start → cockpit Launch | the cockpit replaces the wizard, hides the stepper, offers a way back; its Launch emits `finish` and commits **one** card — a blank brain, ear or voice must not stop that commit |
-| `partial` | a stored draft → Profile → Consciousness → Finale → Launch | the journey is the one the **stored module bundle** resolves to (vision and tools off, 17 chapters), not the archetype's preset; the profile draws the stored `Rin`; leaving the brain chapter keeps the provider the draft named and `draft-model`; the finale reports `No voice (Not configured)` and `Not configured` for the ear and the artistry provider rather than inventing one; the commit keeps the stored brain, binds the missing voice to silence (`speech-noop`, no model), and seeds Turn 0 |
+| `partial` | a stored draft → Profile → Consciousness → Finale → Launch | the journey is the one the **stored module bundle** resolves to (vision and tools off, 16 chapters), not the archetype's preset; the profile draws the stored `Rin`; leaving the brain chapter keeps the provider the draft named and `draft-model`; the finale reports `No voice (Not configured)` and `Not configured` for the ear and the artistry provider rather than inventing one; the commit keeps the stored brain, binds the missing voice to silence (`speech-noop`, no model), and seeds Turn 0 |
 | `cockpit-partial` | the same stored draft → Quick Start → cockpit Launch | the cockpit opens on the stored name (`Rin`), companion (`Nova`) and model (`draft-model`) instead of starting over, completes, and commits the stored brain with silence for the unvoiced speech |
-| `legacy` | three stored drafts, reloaded between them | a draft with **only** a name keeps it, takes the default archetype's bundle (16 chapters) and the preset persona; a pre-split draft's retired `performer` archetype resolves to `swiss-army`, its old `sensory` flag becomes `screen` + `proactivity`, and the journey gains Proactivity; it still walks (Welcome → Account); a stored vessel survives the rewrite |
+| `legacy` | four stored drafts, reloaded between them | a draft with **only** a name keeps it, takes the default archetype's bundle (15 chapters) and the preset persona; a pre-split draft's retired `performer` archetype resolves to `swiss-army`, its old `sensory` flag becomes `screen` + `proactivity`, and the journey gains Proactivity; it still walks (Welcome → Account); a non-preset vessel survives the rewrite and a removed preset id is cleared |
 | `stale` | a stored draft naming `ghost-mind`, `ghost-voice`, `ghost-art` → Consciousness → Speech → Artistry → Finale → Launch | the panel mounts and draws every chapter, keeps the stored ids through their steps, the speech chapter treats an unshipped engine as "no voices" rather than an error, the artistry step says `No artistry provider named "ghost-art" is installed in this build`, the matrix shows `ghost-model (ghost-mind)`, and the commit binds the missing voice to silence while carrying the missing mind as named |
-| `resume` | Welcome → Experience → Swiss Army → Profile (`Rin`) → Vessel → **Back** → **reload** → Profile | Back re-draws the name from the draft; the reload restarts at Welcome but keeps the draft (`Rin`, `swiss-army`); Profile draws the stored name |
-| `prune` | Welcome → Experience → Swiss Army → turn Hearing and Voice off → Persona | the journey is the 19 chapters, then loses both, the persona CTA becomes `Next: Thinking`, and Continue lands on Thinking (navigation reads the journey, not indices) |
+| `resume` | Welcome → Experience → Swiss Army → Profile (`Rin`) → Consciousness → **Back** → **reload** → Profile | Back re-draws the name from the draft; the reload restarts at Welcome but keeps the draft (`Rin`, `swiss-army`); Profile draws the stored name |
+| `prune` | Welcome → Experience → Swiss Army → turn Hearing and Voice off → Persona | the journey is the 18 chapters, then loses both, the persona CTA becomes `Next: Thinking`, and Continue lands on Thinking (navigation reads the journey, not indices) |
 | `narrow` | Welcome → Triage at 390×844 | Welcome and Triage fit the width (`scrollWidth - clientWidth = 0`), the path cards stack and paint, the workspace is the scroll container, and the footer comes into view when it scrolls |
 | `abandon` | Welcome | the header close emits `close` and commits nothing; Setup Later asks first, then emits `skip` + `close` |
 
@@ -205,7 +204,7 @@ Still open, reported rather than fixed:
   harness clicks their text, which is what a user clicks with a mouse.
 - The module drawer's labels (`Voice Input (Hearing)`, `Neural Voice`, …) are literals in the
   step rather than translation keys, so those nine toggles are English in every locale.
-- `step-vessel.vue` and the finale mount Live2D renderers that need the Cubism runtime. The
-  harness supplies the same stub the app's HTML shell does, so those views draw their frame
-  and log a model-load error; that error is expected here and is reported as a console
-  message, not counted as a failure.
+- The finale mounts a Live2D renderer that needs the Cubism runtime. The harness supplies the
+  same stub the app's HTML shell does, so that view draws its frame and logs a model-load
+  error; that error is expected here and is reported as a console message, not counted as a
+  failure. The vessel chapter is skipped because this host has no driver picker.

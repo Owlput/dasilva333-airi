@@ -478,7 +478,6 @@ const CASUAL_JOURNEY = [
   'appearance',
   'experience',
   'profile',
-  'vessel',
   'consciousness',
   'persona',
   'hearing',
@@ -498,7 +497,6 @@ const SWISS_ARMY_JOURNEY = [
   'appearance',
   'experience',
   'profile',
-  'vessel',
   'consciousness',
   'persona',
   'hearing',
@@ -607,14 +605,6 @@ const LEGS: Leg[] = [
       const draft = await panel.draft() as { userName?: string }
       if (draft.userName !== 'Rin')
         fail(`typed name did not reach the draft: ${JSON.stringify(draft.userName)}`)
-    },
-  },
-  {
-    id: 'vessel',
-    titleKey: 'onboarding.steps.vessel.title',
-    async act({ page, copy }) {
-      if (!await clickButton(page, await copy.text('onboarding.shell.next')))
-        fail('vessel has no continue button')
     },
   },
   {
@@ -929,7 +919,6 @@ const PARTIAL_JOURNEY = [
   'appearance',
   'experience',
   'profile',
-  'vessel',
   'consciousness',
   'persona',
   'hearing',
@@ -943,7 +932,7 @@ const PARTIAL_JOURNEY = [
 ]
 
 /**
- * The shape a session that stopped halfway leaves: identity, persona, vessel and a brain are
+ * The shape a session that stopped halfway leaves: identity, persona, a stored vessel and a brain are
  * answered; the ear, the voice and the artistry provider were never chosen. The brain comes
  * from the catalogue, so the fixture names no vendor.
  */
@@ -967,7 +956,7 @@ function partialDraft(brain: HarnessProvider): Partial<OnboardingV3DraftState> {
     userGender: 'female',
     companionName: 'Nova',
     personaCardId: 'aria',
-    vesselDisplayModelId: 'preset-vrm-1',
+    vesselDisplayModelId: 'display-model-kept-vessel',
     pacingPreset: 'snappy',
     llmProvider: brain.id,
     llmModel: 'draft-model',
@@ -1152,7 +1141,6 @@ const LEGACY_JOURNEY = [
   'appearance',
   'experience',
   'profile',
-  'vessel',
   'consciousness',
   'persona',
   'hearing',
@@ -1218,7 +1206,7 @@ async function legacyScenario(host: Host): Promise<void> {
     // 3. Values the draft already had have to survive the rewrite.
     check('legacy', 'a draft with a stored vessel mounts', await seedDraft(page, {
       experienceArchetype: 'performer',
-      vesselDisplayModelId: 'preset-vrm-2',
+      vesselDisplayModelId: 'display-model-kept-vessel',
       modules: {
         hearing: true,
         speech: true,
@@ -1233,8 +1221,16 @@ async function legacyScenario(host: Host): Promise<void> {
       },
     }))
     draft = await panel.draft() as Record<string, unknown>
-    check('legacy', 'a stored vessel survives migration', draft.vesselDisplayModelId === 'preset-vrm-2', String(draft.vesselDisplayModelId))
+    check('legacy', 'a stored vessel survives migration', draft.vesselDisplayModelId === 'display-model-kept-vessel', String(draft.vesselDisplayModelId))
     check('legacy', 'the retired archetype is rewritten, not kept', draft.experienceArchetype === 'swiss-army', String(draft.experienceArchetype))
+
+    // 4. A removed built-in preset cannot survive into the new starter card.
+    check('legacy', 'a draft with a removed preset vessel mounts', await seedDraft(page, {
+      experienceArchetype: 'performer',
+      vesselDisplayModelId: 'preset-vrm-2',
+    }))
+    draft = await panel.draft() as Record<string, unknown>
+    check('legacy', 'a removed preset vessel id is cleared', draft.vesselDisplayModelId === '', String(draft.vesselDisplayModelId))
 
     const uncaught = (await panel.uncaught()).filter(line => !NETWORK_NOISE.test(line))
     check('legacy', 'no uncaught error was raised', uncaught.length === 0, uncaught.slice(0, 3).join(' | '))
@@ -1374,8 +1370,8 @@ async function resumeScenario(host: Host): Promise<void> {
     await input.fill('Rin')
     await input.blur()
     await clickButton(page, await copy.text('onboarding.shell.next'))
-    const atVessel = await waitForStep(page, 'vessel', 60_000)
-    check('resume', 'the walk reached the vessel chapter', atVessel, await drawnStep(page))
+    const atConsciousness = await waitForStep(page, 'consciousness', 60_000)
+    check('resume', 'the walk skips the vessel chapter without a driver picker', atConsciousness, await drawnStep(page))
 
     // Back re-mounts the previous step; the name can only come from the draft.
     await clickButton(page, await copy.text('onboarding.shell.previous'), { exact: true })

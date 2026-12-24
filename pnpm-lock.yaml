@@ -3732,15 +3732,9 @@ importers:
       '@proj-airi/model-driver-lipsync':
         specifier: workspace:^
         version: link:../model-driver-lipsync
-      '@proj-airi/model-driver-live2d':
-        specifier: workspace:^
-        version: link:../model-driver-live2d
       '@proj-airi/model-driver-magic-live2d':
         specifier: workspace:^
         version: link:../model-driver-magic-live2d
-      '@proj-airi/model-driver-vrm':
-        specifier: workspace:^
-        version: link:../model-driver-vrm
       '@proj-airi/motion-driver-magic':
         specifier: workspace:^
         version: link:../motion-driver-magic

@@ -6,8 +6,6 @@ import type { AiriOutfit } from './modules/airi-card'
 import localforage from 'localforage'
 
 import { errorMessageFrom } from '@moeru/std'
-import { LIVE2D_MODEL_HIYORI_FREE, LIVE2D_MODEL_HIYORI_PRO } from '@proj-airi/model-driver-live2d/catalog'
-import { VRM_MODEL_AVATAR_SAMPLE_A, VRM_MODEL_AVATAR_SAMPLE_B } from '@proj-airi/model-driver-vrm/catalog'
 import { debug } from '@proj-airi/stage-shared'
 import { until, useBroadcastChannel } from '@vueuse/core'
 import { nanoid } from 'nanoid'
@@ -107,13 +105,8 @@ export type DisplayModel
     | DisplayModelURL
     | DisplayModelCloud
 
-// NOTICE (runtime assets): preset binaries used to be fetched at build time. Now each
-// driver's `src/catalog.ts` owns the URL and streams its bytes through the import flow.
-// Legacy `type: 'url'` records still serve stage-web and Pocket scene loaders from the
-// CDN (CORS allowed); only preview images remain build-time assets.
-const presetLive2dPreview = new URL('../assets/live2d/models/hiyori/preview.png', import.meta.url).href
-const presetVrmAvatarAPreview = new URL('../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href
-const presetVrmAvatarBPreview = new URL('../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
+// Built-in downloadable presets belong to each model driver's catalog and picker.
+// This store holds only user-provided, remote, or restored DisplayModel records.
 
 export interface DisplayModelFile {
   id: string
@@ -186,47 +179,6 @@ type DisplayModelLegacyKeys = Partial<Record<
 >>
 
 type PersistedDisplayModelFile = DisplayModelFile & DisplayModelLegacyKeys
-
-const displayModelsPresets: DisplayModel[] = [
-  {
-    id: 'preset-live2d-1',
-    format: DisplayModelFormat.Live2dZip,
-    type: 'url',
-    url: LIVE2D_MODEL_HIYORI_PRO.url,
-    name: LIVE2D_MODEL_HIYORI_PRO.name,
-    authorIcon: presetLive2dPreview,
-    previewImage: presetLive2dPreview,
-    importedAt: 1733113886840,
-  },
-  {
-    id: 'preset-live2d-2',
-    format: DisplayModelFormat.Live2dZip,
-    type: 'url',
-    url: LIVE2D_MODEL_HIYORI_FREE.url,
-    name: LIVE2D_MODEL_HIYORI_FREE.name,
-    authorIcon: presetLive2dPreview,
-    previewImage: presetLive2dPreview,
-    importedAt: 1733113886840,
-  },
-  {
-    id: 'preset-vrm-1',
-    format: DisplayModelFormat.VRM,
-    type: 'url',
-    url: VRM_MODEL_AVATAR_SAMPLE_A.url,
-    name: VRM_MODEL_AVATAR_SAMPLE_A.name,
-    previewImage: presetVrmAvatarAPreview,
-    importedAt: 1733113886840,
-  },
-  {
-    id: 'preset-vrm-2',
-    format: DisplayModelFormat.VRM,
-    type: 'url',
-    url: VRM_MODEL_AVATAR_SAMPLE_B.url,
-    name: VRM_MODEL_AVATAR_SAMPLE_B.name,
-    previewImage: presetVrmAvatarBPreview,
-    importedAt: 1733113886840,
-  },
-]
 
 // NOTICE: IndexedDB structured clones of File/Blob can lose prototype methods in some
 // environments. Re-wrap degraded clones so callers always receive a usable File.
@@ -541,7 +493,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
     if (!silent)
       displayModelsFromIndexedDBLoading.value = true
-    const models = [...displayModelsPresets]
+    const models: DisplayModel[] = []
 
     try {
       const keys = await localforage.keys()
@@ -655,20 +607,12 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
 
   const displayModelCache = new Map<string, { model: DisplayModelFile, addedTime: number }>()
 
-  const MODEL_ID_ALIASES: Record<string, string> = {
-    'hiyori-free': 'preset-live2d-2',
-    'hiyori-pro': 'preset-live2d-1',
-    'avatar-sample-a': 'preset-vrm-1',
-    'avatar-sample-b': 'preset-vrm-2',
-  }
-
-  async function getDisplayModel(rawId: string) {
-    const id = MODEL_ID_ALIASES[rawId] || rawId
-    console.info(`[DisplayModels:getDisplayModel] Called for ID "${rawId}" (resolved: "${id}"). Loading flag: ${displayModelsFromIndexedDBLoading.value}`)
+  async function getDisplayModel(id: string): Promise<DisplayModel | undefined> {
+    console.info(`[DisplayModels:getDisplayModel] Called for ID "${id}". Loading flag: ${displayModelsFromIndexedDBLoading.value}`)
     await until(displayModelsFromIndexedDBLoading).toBe(false)
 
     // Check in-memory catalog first (only if the full File object is already attached)
-    const inMemoryModel = displayModels.value.find(m => m.id === id || m.id === rawId)
+    const inMemoryModel = displayModels.value.find(m => m.id === id)
     if (inMemoryModel && inMemoryModel.type === 'file' && (inMemoryModel as DisplayModelFile).file) {
       console.info(`[DisplayModels:getDisplayModel] In-memory store hit for "${id}":`, inMemoryModel)
       return inMemoryModel as DisplayModelFile
@@ -726,10 +670,8 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       return modelFromFile
     }
 
-    console.warn(`[DisplayModels:getDisplayModel] No user model found in IndexedDB for "${id}". Checking presets...`)
-    const preset = displayModelsPresets.find(model => model.id === id)
-    console.info(`[DisplayModels:getDisplayModel] Preset lookup result for "${id}":`, preset)
-    return preset
+    console.warn(`[DisplayModels:getDisplayModel] No display model found in IndexedDB for "${id}".`)
+    return undefined
   }
 
   // In-memory split resolution helpers
@@ -1865,11 +1807,6 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
     // 1. Collect all model IDs referenced by character cards
     const protectedModelIds = new Set<string>()
 
-    // Built-in presets are always protected
-    for (const preset of displayModelsPresets) {
-      protectedModelIds.add(preset.id)
-    }
-
     const isSelective = Boolean(syncStore.selectiveSyncEnabled)
     const checkedCardIds = new Set<string>()
     if (isSelective && Array.isArray(syncStore.selectiveCheckedIds)) {
@@ -2023,7 +1960,7 @@ export const useDisplayModelsStore = defineStore('display-models', () => {
       await removeDisplayModel(id)
     }
 
-    displayModels.value = [...displayModelsPresets].sort((a, b) => b.importedAt - a.importedAt)
+    displayModels.value = []
     broadcastModelsSync(Date.now())
   }
 

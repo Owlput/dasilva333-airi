@@ -30,6 +30,8 @@ import StepWelcome from './steps/step-welcome.vue'
 import { pullArtistryDriversIfRegistered } from '../../../../../libs/artistry/catalog'
 import { pullProviderCatalogueIfRegistered } from '../../../../../libs/inference/catalogue'
 import { pullEnginesIfRegistered } from '../../../../../libs/inference/engines'
+import { useModelDriverHost } from '../../../../../libs/model-drivers/host'
+import { hasDriverModelPicker } from '../../../../../libs/model-drivers/selection'
 import { useOnboardingStore } from '../../../../../stores/onboarding'
 import { useOnboardingV3Draft } from './stores/useOnboardingV3Draft'
 import { ONBOARDING_V3_STEPS } from './types'
@@ -72,6 +74,23 @@ const draftStore = useOnboardingV3Draft()
 const isQuickStartMode = ref(false)
 const currentStepId = ref<OnboardingV3Step>('welcome')
 
+const driverHost = useModelDriverHost()
+const hasDriverModelSelection = ref(false)
+
+// The vessel chapter is shown only while the host advertises a usable driver picker.
+// Ask the host rather than infer from window kind: a driver can be disabled or ship no
+// picker, and then the chapter is skipped.
+watch(() => driverHost?.adapter.value, async (adapter, _previous, onCleanup) => {
+  let cancelled = false
+  onCleanup(() => {
+    cancelled = true
+  })
+
+  const available = await hasDriverModelPicker(adapter)
+  if (!cancelled)
+    hasDriverModelSelection.value = available
+}, { immediate: true })
+
 const activeSteps = computed<OnboardingV3StepDef[]>(() => {
   const modules = draftStore.state.modules
   const isNoModel = draftStore.state.experienceArchetype === 'quiet' || !modules?.emotions
@@ -80,7 +99,7 @@ const activeSteps = computed<OnboardingV3StepDef[]>(() => {
       if (step.webOnly && !isStageWeb())
         return false
       if (step.id === 'vessel')
-        return !isNoModel
+        return !isNoModel && hasDriverModelSelection.value
       if (!step.moduleKey)
         return true
       return Boolean(modules[step.moduleKey])
