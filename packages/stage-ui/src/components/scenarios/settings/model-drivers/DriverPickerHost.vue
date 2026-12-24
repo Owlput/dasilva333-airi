@@ -33,6 +33,8 @@ import { useI18n } from 'vue-i18n'
 
 import ModelImportPanel from './ModelImportPanel.vue'
 
+import { driverEventPayload } from '../../../../libs/model-drivers/driver-event'
+
 const props = defineProps<{
   adapter: ModelDriverAdapter
   driverId: ModelDriverId
@@ -160,6 +162,10 @@ function onImported(entries: ModelImportCommitEntry[]) {
   if (committed)
     emit('select', committed.selection)
 }
+
+function onPickerSelect(event: ModelSelection | CustomEvent) {
+  emit('select', driverEventPayload<ModelSelection>(event))
+}
 </script>
 
 <template>
@@ -174,7 +180,7 @@ function onImported(entries: ModelImportCommitEntry[]) {
       :is="picker"
       v-else-if="picker && pickerProps"
       v-bind="pickerProps"
-      @select="emit('select', $event)"
+      @select="onPickerSelect"
       @cancel="emit('cancel')"
     />
 

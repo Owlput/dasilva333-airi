@@ -25,7 +25,11 @@
 > drivers own their framework dependencies; the host does not inject or share Vue/i18n with
 > them. Cross-boundary state is explicit: `HostServices.storage`/`sharedValue`/`prompt`/`cues`
 > for window entries, and `RegistryHandle` plus the manager channel for the main-process
-> manager. Module singletons and process globals are not part of the contract. Sections
+> manager. Module singletons and process globals are not part of the contract. A runtime
+> mount, panel or picker module may default-export a registered custom-element tag instead of
+> a Vue component: the element owns its Vue app, receives host props as DOM properties, and
+> reports payloads through DOM `CustomEvent`s. The host unwraps those event details; its Vue
+> instance is never shared with the element. Sections
 > below that describe runtime drivers as out of scope remain the historical bundled-driver plan.
 
 ---

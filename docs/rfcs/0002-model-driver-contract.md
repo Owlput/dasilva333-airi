@@ -1156,3 +1156,24 @@ it. The prompt, the profiles, the cues and the mount lifecycle are untouched. By
 device boundary — a backup bundle, a driver's transfer payload — remains Phase 7's format, and is not
 specified here.
 
+## Amendment 5 — contract 0.1 (runtime drivers): self-owned UI elements
+
+This amendment is normative and additive: bundled drivers may keep exporting Vue components, and a runtime
+driver's mount, panel or picker module **MAY** instead default-export the tag name of a registered custom element.
+
+### A5.1 The element owns its renderer
+
+1. The host **MUST** render that string as a custom element and pass the entry's documented props as DOM
+   properties, not serialized attributes. The element owns its DOM subtree and its framework runtime: it
+   **MAY** mount its own Vue app there. The host **MUST NOT** inject or share its Vue instance, reactivity,
+   i18n instance or other module instances with the element.
+2. Host props and the element's authored DOM are the only state inputs. The element reads and changes durable
+   or cross-window state through the already-normative `HostServices` (`storage`, `sharedValue`, `prompt`,
+   `cues`, `pointer`, `theme`, `ui`, `i18n` seams). A manager and its renderer entries use `RegistryHandle`
+   and their explicit channel. No shared module singleton is part of this contract.
+3. The host **MUST** deliver the entry's documented events. A Vue custom element dispatches its emitted
+   arguments as a DOM `CustomEvent` whose `detail` is an argument array; the host **MUST** unwrap that array
+   before passing a single payload through its frame. A custom element that dispatches its payload directly
+   in `detail` is also accepted.
+4. A Vue component entry keeps the existing direct-emit behavior. The union is additive and the contract
+   version stays 0.1: no existing bundled driver entry changes shape.

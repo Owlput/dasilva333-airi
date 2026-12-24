@@ -136,11 +136,17 @@ export interface RendererMountComponentContract {
   exposed: RendererMountExposed
 }
 
-/** The component a renderer hands over for this mount. */
+/**
+ * A bundled Vue component, or the tag name of a custom element that owns its renderer.
+ *
+ * Runtime-loaded drivers use the tag form: they mount their own Vue app in the element, receive
+ * host props as DOM properties, and emit DOM `CustomEvent`s. The host's Vue instance is never
+ * passed into, or shared with, that element.
+ */
 export type RendererMountComponent = Component<
   RendererMountComponentContract['props'],
   RendererMountComponentContract['exposed']
->
+> | string
 
 /** A resolved mount entry module; `default` is the component the host mounts. */
 export interface RendererMountComponentModule {

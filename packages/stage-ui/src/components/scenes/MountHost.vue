@@ -56,6 +56,8 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { driverEventPayload } from '../../libs/model-drivers/driver-event'
+
 const props = withDefaults(defineProps<{
   /** The window's adapter. Supplied rather than imported so the same component serves Electron, Web and Pocket. */
   adapter: ModelDriverAdapter
@@ -166,12 +168,13 @@ const mountProps = computed(() => {
  * classify as a generic `INTERNAL`. Keeping the first keeps the specific reason, which is the whole §5.6 verdict;
  * `loadModelIfReady` clears it when a new load is sent, so a retry starts from no failure.
  */
-function record(value: ContractFailure): void {
+function record(value: ContractFailure | CustomEvent): void {
+  const failureValue = driverEventPayload<ContractFailure>(value)
   if (failure.value)
     return
-  failure.value = value
-  emit('error', value)
-  emit('loadFailed', value.message)
+  failure.value = failureValue
+  emit('error', failureValue)
+  emit('loadFailed', failureValue.message)
 }
 
 function fail(code: ContractFailureCode, message: string): void {
@@ -340,7 +343,8 @@ async function loadModelIfReady(state: RendererMountReadinessState) {
     emit('loadFailed', `No mount of driver \`${props.driverId}\` handled the load`)
 }
 
-async function onStateChange(state: RendererMountReadinessState) {
+async function onStateChange(event: RendererMountReadinessState | CustomEvent) {
+  const state = driverEventPayload<RendererMountReadinessState>(event)
   readiness.value = state
   emit('stateChange', state)
 
@@ -358,16 +362,18 @@ async function onStateChange(state: RendererMountReadinessState) {
   await loadModelIfReady(state)
 }
 
-function onHitAreaChange(change: RendererMountHitAreaChange) {
+function onHitAreaChange(event: RendererMountHitAreaChange | CustomEvent) {
+  const change = driverEventPayload<RendererMountHitAreaChange>(event)
   emit('hitAreaChange', change)
 }
 
-function onAnimationFinished(nonce: OperationNonce) {
+function onAnimationFinished(event: OperationNonce | CustomEvent) {
+  const nonce = driverEventPayload<OperationNonce>(event)
   emit('animationFinished', nonce)
 }
 
-function onCueRejected(payload: { nonce: OperationNonce, index: number, kind: CueKind, reason: string }) {
-  emit('cueRejected', payload)
+function onCueRejected(event: { nonce: OperationNonce, index: number, kind: CueKind, reason: string } | CustomEvent) {
+  emit('cueRejected', driverEventPayload(event))
 }
 
 watch(() => props.model, async () => {

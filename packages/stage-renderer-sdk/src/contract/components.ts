@@ -42,8 +42,11 @@ export interface ModelDriverPanelComponentModule {
   default: ModelDriverPanelComponent
 }
 
-/** A driver-provided panel component: takes `ModelDriverPanelProps` and nothing else from the host. */
-export type ModelDriverPanelComponent = Component<ModelDriverPanelProps>
+/**
+ * A driver-provided panel component: takes `ModelDriverPanelProps` and nothing else from the host.
+ * A runtime driver may instead export the tag of a custom element that owns its own renderer.
+ */
+export type ModelDriverPanelComponent = Component<ModelDriverPanelProps> | string
 
 /**
  * The panel contract: host-provided frame, driver-provided body, and no writes to AIRI state.
@@ -106,8 +109,11 @@ export interface ModelImportRequest {
   files: File[]
 }
 
-/** A driver-provided picker component; its emits are named in `ModelPickerEmits`. */
-export type ModelPickerComponent = Component<ModelPickerProps>
+/**
+ * A driver-provided picker component; its emits are named in `ModelPickerEmits`.
+ * A runtime driver may instead export the tag of a custom element that owns its own renderer.
+ */
+export type ModelPickerComponent = Component<ModelPickerProps> | string
 
 /** What the picker entry resolves to; `default` is what the host mounts. */
 export interface ModelPickerComponentModule {

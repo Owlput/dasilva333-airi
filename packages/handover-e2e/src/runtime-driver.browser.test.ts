@@ -2,6 +2,7 @@ import type { PluginSource } from '@proj-airi/plugin-sdk/plugin-host'
 
 import { bundledManifest, createPlatform, RegistryState } from '@proj-airi/plugin-sdk/plugin-host'
 import { createServedSource } from '@proj-airi/plugin-sdk/plugin-host/web'
+import { RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { createInProcessHost, STUB_MANIFEST } from '@proj-airi/stage-renderer-sdk/testing'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -32,6 +33,7 @@ describe('runtime model-driver plugin loading in Chromium', () => {
       '  return { onMessage() {} }',
       '}',
     ].join('\n'))
+    const mountUrl = moduleBlob('export default "airi-runtime-driver-mount"')
     const driverManifest = {
       ...STUB_MANIFEST,
       id: DRIVER_ID,
@@ -44,7 +46,7 @@ describe('runtime model-driver plugin loading in Chromium', () => {
       'export const createManager = async () => ({',
       '  deliver: async () => ({ ok: false, error: { code: "internal", message: "fixture does not deliver" } }),',
       '  listModels: async () => ({ ok: true, value: [] }),',
-      '  resolveEntrypoint: async request => request.kind === "provider" ? { ok: true, value: { specifier: "./provider.mjs" } } : { ok: true, value: null },',
+      '  resolveEntrypoint: async request => request.kind === "provider" ? { ok: true, value: { specifier: "./provider.mjs" } } : request.kind === "mount" ? { ok: true, value: { specifier: "./mount.mjs" } } : { ok: true, value: null },',
       '  onModelsChanged: () => () => {},',
       '})',
     ].join('\n'))
@@ -71,7 +73,9 @@ describe('runtime model-driver plugin loading in Chromium', () => {
       info: () => {},
       warn: () => {},
     }, {
-      resolveEntrypointSpecifier: ({ specifier }) => specifier === './provider.mjs' ? providerUrl : undefined,
+      resolveEntrypointSpecifier: ({ specifier }) => specifier === './provider.mjs'
+        ? providerUrl
+        : specifier === './mount.mjs' ? mountUrl : undefined,
     })
     await platform.registerSdkHook('model-drivers', drivers.hook)
     platform.addSource(source)
@@ -91,6 +95,13 @@ describe('runtime model-driver plugin loading in Chromium', () => {
 
       expect(opened).toMatchObject({ ok: true })
       expect(globalProbe.__runtimeBrowserDriverStarts).toBe(1)
+
+      const mounted = await host.window('runtime-browser-window')!.adapter.mountComponent({
+        driverId: DRIVER_ID,
+        surface: RendererMountSurfaceKind.ACTING,
+        purpose: RendererMountPurpose.ACTING,
+      })
+      expect(mounted).toMatchObject({ ok: true, value: 'airi-runtime-driver-mount' })
     }
     finally {
       await host.close()
