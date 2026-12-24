@@ -127,6 +127,13 @@ export interface DriverRegistryDependencies {
 export interface DriverRegistry {
   /** Read the table, validate every declaration and create the managers, once at startup. */
   load: (entries: DriverTableEntry[], state?: DriverStateSnapshot) => Promise<void>
+  /**
+   * Install one driver after `load` has fixed the boot table. A runtime plugin arrives through the
+   * model-drivers hook this way; the same declaration validation, id-nesting law and manager
+   * creation as `load` still apply. Before `load` it is a no-op because `tableEntries` already
+   * carries the contribution the caller will load.
+   */
+  registerDriver: (entry: DriverTableEntry) => Promise<boolean>
   /** Every known driver, refusals included, sorted by id. */
   listDrivers: () => DriverInfo[]
   /** The manager of one driver, when one was created. */
@@ -374,6 +381,65 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
     }
   }
 
+  /** Validate one table row and record its refusal when it cannot become a declaration. */
+  const acceptDeclaration = async (entry: DriverTableEntry): Promise<ModelDriverManifest | undefined> => {
+    entries.set(entry.driverId, entry)
+
+    let declared: unknown
+    try {
+      declared = await entry.loadManifest()
+    }
+    catch (error) {
+      rejections.set(entry.driverId, {
+        driverId: entry.driverId,
+        specifier: entry.manifestSpecifier,
+        error: {
+          code: ContractFailureCode.INTERNAL,
+          // The cause goes into the message: a renderer asking for an entry point sees only `error.message`.
+          message: `Could not load the declaration of \`${entry.driverId}\`: ${causeMessage(error)}`,
+          cause: error,
+        },
+      })
+      return undefined
+    }
+
+    // The table is static, so a module that is not the one the table named is refused.
+    const validated = validateManifest(declared)
+    if (!validated.ok) {
+      rejections.set(entry.driverId, { driverId: entry.driverId, specifier: entry.manifestSpecifier, error: validated.error })
+      logger.error('model-drivers', `Refused declaration for \`${entry.driverId}\`: ${validated.error.message}`)
+      return undefined
+    }
+
+    const manifest = validated.value
+    if (manifest.id !== entry.driverId) {
+      rejections.set(entry.driverId, {
+        driverId: entry.driverId,
+        specifier: entry.manifestSpecifier,
+        error: {
+          code: ContractFailureCode.INVALID_PACKAGE,
+          message: `The table names \`${entry.driverId}\` but the module declares \`${manifest.id}\``,
+        },
+      })
+      return undefined
+    }
+
+    if (manifest.entry.manager !== entry.managerSpecifier) {
+      rejections.set(entry.driverId, {
+        driverId: entry.driverId,
+        specifier: entry.manifestSpecifier,
+        error: {
+          code: ContractFailureCode.INVALID_ENTRYPOINT,
+          message: `\`entry.manager\` names \`${manifest.entry.manager}\` but the table loads \`${entry.managerSpecifier}\``,
+        },
+      })
+      return undefined
+    }
+
+    rejections.delete(entry.driverId)
+    return manifest
+  }
+
   registry = {
     async load(table, state) {
       if (loaded) {
@@ -387,61 +453,11 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
 
       // --- 1. declarations only ---------------------------------------------------------------
       for (const entry of table) {
-        entries.set(entry.driverId, entry)
-
-        let declared: unknown
-        try {
-          declared = await entry.loadManifest()
-        }
-        catch (error) {
-          rejections.set(entry.driverId, {
-            driverId: entry.driverId,
-            specifier: entry.manifestSpecifier,
-            error: {
-              code: ContractFailureCode.INTERNAL,
-              // The cause goes into the message: a renderer asking for an entry point sees only `error.message`.
-              message: `Could not load the declaration of \`${entry.driverId}\`: ${causeMessage(error)}`,
-              cause: error,
-            },
-          })
+        const manifest = await acceptDeclaration(entry)
+        if (!manifest)
           continue
-        }
-
-        // The table is static, so a module that is not the one the table named is refused.
-        const validated = validateManifest(declared)
-        if (!validated.ok) {
-          rejections.set(entry.driverId, { driverId: entry.driverId, specifier: entry.manifestSpecifier, error: validated.error })
-          logger.error('model-drivers', `Refused declaration for \`${entry.driverId}\`: ${validated.error.message}`)
-          continue
-        }
-
-        const manifest = validated.value
-        if (manifest.id !== entry.driverId) {
-          rejections.set(entry.driverId, {
-            driverId: entry.driverId,
-            specifier: entry.manifestSpecifier,
-            error: {
-              code: ContractFailureCode.INVALID_PACKAGE,
-              message: `The table names \`${entry.driverId}\` but the module declares \`${manifest.id}\``,
-            },
-          })
-          continue
-        }
-
-        if (manifest.entry.manager !== entry.managerSpecifier) {
-          rejections.set(entry.driverId, {
-            driverId: entry.driverId,
-            specifier: entry.manifestSpecifier,
-            error: {
-              code: ContractFailureCode.INVALID_ENTRYPOINT,
-              message: `\`entry.manager\` names \`${manifest.entry.manager}\` but the table loads \`${entry.managerSpecifier}\``,
-            },
-          })
-          continue
-        }
 
         manifests.set(entry.driverId, manifest)
-        rejections.delete(entry.driverId)
         // First run defaults to enabled; a persisted flag wins, including a persisted `false`.
         enabled.set(entry.driverId, snapshot.enabled[entry.driverId] ?? true)
       }
@@ -491,6 +507,37 @@ export function createDriverRegistry(deps: DriverRegistryDependencies): DriverRe
         if (enabled.get(driverId) ?? true)
           await createManagerFor(driverId)
       }
+    },
+
+    async registerDriver(entry) {
+      if (!loaded || manifests.has(entry.driverId))
+        return false
+
+      const manifest = await acceptDeclaration(entry)
+      if (!manifest) {
+        emit({ kind: 'declarations' })
+        return false
+      }
+
+      // A new id may not nest inside an existing one after the table was loaded either: the
+      // storage prefixes would overlap in the same way startup load refuses.
+      const nested = [...manifests.keys()].find(driverId =>
+        driverId.startsWith(`${manifest.id}.`) || manifest.id.startsWith(`${driverId}.`))
+      if (nested) {
+        const error: ContractFailure = {
+          code: ContractFailureCode.INVALID_PACKAGE,
+          message: `Driver ids are dotted namespaces, and \`${manifest.id}\` nests with \`${nested}\`; both would share a storage prefix`,
+        }
+        rejections.set(entry.driverId, { driverId: entry.driverId, specifier: entry.manifestSpecifier, error })
+        logger.error('model-drivers', `Refused \`${manifest.id}\`: its id nests with \`${nested}\``)
+        emit({ kind: 'declarations' })
+        return false
+      }
+
+      manifests.set(entry.driverId, manifest)
+      enabled.set(entry.driverId, true)
+      emit({ kind: 'declarations' })
+      return createManagerFor(entry.driverId)
     },
 
     listDrivers() {

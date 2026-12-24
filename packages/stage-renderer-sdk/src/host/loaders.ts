@@ -1,6 +1,7 @@
 /**
  * The loader table: how an entry specifier becomes the code an adapter may run.
- * One table, one lookup; an unknown specifier is `invalid-entrypoint`, never a dynamic import.
+ * A build-shipped driver resolves through its table; a runtime plugin's renderer
+ * entries are absolute module URLs and go through the restricted URL loader.
  */
 import type { ModelDriverPanelDeclaration } from '../contract/components'
 import type { HostServices } from '../contract/host-services'
@@ -44,6 +45,33 @@ export interface DriverLoaderTable {
   resolve: (kind: ModelDriverEntryKind, specifier: string) => DriverEntryModuleLoader | undefined
   /** Every specifier this build can run for one kind, for the startup check. */
   specifiers: (kind: ModelDriverEntryKind) => string[]
+}
+
+/** The URL schemes a runtime-contributed driver may name for its renderer entries. */
+const RUNTIME_DRIVER_MODULE_SCHEMES = new Set(['http:', 'https:', 'airi-plugin:', 'blob:', 'data:'])
+
+/**
+ * Whether `specifier` is an absolute module URL a runtime plugin may hand to the adapter.
+ * Bare package specifiers and relative paths stay the build-time table's business.
+ */
+export function isRuntimeDriverModuleSpecifier(specifier: string): boolean {
+  try {
+    return RUNTIME_DRIVER_MODULE_SCHEMES.has(new URL(specifier).protocol)
+  }
+  catch {
+    return false
+  }
+}
+
+/** Import one runtime driver entry without letting Vite try to resolve it at build time. */
+export async function importRuntimeDriverModule(
+  specifier: string,
+  importModule: (url: string) => Promise<unknown> = async url => await import(/* @vite-ignore */ url),
+): Promise<unknown> {
+  if (!isRuntimeDriverModuleSpecifier(specifier)) {
+    throw new TypeError(`Runtime driver modules must use an absolute allowed URL: ${specifier}`)
+  }
+  return await importModule(specifier)
 }
 
 /** A table that ships only the providers it is given, for the in-process harness and tests. */

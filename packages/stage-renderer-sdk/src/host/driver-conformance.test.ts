@@ -110,6 +110,44 @@ describe('assertDriverContribution (§10.1)', () => {
       { address: 'kit:second', id: driverId },
     )).rejects.toThrow(/already contributed/)
   })
+
+  it('registers a driver handed off after registry.load', async () => {
+    const { handle, registry } = realLane()
+    await registry.load(handle.tableEntries())
+    handle.bind(registry)
+    const driverId = kitDriverId('late')
+
+    await handle.hook.onHandoffInProcess(
+      driverKitNamespace(driverKitManifest({ id: driverId })),
+      { address: `kit:${driverId}`, id: driverId },
+    )
+
+    expect(registry.isKnown(driverId)).toBe(true)
+    expect(registry.isEnabled(driverId)).toBe(true)
+    expect(registry.get(driverId)).toBeDefined()
+    expect(registry.listDrivers().some(driver => driver.driverId === driverId)).toBe(true)
+  })
+
+  it('refuses to register a late id that nests inside an existing driver id', async () => {
+    const { handle, registry } = realLane()
+    const outerId = kitDriverId('outer')
+    await handle.hook.onHandoffInProcess(
+      driverKitNamespace(driverKitManifest({ id: outerId })),
+      { address: `kit:${outerId}`, id: outerId },
+    )
+    await registry.load(handle.tableEntries())
+    handle.bind(registry)
+    const innerId = `${outerId}.inner`
+
+    await handle.hook.onHandoffInProcess(
+      driverKitNamespace(driverKitManifest({ id: innerId })),
+      { address: `kit:${innerId}`, id: innerId },
+    )
+
+    expect(registry.isKnown(innerId)).toBe(false)
+    expect(registry.rejections().some(rejection => rejection.driverId === innerId)).toBe(true)
+    expect(registry.isKnown(outerId)).toBe(true)
+  })
 })
 
 describe('kit sabotage lanes (the battery is not vacuous)', () => {

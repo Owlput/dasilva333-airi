@@ -46,6 +46,7 @@ import { ModelDriverEntryKind } from '../contract/registry'
 import { ContractFailureCode } from '../contract/shared'
 import { createIdMinter } from './core/ids'
 import { createPointerHub } from './core/pointer'
+import { importRuntimeDriverModule, isRuntimeDriverModuleSpecifier } from './loaders'
 import { createConsoleLogger } from './logging'
 import { createDriverWindowServices } from './services'
 import { createDriverSharedValue, createDriverSharedValueHub } from './shared-value'
@@ -431,8 +432,14 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     if (specifier.value === null)
       return { ok: true, value: null }
 
-    // The adapter imports what the manager named, through this window's build-time table. It makes no decision.
-    const load = loaders.resolve(request.kind, specifier.value)
+    // A build-shipped driver resolves through this window's static table. A runtime
+    // plugin names its renderer entries by absolute module URL (http(s), the Electron
+    // plugin scheme, or a blob), which is the only dynamic-import path the adapter allows.
+    const runtimeSpecifier = specifier.value
+    const load = loaders.resolve(request.kind, runtimeSpecifier)
+      ?? (isRuntimeDriverModuleSpecifier(runtimeSpecifier)
+        ? () => importRuntimeDriverModule(runtimeSpecifier)
+        : undefined)
     if (!load)
       return invalidEntrypoint(`This build ships no \`${request.kind}\` module for \`${specifier.value}\``)
 

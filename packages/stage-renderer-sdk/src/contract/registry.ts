@@ -106,7 +106,10 @@ export interface EntrypointRequest {
 
 /**
  * A module specifier the adapter's loader resolves, or `null` when the driver ships no such kind.
- * An unknown specifier is `INVALID_ENTRYPOINT`.
+ * A build-shipped driver names its packaged specifier. A runtime-contributed driver instead
+ * names an absolute `http(s):`, `airi-plugin:`, `blob:`, or `data:` module URL, so its code lives
+ * beside the plugin record that supplied the manager. An unknown specifier is
+ * `INVALID_ENTRYPOINT`.
  */
 export type EntrypointResolution = { specifier: string } | null
 

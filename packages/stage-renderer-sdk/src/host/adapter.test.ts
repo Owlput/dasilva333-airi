@@ -717,6 +717,19 @@ describe('model driver adapter', () => {
       expect(mount.error.code).toBe(ContractFailureCode.INVALID_ENTRYPOINT)
   })
 
+  it('imports an absolute runtime module URL when the build table ships no such entry', async () => {
+    const mountUrl = `data:text/javascript,${encodeURIComponent('export default { name: \'RuntimeMount\' }')}`
+    const { adapter } = await createAdapter({
+      entrypoints: { [ModelDriverEntryKind.MOUNT]: mountUrl },
+    })
+
+    const mount = await adapter.mountComponent({ driverId: DRIVER_ID, surface: SURFACE, purpose: PURPOSE })
+
+    expect(mount.ok).toBe(true)
+    if (mount.ok)
+      expect((mount.value as unknown as { name: string }).name).toBe('RuntimeMount')
+  })
+
   it('exposes the services a panel or picker is mounted with, once the entry has started', async () => {
     const { adapter, driver } = await createAdapter()
     expect(adapter.servicesFor(DRIVER_ID)).toBeUndefined()

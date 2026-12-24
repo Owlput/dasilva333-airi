@@ -117,6 +117,18 @@ export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHand
   const contributions = new Map<string, ContributionCell>()
   let registry: DriverRegistry | null = null
 
+  const tableEntryFor = (cell: ContributionCell) => ({
+    driverId: cell.manifest.id,
+    // Diagnostic labels (§7.1): the contribution's own pair, never a specifier a
+    // renderer must resolve — those stay the app's loader table (§7.3).
+    manifestSpecifier: `plugin:${cell.address}#manifest`,
+    // The manifest names its own manager module, and the table agrees by construction:
+    // this is what lets the untouched §4.2 validation pass for a contributed driver.
+    managerSpecifier: cell.manifest.entry.manager,
+    loadManifest: async () => cell.manifest,
+    loadManager: async () => cell.createManager,
+  })
+
   const driverIdOf = (address: string): string | undefined => contributions.get(address)?.manifest.id
 
   const hook: DriversSdkHook = {
@@ -170,11 +182,11 @@ export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHand
       })
       log.info('model driver contributed', { address: info.address, driverId: manifest.id })
 
-      // Late hand-off (a record enabled after `registry.load` ran): the registry
-      // never learns this driver — renderer loader rows are build-time (§7.3),
-      // so a disk-installed driver could not run its UI half anyway. Say so.
       if (registry && !registry.isKnown(manifest.id)) {
-        log.warn('driver contributed after registry.load; it cannot run until a build ships its loader rows (§7.3)', { driverId: manifest.id })
+        // A runtime record may be enabled after `registry.load` fixed the boot table. The
+        // same declaration checks still run; the adapter resolves its renderer entries by
+        // the absolute URLs the manager names, not by build-time loader rows.
+        await registry.registerDriver(tableEntryFor(contributions.get(info.address)!))
       }
       else if (registry) {
         // Re-enable after disable: the declaration survived in the registry, so
@@ -200,17 +212,7 @@ export function createDriversSdkHook(log: DriversSdkHookLog): DriversSdkHookHand
 
     tableEntries: () => [
       ...contributions.values(),
-    ].map(cell => ({
-      driverId: cell.manifest.id,
-      // Diagnostic labels (§7.1): the contribution's own pair, never a specifier a
-      // renderer must resolve — those stay the app's loader table (§7.3).
-      manifestSpecifier: `plugin:${cell.address}#manifest`,
-      // The manifest names its own manager module, and the table agrees by construction:
-      // this is what lets the untouched §4.2 validation pass for a contributed driver.
-      managerSpecifier: cell.manifest.entry.manager,
-      loadManifest: async () => cell.manifest,
-      loadManager: async () => cell.createManager,
-    })),
+    ].map(tableEntryFor),
 
     bind: (next) => {
       registry = next
