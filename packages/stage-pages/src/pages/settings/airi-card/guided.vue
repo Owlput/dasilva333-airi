@@ -3,16 +3,13 @@ import type { ccv3 } from '@proj-airi/ccc'
 import type { SynthesisProposal } from '@proj-airi/stage-ui/composables/use-card-synthesis'
 import type { FilterChip } from '@proj-airi/stage-ui/stores/animadex-wizard'
 import type { CustomCharacterEntry } from '@proj-airi/stage-ui/stores/custom-characters'
-import type { DisplayModel } from '@proj-airi/stage-ui/stores/display-models'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { BrainModelPicker } from '@proj-airi/stage-ui/components/scenarios/chat'
-import { ModelSelectorDialog } from '@proj-airi/stage-ui/components/scenarios/dialogs/model-selector'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
 import { useCustomCharactersStore } from '@proj-airi/stage-ui/stores/custom-characters'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
@@ -24,7 +21,7 @@ import { Button } from '@proj-airi/ui'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 
@@ -79,7 +76,6 @@ const airiCardStore = useAiriCardStore()
 const llmStore = useLLM()
 const consciousnessStore = useConsciousnessStore()
 const providersStore = useProvidersStore()
-const displayModelsStore = useDisplayModelsStore()
 const speechStore = useSpeechStore()
 
 /** Whether a character's voice binding points at a saved profile rather than a raw voice. */
@@ -102,16 +98,13 @@ const {
   boundModels,
   boundVoices,
   copyrights,
-  showOnlyModels,
 } = storeToRefs(wizardStore)
 
 // Local UI state
 const isSearchFocused = ref(false)
 const displayLimit = ref(60) // Paginate/limit grid size for performance
 
-// Model & Voice Selector state
-const activeBindingCharacterId = ref<string | null>(null)
-const modelSelectorOpen = ref(false)
+// Voice selector state
 const voiceCreatorOpen = ref(false)
 const voiceTargetCharacterId = ref<string | null>(null)
 const characterIdleAnimations = ref<Record<string, string[]>>({})
@@ -228,15 +221,6 @@ function handleApplyAutoVoices(payload: Record<string, { baseProvider: string, b
   }
 }
 
-const activeBindingCharacterModel = computed(() => {
-  if (!activeBindingCharacterId.value)
-    return undefined
-  const boundId = boundModels.value[activeBindingCharacterId.value]
-  if (!boundId)
-    return undefined
-  return displayModelsStore.displayModels.find(m => m.id === boundId)
-})
-
 onMounted(async () => {
   await wizardStore.loadCatalog()
   if (!storyPrompt.value.nickname && userProfileStore.name) {
@@ -308,13 +292,7 @@ function getThumbUrl(trigger: string) {
   return wizardStore.getCharacterThumbUrl(trigger) || ''
 }
 
-// Model Preview & Unbind Helpers
-const showModelPreviews = ref<Record<string, boolean>>({})
-
 function getDisplayThumbUrl(char: { id: string, trigger?: string }) {
-  if (showModelPreviews.value[char.id]) {
-    return getModelPreviewUrl(char.trigger || '') || getThumbUrl(char.trigger || '')
-  }
   return getThumbUrl(char.trigger || '')
 }
 
@@ -329,60 +307,6 @@ function getBindingsMap() {
     return {}
   }
 }
-
-function hasBoundModel(trigger: string) {
-  const map = getBindingsMap()
-  return !!(map[trigger] && map[trigger].displayModelId)
-}
-
-function getModelPreviewUrl(trigger: string) {
-  const map = getBindingsMap()
-  const modelId = map[trigger]?.displayModelId
-  if (!modelId)
-    return null
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  return model?.previewImage || null
-}
-
-function unbindModel(trigger: string) {
-  try {
-    const map = getBindingsMap()
-    if (map[trigger]) {
-      delete map[trigger]
-      localStorage.setItem('settings/airi-card/character-bindings', JSON.stringify(map))
-
-      // Save unbind to blacklist so auto-linker does not re-add this false positive
-      try {
-        const blacklistRaw = localStorage.getItem('settings/airi-card/character-bindings-blacklist')
-        const blacklist = blacklistRaw
-          ? JSON.parse(blacklistRaw)
-          : []
-        if (!blacklist.includes(trigger)) {
-          blacklist.push(trigger)
-          localStorage.setItem('settings/airi-card/character-bindings-blacklist', JSON.stringify(blacklist))
-        }
-      }
-      catch (e) {
-        console.error('Failed to update blacklist:', e)
-      }
-
-      toast.success('Model association removed.')
-      // Force trigger reactivity update on wizardStore's filteredCharacters computed
-      showOnlyModels.value = !showOnlyModels.value
-      showOnlyModels.value = !showOnlyModels.value
-    }
-  }
-  catch (e: unknown) {
-    toast.error(`Failed to unbind model: ${errorMessageFrom(e)}`)
-  }
-}
-
-// Computed count of characters that have model bindings on disk
-const boundCharactersCount = computed(() => {
-  const map = getBindingsMap()
-  const boundTriggers = new Set(Object.keys(map).filter(k => map[k].displayModelId))
-  return wizardStore.characters.filter(char => boundTriggers.has(char.trigger)).length
-})
 
 function getActorChar(actorKey: string) {
   const slug = actorKey.replace('actor_', '')
@@ -415,9 +339,6 @@ function prefillRosterBindings() {
   selectedCharacters.value.forEach((c) => {
     const binding = map[c.trigger]
     if (binding) {
-      if (binding.displayModelId) {
-        wizardStore.bindModelToCharacter(c.id, binding.displayModelId)
-      }
       if (binding.voice) {
         wizardStore.bindVoiceToCharacter(c.id, binding.voice)
       }
@@ -444,49 +365,6 @@ function handleNext() {
   else if (currentStep.value === 2) {
     currentStep.value = 3
   }
-}
-
-function openModelSelector(characterId: string) {
-  activeBindingCharacterId.value = characterId
-  modelSelectorOpen.value = true
-}
-
-function handlePickModel(model: DisplayModel | undefined) {
-  if (activeBindingCharacterId.value) {
-    const charId = activeBindingCharacterId.value
-    const modelId = model?.id || ''
-    wizardStore.bindModelToCharacter(charId, modelId)
-
-    // Write back to persistent character bindings map in local storage
-    const char = selectedCharacters.value.find(c => c.id === charId)
-    if (char) {
-      try {
-        const map = getBindingsMap()
-        if (!map[char.trigger]) {
-          map[char.trigger] = { trigger: char.trigger }
-        }
-        map[char.trigger].displayModelId = modelId || undefined
-        localStorage.setItem('settings/airi-card/character-bindings', JSON.stringify(map))
-
-        // Remove from blacklist if manually bound
-        const blacklistRaw = localStorage.getItem('settings/airi-card/character-bindings-blacklist')
-        if (blacklistRaw) {
-          const blacklist = JSON.parse(blacklistRaw).filter((t: string) => t !== char.trigger)
-          localStorage.setItem('settings/airi-card/character-bindings-blacklist', JSON.stringify(blacklist))
-        }
-      }
-      catch (e) {
-        console.error('Failed to write back character model binding:', e)
-      }
-    }
-  }
-}
-
-function getBoundModel(characterId: string) {
-  const modelId = boundModels.value[characterId]
-  if (!modelId)
-    return undefined
-  return displayModelsStore.displayModels.find(m => m.id === modelId)
 }
 
 // AI Story Idea Suggester state & Trope Templates
@@ -688,35 +566,12 @@ async function handleGenerate(guidance = '') {
     const cast = await Promise.all(selectedCharacters.value.map(async (c) => {
       const series = wizardStore.copyrights[c.copyrightIndex] || 'Unknown Series'
 
-      // Determine acting capabilities if a model is bound
-      let actingCapabilities = null
-      const boundModel = getBoundModel(c.id)
-      if (boundModel) {
-        const caps = await displayModelsStore.getOrLoadModelCapabilities(boundModel.id)
-
-        let formatName = 'VRM'
-        const fmt = boundModel.format.toLowerCase()
-        if (fmt.includes('live2d'))
-          formatName = 'Live2D'
-        else if (fmt.includes('spine'))
-          formatName = 'Spine'
-        else if (fmt.includes('pmx') || fmt === 'pmd')
-          formatName = 'MMD'
-
-        actingCapabilities = {
-          format: formatName,
-          modelName: boundModel.name,
-          whitelistedExpressions: (caps.expressionCapabilities || []).filter(c => c.usable).map(c => c.label || c.rawKey),
-          whitelistedMotions: (caps.motionCapabilities || []).filter(c => c.usable).map(c => c.label || c.rawKey),
-        }
-      }
-
       return {
         name: c.name,
         series,
         trigger: c.trigger,
         tags: c.tags,
-        actingCapabilities,
+        actingCapabilities: null,
       }
     }))
 
@@ -929,10 +784,6 @@ async function doCreateCard(): Promise<boolean> {
     // Bind primary visual model/speech configurations to first character as default active
     const firstChar = selectedCharacters.value[0]
     if (firstChar) {
-      const firstBoundModel = getBoundModel(firstChar.id)
-      if (firstBoundModel) {
-        modules.displayModelId = firstBoundModel.id
-      }
       const boundVoice = boundVoices.value[firstChar.id]
       if (boundVoice) {
         modules.speech = {
@@ -949,7 +800,6 @@ async function doCreateCard(): Promise<boolean> {
       const actorKey = `actor_${slug}`
       const proposalActor = proposal.actors[actorKey] || {}
 
-      const boundModel = getBoundModel(c.id)
       const boundVoice = boundVoices.value[c.id]
 
       const cleanPrompt = `${c.trigger}${c.tags
@@ -962,7 +812,7 @@ async function doCreateCard(): Promise<boolean> {
         prompt: cleanPrompt,
         isBase: false,
         manifestation: {
-          modelId: boundModel?.id || null,
+          modelId: null,
         },
         speech: boundVoice
           ? {
@@ -980,7 +830,7 @@ async function doCreateCard(): Promise<boolean> {
         isBase: false,
         idleAnimations: characterIdleAnimations.value[c.id] || [],
         manifestation: {
-          modelId: boundModel?.id || null,
+          modelId: null,
         },
         speech: boundVoice
           ? {
@@ -1394,14 +1244,6 @@ async function confirmCreateCard() {
                 <div i-solar:user-plus-bold-duotone class="text-xs" />
                 <span>Custom</span>
               </Button>
-
-              <Button
-                :variant="showOnlyModels ? 'primary' : 'secondary'"
-                class="h-[30px] flex items-center gap-1.5 border border-neutral-200 rounded-xl px-3 text-xs font-medium dark:border-neutral-800"
-                @click="showOnlyModels = !showOnlyModels"
-              >
-                <span>🎭 Bound ({{ boundCharactersCount }})</span>
-              </Button>
             </div>
           </div>
 
@@ -1552,27 +1394,6 @@ async function confirmCreateCard() {
                         <div i-solar:trash-bin-trash-outline class="text-[10px]" />
                       </Button>
                     </div>
-
-                    <!-- Secondary Model Actions -->
-                    <div v-if="hasBoundModel(char.trigger)" class="mt-1 w-full flex flex-col gap-1">
-                      <Button
-                        variant="secondary"
-                        class="h-[26px] w-full flex items-center justify-center gap-1 border border-neutral-200 rounded-lg text-[9px] font-semibold dark:border-neutral-800 !text-neutral-200 active:!text-white hover:!text-white"
-                        :class="[showModelPreviews[char.id] ? 'bg-primary-500/20 border-primary-500/40 !text-primary-400' : '']"
-                        @click="showModelPreviews[char.id] = !showModelPreviews[char.id]"
-                      >
-                        <div i-solar:eye-bold-duotone class="text-[10px]" />
-                        Preview Toggle
-                      </Button>
-                      <Button
-                        variant="danger"
-                        class="h-[26px] w-full flex items-center justify-center gap-1 border border-red-900/30 rounded-lg bg-red-950/20 text-[9px] text-red-400 font-semibold hover:bg-red-900/40"
-                        @click="unbindModel(char.trigger)"
-                      >
-                        <div i-solar:broken-link-outline class="text-[10px]" />
-                        Unbind Model
-                      </Button>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -1647,13 +1468,13 @@ async function confirmCreateCard() {
         </transition>
       </div>
 
-      <!-- STEP 2: ROSTER SETTINGS (MODEL & VOICE BINDING) -->
+      <!-- STEP 2: ROSTER SETTINGS (VOICE BINDING) -->
       <div v-else-if="currentStep === 2" class="flex flex-1 flex-col items-center overflow-y-auto bg-white p-6 dark:bg-neutral-950">
         <div class="max-w-5xl w-full border border-neutral-200 rounded-2xl bg-neutral-50/30 p-8 shadow-xl dark:border-neutral-900 dark:bg-neutral-900/20">
           <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
             <h3 class="flex items-center gap-2 text-lg text-neutral-800 font-bold dark:text-neutral-200">
               <div i-solar:user-circle-bold-duotone class="text-primary-500" />
-              Actor Alignment (Visual & Audio Settings)
+              Actor Alignment (Voice Settings)
             </h3>
 
             <Button
@@ -1663,17 +1484,12 @@ async function confirmCreateCard() {
               @click="autoVoiceModalOpen = true"
             >
               <div i-solar:magic-stick-3-bold-duotone class="text-sm" />
-              Auto-Assign Voices & Motions
+              Auto-Assign Voices
             </Button>
           </div>
 
           <!-- Contextual hint strip -->
           <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 border border-neutral-200 rounded-xl bg-neutral-50/50 px-4 py-2.5 dark:border-neutral-800/50 dark:bg-neutral-900/60">
-            <div class="flex items-center gap-1.5">
-              <div i-solar:gallery-bold class="shrink-0 text-xs text-neutral-500" />
-              <span class="text-xs text-neutral-500">Tap the avatar to bind a 3D model</span>
-            </div>
-            <span class="text-xs text-neutral-400 dark:text-neutral-700">·</span>
             <div class="flex items-center gap-1.5">
               <div i-solar:user-speak-linear class="shrink-0 text-xs text-neutral-500" />
               <span class="text-xs text-neutral-500">Tap the voice button to set a TTS voice</span>
@@ -1715,62 +1531,26 @@ async function confirmCreateCard() {
                 </div>
               </div>
 
-              <!-- Bindings Section -->
-              <div class="flex flex-col gap-1">
-                <!-- Micro-labels row -->
-                <div class="flex items-center gap-3">
-                  <div class="w-11 shrink-0 text-center text-[9px] text-primary-600 font-black tracking-wider uppercase dark:text-primary-400">
-                    Bind
-                  </div>
-                  <div class="flex-1 text-[9px] text-primary-600 font-black tracking-wider uppercase dark:text-primary-400">
-                    Set Voice
-                  </div>
-                  <div class="w-[38px] shrink-0" />
+              <!-- Voice Binding -->
+              <div class="flex items-center gap-3">
+                <!-- Voice display pill -->
+                <div class="min-w-0 flex flex-1 items-center gap-2 border border-neutral-200 rounded-xl bg-neutral-50/70 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-950/40">
+                  <div i-solar:music-bold class="shrink-0 text-sm text-neutral-400 dark:text-neutral-600" />
+                  <span class="truncate text-xs text-neutral-700 dark:text-neutral-300">
+                    {{ boundVoices[char.id] ? (isProfileBound(boundVoices[char.id]) ? (speechStore.savedVoiceProfiles.find(p => p.id === boundVoices[char.id].baseVoice)?.name || 'Default Voice') : boundVoices[char.id].baseVoice) : 'Inherit Default' }}
+                  </span>
                 </div>
 
-                <!-- Controls row -->
-                <div class="flex items-center gap-3">
-                  <!-- Avatar circle -->
-                  <div
-                    class="relative shrink-0 cursor-pointer transition-transform hover:scale-105"
-                    title="Select Model / Avatar"
-                    @click="openModelSelector(char.id)"
-                  >
-                    <div class="h-11 w-11 flex items-center justify-center overflow-hidden border border-neutral-200 rounded-full bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900">
-                      <img
-                        v-if="getBoundModel(char.id)?.previewImage"
-                        :src="getBoundModel(char.id)?.previewImage"
-                        class="h-full w-full object-cover"
-                      >
-                      <div v-else class="i-solar:gallery-bold text-lg text-neutral-400 dark:text-neutral-600" />
-                    </div>
-                    <span
-                      v-if="getBoundModel(char.id)"
-                      class="absolute left-1/2 rounded bg-primary-500 px-1 text-[7px] text-neutral-950 font-black tracking-wide uppercase shadow-md -bottom-1 -translate-x-1/2"
-                    >
-                      {{ getBoundModel(char.id)?.format.toLowerCase().includes('live2d') ? 'L2D' : 'VRM' }}
-                    </span>
-                  </div>
-
-                  <!-- Voice display pill -->
-                  <div class="min-w-0 flex flex-1 items-center gap-2 border border-neutral-200 rounded-xl bg-neutral-50/70 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-950/40">
-                    <div i-solar:music-bold class="shrink-0 text-sm text-neutral-400 dark:text-neutral-600" />
-                    <span class="truncate text-xs text-neutral-700 dark:text-neutral-300">
-                      {{ boundVoices[char.id] ? (isProfileBound(boundVoices[char.id]) ? (speechStore.savedVoiceProfiles.find(p => p.id === boundVoices[char.id].baseVoice)?.name || 'Default Voice') : boundVoices[char.id].baseVoice) : 'Inherit Default' }}
-                    </span>
-                  </div>
-
-                  <!-- Voice button -->
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    class="h-[38px] w-[38px] shrink-0 border border-neutral-200 rounded-xl p-0 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800/40"
-                    title="Configure Voice"
-                    @click="voiceCreatorOpen = true; voiceTargetCharacterId = char.id"
-                  >
-                    <div i-solar:user-speak-linear class="text-sm text-neutral-400" />
-                  </Button>
-                </div>
+                <!-- Voice button -->
+                <Button
+                  type="button"
+                  variant="ghost"
+                  class="h-[38px] w-[38px] shrink-0 border border-neutral-200 rounded-xl p-0 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800/40"
+                  title="Configure Voice"
+                  @click="voiceCreatorOpen = true; voiceTargetCharacterId = char.id"
+                >
+                  <div i-solar:user-speak-linear class="text-sm text-neutral-400" />
+                </Button>
               </div>
             </div>
           </div>
@@ -2256,12 +2036,6 @@ async function confirmCreateCard() {
       </div>
 
       <!-- Dialog Components -->
-      <ModelSelectorDialog
-        v-model:show="modelSelectorOpen"
-        :selected-model="activeBindingCharacterModel"
-        @pick="handlePickModel"
-      />
-
       <!-- Quick Audio Studio Creator Modal Overlay -->
       <VoiceCreatorModal
         v-model="voiceCreatorOpen"

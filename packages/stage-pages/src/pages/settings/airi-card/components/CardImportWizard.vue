@@ -3,18 +3,13 @@ import type { Card } from '@proj-airi/ccc'
 import type { VoiceProfile } from '@proj-airi/stage-ui/stores/providers'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
-
 import { errorMessageFrom } from '@moeru/std'
 import { DEFAULT_POST_HISTORY_INSTRUCTIONS } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
-import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
-import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
 import { Button } from '@proj-airi/ui'
 import { Select } from '@proj-airi/ui/components/form'
@@ -176,19 +171,15 @@ const llmStore = useLLM()
 
 const speechStore = useSpeechStore()
 const providersStore = useProvidersStore()
-const displayModelsStore = useDisplayModelsStore()
-const stageModelStore = useSettingsStageModel()
 const userProfileStore = useSettingsUserProfile()
 
 const { activeProvider: consciousnessProvider, activeModel: defaultConsciousnessModel } = storeToRefs(consciousnessStore)
 const { activeSpeechProvider: speechProvider, activeSpeechModel: defaultSpeechModel, activeSpeechVoiceId: defaultSpeechVoiceId } = storeToRefs(speechStore)
-const { stageModelSelected: defaultDisplayModelId } = storeToRefs(stageModelStore)
 
 const currentStep = ref(1)
 
 // Form states
 const name = ref('')
-const selectedDisplayModelId = ref('')
 const selectedConsciousnessProvider = ref('')
 const selectedConsciousnessModel = ref('')
 const selectedSpeechProvider = ref('')
@@ -203,6 +194,22 @@ const generatingDescription = ref(false)
 const generatingPrefix = ref(false)
 
 const importedCard = computed(() => readImportedCard(props.cardData))
+
+/** The imported reference is kept verbatim: a driver that is not installed yet can resolve it later. */
+const importedModelReference = computed(() => {
+  const airi = importedCard.value.top.airi
+  const avatar = getRecordProperty(airi, 'avatar')
+  if (avatar) {
+    const driverId = getStringProperty(avatar, 'driverId')
+    const modelId = getStringProperty(avatar, 'modelId')
+    const profileId = getStringProperty(avatar, 'profileId')
+    const parts = [driverId, modelId, profileId].filter(Boolean)
+    if (parts.length > 0)
+      return parts.join(' / ')
+  }
+  const modules = getRecordProperty(airi, 'modules')
+  return modules ? getStringProperty(modules, 'displayModelId') : undefined
+})
 
 const hasUserPattern = computed(() => {
   if (!props.cardData)
@@ -222,41 +229,6 @@ const hasUserPattern = computed(() => {
 const artistryAutonomousEnabled = ref(false)
 const dreamStateEnabled = ref(true)
 const proactivityEnabled = ref(false)
-
-const importModelSearch = ref('')
-
-// Options computed properties
-const displayModelOptions = computed(() => {
-  let list = displayModelsStore.displayModels
-
-  if (importModelSearch.value.trim()) {
-    const q = importModelSearch.value.trim().toLowerCase()
-    list = list.filter((model) => {
-      const nameMatches = model.name.toLowerCase().includes(q)
-      const tagMatches = model.tags && Array.isArray(model.tags) && model.tags.some(t => t.toLowerCase().includes(q))
-      return nameMatches || tagMatches
-    })
-  }
-
-  return list.map((model) => {
-    const isLive2D = model.format === DisplayModelFormat.Live2dZip || model.format === DisplayModelFormat.Live2dDirectory
-    const isSpine = model.format === DisplayModelFormat.SpineZip
-    const isMmd = model.format === DisplayModelFormat.PMXZip || model.format === DisplayModelFormat.PMXDirectory || model.format === DisplayModelFormat.PMD
-    let prefix = '[VRM]'
-    if (isLive2D)
-      prefix = '[Live2D]'
-    else if (isSpine)
-      prefix = '[Spine]'
-    else if (isMmd)
-      prefix = '[MMD]'
-    return {
-      id: model.id,
-      name: model.name,
-      prefix,
-      preview: model.previewImage,
-    }
-  })
-})
 
 const consciousnessProviderOptions = computed(() => {
   return providersStore.configuredChatProvidersMetadata.map(provider => ({
@@ -367,7 +339,6 @@ watch(() => [props.modelValue, props.cardData], () => {
     currentStep.value = 1
     name.value = extractedCardMeta.value.name
     userName.value = userProfileStore.name || ''
-    selectedDisplayModelId.value = defaultDisplayModelId.value || ''
     selectedConsciousnessProvider.value = consciousnessProvider.value || ''
     selectedConsciousnessModel.value = defaultConsciousnessModel.value || ''
     selectedSpeechProvider.value = speechProvider.value || ''
@@ -489,47 +460,14 @@ async function generateImagePrompt() {
       description: description.value || importedCard.value.top.description || '',
     }
 
-    let extractedVisualTags = ''
-    try {
-      const displayModelId = selectedDisplayModelId.value
-      if (displayModelId) {
-        const model = await displayModelsStore.getDisplayModel(displayModelId)
-        if (model && model.previewImage) {
-          const providerIdBlip = imageCaptioningProviderId()
-          if (providerIdBlip) {
-            providersStore.initializeProvider(providerIdBlip)
-            if (!providersStore.addedProviders[providerIdBlip]) {
-              providersStore.markProviderAdded(providerIdBlip)
-            }
-            if (providersStore.providerRuntimeState[providerIdBlip]) {
-              providersStore.providerRuntimeState[providerIdBlip].isConfigured = true
-            }
-
-            const providerInstance = await providersStore.getProviderInstance<ImageCaptionProvider>(providerIdBlip)
-            if (providerInstance) {
-              await providerInstance.loadModel()
-              const tags = await providerInstance.captionImage(model.previewImage)
-              extractedVisualTags = tags
-            }
-          }
-        }
-      }
-    }
-    catch (err) {
-      console.warn('[ImportWizard] Visual tag extraction skipped or failed:', err)
-    }
-
-    const systemInstruction = `You are an expert prompt crafter. Your task is to extract key physical traits from the companion's description, and merge them with the 'Extracted Visual Tags from Character Model Preview (Ground Truth)' provided in the context. Convert them into high-quality, comma-separated Stable Diffusion prompt tags with weights (e.g. (((short brown bob hair:1.5))), ((amber eyes:1.4))). Follow the style specified by the template prompt strictly.
+    const systemInstruction = `You are an expert prompt crafter. Your task is to extract key physical traits from the companion's description and convert them into high-quality, comma-separated Stable Diffusion prompt tags with weights (e.g. (((short brown bob hair:1.5))), ((amber eyes:1.4))). Follow the style specified by the template prompt strictly.
 
 Critical Filtering Instructions:
 - No Poses or Composition: Do NOT include tags describing temporary poses, actions, or views (e.g., standing, sitting, t-pose, hand on hip, looking at viewer, full body, upper body, close-up).
 - No Preview Backgrounds: Do NOT include tags describing the preview's background (e.g., black background, white background, simple background, transparent background).
 - No Emotion/Personality Lock: Exclude emotional expressions (e.g., smile, happy, sad, open mouth, blush) to allow expressions to change dynamically.`
 
-    let systemPromptContent = `${systemInstruction}\n\nCore Set Context:\n${JSON.stringify(cardContext, null, 2)}`
-    if (extractedVisualTags) {
-      systemPromptContent += `\n\nExtracted Visual Tags from Character Model Preview (Ground Truth):\n${extractedVisualTags}`
-    }
+    const systemPromptContent = `${systemInstruction}\n\nCore Set Context:\n${JSON.stringify(cardContext, null, 2)}`
 
     const messages: { role: 'system' | 'user' | 'assistant', content: string }[] = [
       { role: 'system', content: systemPromptContent },
@@ -646,7 +584,6 @@ async function finalizeImport() {
               model: selectedSpeechModel.value,
               voice_id: selectedSpeechVoiceId.value,
             },
-            displayModelId: selectedDisplayModelId.value,
             activeBackgroundId: 'none',
           },
           artistry: {
@@ -777,47 +714,24 @@ async function finalizeImport() {
               </div>
             </div>
 
-            <!-- STEP 2: Visual Avatar -->
-            <div v-if="currentStep === 2" class="flex flex-col gap-4">
+            <!-- STEP 2: Imported Avatar Reference -->
+            <div v-if="currentStep === 2" class="flex flex-col gap-3">
               <p class="text-sm text-neutral-500 dark:text-neutral-400">
-                Choose the visual model to represent this companion on stage.
+                The imported model reference is kept exactly as the card supplied it.
               </p>
-              <!-- Search Input -->
-              <div class="relative">
-                <span class="i-solar:magnifer-linear absolute left-2.5 top-2 text-xs text-neutral-400" />
-                <input
-                  v-model="importModelSearch"
-                  type="text"
-                  placeholder="Search avatars..."
-                  class="w-full border border-neutral-200/10 rounded-xl bg-neutral-200/40 py-1 pl-7 pr-2.5 text-[11px] text-neutral-700 dark:border-neutral-800/10 dark:bg-neutral-800/40 dark:text-neutral-300 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
-                >
+              <div
+                v-if="importedModelReference"
+                class="break-all border border-neutral-200 rounded-xl bg-neutral-50/50 p-3 text-xs text-neutral-700 font-mono dark:border-neutral-700 dark:bg-neutral-900/50 dark:text-neutral-300"
+              >
+                {{ importedModelReference }}
               </div>
-              <div class="grid grid-cols-2 max-h-[300px] gap-4 overflow-y-auto p-1 sm:grid-cols-3">
-                <div
-                  v-for="model in displayModelOptions"
-                  :key="model.id"
-                  :class="[
-                    'relative cursor-pointer overflow-hidden rounded-xl border-2 p-2 flex flex-col items-center justify-between transition-all aspect-[3/4]',
-                    selectedDisplayModelId === model.id
-                      ? 'border-primary-500 bg-primary-500/5'
-                      : 'border-neutral-200 bg-white hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900',
-                  ]"
-                  @click="selectedDisplayModelId = model.id"
-                >
-                  <div class="relative h-[70%] w-full flex items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-neutral-950">
-                    <img v-if="model.preview" :src="model.preview" class="h-full w-full object-cover">
-                    <div v-else class="i-solar-gallery-bold text-3xl text-neutral-300 dark:text-neutral-700" />
-                    <span class="absolute left-1 top-1 rounded bg-black/60 px-1 py-0.5 text-[9px] text-white font-bold uppercase">
-                      {{ model.prefix }}
-                    </span>
-                  </div>
-                  <div class="mt-2 w-full text-center">
-                    <p class="truncate text-xs text-neutral-700 font-bold dark:text-neutral-300">
-                      {{ model.name }}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <p v-else class="text-xs text-neutral-400">
+                This card does not contain a model reference.
+              </p>
+              <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                If no installed driver serves it yet, the reference stays pending until a future import can.
+                You can still finish importing the character now.
+              </p>
             </div>
 
             <!-- STEP 3: Core Modules -->

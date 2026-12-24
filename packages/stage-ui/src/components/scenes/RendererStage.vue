@@ -274,7 +274,6 @@ defineExpose({
       :character-id="activeCardId"
       :current-model-id="driverModel?.modelId"
       :current-profile-id="driverModel?.profileId"
-      :unavailable-reason="avatar.state.value?.reason"
       @bound="avatar.refresh()"
     />
 

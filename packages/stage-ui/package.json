@@ -16,7 +16,6 @@
   },
   "exports": {
     ".": "./src/components/index.ts",
-    "./components/scenarios/dialogs/model-selector": "./src/components/scenarios/dialogs/model-selector/index.ts",
     "./components/scenarios/settings/model-settings": "./src/components/scenarios/settings/model-settings/index.ts",
     "./components/scenarios/settings/model-settings/*": "./src/components/scenarios/settings/model-settings/*",
     "./components/scenarios/settings/model-drivers/*": "./src/components/scenarios/settings/model-drivers/*",

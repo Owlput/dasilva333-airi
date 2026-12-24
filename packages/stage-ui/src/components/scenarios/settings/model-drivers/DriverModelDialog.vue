@@ -12,12 +12,10 @@
  * owning the picker contract: it discovers the enabled drivers from the host, mounts the chosen one's picker frame,
  * and closes on the first selection.
  *
- * **Two pickers, one meaning.** A driver that ships a picker gets the richer surface (previews, profiles, the import
- * fork). AIRI's own list lists the rows the host already holds — deliberately dumber, and the only surface that
- * still works when the driver ships no picker at all, which is the normal state for a driver whose UI has not
- * landed. Both answer with the same `{ modelId, profileId }`, so binding cannot tell which one proposed it.
+ * Only the driver's picker proposes a model. AIRI does not mirror the driver's inventory in a second, host-owned
+ * picker; a driver that ships no picker has no binding UI here.
  */
-import type { ModelDriverAdapter, ModelDriverId, ModelSelection, UnavailableModelReason } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverAdapter, ModelDriverId, ModelSelection } from '@proj-airi/stage-renderer-sdk'
 
 import { DriverStatus } from '@proj-airi/stage-renderer-sdk'
 import { Button } from '@proj-airi/ui'
@@ -25,15 +23,12 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import AiriModelPicker from './AiriModelPicker.vue'
 import DriverPickerHost from './DriverPickerHost.vue'
 
 import { readCardBinding } from '../../../../libs/model-drivers/binding'
 import { useModelDriverHost } from '../../../../libs/model-drivers/host'
 import { bindCardModel } from '../../../../libs/model-drivers/prompt'
 import { useAiriCardStore } from '../../../../stores/modules'
-
-type PickerSource = 'driver' | 'airi'
 
 const props = defineProps<{
   adapter: ModelDriverAdapter
@@ -43,8 +38,6 @@ const props = defineProps<{
   currentProfileId?: string
   /** Restrict the choice to these drivers; by default every enabled driver is offered. */
   driverIds?: ModelDriverId[]
-  /** Why the current binding cannot render, when the caller knows; AIRI's list shows it above its rows. */
-  unavailableReason?: UnavailableModelReason
 }>()
 
 const emit = defineEmits<{
@@ -68,9 +61,6 @@ const drivers = ref<Array<{ driverId: ModelDriverId, name: string }>>([])
 const driverId = ref<ModelDriverId>()
 const loading = ref(false)
 const error = ref<string>()
-/** Which of the two pickers is showing; the driver's own unless it ships none (see `onNoPicker`). */
-const source = ref<PickerSource>('driver')
-
 const characterId = computed(() => props.characterId ?? activeCardId.value)
 
 /**
@@ -88,9 +78,6 @@ watch(open, async (isOpen) => {
   loading.value = true
   error.value = undefined
   drivers.value = []
-  // The driver's picker is where a returning user expects to be; a driver that cannot provide one switches this.
-  source.value = 'driver'
-
   try {
     const state = await props.adapter.hostState()
     const allowed = props.driverIds
@@ -112,16 +99,6 @@ watch(open, async (isOpen) => {
     loading.value = false
   }
 })
-
-/**
- * The driver ships no picker (or its picker entry failed to load).
- *
- * Falling back to AIRI's list rather than leaving the frame's error text as the only content: the user asked to
- * bind a model, and the host can answer that from the rows it holds without the driver's UI.
- */
-function onNoPicker() {
-  source.value = 'airi'
-}
 
 async function onSelect(selection: ModelSelection) {
   const target = characterId.value
@@ -231,67 +208,13 @@ async function onSelect(selection: ModelSelection) {
       </p>
 
       <template v-if="!loading && driverId">
-        <!--
-          Both sources bind the same way, so this is a view switch, not a mode: the driver's picker is the richer
-          surface and the default, AIRI's list is the one that always answers.
-        -->
-        <div
-          :class="[
-            'flex gap-1 self-start p-1',
-            'rounded-lg bg-neutral-100 dark:bg-neutral-800/70',
-          ]"
-          role="tablist"
-        >
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="source === 'driver'"
-            :class="[
-              'px-2 py-1 text-xs rounded-md transition',
-              source === 'driver'
-                ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-100'
-                : 'text-neutral-500',
-            ]"
-            @click="source = 'driver'"
-          >
-            {{ t('settings.pages.models.model-drivers.dialog.source-driver') }}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="source === 'airi'"
-            :class="[
-              'px-2 py-1 text-xs rounded-md transition',
-              source === 'airi'
-                ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-100'
-                : 'text-neutral-500',
-            ]"
-            @click="source = 'airi'"
-          >
-            {{ t('settings.pages.models.model-drivers.dialog.source-airi') }}
-          </button>
-        </div>
-
         <DriverPickerHost
-          v-if="source === 'driver'"
           :key="driverId"
           :adapter="adapter"
           :driver-id="driverId"
           :character-id="characterId"
           :current-model-id="currentModelId"
           :current-profile-id="currentProfileId"
-          @select="onSelect"
-          @cancel="open = false"
-          @no-picker="onNoPicker"
-        />
-        <AiriModelPicker
-          v-else
-          :key="driverId"
-          :adapter="adapter"
-          :driver-id="driverId"
-          :current-model-id="currentModelId"
-          :current-profile-id="currentProfileId"
-          :current-reason="unavailableReason"
           @select="onSelect"
           @cancel="open = false"
         />

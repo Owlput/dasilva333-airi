@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { CharacterItem } from '@proj-airi/stage-ui/stores/animadex-wizard'
-import type { DisplayModel } from '@proj-airi/stage-ui/stores/display-models'
 import type { AiriCard, AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
-import { ModelSelectorDialog } from '@proj-airi/stage-ui/components/scenarios/dialogs/model-selector'
 import { StageBackgroundDialogPicker } from '@proj-airi/stage-ui/components/scenarios/dialogs/stage-background-picker'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
@@ -26,16 +24,13 @@ const props = defineProps<{
   speechProviderOptions?: { value: string, label: string }[]
   speechModelOptions?: { value: string, label: string }[]
   speechVoiceOptions?: { value: string, label: string }[]
-  displayModelOptions?: { value: string, label: string }[]
   sceneOptions?: { value: string, label: string }[]
   speechProviderPlaceholder?: string
   defaultSpeechModelPlaceholder?: string
   defaultSpeechVoiceIdPlaceholder?: string
   speechModelPlaceholder?: string
   speechVoicePlaceholder?: string
-  displayModelPlaceholder?: string
   scenePlaceholder?: string
-  defaultDisplayModelIdPlaceholder?: string
   speechProviderActive?: boolean
 }>()
 
@@ -65,7 +60,6 @@ function isCharacterItem(value: unknown): value is CharacterItem {
 const selectedSpeechProvider = defineModel<string>('selectedSpeechProvider', { required: false })
 const selectedSpeechModel = defineModel<string>('selectedSpeechModel', { required: false })
 const selectedSpeechVoiceId = defineModel<string>('selectedSpeechVoiceId', { required: false })
-const selectedDisplayModelId = defineModel<string>('selectedDisplayModelId', { required: false })
 const selectedActiveBackgroundId = defineModel<string>('selectedActiveBackgroundId', { required: false })
 
 const cardStore = useAiriCardStore()
@@ -76,15 +70,10 @@ const autonomousArtistryStore = useAutonomousArtistryStore()
 const userProfileStore = useSettingsUserProfile()
 const wizardStore = useAnimaDexWizardStore()
 
-const modelSelectorOpen = ref(false)
 const scenePickerOpen = ref(false)
 const showVoiceCreator = ref(false)
 const isJournalDrawerOpen = ref(false)
 const visualAssets = computed(() => props.card.extensions?.airi?.visual_assets || {})
-
-const selectedModel = computed<DisplayModel | undefined>(() => {
-  return displayModelsStore.displayModels.find(m => m.id === selectedDisplayModelId.value)
-})
 
 const selectedSceneUrl = computed(() => {
   if (!selectedActiveBackgroundId.value || selectedActiveBackgroundId.value === 'none')
@@ -109,21 +98,6 @@ function formatLabel(val: string | undefined, placeholder: string | undefined): 
     return val
   return placeholder || 'Default'
 }
-
-const modelFormatLabel = computed(() => {
-  if (!selectedModel.value)
-    return ''
-  const fmt = selectedModel.value.format.toLowerCase()
-  if (fmt.includes('live2d'))
-    return 'Live2D'
-  if (fmt === 'vrm')
-    return 'VRM'
-  if (fmt.includes('spine'))
-    return 'Spine'
-  if (fmt.includes('pmx') || fmt === 'pmd')
-    return 'MMD'
-  return selectedModel.value.format.toUpperCase()
-})
 
 const activeVoiceDisplay = computed(() => {
   if (!selectedSpeechVoiceId.value)
@@ -399,68 +373,7 @@ async function toggleConcept(conceptId: string) {
         </span>
       </div>
 
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <!-- 1. Avatar Model Vessel -->
-        <div class="flex flex-col justify-between border border-neutral-200 rounded-xl bg-neutral-50/40 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
-          <div class="flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <span class="flex items-center gap-1.5 text-xs text-neutral-700 font-bold dark:text-neutral-200">
-                <div class="i-solar:user-bold-duotone text-sm text-primary-500" />
-                Avatar Model
-              </span>
-              <span
-                class="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                :class="selectedDisplayModelId ? 'bg-primary-500/10 text-primary-600 dark:text-primary-400' : 'bg-neutral-200 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400'"
-              >
-                {{ selectedDisplayModelId ? (modelFormatLabel || 'BOUND') : 'None (Text Only)' }}
-              </span>
-            </div>
-            <p class="text-[11px] text-neutral-500 dark:text-neutral-400">
-              Select a 2D (Live2D) or 3D (VRM) model vessel to inhabit the stage window.
-            </p>
-            <div class="mt-1 flex items-center gap-3 border border-neutral-200 rounded-lg bg-white p-2.5 dark:border-neutral-700/60 dark:bg-neutral-800/60">
-              <!-- Preview Thumbnail -->
-              <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-neutral-950">
-                <img
-                  v-if="selectedModel?.previewImage"
-                  :src="selectedModel.previewImage"
-                  class="h-full w-full object-cover"
-                >
-                <div v-else class="i-solar:gallery-bold text-lg text-neutral-300 dark:text-neutral-700" />
-              </div>
-
-              <!-- Model Details -->
-              <div class="min-w-0 flex-1">
-                <div class="truncate text-xs text-neutral-800 font-semibold dark:text-neutral-100">
-                  {{ (selectedDisplayModelId === 'none' || !selectedDisplayModelId) ? 'No Avatar (Text Only Mode)' : (selectedModel?.name || selectedDisplayModelId) }}
-                </div>
-                <div class="truncate text-[10px] text-neutral-400">
-                  {{ (selectedDisplayModelId === 'none' || !selectedDisplayModelId) ? 'Dialogue appears without stage avatar rendering' : (selectedModel?.id || 'Active Model') }}
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="mt-4 flex items-center gap-2">
-            <button
-              type="button"
-              class="dark:hover:bg-neutral-750 inline-flex flex-1 items-center justify-center gap-1.5 border border-neutral-200 rounded-lg bg-white px-3 py-1.5 text-xs text-neutral-700 font-medium shadow-sm transition-colors dark:border-neutral-700 dark:bg-neutral-800 hover:bg-neutral-50 dark:text-neutral-200"
-              @click="modelSelectorOpen = true"
-            >
-              <div class="i-solar:refresh-linear text-xs" />
-              Change Avatar
-            </button>
-            <button
-              v-if="selectedDisplayModelId"
-              type="button"
-              class="border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-500 transition-colors dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              title="Switch to Text-Only mode"
-              @click="selectedDisplayModelId = ''"
-            >
-              None
-            </button>
-          </div>
-        </div>
-
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         <!-- 2. Vocal Speech Profile -->
         <div class="flex flex-col justify-between border border-neutral-200 rounded-xl bg-neutral-50/40 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
           <div class="flex flex-col gap-2">
@@ -811,12 +724,6 @@ async function toggleConcept(conceptId: string) {
   </div>
 
   <!-- Modals -->
-  <ModelSelectorDialog
-    v-model:show="modelSelectorOpen"
-    :selected-model="selectedModel"
-    @pick="(model) => selectedDisplayModelId = model?.id || ''"
-  />
-
   <StageBackgroundDialogPicker
     v-model="scenePickerOpen"
     v-model:selected-id="selectedActiveBackgroundId"

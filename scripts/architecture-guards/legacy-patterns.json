@@ -1,6 +1,6 @@
 {
   "skipTestFiles": true,
-  "generatedAt": "2026-12-13",
+  "generatedAt": "2026-12-24",
   "note": "The forbidden patterns of plan §8.5 live here and nowhere else: a guard that contained its own patterns would fail its own scan. `allow` is frozen per entry from a scan at Phase 2 start and may only ever shrink — `node scripts/assert-model-driver-guards.mjs` fails on a new match and on an allowlisted file that no longer matches. `landedInPhase` is the phase that created the invariant; a guard whose allowlist is empty is absolute from then on. `skipTestFiles` is deliberate: a suite's literal `{ displayModelId: 'x' }` is a fixture, not a writer, and including tests would bury the one production write that matters.",
   "guards": [
     {
@@ -108,7 +108,6 @@
       "why": "Only the migration module may mint or parse the legacy id prefix (guard 2).",
       "landedInPhase": 2,
       "allow": [
-        "packages/stage-pages/src/pages/settings/airi-card/components/CardEditorForm.vue",
         "packages/stage-pages/src/pages/settings/airi-card/components/CardListItem.vue",
         "packages/stage-pages/src/pages/settings/airi-card/index.vue",
         "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-finale.vue",
@@ -130,14 +129,9 @@
         "apps/stage-tamagotchi/src/renderer/components/chat/chat_rehearsal.vue",
         "apps/stage-tamagotchi/src/renderer/stores/tools/builtin/generate-motion.ts",
         "packages/stage-pages/src/pages/settings/airi-card/components/CardDetailDialog.vue",
-        "packages/stage-pages/src/pages/settings/airi-card/components/CardEditorForm.vue",
-        "packages/stage-pages/src/pages/settings/airi-card/components/CardImportWizard.vue",
         "packages/stage-pages/src/pages/settings/airi-card/components/FieldAiGeneratorModal.vue",
         "packages/stage-pages/src/pages/settings/airi-card/composables/use-card-export.ts",
-        "packages/stage-pages/src/pages/settings/airi-card/guided.vue",
         "packages/stage-pages/src/pages/settings/airi-card/index.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/model-assignment/model-assignment-modal.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/model-selector/model-selector.vue",
         "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-5-vessel.vue",
         "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-7-calibration.vue",
         "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/composables/useStarterCardCommit.ts",

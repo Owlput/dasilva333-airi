@@ -54,8 +54,6 @@ const tabLoaders: Record<string, AsyncComponentLoader> = {
   identity: () => import('./tabs/CardCreationTabIdentity.vue'),
   generation: () => import('./tabs/CardCreationTabGeneration.vue'),
   acting: () => import('./tabs/CardCreationTabActing.vue'),
-  presence: () => import('./tabs/CardCreationTabModules.vue'),
-  modules: () => import('./tabs/CardCreationTabModules.vue'),
   cognition: () => import('./tabs/CardCreationTabCognition.vue'),
   artistry: () => import('./tabs/CardCreationTabArtistry.vue'),
   proactivity: () => import('./tabs/CardCreationTabProactivity.vue'),
@@ -583,25 +581,6 @@ const speechVoiceOptions = computed(() => {
   }))
 })
 
-const displayModelOptions = computed(() => {
-  return displayModelsStore.displayModels.map((model) => {
-    const isLive2D = model.format === DisplayModelFormat.Live2dZip || model.format === DisplayModelFormat.Live2dDirectory
-    const isSpine = model.format === DisplayModelFormat.SpineZip
-    const isMmd = model.format === DisplayModelFormat.PMXZip || model.format === DisplayModelFormat.PMXDirectory || model.format === DisplayModelFormat.PMD
-    let prefix = '[VRM]'
-    if (isLive2D)
-      prefix = '[Live2D]'
-    else if (isSpine)
-      prefix = '[Spine]'
-    else if (isMmd)
-      prefix = '[MMD]'
-    return {
-      value: model.id,
-      label: `${prefix} ${model.name}`,
-    }
-  })
-})
-
 const sceneOptions = computed(() => {
   const backgrounds = backgroundStore.getCharacterBackgrounds(props.cardId)
   return [
@@ -1028,7 +1007,6 @@ async function saveCard(card: Card): Promise<boolean> {
             model: selectedSpeechModel.value || defaultSpeechModel.value,
             voice_id: selectedSpeechVoiceId.value || defaultSpeechVoiceId.value,
           },
-          displayModelId: selectedDisplayModelId.value || defaultDisplayModelId.value,
           activeBackgroundId: selectedActiveBackgroundId.value || 'none',
         },
         agents: existingAiriExt?.agents || {},
@@ -1960,17 +1938,14 @@ function handleGeneratorSave(newValue: string) {
         v-model:selected-speech-provider="selectedSpeechProvider"
         v-model:selected-speech-model="selectedSpeechModel"
         v-model:selected-speech-voice-id="selectedSpeechVoiceId"
-        v-model:selected-display-model-id="selectedDisplayModelId"
         v-model:selected-active-background-id="selectedActiveBackgroundId"
         :speech-provider-options="speechProviderOptions"
         :speech-model-options="speechModelOptions"
         :speech-voice-options="speechVoiceOptions"
-        :display-model-options="displayModelOptions"
         :scene-options="sceneOptions"
         :speech-provider-placeholder="getDefaultPlaceholder(speechProvider)"
         :speech-model-placeholder="getDefaultPlaceholder(defaultSpeechModel)"
         :speech-voice-placeholder="getDefaultPlaceholder(defaultSpeechVoiceId)"
-        :display-model-placeholder="getDefaultPlaceholder(defaultDisplayModelId)"
         :card-id="props.cardId || ''"
         :card="card"
       />

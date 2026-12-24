@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { DisplayModel } from '../../../../../../stores/display-models'
-
 import { errorMessageFrom } from '@moeru/std'
 import { useFileDialog } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
@@ -10,7 +8,6 @@ import CompanionBubble from '../components/companion-bubble.vue'
 
 import { MODEL_MARKETPLACES } from '../../../../../../constants/marketplaces'
 import { DisplayModelFormat, useDisplayModelsStore } from '../../../../../../stores/display-models'
-import { ModelSelectorDialog } from '../../../model-selector'
 import { useOnboardingV2Draft } from '../draft-store'
 
 // V2 onboarding — Step 5: Physical Vessel.
@@ -19,16 +16,7 @@ import { useOnboardingV2Draft } from '../draft-store'
 
 const draftStore = useOnboardingV2Draft()
 const displayModelsStore = useDisplayModelsStore()
-const isModelSelectorOpen = ref(false)
-
-const customModelsCount = computed(() => displayModelsStore.displayModels.length)
 const selectedBody = ref(draftStore.state.vessel.displayModelId || 'preset-live2d-2')
-
-function handleModelPick(model: DisplayModel | undefined) {
-  if (model?.id) {
-    selectedBody.value = model.id
-  }
-}
 
 const presetLive2dPreview = new URL('../../../../../../assets/live2d/models/hiyori/preview.png', import.meta.url).href
 const presetVrmAvatarAPreview = new URL('../../../../../../assets/vrm/models/AvatarSample-A/preview.png', import.meta.url).href
@@ -152,14 +140,6 @@ const exploreLinks = MODEL_MARKETPLACES
         </p>
       </div>
       <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="flex flex-shrink-0 cursor-pointer items-center gap-1.5 border border-purple-500/30 rounded-lg bg-purple-500/10 px-3 py-1.5 text-xs text-purple-600 font-semibold transition-colors hover:bg-purple-500/20 dark:text-purple-400"
-          @click="isModelSelectorOpen = true"
-        >
-          <div class="i-solar:user-bold-duotone h-4 w-4 text-purple-500" />
-          Choose Installed Avatar{{ customModelsCount ? ` (${customModelsCount})` : '' }}
-        </button>
         <button
           type="button"
           class="flex flex-shrink-0 items-center gap-1.5 border border-indigo-500/30 rounded-lg bg-indigo-500/10 px-3 py-1.5 text-xs text-indigo-600 font-semibold transition-colors hover:bg-indigo-500/20 dark:text-indigo-400"
@@ -317,10 +297,5 @@ const exploreLinks = MODEL_MARKETPLACES
         </a>
       </div>
     </div>
-
-    <ModelSelectorDialog
-      v-model:show="isModelSelectorOpen"
-      @pick="handleModelPick"
-    />
   </div>
 </template>

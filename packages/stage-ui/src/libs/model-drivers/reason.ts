@@ -1,8 +1,8 @@
 /**
  * The two directions of AIRI's unavailable-reason vocabulary.
  *
- * `UnavailableModelReason` is AIRI's own and more than one view renders it (`AiriModelPicker`'s banner,
- * `UnavailableModelView`'s copy), so the translation key is built in one place: a new reason on the contract then
+ * `UnavailableModelReason` is AIRI's own and `UnavailableModelView` renders it, so the translation key is built in
+ * one place: a new reason on the contract then
  * fails the `reason.test.ts` case that walks the enum, instead of silently rendering an enum value into the user's
  * language.
  *

@@ -49,9 +49,8 @@ const emit = defineEmits<{
   /**
    * This driver contributed no usable picker (no `picker` entry, or the entry failed to load).
    *
-   * The frame cannot substitute one — it is the driver's slot — but its caller can: `DriverModelDialog` falls back
-   * to AIRI's own list, which binds from the rows the host holds. Without this signal the frame's error text would
-   * be a dead end for a user who only asked to pick a model.
+   * The frame cannot substitute one — it is the driver's slot. AIRI does not keep a second host-owned picker for
+   * the rows a driver no longer serves.
    */
   (event: 'noPicker'): void
 }>()
