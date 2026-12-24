@@ -131,6 +131,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
   /** This window's identity authority; one minter so two imports cannot collide. */
   const minter = createIdMinter()
   const entries = new Map<ModelDriverId, DriverProviderEntry>()
+  const entrySpecifiers = new Map<ModelDriverId, string>()
   /** The container this window provides to one driver, by driver; built on demand. */
   const services = new Map<ModelDriverId, HostServices>()
 
@@ -358,6 +359,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
 
       const entry = await module.startProviderEntry(startOptions)
       entries.set(driverId, entry)
+      entrySpecifiers.set(driverId, specifier)
       return { ok: true, value: entry }
     }
     catch (error) {
@@ -372,12 +374,27 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
     }
   }
 
+  const releaseProviderEntry = (driverId: ModelDriverId) => {
+    const entry = entries.get(driverId)
+    entries.delete(driverId)
+    entrySpecifiers.delete(driverId)
+    try {
+      entry?.dispose?.()
+    }
+    catch (error) {
+      logger.warn(driverId, 'A replaced provider entry failed to dispose', error)
+    }
+  }
+
   const startEntry = async (request: ModelDriverEntryRequest): Promise<void> => {
-    // Never restart a running entry: it owns this window's mounts, and replacing it would orphan them.
-    if (entries.has(request.driverId)) {
+    // A repeated request for the same module reuses the running entry. A reloaded runtime
+    // manager that names a different provider URL replaces it, disposing what it held.
+    if (entries.has(request.driverId) && entrySpecifiers.get(request.driverId) === request.specifier) {
       await client.sendEntryResult({ requestId: request.requestId })
       return
     }
+    if (entries.has(request.driverId))
+      releaseProviderEntry(request.driverId)
 
     const started = await startProviderEntry(request.driverId, request.specifier)
     await client.sendEntryResult(started.ok
@@ -390,9 +407,6 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
 
   /** Start a driver's provider entry here; the host steers channels by address, so a mount must host it. */
   const ensureEntry = async (driverId: ModelDriverId): Promise<ContractResult<void>> => {
-    if (entries.has(driverId))
-      return { ok: true, value: undefined }
-
     const resolved = await client.resolveEntrypoint({ driverId, kind: ModelDriverEntryKind.PROVIDER })
     if (!resolved.ok)
       return resolved
@@ -405,6 +419,11 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
         },
       }
     }
+
+    if (entries.has(driverId) && entrySpecifiers.get(driverId) === resolved.value.specifier)
+      return { ok: true, value: undefined }
+    if (entries.has(driverId))
+      releaseProviderEntry(driverId)
 
     const started = await startProviderEntry(driverId, resolved.value.specifier)
     return started.ok
@@ -691,6 +710,7 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       for (const entry of entries.values())
         entry.dispose?.()
       entries.clear()
+      entrySpecifiers.clear()
       services.clear()
       promptResolutions.clear()
       promptConflicts.clear()

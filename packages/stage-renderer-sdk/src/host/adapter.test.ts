@@ -20,6 +20,7 @@ import { createModelDriverAdapter } from './adapter'
 
 const DRIVER_ID: ModelDriverId = 'ai.moeru.airi.test.adapter'
 const PROVIDER_SPECIFIER = '@proj-airi/stage-renderer-sdk/host#testProvider'
+const RELOADED_PROVIDER_SPECIFIER = '@proj-airi/stage-renderer-sdk/host#testProviderReloaded'
 const MOUNT_SPECIFIER = '@proj-airi/stage-renderer-sdk/host#testMount'
 const PANELS_SPECIFIER = '@proj-airi/stage-renderer-sdk/host#testPanels'
 const PICKER_SPECIFIER = '@proj-airi/stage-renderer-sdk/host#testPicker'
@@ -70,6 +71,7 @@ function createMemoryWindowStorage() {
  */
 function createProviderModule() {
   const started: Array<{ driverId: ModelDriverId, services: HostServices }> = []
+  const disposed: ModelDriverId[] = []
   const resolutions: Array<{ driverId: ModelDriverId, publication: ModelPromptPublication }> = []
   const conflicts: Array<ModelPromptPublication | undefined> = []
 
@@ -85,6 +87,9 @@ function createProviderModule() {
       })
 
       return {
+        dispose() {
+          disposed.push(options.driverId)
+        },
         onMessage(message) {
           const call = message as { type?: unknown, id?: unknown, method?: unknown } | null
           if (call?.type !== 'call' || typeof call.id !== 'number')
@@ -112,6 +117,7 @@ function createProviderModule() {
   return {
     module,
     started,
+    disposed,
     resolutions,
     conflicts,
   }
@@ -414,7 +420,7 @@ async function createAdapter(options: Parameters<typeof createFakeHost>[0] = {},
     },
     loaders: {
       resolve: (kind, specifier) => {
-        if (kind === ModelDriverEntryKind.PROVIDER && specifier === PROVIDER_SPECIFIER)
+        if (kind === ModelDriverEntryKind.PROVIDER && (specifier === PROVIDER_SPECIFIER || specifier === RELOADED_PROVIDER_SPECIFIER))
           return async () => driver.module
         if (kind === ModelDriverEntryKind.MOUNT && specifier === MOUNT_SPECIFIER)
           return async () => ({ default: mountComponent as never })
@@ -576,6 +582,24 @@ describe('model driver adapter', () => {
     ])
     expect(adapter.entries().size).toBe(1)
     expect(driver.started).toHaveLength(1)
+  })
+
+  it('disposes and restarts a provider entry when the manager resolves a different URL', async () => {
+    const entrypoints: Partial<Record<ModelDriverEntryKind, string>> = {
+      [ModelDriverEntryKind.PROVIDER]: PROVIDER_SPECIFIER,
+    }
+    const { adapter, driver } = await createAdapter({ entrypoints })
+
+    await adapter.ensureEntry(DRIVER_ID)
+    await adapter.ensureEntry(DRIVER_ID)
+    expect(driver.started).toHaveLength(1)
+
+    entrypoints[ModelDriverEntryKind.PROVIDER] = RELOADED_PROVIDER_SPECIFIER
+    await adapter.ensureEntry(DRIVER_ID)
+
+    expect(driver.disposed).toEqual([DRIVER_ID])
+    expect(driver.started).toHaveLength(2)
+    expect(adapter.entries().size).toBe(1)
   })
 
   it('carries the manager channel into the running entry and back out', async () => {
