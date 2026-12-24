@@ -30,6 +30,16 @@ const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[
 const nonEmptyString = pipe(string(), minLength(1))
 
 /**
+ * Names the host dependency container must provide before this plugin's SDK
+ * hooks are called. Declarations are names only: the host owns the values and
+ * their lifetime, so they are neither serializable nor versioned here.
+ */
+export const pluginDependenciesSchema = pipe(
+  array(nonEmptyString),
+  check((names: string[]) => new Set(names).size === names.length, 'dependencies entries must be unique'),
+)
+
+/**
  * §4.1 `entrypoints`: per-runtime map; paths resolve relative to the manifest
  * location (resolution is the source's job — §5.3, §5.1 — the shape is
  * checked here). Optional: a record without a resolvable entrypoint faults
@@ -66,6 +76,7 @@ export const manifestV1Schema = object({
   version: pipe(nonEmptyString, regex(SEMVER, 'version must be semver')),
   description: optional(string()),
   entrypoints: optional(pluginEntrypointsSchema),
+  dependencies: optional(pluginDependenciesSchema),
   sdkKeys: pipe(
     array(nonEmptyString),
     minLength(1),
@@ -94,6 +105,8 @@ export interface ManifestV1 {
   description?: string
   /** Per-runtime entrypoint map; paths relative to the manifest location. Optional: shape-checked when present. */
   entrypoints?: PluginEntrypoints
+  /** Host dependency names required before an in-process SDK hook receives the plugin. */
+  dependencies?: string[]
   /** Required, non-empty: the SDK keys the plugin hooks (§4.1). */
   sdkKeys: string[]
 }
@@ -107,12 +120,13 @@ export interface ManifestV1 {
  * pass.
  */
 export const announceV1Schema = pipe(
-  omit(manifestV1Schema, ['entrypoints']),
+  omit(manifestV1Schema, ['entrypoints', 'dependencies']),
   // §4.5: a bridge has no source path to fall back to, so `id` is required at
   // announce time — the interface says it, and the grammar enforces it.
   check(value => typeof value.id === 'string' && value.id.length > 0, 'id is required for announcements (§4.5)'),
 )
 
+/** Bridge announcements carry no in-process dependency names. */
 export interface AnnounceV1 {
   apiVersion: typeof PLUGIN_API_VERSION
   kind: typeof PLUGIN_MANIFEST_KIND

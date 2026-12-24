@@ -31,6 +31,14 @@ describe('§4.1 manifest grammar', () => {
     expect(validateManifestGrammar(base({ description: 'plain text' })).status).toBe('ok')
   })
 
+  it('accepts optional declared dependencies and rejects empty/duplicate/non-list entries', () => {
+    expect(validateManifestGrammar(base({ dependencies: [] })).status).toBe('ok')
+    expect(validateManifestGrammar(base({ dependencies: ['vue', 'vue-i18n'] })).status).toBe('ok')
+    expect(validateManifestGrammar(base({ dependencies: ['vue', 'vue'] })).status).toBe('invalid')
+    expect(validateManifestGrammar(base({ dependencies: [''] })).status).toBe('invalid')
+    expect(validateManifestGrammar(base({ dependencies: 'vue' })).status).toBe('invalid')
+  })
+
   it('rejects non-kebab names, non-semver versions, empty/missing/duplicate sdkKeys', () => {
     expect(validateManifestGrammar(base({ name: 'Bad_Name' })).status).toBe('invalid')
     expect(validateManifestGrammar(base({ name: 'UPPER' })).status).toBe('invalid')
@@ -104,12 +112,17 @@ describe('§9.2 announce grammar (hub pass enforces it; the shape is pinned here
     sdkKeys: ['telemetry'],
   }
 
-  it('carries the manifest identity grammar and ignores entrypoints', () => {
+  it('carries the manifest identity grammar and ignores entrypoints and in-process dependencies', () => {
     expect(safeParse(announceV1Schema, ok).success).toBe(true)
-    expect(safeParse(announceV1Schema, {
+    const parsed = safeParse(announceV1Schema, {
       ...ok,
       entrypoints: { web: 'x.js' },
-    }).success).toBe(true)
+      dependencies: ['vue'],
+    })
+    expect(parsed.success).toBe(true)
+    if (parsed.success) {
+      expect('dependencies' in parsed.output).toBe(false)
+    }
   })
 
   it('`id` is required: a bridge has no source path to fall back to (§4.5)', () => {

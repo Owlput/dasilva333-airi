@@ -1,5 +1,6 @@
 import type { ManifestV1, PluginRuntime } from '@proj-airi/plugin-protocol/types'
 
+import type { PluginDependencyValues } from './hooks'
 import type { Logger, PluginCategory, RegistryRecord, RegistryStateType } from './registry'
 
 import { manifestV1Schema, PLUGIN_API_VERSION } from '@proj-airi/plugin-protocol/types'
@@ -48,6 +49,8 @@ export interface CreateHostOptions {
   policy?: ReturnType<typeof createPolicy>
   hooks?: ReturnType<typeof createHookStore>
   log?: Logger
+  /** Host values available for injection by manifest-declared dependency names. */
+  dependencies?: PluginDependencyValues
   /**
    * §5.2 / §7.5 — the platform's byte-acquisition guard around the record's
    * byte handle. Exceeding it faults the record (distinct from an SDK-declared
@@ -59,10 +62,12 @@ export interface CreateHostOptions {
 export function createPluginHost({
   registry = createRegistry(),
   policy = createPolicy(),
-  hooks = createHookStore({ registry }),
+  hooks: providedHooks,
   log = noopLogger,
   byteTimeoutMs = 0,
+  dependencies,
 }: CreateHostOptions = {}) {
+  const hooks = providedHooks ?? createHookStore({ registry, log, dependencies })
   const sources: PluginSource[] = []
   // recordKey -> namespace. §7.2: re-enable of the SAME record re-hands the
   // SAME cached namespace (§8.3 hot reload, §7.2 re-enable). Keyed by record,
@@ -659,7 +664,7 @@ export function createBundledSource(id: string, entries: BundledPluginEntry[]): 
 }
 
 /** The manifest every bundled record carries: grammar-valid (§4.1), addressed by id (§4.5). */
-export function bundledManifest(over: Pick<ManifestV1, 'id' | 'name' | 'sdkKeys'> & Partial<Pick<ManifestV1, 'description' | 'entrypoints'>>): ManifestV1 {
+export function bundledManifest(over: Pick<ManifestV1, 'id' | 'name' | 'sdkKeys'> & Partial<Pick<ManifestV1, 'description' | 'entrypoints' | 'dependencies'>>): ManifestV1 {
   return {
     apiVersion: 'v1',
     kind: 'manifest.plugin.airi.moeru.ai',

@@ -4,6 +4,7 @@
 | :--------- | :------------------------------------------------------------------------------------------------------------- |
 | Status     | Authoritative behavior contract. Implementation follows this document; existing code converges to it.          |
 | Vocabulary | a **plugin** is a module the host loads, or a peer that connects; a **bridge** is an external WebSocket plugin; **in-process** code runs in the same process as AIRI; **out-of-process** code runs in a separate process and connects over WebSocket; **core** is the plugin SDK's platform host (discovery, policy-gated loading, hand-off, disable notification, the plugin registry) |
+| Dependency | a **host dependency** is a live value owned by the host and supplied to in-process plugin code under a name its manifest declares |
 
 ## 1. Summary
 
@@ -12,9 +13,10 @@ user storage, and **out-of-process plugins** — standalone daemons, scripts, or
 language — connecting to the WebSocket message bus.
 
 One rule governs the platform's own seams: the plugin SDK discovers plugins, loads their bytes as
-files, **hands the entrypoint to the SDKs the manifest declares**, and notifies those SDKs when a
-plugin is disabled — nothing else. It interprets no contribution, knows no group, and names no SDK
-vocabulary. It stays extensible per SDK, and runs on native and web behind abstract interfaces.
+files, **hands the in-process entrypoint and its declared host dependencies to the SDKs the manifest
+declares**, and notifies those SDKs when a plugin is disabled — nothing else. It interprets no
+contribution, knows no group, and names no SDK vocabulary. It stays extensible per SDK, and runs on
+native and web behind abstract interfaces.
 
 ## 2. Goals and non-goals
 
@@ -35,6 +37,9 @@ vocabulary. It stays extensible per SDK, and runs on native and web behind abstr
 6. Extensibility: supporting a new SDK means registering an SDK hook, never changing core.
 7. One core, two runtimes: platform access sits behind abstract interfaces; native and web supply
    the implementations.
+8. Declared dependencies: an in-process plugin's manifest names the host values it requires; the
+   host supplies exactly those values through the dependency context and exposes no other host
+   dependency through it.
 
 **Non-goals**
 
@@ -57,6 +62,7 @@ hand-off; interpretation belongs to the SDK that owns the vocabulary.
 | Knowledge                           | Owner                                                                              |
 | :---------------------------------- | :--------------------------------------------------------------------------------- |
 | Which SDKs a plugin hooks           | Package manifest (declared SDK keys)                                               |
+| Which host values a plugin receives | Package manifest (declared dependency names); the host owns and resolves the values |
 | Which records exist                 | Source (host); discovery never executes plugin code                                |
 | Which bytes may load                | Policy (enablement)                                                                |
 | What a loaded entrypoint means      | The declared SDK, after hand-off; the core stores and routes, never interprets     |
@@ -71,6 +77,12 @@ to each declared SDK; the SDK runs its own handshake with the plugin and supplie
 channels. The platform defines no contribution slots, no group axis, and no stub machinery. **The
 platform contract ends at hand-off and disable notification; everything after hand-off is SDK-owned
 vocabulary.**
+
+For an in-process hand-off, the host also supplies the declared dependency context: exactly the live
+host values whose names the manifest declares. The manifest declares names only and carries no value,
+implementation, or version. The host owns each value, its availability, and its lifetime. An SDK
+hook interprets the dependency context and decides how the plugin receives those values.
+Out-of-process plugins receive no injected host values.
 
 **Two categories**
 
@@ -103,10 +115,13 @@ re-ships them from its types entry.
   application's concern (§11).
 - `entrypoints` is a per-runtime map `{ default?, electron?, node?, web? }`; paths resolve relative
   to the manifest location.
+- `dependencies` is an optional list of unique, non-empty names of host values required by an
+  in-process plugin. Absence means no host dependencies. The list carries names only: it contains no
+  values, implementation paths, or versions, and it is not a declaration of module imports.
 - `sdkKeys` is required and non-empty: the **SDK keys** the plugin hooks. The manifest carries no
   contribution-granular details: ids, fields, and offerings arrive at connect time, owned by the SDK.
-- The manifest is the pre-execution channel for identity and SDK usage. Nothing it declares requires
-  running the entrypoint to be known.
+- The manifest is the pre-execution channel for identity, SDK usage, and host dependency requirements.
+  Nothing it declares requires running the entrypoint to be known.
 
 ### 4.2 Version handling
 
@@ -118,7 +133,7 @@ own content (§4.5, §11).
 | Condition | Status | Bytes load? | Notes |
 | :--- | :--- | :--- | :--- |
 | unknown `apiVersion` | invalid | never | enablement does not override version rejection; listed with whatever identity fields remain readable (name, id, version, description), falling back to path — the `apiVersion` in the record is what the UI reads to say "version" |
-| grammar failure (e.g. empty `sdkKeys`) | invalid | never | listed, not dropped; the listing shows the manifest's readable name/id/description, falling back to path when absent — exact fallback behavior is implementation detail (§5.6) |
+| grammar failure (e.g. empty `sdkKeys`, duplicate or empty dependency names) | invalid | never | listed, not dropped; the listing shows the manifest's readable name/id/description, falling back to path when absent — exact fallback behavior is implementation detail (§5.6) |
 | address collision at discovery (§4.5) | invalid | never | both colliding records listed, and nowhere else — no policy entry, no hand-off; the UI surfaces that they conflict |
 | declared SDK key with no registered hook | unfulfilled-SDK | yes (partial) | hand-off proceeds to registered hooks (§5.2); accepting partial coverage is the plugin's choice |
 
@@ -184,6 +199,7 @@ warning about duplicate names is the application's job, not a platform mechanism
   declaring that key, and is notified when a plugin is disabled. The hand-off info identifies the
   record by id and name; ids are the machine key because names may repeat across records (§4.5).
   The SDK interprets the hand-off; the core never does.
+- A record's **dependency context** contains exactly the host values its own manifest names.
 
 ### 5.2 Host rules
 
@@ -196,6 +212,15 @@ loading respects the policy.
   not guaranteed; plugins MUST NOT assume ordering. Unregistered keys get per-SDK unfulfilled status;
   whether to operate with partial coverage is the plugin's choice. Failure handling is
   plugin/SDK-driven; the platform records per-SDK status only.
+- Before an in-process SDK hand-off, every dependency name the record declares MUST resolve to a
+  host value. A missing declared value fails that SDK hand-off and records a per-SDK failure (§7.5);
+  its cause MUST be distinguishable from an SDK hook failure. The dependency context passed with the
+  entrypoint MUST contain exactly the record's declared names and MUST carry the host's live values
+  by identity. The host MUST NOT infer dependencies from module imports, package manifests, or SDK
+  behavior. An absent `dependencies` declaration MUST produce an empty dependency context.
+- A disable notification carries a dependency context over the same declared names and host values
+  as the record's hand-off. The host retains ownership of every injected value: hand-off, disable,
+  and reload MUST NOT transfer ownership or dispose a host dependency.
 - In-process plugins bind without the trust handshake. For out-of-process plugins, session
   establishment is auth-SDK-owned and enablement is a separate, independent gate: the platform hands
   off only established sessions of enabled plugins.
@@ -269,12 +294,14 @@ state names are implementation; the semantic states are:
 | disconnected | bridge peer dropped its connection; normal lifecycle, not a fault (§7.2) | bridge |
 
 One state model spans both categories; the rule is a single published model, not per-category truths.
+An unavailable declared dependency is a per-SDK hand-off failure, not a registry state; a loaded
+record need not have an accepting SDK.
 
 ## 6. The laws of module loading
 
-1. **Declaration law** — an SDK-granular fact (identity, entrypoint, declared SDKs) MUST be readable
-   before bytes; the manifest provides that. Manifests are small data; pulling them is the discovery
-   step.
+1. **Declaration law** — an SDK-granular fact (identity, entrypoint, declared SDKs, declared host
+   dependencies) MUST be readable before bytes; the manifest provides that. Manifests are small
+   data; pulling them is the discovery step.
 2. **Module-granularity law** — the download floor is a module: an enabled module arrives in full.
 3. **Whole-module law** — a module is skipped when the policy excludes it (disabled); there is no
    partial load.
@@ -376,6 +403,7 @@ Failures never silently mutate persisted enablement.
 | discovery address collision | all colliding records invalid — listed only, nowhere else (§4.5) | untouched (no policy entry exists for them) | user fixes the sources and rescans; never automatic |
 | duplicate SDK-hook key | wiring fault; all plugins declaring the key disabled, no partial hand-off; disable notifications still delivered to every hook under the key (§5.2) | untouched | fix the registration (§5.2); not user re-enable |
 | partial hand-off failure — hook throw or SDK-declared hook guard timeout | per-SDK status; plugin loads, failed SDKs visible; a hook guard never faults the record | untouched | plugin/SDK-driven; successful hand-offs not rolled back |
+| declared dependency unavailable | per-SDK status; plugin remains loaded; no accepting contribution for that SDK | untouched | explicit reload after the host supplies the value; never automatic |
 | source disappears | terminal fault | entry discarded | none; reappearance + rescan is fresh discovery with category defaults (§7.2) |
 | peer disconnects | disconnected (normal lifecycle, not a fault) | retained | reconnect re-hands if still enabled; no fault prompt (§7.2) |
 
@@ -390,12 +418,14 @@ manifests only; discovery does not execute plugin code (§5.2).
 
 ### 8.2 Entrypoint and hand-off
 
-The host imports the entrypoint and hands the raw ESM module namespace to the SDKs the manifest
-declares. The hand-off info identifies the record by id (§4.5); SDKs key contributions on the id —
-names may repeat across records and are display-only. The platform defines no export contract; each
-SDK defines its own entrypoint vocabulary and disposal interface. After hand-off the SDK drives the
-plugin: it runs its own handshake, invokes the entrypoint's hooks, and supplies its own APIs and
-channels. The plugin SDK steps back. The platform contract ends at hand-off and disable notification.
+Before hand-off, the host resolves the manifest's declared dependency names. It imports the
+entrypoint and hands the raw ESM module namespace and the declared dependency context to the SDKs
+the manifest declares. The hand-off info identifies the record by id (§4.5); SDKs key contributions
+on the id — names may repeat across records and are display-only. The platform defines no export
+contract; each SDK defines its own entrypoint vocabulary and disposal interface. After hand-off the
+SDK drives the plugin: it runs its own handshake, invokes the entrypoint's hooks, makes the injected
+values available to plugin code, and supplies its own APIs and channels. The plugin SDK steps back.
+The platform contract ends at hand-off and disable notification.
 
 ### 8.3 Developer tools
 
@@ -414,6 +444,7 @@ module cache busted (§5.1 — only the source knows import mechanics), so the e
 fresh namespace. Reimport can fail: the record then faults per §7.5 and the previously live session is
 gone. Bridge records do not reload bytes — their reload is reconnect: the connection is its own ask
 (§6).
+Every reload resolves the record's declared dependencies anew before hand-off.
 
 ### 8.4 Native convergence
 
@@ -437,7 +468,7 @@ An out-of-process plugin reaches the platform through a minimal path:
 | Step | Owner | Platform enforcement |
 | :--- | :--- | :--- |
 | 1. Establish session | auth SDK | established session before hand-off |
-| 2. Announce | plugin | same identity grammar as a manifest (`apiVersion`, `id`, `name`, `version`, `sdkKeys`), validated before hand-off with the same statuses (§4.2): unknown version or missing `id` — announce rejected, the same invalid grammar (§4.2) — unregistered keys recorded; a duplicate `name` is never a rejection — announcements are id-addressed, and duplicate-name warning is the application's concern (§4.5); an `id` colliding with a live record address is a late join and rejected — no record is created, the incumbent unaffected; re-announcing one's own disconnected record is a reconnect (§4.5, §7.2) |
+| 2. Announce | plugin | same identity grammar as a manifest (`apiVersion`, `id`, `name`, `version`, `sdkKeys`), without the in-process-only `entrypoints` and `dependencies` declarations, validated before hand-off with the same statuses (§4.2): unknown version or missing `id` — announce rejected, the same invalid grammar (§4.2) — unregistered keys recorded; a duplicate `name` is never a rejection — announcements are id-addressed, and duplicate-name warning is the application's concern (§4.5); an `id` colliding with a live record address is a late join and rejected — no record is created, the incumbent unaffected; re-announcing one's own disconnected record is a reconnect (§4.5, §7.2) |
 | 3. Hand-off | host | established session handed to declared SDKs only if enabled; enablement is an independent gate (§7.1). A disabled peer may hold a live session but is never handed off, and the hub delivers nothing from it to any SDK (§7.2). An enabled bridge is handed off at connect; the connection is its own ask. Delivery enforcement reads enablement and the established session — never hand-off completion: `handed-off` (§5.6) records that the hook loop has settled, so a peer sending during its own handshake is never gated behind it |
 
 Everything after hand-off — configuration, capability exchange, readiness, and data-plane events
@@ -446,6 +477,9 @@ no phases beyond established-session-before-hand-off and records status. `sdkKey
 `possibleEvents`: there is no event-level declaration or drop-filter. Peer compatibility negotiation
 is SDK-owned, not platform.
 
+Host dependency injection is in-process only. A bridge announcement carries no dependency names, and
+a bridge hand-off receives no injected host values.
+
 ### 9.3 Client hygiene
 
 Reconnection uses exponential backoff; clients are not recreated in a loop. Token handling is owned
@@ -453,7 +487,10 @@ by the auth SDK and channel client.
 
 ## 10. Conformance
 
-1. **Unit** — discovery without execution, policy-gated loading, hand-off routing keyed on record ids,
+1. **Unit** — discovery without execution, dependency declaration validation (unique non-empty names;
+   absent means none), policy-gated loading, injection of exactly the declared host values by identity
+   with no undeclared value visible, missing-dependency hand-off failure, disable carrying the same
+   declared names and host values, hand-off routing keyed on record ids,
    disable notification (no ordering guarantee; delivered under collided keys too; unknown `reason` behaves as plain disable (§7.2)), old manifests
    validate unchanged, invalid listing covering unknown versions, grammar failures, and collisions (enablement does not override)
    listed with identity fields or path fallback and UI-distinguished reasons (§4.2), `sdkKeys` validation (non-empty, unregistered-key
@@ -490,3 +527,5 @@ by the auth SDK and channel client.
   containment for in-process plugins (§2).
 - Plugin→SDK calls after disable, and plugin state persistence: SDK/plugin-owned; the platform
   guarantees only that no SDK call reaches a disabled plugin (§7.2).
+- The construction, availability, and lifetime of host dependencies: host-owned. An SDK owns how
+  injected values are made available to plugin code; a manifest declares dependency names only.

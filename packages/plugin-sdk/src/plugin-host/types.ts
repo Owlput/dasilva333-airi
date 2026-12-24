@@ -10,6 +10,7 @@ export {
   PLUGIN_MANIFEST_FILENAME,
   PLUGIN_MANIFEST_KIND,
   PLUGIN_RUNTIMES,
+  pluginDependenciesSchema,
   pluginEntrypointsSchema,
 } from '@proj-airi/plugin-protocol/types'
 export type { AnnounceV1, ManifestV1, PluginEntrypoints, PluginRuntime } from '@proj-airi/plugin-protocol/types'

@@ -2,6 +2,45 @@ import type { Logger, RegistryRecord, SdkStatusType } from './registry'
 
 import { noopLogger, SdkStatus as Status } from './registry'
 
+/** Host-owned values shared with in-process SDK hooks after a plugin is imported. */
+export type PluginDependencyValues = Readonly<Record<string, unknown>>
+
+/**
+ * Read-only view of the host's injected dependencies. Lookup never goes through
+ * the dependency object's prototype: hosts may inject ordinary objects with
+ * arbitrary keys.
+ */
+export interface PluginDependencyContainer {
+  get: <T = unknown>(name: string) => T | undefined
+  require: <T = unknown>(name: string) => T
+  has: (name: string) => boolean
+}
+
+/** Record-scoped values: only dependency names declared by that plugin's manifest are present. */
+export interface SdkHookContext {
+  readonly dependencies: PluginDependencyContainer
+}
+
+/**
+ * Snapshot the name-to-value mapping once per hook store. The values stay live
+ * (they may be module namespaces, functions, or single-instance services).
+ */
+export function createPluginDependencyContainer(
+  entries: PluginDependencyValues = {},
+): PluginDependencyContainer {
+  const values = new Map(Object.entries(entries))
+  return Object.freeze({
+    get: <T = unknown>(name: string) => values.get(name) as T | undefined,
+    require: <T = unknown>(name: string) => {
+      if (!values.has(name)) {
+        throw new Error(`Plugin dependency "${name}" was not provided`)
+      }
+      return values.get(name) as T
+    },
+    has: (name: string) => values.has(name),
+  })
+}
+
 /**
  * §5.1 — An SDK hook is a per-SDK registration under a stable key. It receives
  * the raw ESM module namespace (in-process — §8.2, no export contract) or the
@@ -53,10 +92,10 @@ export interface SdkHook {
    * contract; whatever the namespace holds is vocabulary between the SDK and
    * its plugins (§8.2).
    */
-  onHandoffInProcess?: (namespace: unknown, info: HandoffInfo) => unknown | Promise<unknown>
+  onHandoffInProcess?: (namespace: unknown, info: HandoffInfo, context: SdkHookContext) => unknown | Promise<unknown>
   /** Receives the established session. Populated with the bridge pass (§9.2). */
-  onHandoffBridge?: (session: unknown, info: HandoffInfo) => unknown | Promise<unknown>
-  onDisable?: (info: DisableInfo) => unknown | Promise<unknown>
+  onHandoffBridge?: (session: unknown, info: HandoffInfo, context: SdkHookContext) => unknown | Promise<unknown>
+  onDisable?: (info: DisableInfo, context: SdkHookContext) => unknown | Promise<unknown>
   /**
    * §5.2 — the SDK-declared hook guard around its own hand-off. A guard
    * timeout or throw is per-SDK status only, never a record fault (§7.5).
@@ -70,11 +109,28 @@ export interface CreateHookStoreOptions {
     setSdkStatus: (recordKey: string, sdkKey: string, status: SdkStatusType, detail?: unknown) => void
   } | null
   log?: Logger
+  /** Host values available for injection; a plugin receives only names its manifest declares. */
+  dependencies?: PluginDependencyValues
 }
 
-export function createHookStore({ registry = null, log = noopLogger }: CreateHookStoreOptions = {}) {
+export function createHookStore({ registry = null, log = noopLogger, dependencies = {} }: CreateHookStoreOptions = {}) {
   // key -> hook[] (length > 1 means a wiring collision, §5.2).
   const hooks = new Map<string, SdkHook[]>()
+  const hostDependencies = createPluginDependencyContainer(dependencies)
+
+  function dependencyContextFor(record: RegistryRecord): SdkHookContext {
+    const declared = (record.manifest as { dependencies?: unknown } | null)?.dependencies
+    const names = Array.isArray(declared)
+      ? declared.filter((name): name is string => typeof name === 'string')
+      : []
+    const values = Object.create(null) as Record<string, unknown>
+    for (const name of names) {
+      values[name] = hostDependencies.require(name)
+    }
+    return Object.freeze({
+      dependencies: createPluginDependencyContainer(values),
+    })
+  }
 
   function register(key: string, hook: SdkHook): { ok: boolean, collided: boolean } {
     if (typeof key !== 'string' || key.length === 0) {
@@ -176,9 +232,10 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
     try {
       // §2 goal 1 — error containment: a throwing SDK handshake is recorded
       // per-SDK (§7.5 partial hand-off failure) and never takes the host down.
+      const context = dependencyContextFor(record)
       const guarded = category === 'bridge'
-        ? hook.onHandoffBridge?.(payload, info)
-        : hook.onHandoffInProcess?.(payload, info)
+        ? hook.onHandoffBridge?.(payload, info, context)
+        : hook.onHandoffInProcess?.(payload, info, context)
       await guard(guarded, hook.handoffTimeoutMs)
       registry?.setSdkStatus(record.recordKey, key, Status.HandedOff)
       return { key, status: Status.HandedOff }
@@ -224,7 +281,7 @@ export function createHookStore({ registry = null, log = noopLogger }: CreateHoo
       }
       for (const hook of hookList) {
         try {
-          await guard(hook.onDisable?.(info), hook.disableTimeoutMs)
+          await guard(hook.onDisable?.(info, dependencyContextFor(record)), hook.disableTimeoutMs)
         }
         catch (error) {
           // A faulty SDK disposal cannot trap the host; the notification was

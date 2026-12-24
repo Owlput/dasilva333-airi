@@ -1,6 +1,6 @@
 import type { BridgeConn } from './bridge'
 import type { PluginSource } from './core'
-import type { SdkHook } from './hooks'
+import type { PluginDependencyValues, SdkHook } from './hooks'
 import type { PolicyStore } from './policy'
 import type { Logger, RegistryEvent, RegistryRecord, RegistryStateType, SdkStatusType } from './registry'
 
@@ -23,12 +23,14 @@ export interface CreatePlatformOptions {
   log?: Logger
   /** §5.2 platform byte-acquisition guard; 0 disables the timer. */
   byteTimeoutMs?: number
+  /** Host values available for injection by manifest-declared dependency names. */
+  dependencies?: PluginDependencyValues
 }
 
-export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs = 0 }: CreatePlatformOptions = {}) {
+export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs = 0, dependencies = {} }: CreatePlatformOptions = {}) {
   const registry = createRegistry({ log })
   const policy = createPolicy({ store })
-  const hooks = createHookStore({ registry, log })
+  const hooks = createHookStore({ registry, log, dependencies })
   const host = createPluginHost({
     registry,
     policy,
