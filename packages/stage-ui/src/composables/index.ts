@@ -1,6 +1,7 @@
 export * from './arcade'
 export * from './audio'
 export * from './canvas-alpha'
+export * from './icon-animation'
 export * from './llm-marker-parser'
 export * from './markdown'
 export * from './queues'
