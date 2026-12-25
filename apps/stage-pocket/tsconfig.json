@@ -93,6 +93,7 @@
       "unplugin-info/client",
       "node"
     ],
+    "allowImportingTsExtensions": true,
     "allowJs": true,
     "strict": true,
     "skipLibCheck": true

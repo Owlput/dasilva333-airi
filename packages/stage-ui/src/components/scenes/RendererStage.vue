@@ -120,8 +120,12 @@ watch(driverModelKey, () => {
 
 /** A mount's readiness is the stage's mounted state, whichever renderer drew the character. */
 function onDriverMountState(state: RendererMountReadinessState) {
-  if (state === Readiness.MODEL_LOADED)
+  if (state === Readiness.LOADING_MODEL)
+    componentState.value = 'loading'
+  else if (state === Readiness.MODEL_LOADED)
     componentState.value = 'mounted'
+  else
+    componentState.value = 'pending'
 }
 
 /** Rows 5/7 only (P3-D34); any other failure keeps the mount's own banner. */

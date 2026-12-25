@@ -89,7 +89,7 @@ const getMainWindowConfig = useElectronEventaInvoke(electronGetMainWindowConfig)
 const setIgnoreMouseEvents = useElectronEventaInvoke(electron.window.setIgnoreMouseEvents)
 const requestNotice = useElectronEventaInvoke(noticeWindowEventa.openWindow)
 
-const isLoading = ref(true)
+const isLoading = computed(() => componentStateStage.value === 'loading')
 
 const isIgnoringMouseEvents = ref(false)
 
@@ -219,8 +219,6 @@ function handleOffsetChange(offset: { x: number, y: number }) {
       : offset.y,
   })
 }
-
-watch(componentStateStage, () => isLoading.value = componentStateStage.value !== 'mounted', { immediate: true })
 
 const autoHideMode = computed(() => controlStripStore.dockedEdge !== null)
 

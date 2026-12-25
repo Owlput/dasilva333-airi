@@ -28,7 +28,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vu
 
 const paused = ref(false)
 const componentStateStage = ref<'pending' | 'loading' | 'mounted'>('pending')
-const isLoading = computed(() => componentStateStage.value !== 'mounted')
+const isLoading = computed(() => componentStateStage.value === 'loading')
 
 function handleSettingsOpen(open: boolean) {
   paused.value = open
