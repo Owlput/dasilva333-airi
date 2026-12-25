@@ -9,11 +9,12 @@
  *   here answer with the exact shape and headers `apps/server` does (its route contract:
  *   `plugins: [{slug, manifest}]`, `text/javascript; charset=utf-8`, `nosniff`, `no-cache`), so the
  *   real `createPluginsApiSource` runs its real transport against a real HTTP peer.
- * - the lanes need three large gitignored dev assets — the Cubism core script, the Hiyori archive,
- *   and `AvatarSample_B.vrm`. They are staged by `pnpm -F @proj-airi/handover-e2e assets`, which
- *   downloads each once from its authoritative URL into the gitignored cache — it never reads a
- *   workspace copy: since the drivers' runtime catalogs own model fetching, anything still sitting
- *   in `stage-ui/src/assets` is leftover bytes, not a source of truth. The browser then loads the
+ * - the lanes need gitignored dev assets: the Cubism core script, the Hiyori archive,
+ *   `AvatarSample_B.vrm`, and the Spine/MMD runtime samples. They are staged by
+ *   `pnpm -F @proj-airi/handover-e2e assets`. Direct assets download once from their
+ *   authoritative URLs; the Spine/MMD samples reuse the driver's staged sample cache when present,
+ *   otherwise the drivers' real catalog download functions fill it. Anything left in
+ *   `stage-ui/src/assets` is leftover bytes, not a source of truth. The browser then loads the
  *   core exactly like the app's `<script>` tag does.
  */
 
@@ -58,6 +59,10 @@ const ASSETS: AssetSource[] = [
   },
 ]
 
+// The Spine/MMD runtime lanes use the drivers' own render samples. `prepare-assets.ts`
+// stages them through the same catalog `downloadModel` the pickers call.
+const DRIVER_SAMPLE_FILES = ['spineboy-4.2.zip', 'gene-light.zip']
+
 const assetBuffers = new Map<string, Buffer>()
 
 /** Where a staged asset lives: the gitignored download cache, nowhere else. */
@@ -79,6 +84,14 @@ export async function loadFixtureAssets(): Promise<void> {
     }
     catch {
       missing.push(asset.file)
+    }
+  }
+  for (const file of DRIVER_SAMPLE_FILES) {
+    try {
+      assetBuffers.set(file, await readFile(join(FIXTURES_DIR, file)))
+    }
+    catch {
+      missing.push(file)
     }
   }
   if (missing.length > 0)
@@ -617,6 +630,13 @@ export async function startFixtureServer(): Promise<void> {
       : undefined
     if (vrmAsset) {
       send(response, 200, vrmAsset, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
+      return
+    }
+    const sampleAsset = url.pathname.startsWith('/spine/') || url.pathname.startsWith('/mmd/')
+      ? assetBuffers.get(url.pathname.slice(url.pathname.indexOf('/', 1) + 1))
+      : undefined
+    if (sampleAsset) {
+      send(response, 200, sampleAsset, { 'content-type': 'application/zip', 'cache-control': 'no-store' })
       return
     }
     if (url.pathname === '/__hits') {

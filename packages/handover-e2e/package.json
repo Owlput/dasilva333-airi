@@ -17,8 +17,13 @@
   },
   "scripts": {
     "assets": "tsx scripts/prepare-assets.ts",
-    "build:runtime-vrm": "node scripts/build-runtime-vrm-driver.mjs",
+    "build:runtime-vrm": "node scripts/build-runtime-driver.mjs vrm",
+    "build:runtime-live2d": "node scripts/build-runtime-driver.mjs live2d",
+    "build:runtime-spine": "node scripts/build-runtime-driver.mjs spine",
+    "build:runtime-mmd": "node scripts/build-runtime-driver.mjs mmd",
+    "build:runtime-drivers": "pnpm run build:runtime-vrm && pnpm run build:runtime-live2d && pnpm run build:runtime-spine && pnpm run build:runtime-mmd",
     "test:runtime-vrm": "pnpm run build:runtime-vrm && vitest run --config vitest.config.ts src/runtime-vrm-driver.browser.test.ts",
+    "test:runtime-other-drivers": "pnpm run build:runtime-live2d && pnpm run build:runtime-spine && pnpm run build:runtime-mmd && vitest run --config vitest.config.ts src/runtime-other-drivers.browser.test.ts",
     "test": "vitest run",
     "test:platform": "vitest run --config vitest.platform.config.ts",
     "typecheck": "vue-tsc --noEmit"
