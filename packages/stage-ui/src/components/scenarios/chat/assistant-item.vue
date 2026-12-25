@@ -16,7 +16,7 @@ import { useChatSessionStore } from '../../../stores/chat/session-store'
 import { useTextJournalStore } from '../../../stores/memory-text-journal'
 import { useAiriCardStore } from '../../../stores/modules/airi-card'
 import { useConsciousnessStore } from '../../../stores/modules/consciousness'
-import { hydrateLegacyActorSlices, isValidActorId } from '../../../utils/chat-actor-slices'
+import { hydrateLegacyActorSlices } from '../../../utils/chat-actor-slices'
 import { MarkdownRenderer } from '../../markdown'
 import { ChatActionMenu } from './components/action-menu'
 import { getChatHistoryItemCopyText } from './utils'
@@ -568,92 +568,10 @@ const resolvedSlices = computed(() => {
 
   return rs
 })
-
-const dynamicStyles = computed(() => {
-  const actorIds = new Set<string>()
-  for (const slice of actorAwareSlices.value) {
-    if (slice.type === 'text' && isValidActorId(slice.actorId))
-      actorIds.add(slice.actorId)
-  }
-
-  const cardStore = useAiriCardStore()
-  const visualAssets = cardStore.activeCard?.extensions?.airi?.visual_assets || {}
-
-  // Combine visual asset keys and parsed actor IDs to ensure we cover all candidates
-  const allKeys = Array.from(new Set([
-    ...Object.keys(visualAssets),
-    ...actorIds,
-  ])).sort()
-
-  const minDistance = 30 // minimum degrees of separation on the 360-degree color wheel
-  const assignedHues: number[] = []
-  const hueMap: Record<string, number> = {}
-
-  for (const key of allKeys) {
-    let hash = 0
-    for (let i = 0; i < key.length; i++) {
-      hash = key.charCodeAt(i) + ((hash << 5) - hash)
-    }
-    let h = Math.abs(hash) % 360
-
-    // Resolve circular hue collisions
-    let attempts = 0
-    while (attempts < 360) {
-      let conflict = false
-      for (const assigned of assignedHues) {
-        const diff = Math.abs(h - assigned)
-        const distance = Math.min(diff, 360 - diff)
-        if (distance < minDistance) {
-          conflict = true
-          break
-        }
-      }
-      if (!conflict) {
-        break
-      }
-      h = (h + 45) % 360 // shift deterministically
-      attempts++
-    }
-
-    assignedHues.push(h)
-    hueMap[key] = h
-  }
-
-  let css = ''
-  for (const actorId of actorIds) {
-    const customColor = visualAssets[actorId]?.textColor
-    if (customColor) {
-      const isHex = customColor.startsWith('#') && customColor.length === 7
-      const bgOpacity = isHex
-        ? `${customColor}14`
-        : customColor
-      const borderOpacity = isHex
-        ? `${customColor}33`
-        : customColor
-
-      css += `.actor-color-${actorId} { color: ${customColor} !important; }\n`
-      css += `.actor-chip-${actorId} { background-color: ${bgOpacity} !important; color: ${customColor} !important; border: 1px solid ${borderOpacity} !important; }\n`
-
-      continue
-    }
-
-    const h = hueMap[actorId] ?? 0
-
-    // Light Mode colors (Rich, deep, high contrast)
-    css += `.actor-color-${actorId} { color: hsl(${h}, 70%, 35%) !important; }\n`
-    css += `.actor-chip-${actorId} { background-color: hsla(${h}, 70%, 35%, 0.08) !important; color: hsl(${h}, 70%, 35%) !important; border: 1px solid hsla(${h}, 70%, 35%, 0.2) !important; }\n`
-
-    // Dark Mode colors (Bright, pastel, glowing)
-    css += `@container style(--airi-color-scheme: dark) { .actor-color-${actorId} { color: hsl(${h}, 90%, 75%) !important; } }\n`
-    css += `@container style(--airi-color-scheme: dark) { .actor-chip-${actorId} { background-color: hsla(${h}, 90%, 75%, 0.15) !important; color: hsl(${h}, 90%, 75%) !important; border: 1px solid hsla(${h}, 90%, 75%, 0.25) !important; } }\n`
-  }
-  return css
-})
 </script>
 
 <template>
   <div v-if="message.role === 'assistant'" class="group ph-no-capture w-full !max-w-full" :class="containerClasses">
-    <style v-html="dynamicStyles" />
     <JournalMomentModal
       :open="showJournalModal"
       :message-id="message.id"

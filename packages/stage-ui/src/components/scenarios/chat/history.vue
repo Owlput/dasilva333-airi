@@ -3,8 +3,9 @@ import type { ChatAssistantMessage, ChatHistoryItem, ContextMessage } from '../.
 import type { DirectorNote } from '../../../types/director'
 
 import { useAutoAnimate } from '@formkit/auto-animate/vue'
+import { useStyleTag } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ChatAssistantItem from './assistant-item.vue'
@@ -17,6 +18,7 @@ import { useChatSessionStore } from '../../../stores/chat/session-store'
 import { useAiriCardStore } from '../../../stores/modules/airi-card'
 import { useAutonomousArtistryStore } from '../../../stores/modules/artistry-autonomous'
 import { useSettingsChat } from '../../../stores/settings'
+import { hydrateLegacyActorSlices, isValidActorId } from '../../../utils/chat-actor-slices'
 import { chatScrollContainerKey } from './constants'
 
 interface ProducerSuggestionMessage {
@@ -141,6 +143,93 @@ const displayedMessages = computed<ChatHistoryEntry[]>(() => {
   }
   return renderMessages.value.slice(-visibleCount.value)
 })
+
+const actorColorStyles = computed(() => {
+  const actorIds = new Set<string>()
+  for (const message of renderMessages.value) {
+    if (!('role' in message) || message.role !== 'assistant')
+      continue
+    for (const slice of hydrateLegacyActorSlices(message.slices, message.rawContent)) {
+      if (slice.type === 'text' && isValidActorId(slice.actorId))
+        actorIds.add(slice.actorId)
+    }
+  }
+
+  const visualAssets = cardStore.activeCard?.extensions?.airi?.visual_assets || {}
+
+  // Combine visual asset keys and parsed actor IDs to ensure we cover all candidates
+  const allKeys = Array.from(new Set([
+    ...Object.keys(visualAssets),
+    ...actorIds,
+  ])).sort()
+
+  const minDistance = 30 // minimum degrees of separation on the 360-degree color wheel
+  const assignedHues: number[] = []
+  const hueMap: Record<string, number> = {}
+
+  for (const key of allKeys) {
+    let hash = 0
+    for (let i = 0; i < key.length; i++) {
+      hash = key.charCodeAt(i) + ((hash << 5) - hash)
+    }
+    let h = Math.abs(hash) % 360
+
+    // Resolve circular hue collisions
+    let attempts = 0
+    while (attempts < 360) {
+      let conflict = false
+      for (const assigned of assignedHues) {
+        const diff = Math.abs(h - assigned)
+        const distance = Math.min(diff, 360 - diff)
+        if (distance < minDistance) {
+          conflict = true
+          break
+        }
+      }
+      if (!conflict) {
+        break
+      }
+      h = (h + 45) % 360 // shift deterministically
+      attempts++
+    }
+
+    assignedHues.push(h)
+    hueMap[key] = h
+  }
+
+  let css = ''
+  for (const actorId of actorIds) {
+    const customColor = visualAssets[actorId]?.textColor
+    if (customColor) {
+      const isHex = customColor.startsWith('#') && customColor.length === 7
+      const bgOpacity = isHex
+        ? `${customColor}14`
+        : customColor
+      const borderOpacity = isHex
+        ? `${customColor}33`
+        : customColor
+
+      css += `.actor-color-${actorId} { color: ${customColor} !important; }\n`
+      css += `.actor-chip-${actorId} { background-color: ${bgOpacity} !important; color: ${customColor} !important; border: 1px solid ${borderOpacity} !important; }\n`
+
+      continue
+    }
+
+    const h = hueMap[actorId] ?? 0
+
+    // Light Mode colors (Rich, deep, high contrast)
+    css += `.actor-color-${actorId} { color: hsl(${h}, 70%, 35%) !important; }\n`
+    css += `.actor-chip-${actorId} { background-color: hsla(${h}, 70%, 35%, 0.08) !important; color: hsl(${h}, 70%, 35%) !important; border: 1px solid hsla(${h}, 70%, 35%, 0.2) !important; }\n`
+
+    // Dark Mode colors (Bright, pastel, glowing)
+    css += `@container style(--airi-color-scheme: dark) { .actor-color-${actorId} { color: hsl(${h}, 90%, 75%) !important; } }\n`
+    css += `@container style(--airi-color-scheme: dark) { .actor-chip-${actorId} { background-color: hsla(${h}, 90%, 75%, 0.15) !important; color: hsl(${h}, 90%, 75%) !important; border: 1px solid hsla(${h}, 90%, 75%, 0.25) !important; } }\n`
+  }
+  return css
+})
+
+// Vue ignores <style> tags inside client templates; useStyleTag owns the generated actor palette instead.
+useStyleTag(actorColorStyles, { id: `airi-actor-colors-${useId()}` })
 
 const [chatHistoryRef, setAutoAnimateEnabled] = useAutoAnimate<HTMLDivElement>()
 const isAtBottom = ref(true)
