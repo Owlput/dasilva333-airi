@@ -63,6 +63,7 @@ const selectedModelId = ref<string>()
 const selectedProfileId = ref<string>()
 const error = ref<string>()
 const busy = ref(false)
+const fileInput = ref<HTMLInputElement>()
 
 /** Per-row download state, keyed by catalog id. Nothing here is persisted — a download is an attempt, not a record. */
 interface RowDownload { state: 'downloading' | 'error', percent: number, message?: string }
@@ -208,244 +209,258 @@ async function onDownload(model: DownloadableModel) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 text-xs">
-    <header class="flex flex-wrap items-center gap-2">
+  <div class="min-h-0 flex flex-1 flex-col gap-3 text-xs">
+    <header class="flex shrink-0 flex-wrap items-center gap-2">
       <h2 class="flex-1 font-semibold">
         {{ t('model-drivers.live2d.picker.title') }}
       </h2>
-      <button type="button" class="rounded bg-neutral-800 px-2 py-1" @click="emit('cancel')">
+      <Button type="button" size="sm" variant="secondary" @click="emit('cancel')">
         {{ t('model-drivers.live2d.picker.cancel') }}
-      </button>
+      </Button>
     </header>
 
-    <p v-if="error" class="rounded bg-red-500/10 p-2 text-red-300">
-      {{ error }}
-    </p>
+    <div class="min-h-0 flex flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-1">
+      <p v-if="error" class="rounded bg-red-500/10 p-2 text-red-300">
+        {{ error }}
+      </p>
 
-    <p v-if="busy && records.length === 0" class="rounded p-2 text-neutral-400">
-      {{ t('model-drivers.live2d.picker.loading') }}
-    </p>
+      <p v-if="busy && records.length === 0" class="rounded p-2 text-neutral-400">
+        {{ t('model-drivers.live2d.picker.loading') }}
+      </p>
 
-    <p v-else-if="records.length === 0" class="rounded p-2 text-neutral-400">
-      {{ t('model-drivers.live2d.picker.empty') }}
-      <template v-if="props.requestImport">
-        {{ t('model-drivers.live2d.picker.empty-import') }}
-      </template>
-      <template v-else>
-        {{ t('model-drivers.live2d.picker.empty-no-import') }}
-      </template>
-    </p>
+      <p v-else-if="records.length === 0" class="rounded p-2 text-neutral-400">
+        {{ t('model-drivers.live2d.picker.empty') }}
+        <template v-if="props.requestImport">
+          {{ t('model-drivers.live2d.picker.empty-import') }}
+        </template>
+        <template v-else>
+          {{ t('model-drivers.live2d.picker.empty-no-import') }}
+        </template>
+      </p>
 
-    <div v-else class="flex flex-col gap-2">
-      <!-- Models as cards. A card is a selection, never a commitment. -->
-      <ul class="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-2">
-        <li v-for="record in records" :key="record.modelId" class="group relative">
-          <button
-            type="button"
-            :aria-pressed="record.modelId === selectedModelId"
-            :class="[
-              'w-full flex flex-col overflow-hidden border rounded-xl bg-neutral-100 text-left transition-all duration-200 dark:bg-neutral-800/60',
-              record.modelId === selectedModelId
-                ? 'border-emerald-400 ring-2 ring-emerald-400/40'
-                : 'border-neutral-200 dark:border-neutral-700/60 hover:border-emerald-400/70 hover:ring-2 hover:ring-emerald-500/20',
-            ]"
-            @click="selectModel(record)"
-          >
-            <span class="relative block aspect-square w-full overflow-hidden bg-neutral-200/60 dark:bg-neutral-900/60">
-              <img
-                v-if="record.preview"
-                :src="record.preview"
-                class="size-full object-contain"
-                alt=""
-              >
-              <span
-                v-else
-                class="size-full flex items-center justify-center text-3xl text-white/85"
-                :style="previewStyle(record.modelId)"
-              >
-                {{ record.name.slice(0, 1).toUpperCase() }}
+      <div v-else class="flex flex-col gap-2">
+        <!-- Models as cards. A card is a selection, never a commitment. -->
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
+          <li v-for="record in records" :key="record.modelId" class="group relative">
+            <button
+              type="button"
+              :aria-pressed="record.modelId === selectedModelId"
+              :class="[
+                'w-full flex flex-col overflow-hidden border rounded-xl bg-neutral-100 text-left transition-all duration-200 dark:bg-neutral-800/60',
+                record.modelId === selectedModelId
+                  ? 'border-emerald-400 ring-2 ring-emerald-400/40'
+                  : 'border-neutral-200 dark:border-neutral-700/60 hover:border-emerald-400/70 hover:ring-2 hover:ring-emerald-500/20',
+              ]"
+              @click="selectModel(record)"
+            >
+              <span class="relative block aspect-square w-full overflow-hidden bg-neutral-200/60 dark:bg-neutral-900/60">
+                <img
+                  v-if="record.preview"
+                  :src="record.preview"
+                  class="size-full object-contain"
+                  alt=""
+                >
+                <span
+                  v-else
+                  class="size-full flex items-center justify-center text-3xl text-white/85"
+                  :style="previewStyle(record.modelId)"
+                >
+                  {{ record.name.slice(0, 1).toUpperCase() }}
+                </span>
+                <span
+                  v-if="record.modelId === props.currentModelId"
+                  class="absolute right-1.5 top-1.5 rounded-full bg-emerald-500/90 px-1.5 py-0.5 text-[10px] text-white font-semibold"
+                >
+                  {{ t('model-drivers.live2d.picker.current') }}
+                </span>
               </span>
-              <span
-                v-if="record.modelId === props.currentModelId"
-                class="absolute right-1.5 top-1.5 rounded-full bg-emerald-500/90 px-1.5 py-0.5 text-[10px] text-white font-semibold"
-              >
-                {{ t('model-drivers.live2d.picker.current') }}
+              <span class="min-w-0 flex flex-col gap-0.5 px-3 py-2.5">
+                <span class="truncate text-sm text-neutral-800 font-medium dark:text-neutral-100">{{ record.name }}</span>
+                <span class="truncate text-[11px] text-neutral-500">
+                  {{ record.profiles.length === 1
+                    ? t('model-drivers.live2d.picker.profile-count-one')
+                    : t('model-drivers.live2d.picker.profile-count', { count: record.profiles.length }) }}
+                  <template v-if="record.authorName"> · {{ record.authorName }}</template>
+                </span>
               </span>
-            </span>
-            <span class="min-w-0 flex flex-col gap-0.5 px-2 py-1.5">
-              <span class="truncate text-sm text-neutral-800 font-medium dark:text-neutral-100">{{ record.name }}</span>
-              <span class="truncate text-[11px] text-neutral-500">
+            </button>
+
+            <!-- Hover / keyboard focus reveals the details. pointer-events-none keeps the whole card one click target. -->
+            <div
+              :class="[
+                'pointer-events-none absolute inset-0 flex flex-col gap-1 overflow-y-auto rounded-xl p-3',
+                'bg-neutral-950 text-[10px] text-neutral-200 opacity-0 transition-opacity duration-150',
+                'group-hover:opacity-100 group-focus-within:opacity-100',
+              ]"
+            >
+              <span class="truncate text-xs text-white font-semibold">{{ record.name }}</span>
+              <span class="text-neutral-400">
                 {{ record.profiles.length === 1
                   ? t('model-drivers.live2d.picker.profile-count-one')
                   : t('model-drivers.live2d.picker.profile-count', { count: record.profiles.length }) }}
-                <template v-if="record.authorName"> · {{ record.authorName }}</template>
+                <template v-if="record.authorName"> · {{ t('model-drivers.live2d.picker.by-author', { author: record.authorName }) }}</template>
               </span>
-            </span>
-          </button>
+              <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+                <dt class="text-neutral-400">
+                  {{ t('model-drivers.live2d.picker.meta-model') }}
+                </dt>
+                <dd class="truncate text-neutral-300 font-mono">
+                  {{ record.modelId }}
+                </dd>
+                <dt class="text-neutral-400">
+                  {{ t('model-drivers.live2d.picker.meta-size') }}
+                </dt>
+                <dd>{{ formatBytes(record.byteSize) }}</dd>
+                <dt class="text-neutral-400">
+                  {{ t('model-drivers.live2d.picker.meta-imported') }}
+                </dt>
+                <dd>{{ formatDate(record.importedAt) }}</dd>
+                <dt class="text-neutral-400">
+                  {{ t('model-drivers.live2d.picker.meta-catalogue') }}
+                </dt>
+                <dd>
+                  {{ t('model-drivers.live2d.picker.meta-catalogue-value', {
+                    expressions: record.expressions.length,
+                    motions: record.motions.length,
+                    hitAreas: record.hitAreas.length,
+                  }) }}
+                </dd>
+              </dl>
+            </div>
+          </li>
+        </ul>
 
-          <!-- Hover / keyboard focus reveals the details. pointer-events-none keeps the whole card one click target. -->
-          <div
-            :class="[
-              'pointer-events-none absolute inset-0 flex flex-col gap-1 overflow-y-auto rounded-xl p-2',
-              'bg-neutral-950 text-[10px] text-neutral-200 opacity-0 transition-opacity duration-150',
-              'group-hover:opacity-100 group-focus-within:opacity-100',
-            ]"
-          >
-            <span class="truncate text-xs text-white font-semibold">{{ record.name }}</span>
-            <span class="text-neutral-400">
-              {{ record.profiles.length === 1
-                ? t('model-drivers.live2d.picker.profile-count-one')
-                : t('model-drivers.live2d.picker.profile-count', { count: record.profiles.length }) }}
-              <template v-if="record.authorName"> · {{ t('model-drivers.live2d.picker.by-author', { author: record.authorName }) }}</template>
-            </span>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-              <dt class="text-neutral-400">
-                {{ t('model-drivers.live2d.picker.meta-model') }}
-              </dt>
-              <dd class="truncate text-neutral-300 font-mono">
-                {{ record.modelId }}
-              </dd>
-              <dt class="text-neutral-400">
-                {{ t('model-drivers.live2d.picker.meta-size') }}
-              </dt>
-              <dd>{{ formatBytes(record.byteSize) }}</dd>
-              <dt class="text-neutral-400">
-                {{ t('model-drivers.live2d.picker.meta-imported') }}
-              </dt>
-              <dd>{{ formatDate(record.importedAt) }}</dd>
-              <dt class="text-neutral-400">
-                {{ t('model-drivers.live2d.picker.meta-catalogue') }}
-              </dt>
-              <dd>
-                {{ t('model-drivers.live2d.picker.meta-catalogue-value', {
-                  expressions: record.expressions.length,
-                  motions: record.motions.length,
-                  hitAreas: record.hitAreas.length,
-                }) }}
-              </dd>
-            </dl>
+        <!-- The selected model's profiles: choosing a model always leaves a way to choose its profile. -->
+        <section
+          v-if="selectedModel"
+          :class="[
+            'flex flex-wrap items-center gap-2 border border-neutral-200/70 rounded-lg p-2',
+            'dark:border-neutral-700/60',
+          ]"
+        >
+          <span class="text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.picker.profile-label') }}</span>
+          <div class="flex flex-wrap gap-1">
+            <button
+              v-for="profile in selectedModel.profiles"
+              :key="profile.profileId"
+              type="button"
+              :aria-pressed="profile.profileId === selectedProfileId"
+              class="border rounded-lg px-2 py-1 text-left transition-colors"
+              :class="profile.profileId === selectedProfileId
+                ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200'
+                : 'border-neutral-200 bg-neutral-100 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-700'"
+              @click="selectedProfileId = profile.profileId"
+            >
+              {{ profile.name }}
+              <span v-if="isCurrent(selectedModel.modelId, profile.profileId)" class="text-[10px] text-emerald-600 dark:text-emerald-300">
+                {{ t('model-drivers.live2d.picker.profile-in-use') }}
+              </span>
+            </button>
           </div>
-        </li>
-      </ul>
+        </section>
+      </div>
 
-      <!-- The selected model's profiles: choosing a model always leaves a way to choose its profile. -->
+      <!-- Downloads: cards for models the driver can obtain on request. Storing one is still the import panel's decision. -->
       <section
-        v-if="selectedModel"
+        v-if="props.requestImport"
         :class="[
-          'flex flex-wrap items-center gap-2 border border-neutral-200/70 rounded-lg p-2',
-          'dark:border-neutral-700/60',
+          'flex flex-col gap-3',
+          'border-t border-neutral-200/70 pt-4',
+          'dark:border-neutral-800/60',
         ]"
       >
-        <span class="text-neutral-500 dark:text-neutral-400">{{ t('model-drivers.live2d.picker.profile-label') }}</span>
-        <div class="flex flex-wrap gap-1">
-          <button
-            v-for="profile in selectedModel.profiles"
-            :key="profile.profileId"
-            type="button"
-            :aria-pressed="profile.profileId === selectedProfileId"
-            class="border rounded-lg px-2 py-1 text-left transition-colors"
-            :class="profile.profileId === selectedProfileId
-              ? 'border-emerald-400 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200'
-              : 'border-neutral-200 bg-neutral-100 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 hover:bg-neutral-200 dark:hover:bg-neutral-700'"
-            @click="selectedProfileId = profile.profileId"
-          >
-            {{ profile.name }}
-            <span v-if="isCurrent(selectedModel.modelId, profile.profileId)" class="text-[10px] text-emerald-600 dark:text-emerald-300">
-              {{ t('model-drivers.live2d.picker.profile-in-use') }}
-            </span>
-          </button>
+        <div :class="['flex items-center gap-2 font-semibold', 'text-neutral-600 dark:text-neutral-300']">
+          <span class="i-solar:cloud-download-bold-duotone size-5 flex-none" aria-hidden="true" />
+          <h3 class="text-sm">
+            {{ t('model-drivers.live2d.picker.download-title') }}
+          </h3>
         </div>
+        <p class="text-neutral-500 dark:text-neutral-400">
+          {{ t('model-drivers.live2d.picker.download-hint') }}
+        </p>
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3 p-0">
+          <li
+            v-for="model in LIVE2D_DOWNLOADABLE_MODELS"
+            :key="model.id"
+            :class="[
+              'flex flex-col overflow-hidden border border-neutral-200 rounded-xl bg-neutral-100 transition-colors',
+              'hover:border-neutral-300 dark:border-neutral-700/60 dark:bg-neutral-800/60 dark:hover:border-neutral-600',
+            ]"
+          >
+            <span class="relative block aspect-square w-full overflow-hidden bg-neutral-200/60 dark:bg-neutral-900/60">
+              <span
+                class="size-full flex items-center justify-center text-3xl text-white/85"
+                :style="previewStyle(model.id)"
+              >
+                {{ model.name.slice(0, 1).toUpperCase() }}
+              </span>
+            </span>
+            <div class="min-w-0 flex flex-1 flex-col gap-2 px-3 py-2.5">
+              <div class="min-w-0 flex flex-col gap-0.5">
+                <span class="truncate text-sm text-neutral-800 font-medium dark:text-neutral-100">{{ model.name }}</span>
+                <span class="text-[11px] text-neutral-500 dark:text-neutral-400">{{ formatBytes(model.byteSize) }}</span>
+              </div>
+              <div
+                v-if="downloads[model.id]?.message"
+                :class="['flex items-start gap-1 text-[10px] text-red-500 dark:text-red-300']"
+                :title="downloads[model.id]?.message"
+              >
+                <span class="i-solar:danger-circle-bold-duotone mt-0.5 size-3.5 flex-none" aria-hidden="true" />
+                <span class="line-clamp-2 break-words">{{ t('model-drivers.live2d.picker.download-failed', { message: downloads[model.id]?.message }) }}</span>
+              </div>
+              <Button
+                class="mt-auto"
+                size="sm"
+                variant="secondary"
+                block
+                :icon="downloads[model.id]?.state === 'error' ? 'i-solar:refresh-bold-duotone' : 'i-solar:download-bold-duotone'"
+                :loading="downloads[model.id]?.state === 'downloading'"
+                :disabled="downloadingId !== undefined"
+                @click="onDownload(model)"
+              >
+                <template v-if="downloads[model.id]?.state === 'downloading'">
+                  {{ t('model-drivers.live2d.picker.download-progress', { percent: downloads[model.id]?.percent ?? 0 }) }}
+                </template>
+                <template v-else-if="downloads[model.id]?.state === 'error'">
+                  {{ t('model-drivers.live2d.picker.download-retry') }}
+                </template>
+                <template v-else>
+                  {{ t('model-drivers.live2d.picker.download-action') }}
+                </template>
+              </Button>
+            </div>
+          </li>
+        </ul>
       </section>
     </div>
 
-    <!-- Downloads: rows the driver can obtain on request. Storing one is still the import panel's decision. -->
-    <section
-      v-if="props.requestImport"
-      :class="[
-        'flex flex-col gap-2',
-        'rounded-lg border border-neutral-200/60 bg-neutral-100/60 p-3',
-        'dark:border-neutral-800/60 dark:bg-neutral-900/40',
-      ]"
-    >
-      <div :class="['flex items-center gap-2 font-semibold', 'text-neutral-600 dark:text-neutral-300']">
-        <span class="i-solar:cloud-download-bold-duotone size-4 flex-none" aria-hidden="true" />
-        <h3 class="text-sm">
-          {{ t('model-drivers.live2d.picker.download-title') }}
-        </h3>
-      </div>
-      <p class="text-neutral-500 dark:text-neutral-400">
-        {{ t('model-drivers.live2d.picker.download-hint') }}
-      </p>
-      <ul class="flex flex-col gap-1 p-0">
-        <li
-          v-for="model in LIVE2D_DOWNLOADABLE_MODELS"
-          :key="model.id"
-          :class="[
-            'flex items-center gap-2',
-            'rounded-lg px-2 py-1.5',
-            'bg-white/60 dark:bg-neutral-800/50',
-          ]"
-        >
-          <span class="min-w-0 flex-1">
-            <span class="block truncate font-medium">{{ model.name }}</span>
-            <span class="block text-neutral-500 dark:text-neutral-400">{{ formatBytes(model.byteSize) }}</span>
-          </span>
-          <span
-            v-if="downloads[model.id]?.message"
-            :class="['flex max-w-44 min-w-0 items-center gap-1 text-red-500 dark:text-red-300']"
-            :title="downloads[model.id]?.message"
-          >
-            <span class="i-solar:danger-circle-bold-duotone size-4 flex-none" aria-hidden="true" />
-            <span class="truncate">{{ t('model-drivers.live2d.picker.download-failed', { message: downloads[model.id]?.message }) }}</span>
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            :icon="downloads[model.id]?.state === 'error' ? 'i-solar:refresh-bold-duotone' : 'i-solar:download-bold-duotone'"
-            :loading="downloads[model.id]?.state === 'downloading'"
-            :disabled="downloadingId !== undefined"
-            @click="onDownload(model)"
-          >
-            <template v-if="downloads[model.id]?.state === 'downloading'">
-              {{ t('model-drivers.live2d.picker.download-progress', { percent: downloads[model.id]?.percent ?? 0 }) }}
-            </template>
-            <template v-else-if="downloads[model.id]?.state === 'error'">
-              {{ t('model-drivers.live2d.picker.download-retry') }}
-            </template>
-            <template v-else>
-              {{ t('model-drivers.live2d.picker.download-action') }}
-            </template>
-          </Button>
-        </li>
-      </ul>
-    </section>
-
     <!-- The footer is the picker's whole action surface: import to add, confirm to choose. -->
-    <div class="flex items-center justify-end gap-2">
-      <label
+    <div class="flex shrink-0 items-center justify-end gap-2">
+      <Button
         v-if="props.requestImport"
-        class="cursor-pointer rounded bg-neutral-800 px-2 py-1 hover:bg-neutral-700"
+        type="button"
+        size="sm"
+        variant="secondary"
+        @click="fileInput?.click()"
       >
         {{ t('model-drivers.live2d.picker.action-import') }}
-        <input
-          type="file"
-          accept=".zip,application/zip"
-          class="hidden"
-          @change="onPick"
-        >
-      </label>
-      <button
+      </Button>
+      <input
+        ref="fileInput"
+        type="file"
+        accept=".zip,application/zip"
+        class="hidden"
+        @change="onPick"
+      >
+      <Button
         type="button"
-        class="rounded bg-emerald-500/20 px-2 py-1 text-emerald-200 disabled:opacity-40"
+        size="sm"
+        variant="primary"
         :disabled="!selectedProfileId"
         @click="confirm"
       >
         {{ t('model-drivers.live2d.picker.action-confirm') }}
-      </button>
+      </Button>
     </div>
-
-    <p class="text-neutral-500">
-      {{ t('model-drivers.live2d.picker.footnote') }}
-    </p>
   </div>
 </template>

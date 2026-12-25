@@ -169,7 +169,7 @@ function onPickerSelect(event: ModelSelection | CustomEvent) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div class="min-h-0 flex flex-1 flex-col gap-2">
     <div v-if="loading" class="p-3 text-xs text-neutral-400">
       {{ t('settings.pages.models.model-drivers.driver-picker.loading') }}
     </div>
@@ -186,19 +186,23 @@ function onPickerSelect(event: ModelSelection | CustomEvent) {
 
     <div
       v-if="importOpen"
-      :class="['fixed inset-0 z-50', 'flex items-center justify-center', 'bg-black/60 p-4']"
+      :class="['fixed inset-0 z-50', 'flex items-center justify-center', 'bg-black/50 p-4 backdrop-blur-sm']"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('settings.pages.models.model-drivers.driver-picker.import-title')"
     >
       <div
         :class="[
-          'flex max-h-[80vh] w-full max-w-xl flex-col gap-2 overflow-y-auto',
-          'border border-neutral-700 rounded bg-neutral-900 p-3',
+          'flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-y-auto',
+          'border border-neutral-200 rounded-2xl bg-white p-4 shadow-2xl',
+          'dark:border-neutral-800 dark:bg-neutral-900',
         ]"
       >
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-xs text-neutral-300 font-semibold tracking-wide uppercase">
+        <div class="flex items-center justify-between gap-3">
+          <h3 class="text-sm text-neutral-900 font-semibold dark:text-neutral-100">
             {{ t('settings.pages.models.model-drivers.driver-picker.import-title') }}
           </h3>
-          <span class="text-[10px] text-neutral-500 font-mono">{{ driverId }}</span>
+          <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] text-neutral-500 font-mono dark:bg-neutral-800 dark:text-neutral-400">{{ driverId }}</span>
         </div>
         <ModelImportPanel
           :adapter="adapter"

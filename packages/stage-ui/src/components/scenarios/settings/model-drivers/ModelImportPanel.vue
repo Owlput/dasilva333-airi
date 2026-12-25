@@ -216,100 +216,117 @@ async function commit() {
 </script>
 
 <template>
-  <div :class="['flex flex-col gap-3', 'text-sm']">
-    <div :class="['flex flex-col gap-1']">
+  <div :class="['flex flex-col gap-4', 'text-sm']">
+    <div :class="['flex flex-col gap-1.5']">
       <template v-if="props.files?.length">
-        <span :class="['text-xs text-neutral-400']">{{ t('settings.pages.models.model-drivers.import-panel.input') }}</span>
-        <span :class="['text-xs']">{{ props.files.map(file => file.name).join(', ') }}</span>
+        <span :class="['text-xs text-neutral-500 font-medium dark:text-neutral-400']">{{ t('settings.pages.models.model-drivers.import-panel.input') }}</span>
+        <div :class="['flex items-center gap-2 border border-neutral-200 rounded-lg bg-neutral-50 px-3 py-2', 'dark:border-neutral-800 dark:bg-neutral-800/40']">
+          <div :class="['i-solar:folder-with-files-bold-duotone shrink-0 text-base text-neutral-400']" />
+          <span :class="['break-all text-xs text-neutral-700 dark:text-neutral-200']">{{ props.files.map(file => file.name).join(', ') }}</span>
+        </div>
       </template>
       <template v-else>
-        <label :class="['text-xs text-neutral-400']" for="model-import-file">{{ t('settings.pages.models.model-drivers.import-panel.archive') }}</label>
+        <label :class="['text-xs text-neutral-500 font-medium dark:text-neutral-400']" for="model-import-file">{{ t('settings.pages.models.model-drivers.import-panel.archive') }}</label>
         <input
           id="model-import-file"
           type="file"
           multiple
-          :class="['border border-neutral-700 rounded px-2 py-1', 'text-xs', 'bg-neutral-900/40']"
+          :class="[
+            'w-full border border-neutral-200 rounded-lg bg-neutral-50 px-3 py-1.5',
+            'text-xs text-neutral-600',
+            'file:mr-3 file:border-0 file:rounded-md file:bg-neutral-200 file:px-2.5 file:py-1 file:text-neutral-800 file:font-medium',
+            'dark:border-neutral-800 dark:bg-neutral-800/40 dark:text-neutral-300',
+            'dark:file:bg-neutral-700 dark:file:text-neutral-100',
+          ]"
           :disabled="probing || committing"
           @change="onFileChange"
         >
       </template>
-      <div v-if="probing" :class="['text-xs text-neutral-400']">
+      <div v-if="probing" :class="['flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400']">
+        <div :class="['i-svg-spinners:ring-resize size-3.5']" />
         {{ t('settings.pages.models.model-drivers.import-panel.probing') }}
       </div>
     </div>
 
-    <div v-if="error" :class="['border border-red-500/40 rounded p-2', 'text-xs text-red-200']">
+    <div v-if="error" :class="['border border-red-500/30 rounded-lg bg-red-500/5 p-3', 'text-xs text-red-600 dark:text-red-300']">
       {{ error }}
     </div>
 
     <div
       v-for="report in reports"
       :key="report.driverId"
-      :class="['flex flex-col gap-2', 'border border-neutral-700/60 rounded p-2']"
+      :class="['flex flex-col gap-3 border border-neutral-200 rounded-xl bg-neutral-50/70 p-3', 'dark:border-neutral-800 dark:bg-neutral-800/30']"
     >
-      <div :class="['flex items-center justify-between gap-2']">
-        <span :class="['text-xs font-medium']">{{ report.probe.name ?? report.driverId }}</span>
-        <span :class="['text-[10px] text-neutral-400']">
+      <div :class="['flex flex-wrap items-center justify-between gap-2']">
+        <span :class="['text-sm text-neutral-900 font-semibold dark:text-neutral-100']">{{ report.probe.name ?? report.driverId }}</span>
+        <span :class="['rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400']">
           {{ report.driverId }} · {{ t('settings.pages.models.model-drivers.import-panel.confidence', { confidence: Math.round(report.probe.confidence * 100) }) }}
         </span>
       </div>
 
-      <div v-if="report.probe.warnings?.length" :class="['text-xs text-amber-200']">
+      <div v-if="report.probe.warnings?.length" :class="['flex flex-col gap-1 border border-amber-500/25 rounded-lg bg-amber-500/5 px-3 py-2', 'text-xs text-amber-700 dark:text-amber-300']">
         <div v-for="warning in report.probe.warnings" :key="warning">
           ⚠ {{ warning }}
         </div>
       </div>
-      <div v-if="report.probe.plannedFixes?.length" :class="['text-xs text-neutral-400']">
+      <div v-if="report.probe.plannedFixes?.length" :class="['flex flex-col gap-1', 'text-xs text-neutral-600 dark:text-neutral-400']">
         <div v-for="fix in report.probe.plannedFixes" :key="fix">
           ↻ {{ fix }}
         </div>
       </div>
-      <div v-if="report.probe.blockingFindings?.length" :class="['text-xs text-red-200']">
+      <div v-if="report.probe.blockingFindings?.length" :class="['flex flex-col gap-1 border border-red-500/20 rounded-lg bg-red-500/5 px-3 py-2', 'text-xs text-red-600 dark:text-red-300']">
         <div v-for="finding in report.probe.blockingFindings" :key="finding">
           ✕ {{ finding }}
         </div>
       </div>
 
-      <div v-if="report.probe.parts.length === 0" :class="['text-xs text-neutral-400']">
+      <div v-if="report.probe.parts.length === 0" :class="['text-xs text-neutral-500 dark:text-neutral-400']">
         {{ t('settings.pages.models.model-drivers.import-panel.no-model') }}
       </div>
 
       <label
         v-for="part in report.probe.parts"
         :key="part.partIndex"
-        :class="['flex items-start gap-2', 'cursor-pointer']"
+        :class="[
+          'flex items-start gap-2.5 border rounded-lg px-3 py-2 transition-colors',
+          isSelected(report.driverId, part)
+            ? 'border-primary-500/40 bg-primary-500/5 dark:bg-primary-500/10'
+            : 'border-neutral-200 bg-white hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900/40 dark:hover:border-neutral-600',
+          committing ? 'cursor-default opacity-60' : 'cursor-pointer',
+        ]"
       >
         <input
           type="checkbox"
+          :class="['mt-0.5 size-3.5 shrink-0 accent-primary-500', committing ? 'cursor-default' : 'cursor-pointer']"
           :checked="isSelected(report.driverId, part)"
           :disabled="committing"
           @change="toggle(report.driverId, part)"
         >
-        <span :class="['flex flex-col']">
-          <span :class="['text-xs']">
+        <span :class="['flex min-w-0 flex-col gap-0.5']">
+          <span :class="['text-xs text-neutral-900 font-medium dark:text-neutral-100']">
             {{ part.name }}
-            <span v-if="part.meta.format" :class="['text-neutral-400']">· {{ part.meta.format }}</span>
-            <span v-if="part.meta.sizeBytes" :class="['text-neutral-400']">· {{ formatBytes(part.meta.sizeBytes) }}</span>
+            <span v-if="part.meta.format" :class="['font-normal text-neutral-500 dark:text-neutral-400']">· {{ part.meta.format }}</span>
+            <span v-if="part.meta.sizeBytes" :class="['font-normal text-neutral-500 dark:text-neutral-400']">· {{ formatBytes(part.meta.sizeBytes) }}</span>
           </span>
-          <span v-if="part.meta.suggestedProfileName" :class="['text-[10px] text-neutral-400']">
+          <span v-if="part.meta.suggestedProfileName" :class="['text-[10px] text-neutral-500 dark:text-neutral-400']">
             {{ t('settings.pages.models.model-drivers.import-panel.default-profile', { name: part.meta.suggestedProfileName }) }}
           </span>
         </span>
       </label>
     </div>
 
-    <div v-if="skipped.length" :class="['flex flex-col gap-1', 'text-xs text-neutral-400']">
+    <div v-if="skipped.length" :class="['flex flex-col gap-1 border border-neutral-200 rounded-lg bg-neutral-50 px-3 py-2', 'text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-800/30 dark:text-neutral-400']">
       <div v-for="entry in skipped" :key="entry.driverId">
         {{ entry.driverId }}: {{ entry.reason }}
       </div>
     </div>
 
-    <label v-if="hasBlocking" :class="['flex items-center gap-2', 'text-xs text-amber-200']">
-      <input v-model="acceptFindings" type="checkbox" :disabled="committing">
+    <label v-if="hasBlocking" :class="['flex items-center gap-2', 'text-xs text-amber-700 dark:text-amber-300']">
+      <input v-model="acceptFindings" type="checkbox" :class="['size-3.5 accent-amber-500']" :disabled="committing">
       {{ t('settings.pages.models.model-drivers.import-panel.import-anyway') }}
     </label>
 
-    <div :class="['flex items-center justify-end gap-2']">
+    <div :class="['flex items-center justify-end gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800']">
       <Button variant="secondary" size="sm" :label="t('settings.pages.models.model-drivers.import-panel.cancel')" :disabled="committing" @click="emit('cancel')" />
       <Button
         variant="primary"

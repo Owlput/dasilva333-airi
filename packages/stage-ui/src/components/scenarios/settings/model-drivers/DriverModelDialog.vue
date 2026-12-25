@@ -135,96 +135,100 @@ async function onSelect(selection: ModelSelection) {
 </script>
 
 <template>
-  <div
-    v-if="open"
-    :class="[
-      'fixed inset-0 z-[9999]',
-      'flex items-center justify-center',
-      'bg-black/50 p-4',
-    ]"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="driver-model-dialog-title"
-  >
+  <!-- The dialog can open inside the stage's z-0 stacking context; teleport so it overlays page chrome. -->
+  <Teleport to="body">
     <div
+      v-if="open"
       :class="[
-        'max-h-[85vh] w-full max-w-2xl flex flex-col gap-3 overflow-y-auto',
-        'border border-neutral-200 rounded-2xl bg-white p-4 shadow-xl',
-        'dark:border-neutral-800 dark:bg-neutral-900',
+        'fixed inset-0 z-[9999]',
+        'flex items-center justify-center',
+        'bg-black/50 p-4',
       ]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="driver-model-dialog-title"
     >
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex flex-col">
-          <h2 id="driver-model-dialog-title" class="text-sm text-neutral-900 font-semibold dark:text-neutral-100">
-            {{ t('settings.pages.models.model-drivers.dialog.title') }}
-          </h2>
-          <p class="text-[11px] text-neutral-500">
-            {{ t('settings.pages.models.model-drivers.dialog.description') }}
-          </p>
-        </div>
-        <button
-          type="button"
-          :class="[
-            'rounded-lg p-1',
-            'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600',
-            'dark:hover:bg-neutral-800 dark:hover:text-neutral-300',
-          ]"
-          :aria-label="t('settings.pages.models.model-drivers.dialog.cancel')"
-          @click="open = false"
-        >
-          <div class="i-solar:close-square-bold-duotone text-xl" />
-        </button>
-      </div>
-
-      <div v-if="drivers.length > 1" class="flex flex-wrap gap-1">
-        <button
-          v-for="driver in drivers"
-          :key="driver.driverId"
-          type="button"
-          :class="[
-            'px-2 py-1 text-xs rounded-lg border transition',
-            driver.driverId === driverId
-              ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-300'
-              : 'border-neutral-200 text-neutral-600 dark:border-neutral-800 dark:text-neutral-300',
-          ]"
-          @click="driverId = driver.driverId"
-        >
-          {{ driver.name }}
-        </button>
-      </div>
-
-      <p v-if="loading" class="p-3 text-xs text-neutral-500">
-        {{ t('settings.pages.models.model-drivers.dialog.loading') }}
-      </p>
-      <p
-        v-else-if="error"
+      <div
         :class="[
-          'border border-amber-500/40 rounded-lg p-2',
-          'bg-amber-500/5',
-          'text-xs text-amber-600 dark:text-amber-400',
+          'max-h-[90vh] w-full max-w-5xl flex flex-col gap-3 overflow-hidden',
+          'border border-neutral-200 rounded-2xl bg-white p-4 shadow-xl',
+          'dark:border-neutral-800 dark:bg-neutral-900',
         ]"
       >
-        {{ error }}
-      </p>
+        <div class="flex shrink-0 items-center justify-between gap-2">
+          <div class="flex flex-col">
+            <h2 id="driver-model-dialog-title" class="text-sm text-neutral-900 font-semibold dark:text-neutral-100">
+              {{ t('settings.pages.models.model-drivers.dialog.title') }}
+            </h2>
+            <p class="text-[11px] text-neutral-500">
+              {{ t('settings.pages.models.model-drivers.dialog.description') }}
+            </p>
+          </div>
+          <button
+            type="button"
+            :class="[
+              'rounded-lg p-1',
+              'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600',
+              'dark:hover:bg-neutral-800 dark:hover:text-neutral-300',
+            ]"
+            :aria-label="t('settings.pages.models.model-drivers.dialog.cancel')"
+            @click="open = false"
+          >
+            <div class="i-solar:close-square-bold-duotone text-xl" />
+          </button>
+        </div>
 
-      <template v-if="!loading && driverId">
-        <DriverPickerHost
-          :key="driverId"
-          :adapter="adapter"
-          :driver-id="driverId"
-          :character-id="characterId"
-          :current-model-id="currentModelId"
-          :current-profile-id="currentProfileId"
-          @select="onSelect"
-          @cancel="open = false"
-        />
-      </template>
+        <div v-if="drivers.length > 1" class="flex shrink-0 flex-wrap gap-2">
+          <button
+            v-for="driver in drivers"
+            :key="driver.driverId"
+            type="button"
+            :aria-pressed="driver.driverId === driverId"
+            :class="[
+              'min-w-20 cursor-pointer px-4 py-2 text-sm font-medium rounded-lg border transition-colors',
+              driver.driverId === driverId
+                ? 'border-primary-500 bg-primary-500/10 text-primary-600 dark:text-primary-300'
+                : 'border-neutral-200 text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50 dark:border-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-700 dark:hover:bg-neutral-800/60',
+            ]"
+            @click="driverId = driver.driverId"
+          >
+            {{ driver.name }}
+          </button>
+        </div>
 
-      <div class="flex items-center justify-end gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-        <Button variant="secondary" @click="open = false">
-          {{ t('settings.pages.models.model-drivers.dialog.cancel') }}
-        </Button>
+        <p v-if="loading" class="shrink-0 p-3 text-xs text-neutral-500">
+          {{ t('settings.pages.models.model-drivers.dialog.loading') }}
+        </p>
+        <p
+          v-else-if="error"
+          :class="[
+            'shrink-0 border border-amber-500/40 rounded-lg p-2',
+            'bg-amber-500/5',
+            'text-xs text-amber-600 dark:text-amber-400',
+          ]"
+        >
+          {{ error }}
+        </p>
+
+        <template v-if="!loading && driverId">
+          <DriverPickerHost
+            :key="driverId"
+            :adapter="adapter"
+            :driver-id="driverId"
+            :character-id="characterId"
+            :current-model-id="currentModelId"
+            :current-profile-id="currentProfileId"
+            @select="onSelect"
+            @cancel="open = false"
+          />
+        </template>
+
+        <div class="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+          <Button variant="secondary" @click="open = false">
+            {{ t('settings.pages.models.model-drivers.dialog.cancel') }}
+          </Button>
+        </div>
       </div>
     </div>
-  </div>
+  </Teleport>
 </template>
