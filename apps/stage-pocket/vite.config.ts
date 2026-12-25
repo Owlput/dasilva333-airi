@@ -23,6 +23,7 @@ import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
 import { errorMessageFrom } from '@moeru/std'
+import { themeBootstrapPlugin } from '@proj-airi/ui/theme-bootstrap'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk/vite'
 import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'vite'
@@ -338,6 +339,7 @@ export default defineConfig({
   },
 
   plugins: [
+    themeBootstrapPlugin(),
     cloudflareOAuthBridgePlugin(),
     ...isEnvTruthy(process.env.VITE_USE_MKCERT ?? '')
       ? [

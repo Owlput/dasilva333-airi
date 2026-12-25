@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChatAssistantMessage, ChatHistoryItem, ChatSlices } from '../../../types/chat'
 
+import { useTheme } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { toast } from 'vue-sonner'
@@ -35,6 +36,7 @@ const emit = defineEmits<{
   (e: 'delete'): void
 }>()
 const showJournalModal = ref(false)
+const { isDark } = useTheme()
 
 const chatSession = useChatSessionStore()
 const chatOrchestrator = useChatOrchestratorStore()
@@ -471,14 +473,11 @@ const boxClasses = computed(() => {
   const baseClasses = props.variant === 'mobile'
     ? 'px-2 py-2 text-sm'
     : 'px-3 py-3'
-  const isDark = typeof document !== 'undefined'
-    ? document.documentElement.classList.contains('dark')
-    : true
 
   if (!mood.value) {
     return [
       baseClasses,
-      isDark ? 'bg-primary-900/50 text-white' : 'bg-primary-100 text-black',
+      isDark.value ? 'bg-primary-900/50 text-white' : 'bg-primary-100 text-black',
       'transition-all duration-300',
     ]
   }
@@ -495,7 +494,7 @@ const boxClasses = computed(() => {
   return [
     baseClasses,
     `border-${c}-500/50 shadow-[0_0_15px_rgba(var(--un-colors-${c}-500),0.2)]`,
-    isDark
+    isDark.value
       ? `bg-${c}-900/40 text-${c}-100`
       : `bg-${c}-100 text-${c}-900`,
     'transition-all duration-300',
@@ -635,8 +634,6 @@ const dynamicStyles = computed(() => {
       css += `.actor-color-${actorId} { color: ${customColor} !important; }\n`
       css += `.actor-chip-${actorId} { background-color: ${bgOpacity} !important; color: ${customColor} !important; border: 1px solid ${borderOpacity} !important; }\n`
 
-      css += `.dark .actor-color-${actorId} { color: ${customColor} !important; }\n`
-      css += `.dark .actor-chip-${actorId} { background-color: ${bgOpacity} !important; color: ${customColor} !important; border: 1px solid ${borderOpacity} !important; }\n`
       continue
     }
 
@@ -647,8 +644,8 @@ const dynamicStyles = computed(() => {
     css += `.actor-chip-${actorId} { background-color: hsla(${h}, 70%, 35%, 0.08) !important; color: hsl(${h}, 70%, 35%) !important; border: 1px solid hsla(${h}, 70%, 35%, 0.2) !important; }\n`
 
     // Dark Mode colors (Bright, pastel, glowing)
-    css += `.dark .actor-color-${actorId} { color: hsl(${h}, 90%, 75%) !important; }\n`
-    css += `.dark .actor-chip-${actorId} { background-color: hsla(${h}, 90%, 75%, 0.15) !important; color: hsl(${h}, 90%, 75%) !important; border: 1px solid hsla(${h}, 90%, 75%, 0.25) !important; }\n`
+    css += `@container style(--airi-color-scheme: dark) { .actor-color-${actorId} { color: hsl(${h}, 90%, 75%) !important; } }\n`
+    css += `@container style(--airi-color-scheme: dark) { .actor-chip-${actorId} { background-color: hsla(${h}, 90%, 75%, 0.15) !important; color: hsl(${h}, 90%, 75%) !important; border: 1px solid hsla(${h}, 90%, 75%, 0.25) !important; } }\n`
   }
   return css
 })

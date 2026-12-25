@@ -44,12 +44,7 @@ body,
 }
 
 html {
-  background: #fff;
+  background: light-dark(#fff, #121212);
   transition: all 0.3s ease-in-out;
-}
-
-html.dark {
-  background: #121212;
-  color-scheme: dark;
 }
 </style>

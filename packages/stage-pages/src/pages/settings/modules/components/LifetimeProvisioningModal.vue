@@ -361,7 +361,9 @@ const canResume = computed(() => !!activeSession.value)
   background: #e5e5e5;
   border-radius: 10px;
 }
-.dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: #333;
+@container style(--airi-color-scheme: dark) {
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #333;
+  }
 }
 </style>

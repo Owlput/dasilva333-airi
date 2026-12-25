@@ -4,7 +4,8 @@ import type { AiriCard, AiriExtension } from '../../../stores/modules/airi-card'
 
 import { isStageTamagotchi, normalizeSearchText } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
-import { onClickOutside, useBroadcastChannel, useColorMode, useLocalStorage } from '@vueuse/core'
+import { useTheme } from '@proj-airi/ui'
+import { onClickOutside, useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -58,7 +59,7 @@ const stageModelSettings = useSettingsStageModel()
 const { gunslingerStance } = storeToRefs(stageModelSettings)
 
 console.info('[ControlStrip.vue] Setup loaded with Selfie feature support')
-const colorMode = useColorMode()
+const { isDark } = useTheme()
 const controlStripStore = useSettingsControlStrip()
 const { orientation, buttons, stageEnabled, stageMateEnabled, chatOpen, captionOpen, backgroundTint, stageMode, collapsed, dockedEdge, selfieIncludeBg } = storeToRefs(controlStripStore)
 const isHoveredHandle = ref(false)
@@ -1339,7 +1340,7 @@ function getButtonIcon(btnId: string, defaultIcon: string): string {
     return 'i-solar:cursor-bold-duotone'
   }
   if (btnId === 'theme-mode') {
-    return colorMode.value === 'light'
+    return !isDark.value
       ? 'i-solar:moon-linear'
       : 'i-solar:sun-linear'
   }
@@ -1801,7 +1802,7 @@ function getShortLabel(btnId: string): string {
           v-if="btn.id === 'theme-mode'"
           :class="[
             'absolute right-1 top-1 h-1.5 w-1.5 rounded-full transition-colors duration-200',
-            colorMode === 'dark' ? 'bg-green-500' : 'bg-red-500',
+            isDark ? 'bg-green-500' : 'bg-red-500',
           ]"
         />
 

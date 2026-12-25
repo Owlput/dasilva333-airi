@@ -117,7 +117,9 @@ import CursorMomentum from './cursor-momentum.vue'
   box-shadow: 0 4px 12px rgba(185, 185, 185, 0.2);
 }
 
-.dark .crash-test-dummy .marker {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+@container style(--airi-color-scheme: dark) {
+  .crash-test-dummy .marker {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  }
 }
 </style>

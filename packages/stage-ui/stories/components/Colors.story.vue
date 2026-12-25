@@ -101,11 +101,13 @@ const opacities = [
   background-color: oklch(100% 0 0);
 }
 
-.dark .transparency-grid::before {
-  background-image: linear-gradient(45deg, oklch(40% 0 0) 25%, transparent 25%),
-    linear-gradient(-45deg, oklch(40% 0 0) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, oklch(40% 0 0) 75%),
-    linear-gradient(-45deg, transparent 75%, oklch(40% 0 0) 75%);
-  background-color: oklch(25% 0 0);
+@container style(--airi-color-scheme: dark) {
+  .transparency-grid::before {
+    background-image: linear-gradient(45deg, oklch(40% 0 0) 25%, transparent 25%),
+      linear-gradient(-45deg, oklch(40% 0 0) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, oklch(40% 0 0) 75%),
+      linear-gradient(-45deg, transparent 75%, oklch(40% 0 0) 75%);
+    background-color: oklch(25% 0 0);
+  }
 }
 </style>

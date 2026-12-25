@@ -54,8 +54,10 @@ const props = withDefaults(defineProps<{
   border-radius: inherit;
 }
 
-.dark .skeleton-wave::after {
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+@container style(--airi-color-scheme: dark) {
+  .skeleton-wave::after {
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+  }
 }
 
 @keyframes skeleton-wave {

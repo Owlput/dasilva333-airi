@@ -9,7 +9,8 @@ import { useLiveSessionStore } from '@proj-airi/stage-ui/stores/modules/live-ses
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useSettings, useSettingsAudioDevice, useSettingsControlStrip, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsControlsIsland } from '@proj-airi/stage-ui/stores/settings/controls-island'
-import { useBroadcastChannel, useColorMode } from '@vueuse/core'
+import { useTheme } from '@proj-airi/ui'
+import { useBroadcastChannel } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
@@ -186,14 +187,14 @@ function disableButton(id: string) {
 const toggleCustomizerVisibility = useElectronEventaInvoke(electronCustomizerToggleVisibility)
 const resetWindowPositions = useElectronEventaInvoke(electronResetWindowPositions)
 const { post: postControlStripAction } = useBroadcastChannel<string, string>({ name: 'airi-control-strip-actions' })
-const colorMode = useColorMode()
+const { isDark } = useTheme()
 
 function getButtonIcon(btnId: string, defaultIcon: string): string {
   if (btnId === 'actor-gunslinger') {
     return 'i-ph:crosshair-bold'
   }
   if (btnId === 'theme-mode') {
-    return colorMode.value === 'light'
+    return !isDark.value
       ? 'i-solar:moon-linear'
       : 'i-solar:sun-linear'
   }
@@ -290,7 +291,7 @@ function isUnboundToggleActive(itemId: string): boolean {
   if (itemId === 'viewport-orbit')
     return controlStripStore.stageMode === 'orbitMode'
   if (itemId === 'theme-mode')
-    return colorMode.value === 'dark'
+    return isDark.value
   if (itemId === 'caption-sync-position')
     return settingsStore.captionFollowStagePosition
   if (itemId === 'caption-sync-visibility')

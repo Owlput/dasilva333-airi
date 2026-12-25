@@ -348,7 +348,7 @@ The catalog contains 73 discoverable skills. Desktop chatbox and interaction pip
 #### 4.8 `airi-infra-library-references`
 - **Target Domain**: Generic library lookups (UnoCSS, tsdown, pnpm, VueUse) and translation-friendly docs prose — task-selected references with fork vetoes.
 - **Key Paths**: `.agents/skills/airi-infra-library-references/SKILL.md`, `references/` (`unocss.md`, `tsdown.md`, `pnpm.md`, `vueuse.md`, `prose.md`), `uno.config.ts`, `packages/ui/`.
-- **Content**: Router loading one reference per task; UnoCSS grouped class arrays with attributify banned, `useDark({ disableTransition: false })`, ManualReset storage semantics for Control Strip layouts, Chromatic-over-hex theming, scoped pnpm workspace commands, tsdown external/dep rules, and prose limits with user-centric release framing. Domain behavior stays in peer skills.
+- **Content**: Router loading one reference per task; UnoCSS grouped class arrays with attributify banned, `useTheme()`'s `--airi-color-scheme` color-scheme contract, ManualReset storage semantics for Control Strip layouts, Chromatic-over-hex theming, scoped pnpm workspace commands, tsdown external/dep rules, and prose limits with user-centric release framing. Domain behavior stays in peer skills.
 
 #### 4.9 `airi-rfc-writing`
 - **Target Domain**: Behaviour-only RFCs and contract documents.

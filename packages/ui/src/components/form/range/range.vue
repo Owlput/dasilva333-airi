@@ -107,19 +107,21 @@ https://toughengineer.github.io/demo/slider-styler*/
   --track-value-padding: 2px;
 }
 
-.dark .form_input-range {
-  --thumb-background: oklch(70% var(--chromatic-chroma-200) calc(var(--chromatic-hue) + 0));
-  --thumb-background-hover: oklch(90% var(--chromatic-chroma-200) calc(var(--chromatic-hue) + 0));
-  --thumb-background-active: oklch(80% var(--chromatic-chroma-200) calc(var(--chromatic-hue) + 0));
+@container style(--airi-color-scheme: dark) {
+  .form_input-range {
+    --thumb-background: oklch(70% var(--chromatic-chroma-200) calc(var(--chromatic-hue) + 0));
+    --thumb-background-hover: oklch(90% var(--chromatic-chroma-200) calc(var(--chromatic-hue) + 0));
+    --thumb-background-active: oklch(80% var(--chromatic-chroma-200) calc(var(--chromatic-hue) + 0));
 
-  --track-border: solid 2px rgb(44, 44, 44);
-  --track-background: rgba(44, 44, 44, 0.7);
-  --track-background-hover: rgba(44, 44, 44, 0.7);
-  --track-background-active: rgba(44, 44, 44, 0.7);
+    --track-border: solid 2px rgb(44, 44, 44);
+    --track-background: rgba(44, 44, 44, 0.7);
+    --track-background-hover: rgba(44, 44, 44, 0.7);
+    --track-background-active: rgba(44, 44, 44, 0.7);
 
-  --track-value-background: rgb(164, 164, 164);
-  --track-value-background-hover: rgb(164, 164, 164);
-  --track-value-background-active: rgb(164, 164, 164);
+    --track-value-background: rgb(164, 164, 164);
+    --track-value-background-hover: rgb(164, 164, 164);
+    --track-value-background-active: rgb(164, 164, 164);
+  }
 }
 
 /*progress support*/

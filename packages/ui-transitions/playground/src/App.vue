@@ -1,9 +1,9 @@
 <script setup>
-import { useDark } from '@vueuse/core'
+import { useTheme } from '@proj-airi/ui'
 
 import StageTransitionGroup from '../../src/components/StageTransitionGroup.vue'
 
-const isDark = useDark()
+const { isDark } = useTheme()
 </script>
 
 <template>
@@ -31,13 +31,8 @@ body,
 }
 
 html {
-  background: #fff;
+  background: light-dark(#fff, #121212);
   transition: all 0.3s ease-in-out;
-}
-
-html.dark {
-  background: #121212;
-  color-scheme: dark;
 }
 
 #nprogress {

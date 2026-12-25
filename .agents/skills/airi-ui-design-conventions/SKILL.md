@@ -102,7 +102,7 @@ There are **4 canonical surfaces** where the user can view or alter the theme:
    - Immediately cycles between light and dark mode directly from the floating stage ribbon without opening settings.
 
 > [!IMPORTANT]
-> **Theme Composable Rule**: Always use `const { isDark } = useTheme()` from `@proj-airi/ui`. If calling VueUse's `useDark()` directly, you MUST set `{ disableTransition: false }` to avoid breaking smooth theme transitions across UnoCSS variables.
+> **Theme Composable Rule**: Always use `const { isDark } = useTheme()` from `@proj-airi/ui`; it is the only runtime theme controller. It writes `--airi-color-scheme`, which CSS maps to `color-scheme`. Do not use VueUse's `useDark()` or write a `.dark` class. `dark:` utilities compile to `@container style(--airi-color-scheme: dark)`; hand-written dark rules must use the same query. App shells may seed that token before first paint via the shared `themeBootstrapPlugin`; packages must not add their own bootstrap script.
 
 ---
 

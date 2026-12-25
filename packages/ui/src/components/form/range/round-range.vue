@@ -99,14 +99,16 @@ https://toughengineer.github.io/demo/slider-styler*/
   transform: rotate(180deg);
 }
 
-.dark .form_input-round-range {
-  --thumb-background: rgb(238, 238, 238);
+@container style(--airi-color-scheme: dark) {
+  .form_input-round-range {
+    --thumb-background: rgb(238, 238, 238);
 
-  --track-border: none;
-  --track-background: rgba(99, 99, 99, 0.7);
-  --track-box-shadow: 0 0 12px -2px rgb(0 0 0 / 22%);
+    --track-border: none;
+    --track-background: rgba(99, 99, 99, 0.7);
+    --track-box-shadow: 0 0 12px -2px rgb(0 0 0 / 22%);
 
-  --track-value-background: rgb(238, 238, 238);
+    --track-value-background: rgb(238, 238, 238);
+  }
 }
 
 /*progress support*/

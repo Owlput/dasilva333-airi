@@ -232,21 +232,27 @@ const props = defineProps<{
   scale: 1.2;
 }
 
-.dark .menu-icon-status-item:hover .menu-icon-status-item-title,
-.dark .menu-icon-status-item._hover .menu-icon-status-item-title {
-  --at-apply: text-primary-300;
+@container style(--airi-color-scheme: dark) {
+  .menu-icon-status-item:hover .menu-icon-status-item-title,
+  .menu-icon-status-item._hover .menu-icon-status-item-title {
+    --at-apply: text-primary-300;
+  }
 }
 
-.dark .menu-icon-status-item:hover .menu-icon-status-item-description,
-.dark .menu-icon-status-item._hover .menu-icon-status-item-description {
-  --at-apply: text-primary-300;
-  opacity: 0.8;
+@container style(--airi-color-scheme: dark) {
+  .menu-icon-status-item:hover .menu-icon-status-item-description,
+  .menu-icon-status-item._hover .menu-icon-status-item-description {
+    --at-apply: text-primary-300;
+    opacity: 0.8;
+  }
 }
 
-.dark .menu-icon-status-item:hover .menu-icon-status-item-icon,
-.dark .menu-icon-status-item._hover .menu-icon-status-item-icon,
-.dark .menu-icon-status-item:hover .menu-icon-status-item-icon-color,
-.dark .menu-icon-status-item._hover .menu-icon-status-item-icon-color {
-  --at-apply: text-primary-400;
+@container style(--airi-color-scheme: dark) {
+  .menu-icon-status-item:hover .menu-icon-status-item-icon,
+  .menu-icon-status-item._hover .menu-icon-status-item-icon,
+  .menu-icon-status-item:hover .menu-icon-status-item-icon-color,
+  .menu-icon-status-item._hover .menu-icon-status-item-icon-color {
+    --at-apply: text-primary-400;
+  }
 }
 </style>

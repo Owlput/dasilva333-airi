@@ -125,19 +125,25 @@ defineProps<{
   scale: 1.2;
 }
 
-.dark .menu-icon-item:hover .menu-icon-item-title,
-.dark .menu-icon-item._hover .menu-icon-item-title {
-  --at-apply: text-primary-300;
+@container style(--airi-color-scheme: dark) {
+  .menu-icon-item:hover .menu-icon-item-title,
+  .menu-icon-item._hover .menu-icon-item-title {
+    --at-apply: text-primary-300;
+  }
 }
 
-.dark .menu-icon-item:hover .menu-icon-item-description,
-.dark .menu-icon-item._hover .menu-icon-item-description {
-  --at-apply: text-primary-300;
-  opacity: 0.8;
+@container style(--airi-color-scheme: dark) {
+  .menu-icon-item:hover .menu-icon-item-description,
+  .menu-icon-item._hover .menu-icon-item-description {
+    --at-apply: text-primary-300;
+    opacity: 0.8;
+  }
 }
 
-.dark .menu-icon-item:hover .menu-icon-item-icon,
-.dark .menu-icon-item._hover .menu-icon-item-icon {
-  --at-apply: text-primary-400;
+@container style(--airi-color-scheme: dark) {
+  .menu-icon-item:hover .menu-icon-item-icon,
+  .menu-icon-item._hover .menu-icon-item-icon {
+    --at-apply: text-primary-400;
+  }
 }
 </style>

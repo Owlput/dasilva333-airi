@@ -1,4 +1,5 @@
-import { useBroadcastChannel, useColorMode } from '@vueuse/core'
+import { useTheme } from '@proj-airi/ui'
+import { useBroadcastChannel } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 
 import { useAiriCardStore } from '../stores/modules/airi-card'
@@ -12,7 +13,7 @@ export function useControlStripAction() {
   const settingsAudioDeviceStore = useSettingsAudioDevice()
   const liveSessionStore = useLiveSessionStore()
   const airiCardStore = useAiriCardStore()
-  const colorMode = useColorMode()
+  const { toggleDark } = useTheme()
   const { post: postControlStripAction } = useBroadcastChannel<string, string>({ name: 'airi-control-strip-actions' })
 
   function dispatchAction(actionId: string, options?: { skipBroadcast?: boolean }) {
@@ -74,15 +75,11 @@ export function useControlStripAction() {
         break
 
       case 'theme-mode':
-        colorMode.value = colorMode.value === 'dark'
-          ? 'light'
-          : 'dark'
+        toggleDark()
         break
 
       case 'caption-theme-mode':
-        colorMode.value = colorMode.value === 'dark'
-          ? 'light'
-          : 'dark'
+        toggleDark()
         break
 
       case 'caption-sync-position':

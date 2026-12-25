@@ -80,13 +80,15 @@ defineExpose({
   );
 }
 
-.dark .terminal-screen::after {
-  background: repeating-linear-gradient(
-    0deg,
-    rgba(42, 42, 42, 0.15),
-    rgba(49, 49, 49, 0.15) 1px,
-    transparent 1px,
-    transparent 2px
-  );
+@container style(--airi-color-scheme: dark) {
+  .terminal-screen::after {
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(42, 42, 42, 0.15),
+      rgba(49, 49, 49, 0.15) 1px,
+      transparent 1px,
+      transparent 2px
+    );
+  }
 }
 </style>

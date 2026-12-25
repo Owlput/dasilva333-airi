@@ -17,6 +17,7 @@ import Layouts from 'vite-plugin-vue-layouts'
 import VueMacros from 'vue-macros/vite'
 
 import { errorMessageFrom } from '@moeru/std'
+import { themeBootstrapPlugin } from '@proj-airi/ui/theme-bootstrap'
 import { DownloadLive2DSDK } from '@proj-airi/unplugin-live2d-sdk'
 import { registerTS } from '@vue/compiler-sfc'
 import { defineConfig } from 'electron-vite'
@@ -401,6 +402,7 @@ export default defineConfig({
     },
 
     plugins: [
+      themeBootstrapPlugin(),
       {
         name: 'sanitize-renderer-modules',
         enforce: 'pre',

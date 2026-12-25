@@ -24,22 +24,6 @@
     <meta name="twitter:image" content="https://airi.moeru.ai/open-graph.png">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:creator" content="Moeru AI">
-    <script>
-      ;(function () {
-        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-        const setting = localStorage.getItem('vueuse-color-scheme') || 'auto'
-        if (setting === 'light' || (prefersDark && setting !== 'dark'))
-          document.querySelector('#themeColor')?.setAttribute('content', 'rgb(255,255,255)')
-      })()
-    </script>
-    <script>
-      ;(function () {
-        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-        const setting = localStorage.getItem('vueuse-color-scheme') || 'auto'
-        if (setting === 'dark' || (prefersDark && setting !== 'light'))
-          document.documentElement.classList.toggle('dark', true)
-      })()
-    </script>
     <!-- Privacy-friendly analytics by Plausible -->
     <script async src="https://moeru-ai-airi-helper.kwaa.workers.dev/remote-assets/page-external-data/js/script.js"></script>
     <script>

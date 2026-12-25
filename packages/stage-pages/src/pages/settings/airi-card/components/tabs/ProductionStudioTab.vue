@@ -771,7 +771,9 @@ async function toggleConcept(conceptId: string) {
   background: rgba(0, 0, 0, 0.1);
   border-radius: 10px;
 }
-.dark .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+@container style(--airi-color-scheme: dark) {
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 </style>

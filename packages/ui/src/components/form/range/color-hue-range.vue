@@ -52,9 +52,11 @@ const sliderValue = computed({
       hover: bg-neutral-800 transition-colors,transform,width,height duration-200 cursor-col-resize;
   }
 
-  .dark &::-webkit-slider-thumb {
-    --at-apply: w-1 h-12 hover:w-2 hover:h-13 appearance-none rounded-md bg-neutral-100 cursor-pointer shadow-md border-2 border-white
-      hover: bg-neutral-300 transition-colors,transform,width,height duration-200 cursor-col-resize;
+  @container style(--airi-color-scheme: dark) {
+    &::-webkit-slider-thumb {
+      --at-apply: w-1 h-12 hover:w-2 hover:h-13 appearance-none rounded-md bg-neutral-100 cursor-pointer shadow-md border-2 border-white
+        hover: bg-neutral-300 transition-colors,transform,width,height duration-200 cursor-col-resize;
+    }
   }
 
   &::-moz-range-thumb {
@@ -62,9 +64,11 @@ const sliderValue = computed({
       hover: bg-neutral-800 transition-colors,transform,width,height duration-200 cursor-col-resize;
   }
 
-  .dark &::-moz-range-thumb {
-    --at-apply: w-1 h-12 hover:w-2 hover:h-13 appearance-none rounded-md bg-neutral-100 cursor-pointer shadow-md border-2 border-white
-      hover: bg-neutral-300 transition-colors,transform,width,height duration-200 cursor-col-resize;
+  @container style(--airi-color-scheme: dark) {
+    &::-moz-range-thumb {
+      --at-apply: w-1 h-12 hover:w-2 hover:h-13 appearance-none rounded-md bg-neutral-100 cursor-pointer shadow-md border-2 border-white
+        hover: bg-neutral-300 transition-colors,transform,width,height duration-200 cursor-col-resize;
+    }
   }
 }
 </style>

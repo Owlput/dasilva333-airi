@@ -17,6 +17,23 @@ import { parseColor } from 'unocss/preset-mini'
 // https://github.com/nodejs/node/pull/44731/files#diff-d76469e9e7f555294a7a5488c5c8fc4ef8ce5aea448cc26a1322d1ab693e09caR921
 setDefaultAutoSelectFamilyAttemptTimeout(1000)
 
+export function airiColorSchemePreset(): Preset {
+  return {
+    name: 'airi-color-scheme',
+    variants: [
+      (matcher) => {
+        if (!matcher.startsWith('dark:'))
+          return matcher
+
+        return {
+          matcher: matcher.slice('dark:'.length),
+          parent: '@container style(--airi-color-scheme: dark)',
+        }
+      },
+    ],
+  }
+}
+
 export function presetStoryMockHover(): PresetOrFactoryAwaitable {
   return {
     name: 'story-mock-hover',
@@ -145,6 +162,7 @@ export function presetWebFontsFonts(provider: 'fontsource' | 'none'): Record<str
 export function sharedUnoConfig() {
   return defineConfig({
     presets: [
+      airiColorSchemePreset(),
       presetWind3(),
       presetAttributify(),
       presetTypography(),
@@ -181,6 +199,20 @@ export function sharedUnoConfig() {
         applyVariable: ['--at-apply'],
       }),
       transformerVariantGroup(),
+    ],
+    preflights: [
+      {
+        getCSS: () => `
+html {
+  --airi-color-scheme: light;
+  color-scheme: var(--airi-color-scheme, light);
+}
+@media (prefers-color-scheme: dark) {
+  html {
+    --airi-color-scheme: dark;
+  }
+}`,
+      },
     ],
     safelist: [
       ...'prose prose-sm m-auto text-left'.split(' '),

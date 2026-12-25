@@ -4,10 +4,12 @@ import Vue from '@vitejs/plugin-vue'
 import Unocss from 'unocss/vite'
 import VueRouter from 'unplugin-vue-router/vite'
 
+import { themeBootstrapPlugin } from '@proj-airi/ui/theme-bootstrap'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [
+    themeBootstrapPlugin(),
     // https://github.com/posva/unplugin-vue-router
     VueRouter({
       extensions: ['.vue', '.md'],

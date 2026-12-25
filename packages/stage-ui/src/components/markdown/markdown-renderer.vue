@@ -457,9 +457,11 @@ onMounted(() => {
   letter-spacing: -0.025em;
 }
 
-.dark .markdown-content :deep(h1) {
-  background: linear-gradient(to right, #38bdf8, #a78bfa, #ffffff);
-  -webkit-background-clip: text;
+@container style(--airi-color-scheme: dark) {
+  .markdown-content :deep(h1) {
+    background: linear-gradient(to right, #38bdf8, #a78bfa, #ffffff);
+    -webkit-background-clip: text;
+  }
 }
 
 .markdown-content :deep(h2) {
@@ -472,9 +474,11 @@ onMounted(() => {
   color: rgba(0, 0, 0, 0.85);
 }
 
-.dark .markdown-content :deep(h2) {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.9);
+@container style(--airi-color-scheme: dark) {
+  .markdown-content :deep(h2) {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.9);
+  }
 }
 
 .markdown-content :deep(h3) {
@@ -485,8 +489,10 @@ onMounted(() => {
   color: rgba(0, 0, 0, 0.8);
 }
 
-.dark .markdown-content :deep(h3) {
-  color: rgba(255, 255, 255, 0.85);
+@container style(--airi-color-scheme: dark) {
+  .markdown-content :deep(h3) {
+    color: rgba(255, 255, 255, 0.85);
+  }
 }
 
 .markdown-content :deep(p) {
@@ -519,8 +525,10 @@ onMounted(() => {
   font-style: italic;
 }
 
-.dark .markdown-content :deep(blockquote p) {
-  color: rgba(255, 255, 255, 0.8);
+@container style(--airi-color-scheme: dark) {
+  .markdown-content :deep(blockquote p) {
+    color: rgba(255, 255, 255, 0.8);
+  }
 }
 
 .markdown-content :deep(pre), .markdown-content :deep(.shiki) {
@@ -537,17 +545,21 @@ onMounted(() => {
   word-break: break-all;
 }
 
-.dark .markdown-content :deep(pre), .dark .markdown-content :deep(.shiki) {
-  background-color: var(--shiki-dark-bg, rgba(0, 0, 0, 0.3)) !important;
-  color: var(--shiki-dark, inherit) !important;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+@container style(--airi-color-scheme: dark) {
+  .markdown-content :deep(pre), .markdown-content :deep(.shiki) {
+    background-color: var(--shiki-dark-bg, rgba(0, 0, 0, 0.3)) !important;
+    color: var(--shiki-dark, inherit) !important;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+  }
 }
 
-.dark .markdown-content :deep(pre span),
-.dark .markdown-content :deep(.shiki span) {
-  color: var(--shiki-dark) !important;
-  background-color: var(--shiki-dark-bg) !important;
+@container style(--airi-color-scheme: dark) {
+  .markdown-content :deep(pre span),
+  .markdown-content :deep(.shiki span) {
+    color: var(--shiki-dark) !important;
+    background-color: var(--shiki-dark-bg) !important;
+  }
 }
 
 .markdown-content :deep(.actor-chip) {

@@ -9,8 +9,11 @@ import {
   transformerVariantGroup,
 } from 'unocss'
 
+import { airiColorSchemePreset } from '../../uno.config'
+
 export default defineConfig({
   presets: [
+    airiColorSchemePreset(),
     presetWind3(),
     presetAttributify(),
     presetTypography(),

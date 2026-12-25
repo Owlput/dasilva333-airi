@@ -1,5 +1,6 @@
 import type { Color } from 'culori'
 
+import { useTheme } from '@proj-airi/ui'
 import { average } from 'culori'
 import { Vibrant } from 'node-vibrant/browser'
 
@@ -11,15 +12,15 @@ export function patchThemeSamplingHtml2CanvasClone(doc: Document) {
   if (!('getComputedStyle' in globalThis))
     return
 
+  const { isDark } = useTheme()
   doc.querySelectorAll('.theme-overlay').forEach((overlay) => {
     (overlay as HTMLElement).style.display = 'none'
   })
 
   doc.querySelectorAll('.colored-area').forEach((wave) => {
     const waveEl = wave as HTMLElement
-    const isDark = document.documentElement.classList.contains('dark')
     const hue = getComputedStyle(document.documentElement).getPropertyValue('--chromatic-hue') || '200'
-    waveEl.style.background = isDark
+    waveEl.style.background = isDark.value
       ? `hsl(${hue} 60% 32%)`
       : `hsl(${hue} 75% 78%)`
   })

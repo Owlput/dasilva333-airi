@@ -17,6 +17,8 @@
   },
   "scripts": {
     "assets": "tsx scripts/prepare-assets.ts",
+    "build:runtime-vrm": "node scripts/build-runtime-vrm-driver.mjs",
+    "test:runtime-vrm": "pnpm run build:runtime-vrm && vitest run --config vitest.config.ts src/runtime-vrm-driver.browser.test.ts",
     "test": "vitest run",
     "test:platform": "vitest run --config vitest.platform.config.ts",
     "typecheck": "vue-tsc --noEmit"

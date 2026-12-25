@@ -203,9 +203,11 @@ onUnmounted(() => {
   --progress-color: rgb(95 95 95 / 53%);
 }
 
-.dark .range-slider {
-  --progress-color: rgba(151, 151, 151, 0.8);
-  --track-color: rgb(23, 23, 23);
+@container style(--airi-color-scheme: dark) {
+  .range-slider {
+    --progress-color: rgba(151, 151, 151, 0.8);
+    --track-color: rgb(23, 23, 23);
+  }
 }
 
 .range-slider::-webkit-slider-runnable-track {
@@ -252,14 +254,16 @@ onUnmounted(() => {
   border: none;
 }
 
-.dark .range-slider::-moz-range-track {
-  background: linear-gradient(
-    to right,
-    rgba(151, 151, 151, 0.8) 0%,
-    rgba(151, 151, 151, 0.8) var(--progress),
-    rgba(23, 23, 23) var(--progress),
-    rgba(23, 23, 23) 100%
-  );
+@container style(--airi-color-scheme: dark) {
+  .range-slider::-moz-range-track {
+    background: linear-gradient(
+      to right,
+      rgba(151, 151, 151, 0.8) 0%,
+      rgba(151, 151, 151, 0.8) var(--progress),
+      rgba(23, 23, 23) var(--progress),
+      rgba(23, 23, 23) 100%
+    );
+  }
 }
 
 .range-slider::-moz-range-thumb {

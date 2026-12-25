@@ -2,8 +2,8 @@
 name: airi-infra-library-references
 description: >-
   Look up UnoCSS, tsdown, pnpm, VueUse, and docs-prose conventions for AIRI.
-  Task-selected references only; UnoCSS attributify stays banned, useDark keeps
-  transitions, useLocalStorage honors ManualReset. Bundler and prose detail
+  Task-selected references only; UnoCSS attributify stays banned, useTheme owns
+  the color-scheme token, useLocalStorage honors ManualReset. Bundler and prose detail
   lives in references/.
 ---
 
@@ -25,7 +25,7 @@ Router over generic library docs. Load only the reference the task needs; domain
 
 - **No UnoCSS attributify mode**, no long inline class strings. Grouped `:class="[...]"` arrays per `airi-ui-design-conventions`.
 - **Build on `@proj-airi/ui`** (reka-ui) + Iconify (`carbon:*`, `solar:*`, `ph:*`); no bespoke raw controls or inline SVGs.
-- **`useDark({ disableTransition: false })`** when calling VueUse directly; never strip focus outlines without a `focus-visible:ring` replacement.
+- **Theme belongs to `useTheme()`**: do not call VueUse `useDark()` directly or write a `.dark` class. `useTheme` sets `--airi-color-scheme`; CSS maps it to `color-scheme`. `dark:` utilities compile to `@container style(--airi-color-scheme: dark)`; hand-written dark rules use the same query. Never strip focus outlines without a `focus-visible:ring` replacement.
 - **`useLocalStorage` vs ManualReset**: Control Strip `buttons` layout uses ManualReset semantics — do not "simplify" to plain `useLocalStorage` (wipes user layouts on catalog gating).
 - **Chromatic over hexes**: `primary` derives from `--chromatic-hue`; `neutral` surfaces stay static. Never hardcode brand hexes.
 

@@ -32,6 +32,7 @@
     "vue": "catalog:"
   },
   "devDependencies": {
+    "@proj-airi/ui": "workspace:^",
     "@unocss/reset": "^66.14.0",
     "@vitejs/plugin-vue": "^6.1.1",
     "unplugin-vue-router": "^0.19.2",

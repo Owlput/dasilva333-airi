@@ -2,6 +2,8 @@ import type { Plugin } from 'vue'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { defineSetupVue3 } from '@histoire/plugin-vue'
+import { useTheme } from '@proj-airi/ui'
+import { useMutationObserver } from '@vueuse/core'
 import { MotionPlugin } from '@vueuse/motion'
 
 import CharacterCardColorControls from './components/CharacterCardColorControls.vue'
@@ -27,6 +29,14 @@ import '@fontsource/m-plus-rounded-1c'
 import '@fontsource/sniglet'
 
 export const setupVue3 = defineSetupVue3(({ app }) => {
+  const { isDark } = useTheme()
+  const root = document.documentElement
+  const syncHistoireTheme = () => {
+    isDark.value = root.classList.contains('htw-dark')
+  }
+  syncHistoireTheme()
+  useMutationObserver(root, syncHistoireTheme, { attributes: true, attributeFilter: ['class'] })
+
   app.use(MotionPlugin)
   app.use(i18n)
   // TODO: Fix autoAnimatePlugin type error

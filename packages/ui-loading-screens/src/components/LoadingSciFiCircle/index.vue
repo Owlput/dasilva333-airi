@@ -2,8 +2,9 @@
 import type { Ref } from 'vue'
 
 import { errorMessageFrom } from '@moeru/std'
+import { useTheme } from '@proj-airi/ui'
 import { Rive } from '@rive-app/canvas-lite'
-import { breakpointsTailwind, useBreakpoints, useDark } from '@vueuse/core'
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 
 import CircleFadeInAnimation from './assets/circle_blink_in_-_loading_(@proj-airi).riv'
@@ -246,7 +247,7 @@ const riveCanvas = ref<HTMLCanvasElement>()
 const rive = ref<Rive>()
 const crtRef = ref<InstanceType<typeof CRT>>()
 
-const isDark = useDark()
+const { isDark } = useTheme()
 
 function getTimestamp(): number {
   return performance.now() / 1000 * timeMultiplier.value
