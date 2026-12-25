@@ -11,6 +11,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import {
   electronMcpApplyAndRestart,
   electronMcpGetConfig,
+  electronMcpGetHomeDirectory,
   electronMcpGetRuntimeStatus,
   electronMcpOpenConfigFile,
   electronMcpUpdateConfig,
@@ -23,6 +24,7 @@ const openConfigFile = useElectronEventaInvoke(electronMcpOpenConfigFile)
 const applyAndRestart = useElectronEventaInvoke(electronMcpApplyAndRestart)
 const getRuntimeStatus = useElectronEventaInvoke(electronMcpGetRuntimeStatus)
 const getConfig = useElectronEventaInvoke(electronMcpGetConfig)
+const getHomeDirectory = useElectronEventaInvoke(electronMcpGetHomeDirectory)
 const updateConfig = useElectronEventaInvoke(electronMcpUpdateConfig)
 const selectDirectories = useElectronEventaInvoke(electronSelectDirectories)
 
@@ -228,10 +230,7 @@ async function handleAddPresetDirectory(serverName: string, presetSuffix: string
     if (!currentConfig)
       return
 
-    // Resolve sensible home directory path prefix
-    const home = typeof process !== 'undefined' && process.env?.HOME
-      ? process.env.HOME
-      : '/Users'
+    const home = await getHomeDirectory()
     const fullPath = `${home}/${presetSuffix}`
 
     const existingArgs = currentConfig.args || ['-y', '@modelcontextprotocol/server-filesystem']
@@ -599,9 +598,7 @@ async function handleInstall(server: RegistryServer) {
     // Specialized Official Filesystem MCP preset
     else if (isOfficialFilesystemPreset(server)) {
       slug = 'filesystem'
-      const home = typeof process !== 'undefined' && process.env?.HOME
-        ? process.env.HOME
-        : '/Users'
+      const home = await getHomeDirectory()
       args = [
         '-y',
         '@modelcontextprotocol/server-filesystem',

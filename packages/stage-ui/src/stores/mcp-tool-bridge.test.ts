@@ -122,6 +122,32 @@ describe('mCP tool bridge lifecycle, config reconciliation & titration', () => {
       expect(savedConfig.mcpServers.filesystem.enabled).toBe(true)
     })
 
+    it('uses the host-provided home directory for filesystem preset paths', async () => {
+      let savedConfig: any = null
+      const bridge: McpToolBridge = {
+        listTools: vi.fn(),
+        callTool: vi.fn(),
+        getRuntimeStatus: vi.fn(),
+        getConfig: vi.fn().mockResolvedValue({ mcpServers: {} }),
+        getHomeDirectory: vi.fn().mockResolvedValue('/home/tester'),
+        updateConfig: vi.fn().mockImplementation(async (partial) => {
+          savedConfig = partial
+        }),
+      }
+      setMcpToolBridge(bridge)
+
+      const result = await ensureMcpServersForAllowedTools(['filesystem'])
+
+      expect(result).toBe(true)
+      expect(savedConfig.mcpServers.filesystem.args).toEqual([
+        '-y',
+        '@modelcontextprotocol/server-filesystem',
+        '/home/tester/Documents/Projects',
+        '/home/tester/Downloads',
+        '/home/tester/Desktop',
+      ])
+    })
+
     it('does not update config or trigger restart when servers are already configured and enabled', async () => {
       const updateConfigMock = vi.fn()
       const bridge: McpToolBridge = {

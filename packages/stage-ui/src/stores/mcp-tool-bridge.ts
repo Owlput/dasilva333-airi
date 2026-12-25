@@ -1,5 +1,3 @@
-import process from 'node:process'
-
 export interface McpToolDescriptor {
   serverName: string
   name: string
@@ -52,6 +50,7 @@ export interface McpToolBridge {
   callTool: (payload: McpCallToolPayload) => Promise<McpCallToolResult>
   getRuntimeStatus: () => Promise<McpRuntimeStatus>
   getConfig?: () => Promise<McpStdioConfigFile>
+  getHomeDirectory?: () => Promise<string>
   updateConfig?: (partial: Partial<McpStdioConfigFile>) => Promise<void>
   applyAndRestart?: () => Promise<unknown>
 }
@@ -116,9 +115,7 @@ export async function ensureMcpServersForAllowedTools(allowedTools: string[] | u
     // 2. Ensure filesystem if filesystem is enabled
     if (hasFilesystem) {
       if (!servers.filesystem) {
-        const home = typeof process !== 'undefined' && process.env?.HOME
-          ? process.env.HOME
-          : '/Users'
+        const home = (await bridge.getHomeDirectory?.()) ?? '/Users'
         servers.filesystem = {
           command: 'npx',
           args: [

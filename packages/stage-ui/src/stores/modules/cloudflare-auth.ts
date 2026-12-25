@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 /**
  * Pure functional seams for Cloudflare OAuth 2.0 PKCE authentication,
  * Edge Vault credential sync, and workers.dev subdomain management.
@@ -20,10 +19,7 @@ export function base64UrlEncode(buffer: Uint8Array): string {
   for (let i = 0; i < buffer.byteLength; i++) {
     binary += String.fromCharCode(buffer[i])
   }
-  const base64 = typeof btoa === 'function'
-    ? btoa(binary)
-    : Buffer.from(buffer).toString('base64')
-
+  const base64 = btoa(binary)
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
@@ -31,21 +27,12 @@ export function base64UrlEncode(buffer: Uint8Array): string {
  * Derives a SHA-256 code challenge from a code verifier string.
  */
 export async function deriveCodeChallenge(codeVerifier: string, subtleCrypto?: SubtleCrypto): Promise<string> {
-  const cryptoSubtle = subtleCrypto
-    || (typeof window !== 'undefined' && window.crypto?.subtle
-      ? window.crypto.subtle
-      : undefined)
+  const cryptoSubtle = subtleCrypto ?? globalThis.crypto?.subtle
+  if (!cryptoSubtle)
+    throw new Error('Web Crypto API is unavailable')
 
-  if (cryptoSubtle) {
-    const encoder = new TextEncoder()
-    const data = encoder.encode(codeVerifier)
-    const hash = await cryptoSubtle.digest('SHA-256', data)
-    return base64UrlEncode(new Uint8Array(hash))
-  }
-
-  // Node.js fallback
-  const nodeCrypto = await import('node:crypto')
-  const hash = nodeCrypto.createHash('sha256').update(codeVerifier).digest()
+  const data = new TextEncoder().encode(codeVerifier)
+  const hash = await cryptoSubtle.digest('SHA-256', data)
   return base64UrlEncode(new Uint8Array(hash))
 }
 

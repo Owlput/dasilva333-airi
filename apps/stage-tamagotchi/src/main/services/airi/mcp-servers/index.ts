@@ -26,6 +26,7 @@ import {
   electronMcpApplyAndRestart,
   electronMcpCallTool,
   electronMcpGetConfig,
+  electronMcpGetHomeDirectory,
   electronMcpGetRuntimeStatus,
   electronMcpListTools,
   electronMcpOpenConfigFile,
@@ -461,6 +462,10 @@ export function createMcpServersService(params: { context: ReturnType<typeof cre
 
   defineInvokeHandler(params.context, electronMcpGetRuntimeStatus, async () => {
     return params.manager.getRuntimeStatus()
+  })
+
+  defineInvokeHandler(params.context, electronMcpGetHomeDirectory, async () => {
+    return app.getPath('home')
   })
 
   defineInvokeHandler(params.context, electronMcpListTools, async () => {

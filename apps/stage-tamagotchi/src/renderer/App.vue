@@ -48,6 +48,7 @@ import {
   electronMcpApplyAndRestart,
   electronMcpCallTool,
   electronMcpGetConfig,
+  electronMcpGetHomeDirectory,
   electronMcpGetRuntimeStatus,
   electronMcpListTools,
   electronMcpUpdateConfig,
@@ -166,6 +167,7 @@ const listMcpTools = useElectronEventaInvoke(electronMcpListTools)
 const callMcpTool = useElectronEventaInvoke(electronMcpCallTool)
 const getMcpRuntimeStatus = useElectronEventaInvoke(electronMcpGetRuntimeStatus)
 const getMcpConfig = useElectronEventaInvoke(electronMcpGetConfig)
+const getMcpHomeDirectory = useElectronEventaInvoke(electronMcpGetHomeDirectory)
 const updateMcpConfig = useElectronEventaInvoke(electronMcpUpdateConfig)
 const applyAndRestartMcp = useElectronEventaInvoke(electronMcpApplyAndRestart)
 const setLocale = useElectronEventaInvoke(i18nSetLocale)
@@ -192,6 +194,7 @@ setMcpToolBridge({
   callTool: payload => callMcpTool(payload),
   getRuntimeStatus: () => getMcpRuntimeStatus(),
   getConfig: () => getMcpConfig(),
+  getHomeDirectory: () => getMcpHomeDirectory(),
   updateConfig: payload => updateMcpConfig(payload),
   applyAndRestart: () => applyAndRestartMcp(),
 })

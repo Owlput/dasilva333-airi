@@ -1,7 +1,5 @@
 import type { Tool } from '@xsai/shared-chat'
 
-import { Buffer } from 'node:buffer'
-
 export const GEMINI_LIVE_MODEL = 'models/gemini-3.1-flash-live-preview'
 export const GEMINI_LIVE_WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent'
 export const MAX_TOOL_CALLS_PER_TURN = 5
@@ -439,9 +437,7 @@ export function decodePcm16Chunk(base64Data: string): Float32Array {
     return new Float32Array(0)
   }
 
-  const binaryString = typeof atob === 'function'
-    ? atob(base64Data)
-    : Buffer.from(base64Data, 'base64').toString('binary')
+  const binaryString = atob(base64Data)
 
   const bytes = new Uint8Array(binaryString.length)
   for (let i = 0; i < binaryString.length; i++) {
