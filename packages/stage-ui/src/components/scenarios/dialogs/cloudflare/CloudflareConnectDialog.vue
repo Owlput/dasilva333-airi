@@ -49,9 +49,8 @@ const subdomainVerified = ref(false)
 // Edge Vault & Remote State
 const isCheckingVault = ref(false)
 const hasVault = ref(false)
-const remoteCatalogStats = ref<{ cards: number, models: number, hasData: boolean }>({
+const remoteCatalogStats = ref<{ cards: number, hasData: boolean }>({
   cards: 0,
-  models: 0,
   hasData: false,
 })
 
@@ -149,11 +148,9 @@ async function runVaultCheck() {
       const catalog = await syncStore.getRemoteCatalog()
       if (catalog && catalog.success) {
         const cardsCount = catalog.cards?.length || 0
-        const modelsCount = catalog.models?.length || 0
         remoteCatalogStats.value = {
           cards: cardsCount,
-          models: modelsCount,
-          hasData: cardsCount > 0 || modelsCount > 0,
+          hasData: cardsCount > 0,
         }
       }
     }
@@ -380,7 +377,7 @@ function handleFinish() {
                   <span>Existing Vault Found!</span>
                 </div>
                 <p class="mt-1 text-[11px] text-emerald-600/90 dark:text-emerald-400/90">
-                  Found remote backups ({{ remoteCatalogStats.cards }} cards, {{ remoteCatalogStats.models }} models).
+                  Found remote backups ({{ remoteCatalogStats.cards }} cards).
                 </p>
               </div>
 

@@ -561,14 +561,9 @@ interface SyncConflict {
 | **Type** | `number` — `Date.now()` |
 | **Sync** | **Skipped** (internal metadata) |
 
-### 1.16 Sync Metadata — Deleted Models
+### 1.16 Retired Legacy Display-Model Sync Metadata
 
-| Attribute | Value |
-| :--- | :--- |
-| **Key** | `local:sync-metadata/deleted-models/{modelId}` |
-| **File** | `packages/stage-ui/src/stores/display-models.ts` (line 687) |
-| **Type** | `true` (boolean) |
-| **Sync** | **Skipped** (internal metadata) |
+The key `local:sync-metadata/deleted-models/{modelId}` may remain on older devices. The host no longer reads, writes, or syncs it, and no cleanup is provided.
 
 ### 1.17 localStorage Bridge (Synced Settings)
 
@@ -634,7 +629,7 @@ interface SyncQueueEntry {
 
 ## 3. IndexedDB (localforage) — Binary/Blob Assets
 
-This layer bypasses `unstorage` and writes directly to `localforage` (a separate IndexedDB instance). Because these keys are NOT tracked by the `storage` monkey-patch, **the sync engine reconciles them separately** via dedicated reconciliation functions (`reconcileBackgrounds()`, `reconcileModels()`).
+This layer bypasses `unstorage` and writes directly to `localforage` (a separate IndexedDB instance). Because these keys are NOT tracked by the `storage` monkey-patch, **the sync engine reconciles backgrounds separately** via `reconcileBackgrounds()`. The former display-model reconciler is removed.
 
 ### 3.1 Background Images
 
@@ -686,172 +681,9 @@ There is also a second background store in `packages/stage-layouts/src/stores/ba
 | **Sync** | Local IndexedDB storage; cloned waveforms dynamically resampled to 24kHz mono and encoded via Mimi |
 | **Size** | Medium (reference audio blobs, ~800 KB each) |
 
-### 3.2 Display Models (VRM / Live2D / Spine / MMD)
+### 3.2 Display Models (retired host catalog)
 
-| Attribute | Value |
-| :--- | :--- |
-| **Store** | `packages/stage-ui/src/stores/display-models.ts` |
-| **Key Pattern** | `{id}` for every locally stored record — a file import mints `display-model-{nanoid}`, a preset keeps its `preset-*` id, a URL model keeps its remote id; `{id}-textures` holds the MMD texture companion. Nothing is stored for a remote catalogue row. |
-| **Type** | `DisplayModelFile` / `DisplayModelURL` / `DisplayModelCloud` (`DisplayModel` union) |
-| **Sync** | Via `reconcileModels()` — manifest at `assets/models/manifest.json`, binaries at `assets/models/{id}.bin`, textures at `assets/models/{id}-textures.json`, previews at `assets/models/{id}-preview.png`; per-row cache at `local:display-models/metadata-cache`, remote catalogue at `local:sync-metadata/remote-catalog-cache` |
-| **Tombstone** | `local:sync-metadata/deleted-models/{id}` — written on removal, scanned by `reconcileModels()` |
-| **Size** | Very Large (model binaries, MBs-GBs each) |
-
-```typescript
-// File: packages/stage-ui/src/stores/display-models.ts
-
-enum DisplayModelFormat {
-  Live2dZip = 'live2d-zip',
-  Live2dDirectory = 'live2d-directory',
-  VRM = 'vrm',
-  SpineZip = 'spine-zip',
-  PMXZip = 'pmx-zip',
-  PMXDirectory = 'pmx-directory',
-  PMD = 'pmd',
-}
-
-// Every variant carries the same annotation block; only the payload differs.
-interface DisplayModelAnnotations {
-  id: string
-  format: DisplayModelFormat
-  name: string
-  authorIcon?: string
-  previewImage?: string
-  importedAt: number
-  nsfw?: boolean
-  groups?: string[]
-  tags?: string[]
-  // Capability records are parsed from the asset and cached on the row.
-  expressionCapabilities?: ModelCapabilityItem[]
-  motionCapabilities?: ModelCapabilityItem[]
-  vfxMappings?: Record<string, string[]>
-  outfits?: AiriOutfit[]
-  /** Lowercased name+tags+groups, rebuilt on write; never authored. */
-  _searchKey?: string
-}
-
-interface DisplayModelFile extends DisplayModelAnnotations {
-  type: 'file'
-  /** Optional: an IndexedDB clone can degrade; readers re-wrap it. */
-  file?: File
-}
-
-interface DisplayModelURL extends DisplayModelAnnotations {
-  type: 'url'
-  url: string
-}
-
-/** A row from the remote catalogue: listed, not stored locally, not importable as a file. */
-interface DisplayModelCloud extends DisplayModelAnnotations {
-  type: 'cloud'
-}
-
-type DisplayModel = DisplayModelFile | DisplayModelURL | DisplayModelCloud
-```
-
-#### 3.2.1 Model driver domain (contract `0.1`)
-
-The contract in [`packages/stage-renderer-sdk`](../packages/stage-renderer-sdk/README.md) moves the
-model domain out of `display-models.ts`: AIRI keeps only records about *named models* and *profiles*,
-and each driver keeps its own bytes and settings under its own namespace. The keys below are the
-contract's persisted layout — the shape Phase 0 froze. Phase 1 writes the prompt and record keys from the
-host core, and Phase 2 adds their *card-facing* writers: `packages/stage-ui/src/libs/model-drivers/prompt.ts`
-seeds and arbitrates the prompt key, `binding.ts` writes the card's `extensions.airi.avatar` (no storage key —
-it is card data), and `migration.ts` schedules the marker writes it commits through its ports. The legacy keys
-above keep working beside them until Phase 8.
-
-**Phase 2 adds no key of its own**, and that is deliberate: a migration attempt is not recorded in web storage
-because resume reads the *driver's* provenance through `findImportedModel`, and a prompt conflict is re-derived
-from the two copies AIRI already holds rather than stored as a flag (P2-D10, P2-D1).
-
-**As of redesign v23 no driver implements the handover**: each manifest declares `migration: false` and ships neither
-`migrate` nor `restoreLegacy`, so nothing is ever written to a driver-side `legacy.{modelId}` key and the marker rows
-above, while still defined by the contract, stay untriggered. The runner and the host-side state (`legacy-retention`)
-remain as the lane a future driver opts back into.
-
-**Every key in this section follows one naming rule (P3-D24): `.` separates namespaces, and each namespace is
-letters, digits, `_` and `-` — never `/`, never an empty namespace.** `unstorage` rewrites `/` in a key to `:`, so a
-slash-separated key comes back as a different string than the one written; a dotted key round-trips verbatim. A scan
-prefix always ends with the separator (`local:model-drivers.models.`), never with the bare namespace.
-
-| Key | Type | Notes |
-| :--- | :--- | :--- |
-| `local:model-drivers.models.{modelId}` | `HostNamedModelRecord` | Name, `preview`, `author`, `note`, `nsfw`, `groups`, `tags`, `searchKey`, `importedAt`, `modelDriverId?`, `modelDriverHint?`. Never the binary, never the legacy id. |
-| `local:model-drivers.profiles.{profileId}` | `HostModelProfileRecord` | The same annotation block plus `modelId`/`createdAt`. The profile's *content* is the driver's. |
-| `local:model-drivers.prompt.{driverId}.{modelId}.{profileId}` | `ModelPromptPublication` | `{ text, tokens, version, publishedAt }` — one atomic pair, one monotonic version per driver+model+profile. This is AIRI's **current copy** for prompt assembly; the driver owns the prompt and its version history, so there is no host-side archive. An empty publication (`''`, `[]`) is stored as an entry; absence is a runtime fault for a prompt-capable driver, never an implicit empty prompt. |
-| `local:model-drivers.pending.{payloadId}` | `PendingModelPayload` | `{ modelDriverHint?, legacyModelId?, displayName, createdAt, byteSize? }` plus the retained bytes in localforage. **No `modelId`/`profileId`**: a pending payload is not addressable and cannot construct a `LoadCue`. |
-| `local:model-drivers.deleted.{modelId}` | tombstone | Canonical from Phase 1. The legacy `local:sync-metadata/deleted-models/{id}` keeps being read during migration. |
-| `local:model-drivers.markers.model-migration.{modelId}` | marker | Written only after a model's import transaction commits. |
-| `local:model-drivers.markers.driver-migration.{driverId}` | marker | Written when every known legacy model of that driver has a `model-migration` marker. |
-| `local:model-drivers.host-state` | `DriverStateSnapshot` (version 1) | **Web only** (redesign v27): the browser tab's host-state snapshot — enable flags, the rows display-fallback, `legacyRetention`. Desktop's answer is the `state.json` file below (main owns it; web has no main, so the same content rides the `local:` mount, under the host root so backup/purge carry it). A corrupt value starts from the default state, never a broken boot. |
-
-Three pieces live outside the `local:` mount:
-
-- **`{userData}/model-drivers/state.json`** (Electron main) — `enabled` flags, the last successful
-  row cache (display-only), and `legacy-retention/{driverId}` (`{ cutoverVersion, removeAfterRelease }`).
-  Main is the single owner of `legacy-retention`; the renderer reads it over IPC and never writes it.
-  Web has no main, so the same snapshot lives in web storage instead: `local:model-drivers.host-state` (table above).
-- **Dev-driver-host platform key** (localStorage, development roots only) — `airi:pocket-dev:model-drivers:v1`
-  (`apps/stage-pocket/src/libs/model-drivers/dev-host.ts`): the `createStoragePolicyStore` record of the window-local
-  driver platform (per-driver enable/install state), the localStorage sibling of `state.json` for the boots that have
-  no Electron main. Each app owns its key so a shared origin can never cross-adopt another app's platform.
-  (stage-web's `airi:web-dev:model-drivers:v1` retired with redesign v27: the web boot platform registers the
-  `model-drivers` hook on the production `airi:plugins:v1` store, so driver enablement shares one policy record
-  with providers; the dev-only `dev-host.ts` that owned the key is deleted.)
-- **Handover browser-lane platform keys** (localStorage, the `packages/handover-e2e` test origin only) —
-  `airi:handover-e2e:providers:v1`, `airi:handover-e2e:live2d:v1`, `airi:handover-e2e:providers-bundled:v1`,
-  `airi:handover-e2e:lifecycle:v1`, `airi:handover-e2e:lifecycle:v2`, `airi:handover-e2e:drivers-platform:v1`,
-  `airi:handover-e2e:devtools:v1`
-  (one `createStoragePolicyStore` record per suite file): each file removes its own key(s) in setup/teardown, and the
-  lane runs on a loopback fixture origin, so these keys never appear on a shipping app's origin. They exist here only
-  because the catalog tracks every key the platform's persistence layer can write, including test lanes.
-- **Driver storage** (renderer only) — one localforage instance `airi-driver.{driverId}` for payloads,
-  and a namespaced key space for small values behind `HostStorageInterface`. That namespace is composed
-  by the renderer adapter from the window's storage primitives (`airi-driver.{driverId}.…`, above the
-  app's `local:` prefix); `keys()` is scoped to one driver and `watch` fans out inside one window only.
-  AIRI never reads these keys and never interprets their values.
-
-  **Live values are not in this catalog, deliberately** (P3-D27, P3-D28): `HostServices.sharedValue` is the
-  in-memory half of the pair — the value under a moving control, carried across windows on
-  `airi:model-driver:{driverId}:shared` with a version, and never written to IndexedDB. Only the commit is
-  persisted, through this namespace, when the driver decides the interaction is over. The full lifecycle is
-  `packages/stage-renderer-sdk/SHARED-VALUES.md`.
-
-  **Dots, not slashes** (P3-D24): `.` separates namespaces, and each namespace is letters, digits, `_` and `-`;
-  no `/`, and no empty namespace (nothing leading, trailing or doubled). `unstorage` rewrites every `/` in a key to
-  `:`, so a slash-separated namespace and a slash-separated driver key both come back as a different string than the
-  one written, and a prefix scan has to undo the conversion before it recognizes its own keys. `.` is outside that
-  separator set, so every key below round-trips verbatim. A scan prefix always carries the separator
-  (`airi-driver.{driverId}.`, never the bare root), because a driver id is itself dotted.
-
-  The first real driver's layout (Phase 3, Live2D), relative to that namespace:
-
-  | Key | Type | Notes |
-  | :--- | :--- | :--- |
-  | `model.{modelId}` | `StoredLive2DModel` | Name, `byteSize`, `settingsFile`, profiles, the parsed expression/motion/hit-area catalog the provider reports as capabilities, and `preview` — a small WebP data URL written by the first mount that rendered the model (P3-D21). Absent means nobody has seen the model yet, not a blank image. |
-  | `model.{modelId}.bytes` | `Uint8Array` (raw bytes) | The imported `.zip`, written through the storage port's byte pair (`setBytes`/`getBytes`, Amendment 4, P3-D32). IndexedDB stores the array natively, so a load is one read and no decode. A model imported before that change holds a base64 string under the same key: `readModelBytes` falls back to it and decodes, and the next import writes bytes. |
-  | `model.{modelId}.profile.{profileId}` | `StoredLive2DProfile` | `{ profileId, name, body }`; the body is driver-defined and opaque to AIRI (D-9). Live2D's body is `{ scale?, offsetX?, offsetY?, anchorY?, opacity?, expression? }`, applied by the driver's view and clamped on read. Written only when the appearance panel's **Save** is pressed (P3-D29): a drag is a live value (`sharedValue`, not persisted), so this record is the look the user kept, not a transcript of the tuning. |
-  | `model.{modelId}.profile.{profileId}.prompt` | `StoredLive2DPrompt` | `{ text, tokens, version, publishedAt }` — the driver's **own** copy of the prompt it published, and its version history pointer. AIRI's copy lives at `local:model-drivers.prompt.{driverId}.{modelId}.{profileId}` (above); the two are compared, never merged, and an arbitrated pair is written back here through `prompt.onResolution` so the driver's next publication is strictly newer. |
-  | `settings.view` | `Live2DViewSettings` | The renderer's own knobs, one record per driver: `{ maxFps, shadow, autoBlink, mouseTracking, followSpeed, eyeOffset }` (`eyeOffset` is `{ x, y }`, percent of the model's drawn size from the fit centre, P3-D31). These were AIRI settings (`live2d/max-fps`, `live2d/shadow-enabled`, …) until the model-settings panel moved into the driver (P3-D25); the contract already said they belong to the renderer. Published live while a control moves and written here when it is released (P3-D28), read and followed by every mount. |
-  | `settings.model.{modelId}.parameters` | `Record<string, number>` | Cubism parameter ids to values, applied after the motion update on every frame, so a pinned value wins over a motion curve. Per model because parameter vocabularies differ; the trailing `.parameters` segment is what keeps `model_1` from prefixing `model_10` in a scan. |
-
-  Removing a model removes its bytes, every profile body and every stored prompt under it; removing a profile
-  removes that profile's body and prompt. `purge` removes every key in the namespace. These keys are
-  **not** part of AIRI's backup until the driver's `driverTransfer` bundle lands.
-
-  **Factory reset does not reach driver state** (redesign v24 regression 9; cataloged here per the W5 pass):
-  Settings → Data → *Delete all data* (`deleteAllData` in `packages/stage-ui/src/composables/use-data-maintenance.ts`)
-  clears the settings/audio/MCP/onboarding/card stores, provider configs, chat sessions, and the legacy display-models
-  catalog rows — and leaves the driver side untouched: every per-model key under `airi-driver.{driverId}.…` (including
-  `model.{modelId}.bytes`), the host records `local:model-drivers.*` (models, profiles, prompt publications, pending
-  payloads, tombstones, migration markers), the web host snapshot `local:model-drivers.host-state` (redesign v27),
-  desktop's `{userData}/model-drivers/state.json`, and the platform record that carries driver enablement
-  (`airi:plugins:v1` on web; `state.json` on desktop). This is deliberate, not an oversight: `purge` is scoped to one
-  driver and driven from the driver side, the host may not write or clear driver storage (§7 ownership), and no
-  wipe-all interface exists on the plugin host in the SDK. Per-model deletion — the only host-sanctioned removal —
-  rides the driver's delete flow above. After a reset the catalog holds only presets and cards fall back to unbound —
-  yet `pullRows` still answers the driver's own rows, so Settings → Model and the pickers list the "deleted" models
-  again, and re-importing the same file mints a fresh id beside the old row rather than adopting it.
+The host `display-models` store and `reconcileModels()` were removed. Legacy IndexedDB records, `*-textures`, `local:display-models/metadata-cache`, `local:sync-metadata/remote-catalog-cache`, and remote `assets/models/*` objects may remain from older builds. No current host code reads, writes, or syncs them, and no cleanup is provided. New model bytes live in driver-owned storage.
 
 ### 3.3 Stickers
 
@@ -1196,11 +1028,9 @@ Note: head-tethered captions render as a floating PIXIRenderer panel pointing at
 | `settings/mmd/scale` | `number` | `1` | `stores/settings/mmd.ts` |
 | `settings/mmd/rotationY` | `number` | `0` | `stores/settings/mmd.ts` |
 
-### 4.16 Model Positioning
+### 4.16 Model Positioning (removed)
 
-| Key | Type | Default | File |
-| :--- | :--- | :--- | :--- |
-| `settings/positioning/models` | `Record<string, PositionScale>` | `{}` | `stores/settings/positioning.ts` |
+The host positioning store and `settings/positioning/models` were removed. No current code reads or writes that key; model framing belongs to drivers.
 
 ### 4.17 Stage (Three.js) Camera & Environment
 
@@ -1374,7 +1204,6 @@ These bypass the `storage` outbox and are reconciled by dedicated functions:
 | Function | Asset Type | Remote Path |
 | :--- | :--- | :--- |
 | `reconcileBackgrounds()` | Background images | `assets/backgrounds/{id}.json` + `assets/backgrounds/{id}.png` |
-| `reconcileModels()` | Display models | `assets/models/manifest.json`, `assets/models/{id}.bin`, `assets/models/{id}-textures.json`, `assets/models/{id}-preview.png` |
 
 ---
 
@@ -1386,10 +1215,6 @@ These bypass the `storage` outbox and are reconciled by dedicated functions:
 db/{namespace}/{path}.json            (e.g. db/chat/index/local.json)
 assets/backgrounds/{id}.json
 assets/backgrounds/{id}.png
-assets/models/manifest.json
-assets/models/{id}.bin
-assets/models/{id}-textures.json
-assets/models/{id}-preview.png
 sync-engine-debug.log
 ```
 
@@ -1688,7 +1513,6 @@ When implementing MOSS-TTS-Nano voice cloning, the voice profile store should fo
 | `packages/stage-ui/src/stores/memory-lifetime.ts` | Lifetime memory store |
 | `packages/stage-ui/src/stores/echo-chips.ts` | Echo chips store |
 | `packages/stage-ui/src/stores/background.ts` | Background images (localforage) |
-| `packages/stage-ui/src/stores/display-models.ts` | Display models (localforage) |
 | `packages/stage-ui/src/stores/stickers.ts` | Stickers (localforage + localStorage) |
 | `packages/stage-ui/src/stores/providers.ts` | Provider registry & credentials |
 | `packages/stage-ui/src/stores/chat/session-store.ts` | Chat sessions |
@@ -1700,7 +1524,6 @@ When implementing MOSS-TTS-Nano voice cloning, the voice profile store should fo
 | `packages/stage-ui/src/types/character.ts` | `Character`, `Card` |
 | `packages/stage-ui/src/stores/modules/airi-card.ts` | `AiriCard`, `AiriExtension`, `HeartbeatConfig`, `DreamStateConfig`, `ActingConfig`, `AiriOutfit`, `CharacterGenerationConfig` |
 | `packages/stage-ui/src/stores/providers/types.ts` | `ProviderMetadata`, `ModelInfo`, `VoiceInfo`, `VoiceProfile`, `ProviderRuntimeState` |
-| `packages/stage-ui/src/stores/display-models.ts` | `DisplayModelFormat`, `DisplayModelFile`, `DisplayModelURL` |
 | `packages/stage-ui/src/stores/background.ts` | `BackgroundEntry` |
 | `packages/stage-ui/src/stores/stickers.ts` | `StickerMetadata`, `StickerPlacement` |
 | `packages/stage-ui/src/stores/sync-engine.ts` | `StorageClient`, conflict types |

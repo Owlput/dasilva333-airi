@@ -15,10 +15,8 @@ import { useSpeakingStore } from '@proj-airi/stage-ui/stores/audio'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useAutonomousArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry-autonomous'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings/control-strip'
 import { useSettingsControlsIsland } from '@proj-airi/stage-ui/stores/settings/controls-island'
-import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
 import { useSettingsUserProfile } from '@proj-airi/stage-ui/stores/settings/user-profile'
 import { refDebounced, useBroadcastChannel, useEventListener, useLocalStorage, useWindowSize } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -60,13 +58,8 @@ const backgroundStore = useBackgroundStore()
 const { activeBackgroundUrl, activeAtmosphereId } = storeToRefs(backgroundStore)
 const activeAtmosphereComponent = computed(() => resolveAtmosphereComponent(activeAtmosphereId.value))
 
-const settingsStore = useSettings()
-const { stageModelSelected } = storeToRefs(settingsStore)
-
 const controlStripStore = useSettingsControlStrip()
 const { stageEnabled } = storeToRefs(controlStripStore)
-
-const positioningStore = usePositioningStore()
 
 const windowStore = useWindowStore()
 const { live2dLookAtX, live2dLookAtY } = storeToRefs(windowStore)
@@ -93,35 +86,6 @@ watch(speakingState, (val) => {
     speakingStore.nowSpeaking = val.nowSpeaking
   }
 })
-
-const scale = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).scale
-})
-
-const xOffset = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).x
-})
-
-const yOffset = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).y
-})
-
-function handleScaleChange(val: number) {
-  const current = positioningStore.getPosition(stageModelSelected.value)
-  positioningStore.setPosition(stageModelSelected.value, {
-    ...current,
-    scale: val,
-  })
-}
-
-function handleOffsetChange(val: { x: number, y: number }) {
-  const current = positioningStore.getPosition(stageModelSelected.value)
-  positioningStore.setPosition(stageModelSelected.value, {
-    ...current,
-    x: val.x,
-    y: val.y,
-  })
-}
 
 // Selfie Viewfinder Overlay state
 const selfieViewfinderActive = ref(false)
@@ -178,15 +142,6 @@ function handleApplyPreset(preset: string) {
     ? 'medium'
     : preset
   applySizePreset({ target: 'actor', preset: mapped })
-}
-
-function handleCenterModel() {
-  const current = positioningStore.getPosition(stageModelSelected.value)
-  positioningStore.setPosition(stageModelSelected.value, {
-    ...current,
-    x: 0,
-    y: 0,
-  })
 }
 
 function handleApplyAlignment(alignment: string) {
@@ -618,10 +573,6 @@ onBeforeUnmount(() => {
         <RendererStage
           v-model:state="stageState"
           :paused="!stageEnabled || !showModelLayer"
-          :focus-at="{ x: live2dLookAtX, y: live2dLookAtY }"
-          :x-offset="xOffset"
-          :y-offset="yOffset"
-          :scale="scale"
           :mouth-open-size="mouthOpenSize"
           :show-background="showBackgroundLayer"
           :show-model="showModelLayer"
@@ -634,8 +585,6 @@ onBeforeUnmount(() => {
           @apply-alignment="handleApplyAlignment"
           @hide-stage="handleHideStage"
           @select-monitor="handleSelectMonitor"
-          @scale-change="handleScaleChange"
-          @offset-change="handleOffsetChange"
         />
       </div>
 
@@ -788,7 +737,6 @@ onBeforeUnmount(() => {
         v-model:show-background="showBackgroundLayer"
         v-model:show-model="showModelLayer"
         @apply-preset="handleApplyPreset"
-        @center-model="handleCenterModel"
         @hide-stage="handleOverlayHide"
       />
 

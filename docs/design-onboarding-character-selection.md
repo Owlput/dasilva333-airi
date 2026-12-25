@@ -1,5 +1,7 @@
 # Architecture: Onboarding Character Selection & Physical Vessel (V3)
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 > [!NOTE]
 > **Implementation Status**: This specification defines the decoupled soul-and-form companion selection in **Onboarding V3**:
 > - **Step 2: Soul & Persona (Emotional Payoff First)** ([`packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-4-persona.vue`](packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-4-persona.vue))

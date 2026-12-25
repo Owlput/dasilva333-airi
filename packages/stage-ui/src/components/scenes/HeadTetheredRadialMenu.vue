@@ -59,7 +59,6 @@ const props = withDefaults(defineProps<{
   open?: boolean
   sceneRef?: { getHeadPose?: () => HeadPoseData | null | undefined } | null
   live2dSceneRef?: unknown
-  stageModelRenderer?: string
   showBackground?: boolean
   showModel?: boolean
   monitorCount?: number
@@ -67,7 +66,6 @@ const props = withDefaults(defineProps<{
   displays?: SceneDisplayInfo[]
 }>(), {
   open: false,
-  stageModelRenderer: 'vrm',
   showBackground: true,
   showModel: true,
   monitorCount: 1,

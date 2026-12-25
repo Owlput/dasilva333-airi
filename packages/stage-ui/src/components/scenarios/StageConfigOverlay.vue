@@ -15,7 +15,6 @@ const emit = defineEmits<{
   (e: 'update:showBackground', val: boolean): void
   (e: 'update:showModel', val: boolean): void
   (e: 'applyPreset', preset: 'mini' | 'med.' | 'large' | 'full'): void
-  (e: 'centerModel'): void
   (e: 'hideStage'): void
 }>()
 
@@ -37,11 +36,6 @@ watch(() => props.open, (val) => {
 watch(isOpen, (val) => {
   emit('update:open', val)
 })
-
-function handleCenterModel() {
-  emit('centerModel')
-  isOpen.value = false
-}
 
 function handlePreset(preset: 'mini' | 'med.' | 'large' | 'full') {
   emit('applyPreset', preset)
@@ -88,24 +82,8 @@ function toggleModel() {
             'shadow-xl shadow-black/5 dark:shadow-black/20',
           ]"
         >
-          <!-- Row 1: Center Mascot + Hide Stage -->
+          <!-- Row 1: Hide Stage -->
           <div class="flex items-center justify-between gap-2">
-            <button
-              :class="[
-                'size-9 flex items-center justify-center rounded-xl cursor-pointer',
-                'border border-white/20 dark:border-neutral-500/20',
-                'bg-white/15 dark:bg-neutral-800/30',
-                'backdrop-blur-md',
-                'text-neutral-700 dark:text-neutral-200',
-                'transition-all duration-150',
-                'hover:bg-white/30 dark:hover:bg-neutral-700/40 hover:text-primary-500 dark:hover:text-primary-400',
-              ]"
-              title="Center Mascot in Viewport"
-              @click="handleCenterModel"
-            >
-              <div class="i-ph:crosshair-simple size-5" />
-            </button>
-
             <button
               :class="[
                 'size-9 flex items-center justify-center rounded-xl cursor-pointer',

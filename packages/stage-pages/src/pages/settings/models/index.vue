@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { Vibrant } from 'node-vibrant/browser'
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -19,7 +18,6 @@ const ModelSettings = defineAsyncComponent({
 })
 
 const cardStore = useAiriCardStore()
-const settingsStore = useSettings()
 const modelSettingsRef = ref<ModelSettingsExposed>()
 const route = useRoute()
 const router = useRouter()
@@ -72,19 +70,7 @@ watch(
   { immediate: true },
 )
 
-onMounted(async () => {
-  // Ensure the stage model is loaded for this window before preventing card sync.
-  // Secondary windows (like Settings) do not initialize stage models at boot.
-  if (!settingsStore.stageModelRenderer || !settingsStore.stageModelSelectedDisplayModel || !settingsStore.stageModelSelectedUrl) {
-    if (!settingsStore.stageModelSelected) {
-      const cardModelId = cardStore.activeCard?.extensions?.airi?.active_state?.displayModelId
-        ?? cardStore.activeCard?.extensions?.airi?.modules?.displayModelId
-      if (cardModelId) {
-        settingsStore.stageModelSelected = cardModelId
-      }
-    }
-    await settingsStore.updateStageModel('models page mounted')
-  }
+onMounted(() => {
   cardStore.isModelSyncPrevented = true
 })
 

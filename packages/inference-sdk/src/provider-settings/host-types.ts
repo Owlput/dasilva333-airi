@@ -128,18 +128,6 @@ export interface BackgroundStore {
   entries: ReadonlyMap<string, BackgroundEntryLike>
 }
 
-export interface DisplayModelLike {
-  id: string
-  type: string
-  format: string
-  name: string
-  file?: { size: number }
-}
-
-export interface DisplayModelsStore {
-  displayModels: ReadonlyArray<DisplayModelLike>
-}
-
 export interface RemoteSyncFile {
   relPath: string
   size: number
@@ -149,7 +137,6 @@ export interface RemoteSyncCatalog {
   success: boolean
   error?: string
   cards?: Array<[string, unknown]>
-  models?: unknown[]
   backgrounds?: unknown[]
   remoteFiles?: RemoteSyncFile[]
   vmds?: unknown[]

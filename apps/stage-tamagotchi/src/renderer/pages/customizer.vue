@@ -78,11 +78,8 @@ const DEFAULT_ORDER = [
   'caption-layout-mode',
 
   'actor-characters',
-  'actor-wardrobe',
   'actor-expressions',
   'actor-idle-animations',
-  'actor-motions',
-  'actor-all-emotions',
 
   'gemini-manual-capture',
 ]
@@ -224,8 +221,6 @@ function getButtonIconColor(btnId: string): string {
   }
   return 'text-neutral-300'
 }
-
-const modelSelected = computed(() => settingsStore.stageModelSelected || 'default')
 
 // Navigation state
 const activeGroupId = ref('stage-view')
@@ -1367,7 +1362,6 @@ onMounted(() => {
 
       <!-- Footer Info -->
       <div class="flex items-center justify-between border-t border-white/5 bg-black/25 px-4 py-3.5 text-[10px] text-neutral-500 font-medium">
-        <span>Model: <span class="text-neutral-400 font-mono">{{ modelSelected }}</span></span>
         <span class="flex items-center gap-1.5">
           <span class="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-400" />
           Live Synced View

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
+import type { ModelCapabilityItem } from '@proj-airi/stage-ui/libs/character/model-capabilities'
 import type { ChatHistoryItem, ChatStreamEventContext } from '@proj-airi/stage-ui/types'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
@@ -16,13 +16,12 @@ import {
 } from '@proj-airi/stage-ui/composables'
 import { useDownload } from '@proj-airi/stage-ui/composables/download'
 import { useLlmmarkerParser } from '@proj-airi/stage-ui/composables/llm-marker-parser'
+import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { getSpeechBusContext, speechSegmentPlaybackEvent } from '@proj-airi/stage-ui/libs/speech/playback-events'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { useAutonomousArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry-autonomous'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
@@ -37,12 +36,8 @@ import * as v from 'valibot'
 
 import { modelDriverAdapter } from '../../libs/model-drivers'
 
-type ConceptAsset = NonNullable<AiriExtension['visual_assets']>[string]
-
 const airiCardStore = useAiriCardStore()
-const displayModelsStore = useDisplayModelsStore()
 const wizardStore = useAnimaDexWizardStore()
-const autonomousArtistryStore = useAutonomousArtistryStore()
 const llmStore = useLLM()
 const consciousnessStore = useConsciousnessStore()
 const providersStore = useProvidersStore()
@@ -70,116 +65,35 @@ const selectedKey = ref<string | null>(null)
 // with the Stage window closed. Audio playback still routes to the stage host
 // (see playRehearsal gate below) — local speech hosting lands in Phase C.
 const inlineStageCollapsed = ref(false)
-const inlineStageXOffset = ref(0)
-const inlineStageYOffset = ref(0)
-const inlineStageScale = ref(1)
-
-function handleInlineStageOffsetChange(pos: { x: number, y: number }) {
-  inlineStageXOffset.value = pos.x
-  inlineStageYOffset.value = pos.y
-}
-
-function handleInlineStageScaleChange(scale: number) {
-  inlineStageScale.value = scale
-}
-
-function getModelPreviewUrl(modelId?: string) {
-  if (!modelId)
-    return ''
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  return model?.previewImage || ''
-}
-
 /**
- * Rehearsal room is only concerned with 3D models that are physically "on set".
- *
- * Case A (Multi-Actor): collect every visual_asset entry that has a manifestation.modelId bound.
- *
- * Case B (Single-Actor / Fallback): If NO entries have a manifestation.modelId,
- * we synthesize 1 manually constructed item representing the active modules.displayModelId.
+ * The rehearsal roster lists the active card's driver binding. Per-actor
+ * visual_asset model ids are not a host selection mechanism; one card has one
+ * avatar binding.
  */
 const onSetModels = computed(() => {
   if (!activeCard.value)
     return []
 
-  const assets = activeCard.value.extensions?.airi?.visual_assets || {}
-  const modules = (activeCard.value.extensions?.airi?.modules || {}) as Record<string, Partial<ConceptAsset> | undefined>
+  const binding = readCardBinding(activeCard.value).binding
+  if (!binding)
+    return []
 
-  const list: Array<{
-    key: string
-    name: string
-    modelId: string
-    avatarUrl: string
-    isFallback: boolean
-  }> = []
+  const displayName = activeCard.value.nickname || activeCard.value.name || 'Primary Actor'
+  let avatarUrl = ''
+  const rawPrompt = activeCard.value.systemPrompt || ''
+  const match = wizardStore.findCatalogCharacter(rawPrompt)
+  const canonicalTrigger = match
+    ? match.trigger
+    : rawPrompt.split(',')[0]?.trim()
+  avatarUrl = wizardStore.getCharacterThumbUrl(canonicalTrigger) || ''
 
-  // Check visual assets for per-actor manifestations
-  for (const key of Object.keys(assets)) {
-    const asset = assets[key] || {}
-    const mod = modules[key] || {}
-
-    const modelId = mod.manifestation?.modelId || asset.manifestation?.modelId
-    if (!modelId)
-      continue
-
-    let displayName = key
-    if (key === 'concept_user')
-      displayName = 'User Entity'
-    else
-      displayName = key.replace(/^(actor_|actress_)/, '').replace(/_/g, ' ')
-
-    let avatarUrl = getModelPreviewUrl(modelId)
-    if (!avatarUrl) {
-      const rawPrompt = mod.prompt || asset.prompt || ''
-      const match = wizardStore.findCatalogCharacter(rawPrompt)
-      const canonicalTrigger = match
-        ? match.trigger
-        : rawPrompt.split(',')[0]?.trim()
-      avatarUrl = wizardStore.getCharacterThumbUrl(canonicalTrigger) || ''
-    }
-
-    list.push({
-      key,
-      name: displayName.charAt(0).toUpperCase() + displayName.slice(1),
-      modelId,
-      avatarUrl,
-      isFallback: false,
-    })
-  }
-
-  // Fallback Case B: Simple/Gen1 card with no per-actor manifestations.
-  // Synthesize one single-item roster representing modules.displayModelId
-  if (list.length === 0) {
-    const fallbackId = activeCard.value.extensions?.airi?.modules?.displayModelId
-    if (fallbackId) {
-      const displayName = activeCard.value.nickname || activeCard.value.name || 'Primary Actor'
-      let avatarUrl = getModelPreviewUrl(fallbackId)
-      if (!avatarUrl) {
-        const rawPrompt = activeCard.value.systemPrompt || ''
-        const match = wizardStore.findCatalogCharacter(rawPrompt)
-        const canonicalTrigger = match
-          ? match.trigger
-          : rawPrompt.split(',')[0]?.trim()
-        avatarUrl = wizardStore.getCharacterThumbUrl(canonicalTrigger) || ''
-      }
-
-      list.push({
-        key: 'actor_primary',
-        name: displayName.charAt(0).toUpperCase() + displayName.slice(1),
-        modelId: fallbackId,
-        avatarUrl,
-        isFallback: true,
-      })
-    }
-  }
-
-  console.info('[RehearsalRoom] onSetModels computed:', {
-    cardId: activeCardId.value,
-    count: list.length,
-    models: list.map(m => ({ key: m.key, modelId: m.modelId, isFallback: m.isFallback })),
-  })
-
-  return list
+  return [{
+    key: 'actor_primary',
+    name: displayName.charAt(0).toUpperCase() + displayName.slice(1),
+    modelId: binding.modelId,
+    avatarUrl,
+    isFallback: true,
+  }]
 })
 
 // Active selection — resolves to selectedKey, or falls back to active concept on stage, or first element
@@ -364,25 +278,6 @@ async function resolveRehearsalEmotionOptions(modelId: string | null): Promise<{
       fallback: false,
     }
   }
-  // Source 2: the display model's stored capabilities.
-  if (modelId) {
-    try {
-      const model = await displayModelsStore.getDisplayModel(modelId)
-      const values = [
-        ...new Set((model?.expressionCapabilities || []).filter(c => c.usable).map(c => c.label || c.rawKey)),
-      ]
-      if (values.length > 0) {
-        console.info('[Rehearsal System1] options', { source: 'record', keys: values })
-        return {
-          options: [...values, 'none'],
-          fallback: false,
-        }
-      }
-    }
-    catch (err) {
-      console.warn('[Rehearsal System1] Failed to load model vocabulary:', err)
-    }
-  }
   console.info('[Rehearsal System1] options', {
     source: 'canonical-fallback',
     keys: [
@@ -431,37 +326,18 @@ function stashJevSnapshot(extra: Record<string, unknown>) {
 // `window.expressionManager` DIAG probes are gone; they wrote legacy renderer
 // stores nobody populates. A rehearsal cue resolves to a raw morph through the
 // card's driver binding. The Jev readout still logs what would have fired.
-const rigExpressionsCache = ref<{ modelId: string, expressions: string[] } | null>(null)
 
-async function getRigExpressions(modelId: string | null): Promise<string[]> {
-  if (!modelId) {
-    return []
-  }
-  if (rigExpressionsCache.value?.modelId === modelId) {
-    return rigExpressionsCache.value.expressions
-  }
-  try {
-    const caps = await displayModelsStore.getOrLoadModelCapabilities(modelId)
-    const expressions = (caps.expressionCapabilities || []).map(c => c.rawKey)
-    rigExpressionsCache.value = { modelId, expressions }
-    return expressions
-  }
-  catch (err) {
-    console.warn('[Rehearsal System1] Failed to load rig expressions:', err)
-    return []
-  }
+async function getRigExpressions(_modelId: string | null): Promise<string[]> {
+  return []
 }
 
 // Resolve a curated actToken to a rig-playable raw morph key using shared resolveCueToken.
-// The legacy `window.expressionManager` live-map shortcut is gone with v24: the rig truth here is the
-// model's file capabilities, which `getRigExpressions` caches per model.
+// The host no longer mirrors driver capability lists, so only the curated allowlist can resolve here.
 async function resolveActToken(token: string, modelId: string | null): Promise<string | null> {
   const allowlist = activeCard.value?.extensions?.airi?.acting?.cueAllowlist
     || activeCard.value?.extensions?.airi?.acting?.compiledWhitelist
-  const model = modelId
-    ? await displayModelsStore.getDisplayModel(modelId)
-    : null
-  const caps = model?.expressionCapabilities || []
+  const caps: ModelCapabilityItem[] = []
+
   const rig = await getRigExpressions(modelId).catch(() => [])
   const resolved = resolveCueToken(token, { allowlist, capabilities: caps, rigExpressions: rig })
   const rawKey = resolved?.rawKey || null
@@ -1004,25 +880,6 @@ const dynamicPresets = computed(() => {
 // Click handler
 function selectModel(m: typeof onSetModels.value[0]) {
   selectedKey.value = m.key
-  if (!m.isFallback) {
-    // Case A (Multi-Actor Concepts): Activate the concept on stage via concept stack
-    void autonomousArtistryStore.activateConcept(m.key)
-  }
-  else if (activeCard.value && activeCardId.value) {
-    // Case B (Single-Actor Fallback): Manually sync card's top-level displayModelId
-    const extension = JSON.parse(JSON.stringify(activeCard.value.extensions || {}))
-    if (!extension.airi)
-      extension.airi = {}
-    if (!extension.airi.modules)
-      extension.airi.modules = {}
-
-    extension.airi.modules.displayModelId = m.modelId
-
-    void airiCardStore.updateCard(activeCardId.value, {
-      ...activeCard.value,
-      extensions: extension,
-    })
-  }
 }
 </script>
 
@@ -1305,17 +1162,11 @@ function selectModel(m: typeof onSetModels.value[0]) {
             >
               <RendererStage
                 :paused="inlineStageCollapsed"
-                :focus-at="{ x: 0, y: 0 }"
-                :x-offset="inlineStageXOffset"
-                :y-offset="inlineStageYOffset"
-                :scale="inlineStageScale"
                 :show-background="false"
                 :radial-menu-enabled="false"
                 :draggable="true"
                 :mouth-open-size="speakingState?.mouthOpenSize || 0"
                 class="absolute inset-0 h-full w-full"
-                @offset-change="handleInlineStageOffsetChange"
-                @scale-change="handleInlineStageScaleChange"
               />
             </div>
           </div>

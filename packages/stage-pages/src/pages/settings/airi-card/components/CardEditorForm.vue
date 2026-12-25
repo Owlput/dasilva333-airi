@@ -8,8 +8,8 @@ import type { AsyncComponentLoader } from 'vue'
 import { DEFAULT_ARTISTRY_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/artistry-instruction'
 import { DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_MANNERISM_PROMPT, DEFAULT_ARTISTRY_INTRUSION_PROMPT, DEFAULT_DREAM_INTRUSION_PROMPT, DEFAULT_HEARTBEATS_PROMPT, DEFAULT_JOURNAL_INTRUSION_PROMPT, DEFAULT_POST_HISTORY_INSTRUCTIONS, DEFAULT_TEXT_JOURNAL_WIDGET_INSTRUCTION } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
 import { listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
+import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
-import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { ensureMcpServersForAllowedTools } from '@proj-airi/stage-ui/stores/mcp-tool-bridge'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
@@ -18,7 +18,6 @@ import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProactivityStore } from '@proj-airi/stage-ui/stores/proactivity'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { listProviderDefinitions } from '@proj-airi/stage-ui/stores/providers/catalog'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { DEFAULT_PACING_FILLERS } from '@proj-airi/stage-ui/types/pacing'
 import { Button } from '@proj-airi/ui'
 import { until, useLocalStorage } from '@vueuse/core'
@@ -48,7 +47,6 @@ const emit = defineEmits<{
   (e: 'review', cardId: string): void
 }>()
 const FieldAiGeneratorModal = defineAsyncComponent(() => import('./FieldAiGeneratorModal.vue'))
-const ImageTagExtractorModal = defineAsyncComponent(() => import('./ImageTagExtractorModal.vue'))
 
 const tabLoaders: Record<string, AsyncComponentLoader> = {
   identity: () => import('./tabs/CardCreationTabIdentity.vue'),
@@ -128,8 +126,6 @@ const speechStore = useSpeechStore()
 const artistryStore = useArtistryStore()
 const proactivityStore = useProactivityStore()
 const providersStore = useProvidersStore()
-const displayModelsStore = useDisplayModelsStore()
-const stageModelStore = useSettingsStageModel()
 const backgroundStore = useBackgroundStore()
 // NOTICE (redesign v24): the legacy renderer stores are gone. The Acting tab's
 // option lists read only capability records on the DisplayModel row (pulled by
@@ -139,20 +135,16 @@ const backgroundStore = useBackgroundStore()
 const { sensorPayload } = storeToRefs(proactivityStore)
 const { activeProvider: consciousnessProvider, activeModel: defaultConsciousnessModel } = storeToRefs(consciousnessStore)
 const { activeSpeechProvider: speechProvider, activeSpeechModel: defaultSpeechModel, activeSpeechVoiceId: defaultSpeechVoiceId } = storeToRefs(speechStore)
-const { stageModelSelected: defaultDisplayModelId } = storeToRefs(stageModelStore)
+const defaultDisplayModelId = computed(() => readCardBinding(
+  (props.cardId ? cardStore.getCard(props.cardId) : cardStore.activeCard) ?? {},
+).binding?.modelId ?? '')
 const { activeProvider: defaultArtistryProvider } = storeToRefs(artistryStore)
 
 // Determine if we're in edit mode
 const isEditMode = computed(() => !!props.cardId)
-const selectedDisplayModelId = ref<string>('')
-
-const isLive2d = computed(() => {
-  const modelId = selectedDisplayModelId.value || defaultDisplayModelId.value
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  if (!model)
-    return false
-  return model.format === DisplayModelFormat.Live2dZip || model.format === DisplayModelFormat.Live2dDirectory
-})
+const isLive2d = computed(() => /live2d/i.test(
+  readCardBinding((props.cardId ? cardStore.getCard(props.cardId) : cardStore.activeCard) ?? {}).binding?.driverId ?? '',
+))
 
 // NOTICE (redesign v24): isSpine/isMmd computeds died with the Acting-tab fallback branches they fed;
 // isLive2d survives because the Sparkle generator still shapes its prompt by format.
@@ -597,35 +589,9 @@ const sceneOptions = computed(() => {
   ]
 })
 
-const activeCardModel = computed(() => {
-  const modelId = selectedDisplayModelId.value || defaultDisplayModelId.value || cardStore.activeCard?.extensions?.airi?.modules?.displayModelId
-  return modelId
-    ? displayModelsStore.displayModels.find(m => m.id === modelId)
-    : null
-})
-
-const actingModelEmotionOptions = computed(() => {
-  const activeModel = activeCardModel.value
-  const mapped = (activeModel?.expressionCapabilities ?? [])
-    .filter(c => c.usable)
-    .map(c => c.label || c.rawKey)
-  return [
-    ...new Set(mapped),
-  ].sort((a, b) => a.localeCompare(b))
-})
-
-const actingIdleAnimationOptions = computed(() => {
-  const activeModel = activeCardModel.value
-
-  return (activeModel?.motionCapabilities ?? [])
-    .filter(m => m.usable)
-    .map(m => ({ label: m.label || m.rawKey, value: m.label || m.rawKey }))
-    .sort((a, b) => a.label.localeCompare(b.label))
-})
-
-const actingModelMotionOptions = computed(() => {
-  return actingIdleAnimationOptions.value.map(opt => opt.value)
-})
+const actingModelEmotionOptions = computed<string[]>(() => [])
+const actingIdleAnimationOptions = computed<Array<{ label: string, value: string }>>(() => [])
+const actingModelMotionOptions = computed<string[]>(() => [])
 
 const actingExpressionTags = computed(() => actingSpeechCapabilities.value?.expressionTags || [])
 
@@ -891,9 +857,7 @@ watch(activeTab, (tab) => {
   void loadTab(tab)
   if (tab !== 'identity') {
     void ensureProviderModelsAndVoices()
-    if (tab === 'staging' || tab === 'presence' || tab === 'modules') {
-      void displayModelsStore.loadDisplayModelsFromIndexedDB(true)
-    }
+    // Capability vocabularies are driver-owned; no host catalog pull is needed here.
   }
 }, { immediate: true })
 
@@ -1268,7 +1232,6 @@ function initializeCard(): Card {
     selectedSpeechProvider.value = airiExt?.modules?.speech?.provider || speechProvider.value
     selectedSpeechModel.value = airiExt?.modules?.speech?.model || defaultSpeechModel.value
     selectedSpeechVoiceId.value = airiExt?.modules?.speech?.voice_id || defaultSpeechVoiceId.value
-    selectedDisplayModelId.value = airiExt?.modules?.displayModelId || defaultDisplayModelId.value
     const activeBg = airiExt?.modules?.activeBackgroundId || getStringProperty(airiExt?.modules, 'preferredBackgroundId')
     selectedActiveBackgroundId.value = !activeBg
       ? 'none'
@@ -1600,29 +1563,6 @@ const generatorFieldValue = ref('')
 // NOTICE (redesign v24): the Emotion Calibration studio route (/settings/models/emotions) was deleted with
 // the Live2D DSL dependency, so the acting-field redirect confirm is gone; the Sparkle prompt writer below
 // is host-only (providers store + card records) and serves the field again.
-
-// Image Tag Extractor Modal State
-const showTagExtractorModal = ref(false)
-const extractorModelId = computed(() => selectedDisplayModelId.value || defaultDisplayModelId.value)
-
-function handleTagExtractorApply(tags: string) {
-  if (selectedArtistryPromptPrefix.value) {
-    const trimmed = selectedArtistryPromptPrefix.value.trim()
-    if (trimmed && !trimmed.endsWith(',')) {
-      selectedArtistryPromptPrefix.value = `${trimmed}, ${tags}`
-    }
-    else {
-      selectedArtistryPromptPrefix.value = `${trimmed} ${tags}`
-    }
-  }
-  else {
-    selectedArtistryPromptPrefix.value = tags
-  }
-}
-
-function openTagExtractor() {
-  showTagExtractorModal.value = true
-}
 
 const visualAssets = computed(() => {
   if (!isEditMode.value || !props.cardId)
@@ -2009,7 +1949,6 @@ function handleGeneratorSave(newValue: string) {
         :artistry-provider-options="artistryProviderOptions"
         :default-artistry-provider-placeholder="getDefaultPlaceholder(defaultArtistryProvider)"
         @sparkle-click="openSparkleGenerator"
-        @extract-tags-click="openTagExtractor"
       />
       <CardCreationTabProactivity
         v-else-if="activeTab === 'proactivity'"
@@ -2103,15 +2042,6 @@ function handleGeneratorSave(newValue: string) {
     :initial-value="generatorFieldValue"
     :card-context="generatorCardContext"
     :acting-context="generatorActingContext"
-    :model-id="extractorModelId"
     @save="handleGeneratorSave"
-  />
-
-  <!-- Image Tag Extractor Modal -->
-  <ImageTagExtractorModal
-    v-if="showTagExtractorModal"
-    v-model="showTagExtractorModal"
-    :model-id="extractorModelId"
-    @apply="handleTagExtractorApply"
   />
 </template>

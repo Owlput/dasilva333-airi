@@ -152,7 +152,6 @@ The canonical reference for every storage key, type, and sync behavior is **[`do
 | Asset | Key Pattern | Store File |
 | :--- | :--- | :--- |
 | Background images | `bg-{nanoid}` | `packages/stage-ui/src/stores/background.ts` |
-| Display models (VRM/Live2D/Spine/MMD) | `display-model-{nanoid}` | `packages/stage-ui/src/stores/display-models.ts` |
 | Stickers | `sticker-data-{id}` | `packages/stage-ui/src/stores/stickers.ts` |
 | Custom VRM animations | `custom-vrma-animation-{id}` | `packages/stage-ui-three/src/stores/custom-vrm-animations.ts` |
 
@@ -564,7 +563,6 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | `airi-caption-overlay` | caption window | Caption text relay to the overlay window |
 | `airi:cards-sync` | `modules/airi-card.ts` | AIRI card modifications across windows |
 | `airi:background-sync` | `stores/background.ts` | Background image changes |
-| `airi:display-models-sync` | `stores/display-models.ts` | Display model import/deletion |
 | `airi:director-notes-sync` | director-notes system | Director note creation/archival (see §16) |
 | `airi:short-term-memory-sync` | `stores/memory-short-term.ts` | Short-term memory block updates |
 | `airi:lifetime-memory-sync` | `stores/memory-lifetime.ts` | Lifetime memory artifact changes |
@@ -771,6 +769,13 @@ Design documents (RFCs, rosetta entries, interface text) name **behaviors and in
 
 - **Vite's browser transform drops a capture group from the ACT prompt-token regex literal.** The Node transform keeps `/<\|ACT:([^|]*)\|>/g`, but the browser-served source became `/<\|ACT:[^|]*\|>/g`, so `match[1]` was `undefined` and the prompt inspection panel failed as soon as it showed a drafted token (`inspectAuthoredPrompt` → `text.matchAll` / `match[1].matchAll`). All four drivers' `prompt.ts` now use a non-capturing `ACT_TOKEN` and slice the pair body from `match[0]`; do not turn these back into capture-group literals. Four driver-owned `panels.browser.test.ts` lanes seed a stored prompt, edit it and save, which is what surfaced this (the prompt panels had not been executed in a browser before).
 - **Spine's prompt save/regenerate notice needs the returned version.** `SpinePromptPanel.run` now takes a message factory and passes `{ version: prompt.version }`; the browser lane asserts `saved and published v2`, not just that a version was written.
+
+### Stage-model legacy resolver removed (2026-12-25)
+
+- **The host catalog, search, selection key, and positioning are gone.** `stores/display-models.ts`, `stores/settings/positioning.ts`, and `stageModelSelected` are deleted. `useSettingsStageModel` now only owns the gunslinger stance and the pointer/click-through `stageViewControlsEnabled` flag. The host no longer resolves, downloads, prunes, or syncs display-model assets, and `modules.displayModelId` is frozen legacy/revert provenance, not a mount input. The current identity is the card's `extensions.airi.avatar` binding; the driver host mounts it.
+- **The host-facing surfaces follow the binding.** Control Strip wardrobe/avatar/motion/emotion popovers are removed, `CharacterAvatar` falls back only to the card selfie or name initial, and onboarding v3 stores an `AvatarBinding` and mounts a real `MountHost` preview in its finale from the compiled card payload. Card/data export and maintenance no longer package or manipulate catalog model bytes; the old modal/field model-preview captioning paths are removed.
+- **The gaps are explicit.** See [`legacy-stage-model-removal.md`](./legacy-stage-model-removal.md): host capability lists are empty, model asset import/export/maintenance was not migrated, legacy bytes/keys can be orphaned, per-actor legacy model selection is gone, Stage-Mate VRM binary sync is still broken, and reload diagnostics are still missing.
+- **Historical notes below.** The bullets in the legacy-renderer-detach section below predate this cutover; any references there to a live `display-models` store, catalog-selected models, capability-backed Control Strip popovers, or a Stage-Mate push are historical. Treat this section and [`legacy-stage-model-removal.md`](./legacy-stage-model-removal.md) as current.
 
 ### Legacy renderer detach (redesign v24, branch `model-driver-throwaway`)
 

@@ -28,7 +28,6 @@ interface Props {
   version: string
   consciousnessModel: string
   voiceModel: string
-  displayModelId?: string
   syncStatus?: 'synced' | 'cloud-only' | 'partial' | 'syncing'
 }
 
@@ -97,11 +96,9 @@ function handleSelfieClick() {
         <CharacterAvatar
           :card-id="id"
           :name="name"
-          :display-model-id="displayModelId"
           shape="square"
           size-class="w-full aspect-square"
           avatar-class="h-full w-full object-cover object-[50%_15%]"
-          :use-dynamic-background="true"
         />
 
         <!-- Name overlay positioned absolute at the bottom of the front container (above toolbar) -->

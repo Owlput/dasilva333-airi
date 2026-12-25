@@ -1,167 +1,26 @@
 <script setup lang="ts">
-import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
-import { useIntersectionObserver } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 
-import {
-  colorCache,
-  extractComplementaryColors,
-  extractModelIcon,
-  getLatestSelfie,
-  iconCache,
-} from '../../libs/character-media-resolver'
+import { getLatestSelfie } from '../../libs/character-media-resolver'
 
 const props = withDefaults(defineProps<{
   cardId: string
   name: string
-  displayModelId?: string
   shape?: 'square' | 'rounded' | 'circle'
   sizeClass?: string
   avatarClass?: string
   showBadge?: boolean
   isActive?: boolean
-  useDynamicBackground?: boolean
 }>(), {
   shape: 'circle',
   sizeClass: 'h-8 w-8',
   avatarClass: 'h-full w-full object-cover',
   showBadge: false,
   isActive: false,
-  useDynamicBackground: true,
 })
 
-const displayModelsStore = useDisplayModelsStore()
-const dynamicBackground = ref<{ light: string, dark: string } | null>(null)
-const lazyExtractedIcon = ref<string | null>(null)
-
-// 1. User's intent (Custom stage selfie)
-const latestSelfie = computed(() => getLatestSelfie(props.cardId))
-
-// 2. In-memory model metadata (0ms synchronous lookup)
-const displayModel = computed(() => {
-  if (!props.displayModelId)
-    return null
-  return displayModelsStore.displayModels.find(m => m.id === props.displayModelId) || null
-})
-
-// 3. Priority Chain:
-// Tier 1: User Selfie
-// Tier 2: Author Icon (authorIcon from zip or cached icon)
-// Tier 3: Engine 3D Canvas Snapshot (previewImage)
-// Tier 4: Initial Letter
-const portraitInfo = computed(() => {
-  if (latestSelfie.value)
-    return { url: latestSelfie.value, source: 'selfie' }
-
-  const model = displayModel.value
-  if (!model)
-    return { url: null, source: null }
-
-  // Check model authorIcon from metadata or in-memory cache
-  const authorIcon = model.authorIcon || iconCache.get(model.id) || lazyExtractedIcon.value
-  if (authorIcon)
-    return { url: authorIcon, source: 'author-icon' }
-
-  // Check dynamic canvas preview image
-  if (model.previewImage)
-    return { url: model.previewImage, source: 'preview' }
-
-  return { url: null, source: null }
-})
-
-const portrait = computed(() => portraitInfo.value.url)
-const portraitSource = computed(() => portraitInfo.value.source)
-
-// Viewport gating: offscreen grid cards must not inflate zips or decode images.
-// IntersectionObserver does not deliver while the document is hidden, so this
-// single gate covers both the offscreen-grid and background-tab cases. Falls
-// back to visible when the API is unavailable.
-const avatarRoot = ref<HTMLElement | null>(null)
-const isInView = ref(typeof window === 'undefined' || !('IntersectionObserver' in window))
-useIntersectionObserver(avatarRoot, ([entry]) => {
-  if (entry?.isIntersecting)
-    isInView.value = true
-})
-
-// Tracks which model id this instance already resolved so scroll-out/in and
-// prop churn cannot retrigger extraction.
-const resolvedForId = ref<string | null>(null)
-
-// Non-blocking background watcher:
-// - Extracts complementary colors from cache/canvas asynchronously
-// - For zip models without authorIcon, lazily triggers a single background extract
-watch(
-  () => [props.displayModelId, isInView.value] as const,
-  ([id, visible]) => {
-    if (!id) {
-      dynamicBackground.value = null
-      lazyExtractedIcon.value = null
-      resolvedForId.value = null
-      return
-    }
-
-    // Not yet on screen (or tab hidden): wait for the observer instead of
-    // joining the hub-open extraction stampede.
-    if (!visible || (typeof document !== 'undefined' && document.hidden))
-      return
-
-    if (resolvedForId.value === id)
-      return
-    resolvedForId.value = id
-
-    const model = displayModelsStore.displayModels.find(m => m.id === id)
-    if (!model)
-      return
-
-    const previewUrl = model.previewImage
-    if (previewUrl) {
-      if (colorCache.has(previewUrl)) {
-        dynamicBackground.value = colorCache.get(previewUrl) || null
-      }
-      else {
-        void extractComplementaryColors(previewUrl).then((colors) => {
-          dynamicBackground.value = colors
-        })
-      }
-    }
-    else {
-      dynamicBackground.value = null
-    }
-
-    // Lazy migration for legacy models without authorIcon: defer to idle time to avoid blocking initial render
-    if (!model.authorIcon && (model.format === DisplayModelFormat.Live2dZip || model.format === DisplayModelFormat.SpineZip || model.format === DisplayModelFormat.PMXZip)) {
-      const scheduleExtraction = () => {
-        // Re-check visibility at fire time: a hidden tab must not inflate zips.
-        if (typeof document !== 'undefined' && document.hidden)
-          return
-        void extractModelIcon(id).then((url) => {
-          if (url) {
-            lazyExtractedIcon.value = url
-          }
-        })
-      }
-      if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-        window.requestIdleCallback(scheduleExtraction, { timeout: 4000 })
-      }
-      else {
-        setTimeout(scheduleExtraction, 1500)
-      }
-    }
-  },
-  { immediate: true },
-)
-
-// Dynamically compute the inline background style or colors
-const backgroundStyle = computed(() => {
-  if (!props.useDynamicBackground || !dynamicBackground.value || portraitSource.value !== 'preview') {
-    return {}
-  }
-  return {
-    '--avatar-bg-light': dynamicBackground.value.light,
-    '--avatar-bg-dark': dynamicBackground.value.dark,
-    'background-color': 'var(--avatar-bg-light)',
-  }
-})
+// Avatars are card-owned media only: a latest selfie if one exists, otherwise the name initial.
+const portrait = computed(() => getLatestSelfie(props.cardId))
 
 // Unique initial letter color for fallback avatar
 function cardInitialColor(name: string) {
@@ -191,22 +50,17 @@ function cardInitialColor(name: string) {
 
 <template>
   <div
-    ref="avatarRoot"
     :class="[
       'relative flex items-center justify-center select-none overflow-hidden shrink-0 transition-all duration-300',
       shape === 'circle' ? 'rounded-full' : shape === 'rounded' ? 'rounded-xl' : 'rounded-none',
       sizeClass,
-      // Apply dark/light background via styling variables
-      portraitSource === 'preview' && dynamicBackground
-        ? 'bg-[var(--avatar-bg-light)] dark:bg-[var(--avatar-bg-dark)]'
-        : 'bg-neutral-100 dark:bg-neutral-800/80',
+      'bg-neutral-100 dark:bg-neutral-800/80',
     ]"
-    :style="backgroundStyle"
   >
     <img
       v-if="portrait"
       :src="portrait"
-      :class="[avatarClass, portraitSource === 'preview' ? 'object-contain p-0.5' : 'object-cover']"
+      :class="[avatarClass]"
       alt="Avatar"
     >
     <div

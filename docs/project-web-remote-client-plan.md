@@ -1,5 +1,7 @@
 # Web Remote Client Plan — LAN Presenter for a Desktop Instance
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 **Status**: Revised draft after source verification and design interview (2026-12-03). Supersedes the "Draft for review" of the same day. All fact checks are complete; the two provisional sections from the first revision are now resolved.
 **Scope**: One desktop AIRI instance (Electron) + one or more **browser presenters** on the same LAN, rendering the desktop's active character and letting one presenter interact with it.
 **Non-goals (v1)**: audio output, microphone/STT/voice input, TLS, client-side lipsync, client-side cognition, replication/failover, headless host extraction, WAN exposure, third-party client contract, migrating `stage-web` onto the model-driver path, changing the active character from the browser, persisting conversation history client-side.

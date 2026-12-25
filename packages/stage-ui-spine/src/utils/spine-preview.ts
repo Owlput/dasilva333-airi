@@ -11,8 +11,7 @@ import { loadSpineZip } from './spine-zip-loader'
  * canvas and returns a data URL suitable for the model-selector grid.
  *
  * Use when:
- * - A user imports a `.zip` Spine model and the display-models store
- *   needs a thumbnail for the catalog tile.
+ * - A user imports a `.zip` Spine model and the driver needs a thumbnail.
  *
  * Expects:
  * - The ZIP passes `validateSpineZip()`; otherwise this returns `undefined`.

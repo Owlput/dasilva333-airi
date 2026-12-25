@@ -1,4 +1,5 @@
 import type { Card, ccv3 } from '@proj-airi/ccc'
+import type { AvatarBinding } from '@proj-airi/stage-renderer-sdk/host'
 
 import type { StorylinePreset } from '../../constants/dating-sim/storylines'
 import type { AiriCognition, AiriPacing, CharacterCueAllowlist } from '../../types/card.schema'
@@ -33,7 +34,6 @@ import { useBackgroundStore } from '../background'
 import { useChatSessionStore } from '../chat/session-store'
 import { useDatingSimStore } from '../dating-sim'
 import { useShortTermMemoryStore } from '../memory-short-term'
-import { useSettingsStageModel } from '../settings/stage-model'
 import { useArtistryStore } from './artistry'
 import { useConsciousnessStore } from './consciousness'
 import { useSpeechStore } from './speech'
@@ -176,6 +176,7 @@ export interface EventLedgerConfig {
 }
 
 export interface AiriExtension {
+  avatar?: Partial<AvatarBinding>
   modules: {
     consciousness: {
       /** The provider id the card pinned, or blank to inherit the user's faculty binding. */
@@ -214,7 +215,7 @@ export interface AiriExtension {
       hiddenMotions?: string[]
     }
 
-    // ID from display-models store (e.g. 'preset-live2d-1', 'display-model-<nanoid>')
+    // Frozen legacy id on old cards. The host no longer reads or writes it for model selection.
     displayModelId?: string
     // ID from unified background store
     activeBackgroundId?: string | null
@@ -461,7 +462,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
 
   const consciousnessStore = useConsciousnessStore()
   const speechStore = useSpeechStore()
-  const stageModelStore = useSettingsStageModel()
   // Captured at setup: `inject` only resolves while this store is created. Expression application now
   // travels as EXPRESSION cues to the card's bound driver (redesign v24) instead of writing legacy stores.
   const driverHost = useModelDriverHost()
@@ -822,16 +822,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     return cards.value.get(id)
   }
 
-  const getCardDisplayModelId = (id: string) => {
-    const card = cards.value.get(id)
-    if (!card)
-      return undefined
-    return resolveAiriExtension(card).modules?.displayModelId
-  }
-
-  let syncCardStateSequence = 0
   async function syncCardState(card: AiriCard | undefined, force = false) {
-    const seq = ++syncCardStateSequence
     if (!card)
       return
 
@@ -839,7 +830,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     if (!extension)
       return
 
-    debug('[AiriCard Store] syncCardState executed. Force:', force, 'Resolved displayModelId:', extension.active_state?.displayModelId ?? extension.modules?.displayModelId)
+    debug('[AiriCard Store] syncCardState executed. Force:', force)
 
     // 1. Sync Consciousness with stability guards
     const nextConsciousnessProvider = extension.modules?.consciousness?.provider
@@ -877,24 +868,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       }
     }
 
-    // NOTICE: `force` no longer bypasses the speech gate or re-applies the same model.
-    // The concept-stack watcher used force=true, swapping the model mid-speech on any
-    // concept change. The stage model is speaker-owned and changes only when the
-    // resolved displayModelId differs. Activation clears the gate first.
-    const rendererUninitialized = !stageModelStore.stageModelRenderer || !stageModelStore.stageModelSelectedDisplayModel
-    if (!isModelSyncPrevented.value || rendererUninitialized) {
-      const newModelId = extension.active_state?.displayModelId ?? extension.modules?.displayModelId
-      const modelChanged = newModelId && newModelId !== stageModelStore.stageModelSelected
-
-      if (newModelId && (modelChanged || force || rendererUninitialized)) {
-        stageModelStore.stageModelSelected = newModelId
-        // updateStageModel has internal stability guards for blob URL creation
-        await stageModelStore.updateStageModel()
-        if (seq !== syncCardStateSequence)
-          return
-      }
-    }
-
     // 3.5 Sync manifestation expressions. The card's `active_expressions` record applies
     // as EXPRESSION cues to the card's bound driver (redesign v24). Legacy writes to
     // detached renderers are gone; the record stays host data on the card, persisted
@@ -929,7 +902,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
         model: '',
         voice_id: '',
       },
-      displayModelId: stageModelStore.stageModelSelected,
       activeBackgroundId: 'none',
     }
 
@@ -1029,11 +1001,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       }
     }
 
-    // Merge existing extension with defaults
-    const resolvedDisplayModelId = existingExtension.modules?.displayModelId
-      ?? existingExtension.modules?.selectedModelId
-      ?? defaultModules.displayModelId
-
     // Resolve legacy preferredBackgroundId to new activeBackgroundId
     const existingModulesAny = existingExtension.modules as AiriExtension['modules'] & { preferredBackgroundId?: string | null }
     const resolvedActiveBackgroundId = existingModulesAny?.activeBackgroundId
@@ -1061,7 +1028,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
         },
         vrm: existingExtension?.modules?.vrm,
         live2d: existingExtension?.modules?.live2d,
-        displayModelId: resolvedDisplayModelId,
         activeBackgroundId: resolvedActiveBackgroundId,
       },
       active_state: (() => {
@@ -1091,11 +1057,8 @@ export const useAiriCardStore = defineStore('airi-card', () => {
         }
 
         return {
-          // NOTICE: the stage model is deliberately not folded from the concept stack.
-          // modules.displayModelId is the single truth, written by activateConcept, manual
-          // sync, or the Director (Base-sourced modelIds only). Folding scene layers here
-          // re-derived an actor's model whenever the Director reordered concepts mid-speech.
-          displayModelId: resolvedDisplayModelId,
+          // The stage model is no longer folded or selected here; a card's avatar binding is
+          // the sole current model identity.
           activeBackgroundId: foldedBackgroundId,
           active_expressions: foldedExpressions,
         }
@@ -1334,9 +1297,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           ]),
           extensions: {
             airi: {
-              modules: {
-                displayModelId: starter.defaultDisplayModelId || '',
-              },
               acting: {
                 modelExpressionPrompt: DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT,
                 speechExpressionPrompt: DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT,
@@ -1428,7 +1388,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     toggleGroundingDirectorScratchpad,
     toggleSalienceGate,
     setAutonomousArtistry,
-    getCardDisplayModelId,
     resetState,
     loadCards,
     initialize,
@@ -1534,7 +1493,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
           model: activeSpeechModel.value,
           voice_id: activeSpeechVoiceId.value,
         },
-        displayModelId: stageModelStore.stageModelSelected,
       }
     }),
     systemPrompt: computed(() => buildSystemPrompt(activeCard.value)),

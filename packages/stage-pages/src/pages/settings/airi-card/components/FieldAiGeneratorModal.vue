@@ -2,12 +2,7 @@
 import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
-import type { ImageCaptionProvider } from '../../../shared/image-caption-provider'
-
-import { imageCaptioningProviderId } from '@proj-airi/stage-ui/libs/providers/image-captioning'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useLLM } from '@proj-airi/stage-ui/stores/llm'
-import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { Button } from '@proj-airi/ui'
@@ -58,8 +53,6 @@ const emit = defineEmits<{
 const llmStore = useLLM()
 const consciousnessStore = useConsciousnessStore()
 const providersStore = useProvidersStore()
-const displayModelsStore = useDisplayModelsStore()
-const airiCardStore = useAiriCardStore()
 
 // State Management
 const history = ref<string[]>([])
@@ -252,36 +245,10 @@ async function runVisualExtractionAndGenerate() {
   extractedVisualTags.value = ''
   modelLoadProgress.value = 0
 
-  const providerId = imageCaptioningProviderId()
-  if (!providerId)
-    throw new Error('No image-captioning provider is installed.')
   try {
-    const displayModelId = props.modelId || airiCardStore.activeCard?.extensions?.airi?.modules?.displayModelId
-    if (displayModelId) {
-      const model = await displayModelsStore.getDisplayModel(displayModelId)
-      if (model && model.previewImage) {
-        providersStore.initializeProvider(providerId)
-        if (!providersStore.addedProviders[providerId]) {
-          providersStore.markProviderAdded(providerId)
-        }
-        if (providersStore.providerRuntimeState[providerId]) {
-          providersStore.providerRuntimeState[providerId].isConfigured = true
-        }
-
-        const providerInstance = await providersStore.getProviderInstance<ImageCaptionProvider>(providerId)
-        if (providerInstance) {
-          await providerInstance.loadModel({
-            onProgress: (progress) => {
-              if (progress?.percent) {
-                modelLoadProgress.value = Math.round(progress.percent * 100)
-              }
-            },
-          })
-          const tags = await providerInstance.captionImage(model.previewImage)
-          extractedVisualTags.value = tags
-        }
-      }
-    }
+    // Driver-owned previews are not mirrored in a host catalog, so there is no
+    // model-preview image to caption here. The prompt generator still runs from
+    // the card context.
   }
   catch (err) {
     console.error('[Sparkle AI] Failed to extract tags for context:', err)

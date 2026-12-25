@@ -6,6 +6,8 @@ description: >-
 
 # AIRI Control Strip Customizer
 
+> **Current-state correction (2026-12-25):** the Control Strip wardrobe/avatar/motion/all-emotions display-model popovers and the host model catalog are removed. Current model identity comes from the card's driver binding. Treat `stores/display-models.ts` paths or model-switching instructions below as historical; see [`docs/legacy-stage-model-removal.md`](../../../docs/legacy-stage-model-removal.md).
+
 The Control Strip Customizer is the **user-facing "Customizer"** — a floating, glassmorphic in-app configuration panel, opened from the Control Strip / tray / hotkey, to tweak 3D/2D avatar display models, facial expressions, motion triggers, stage backgrounds, audio voice profiles, captions, and proactivity telemetry in real-time. It is distinct from the inline **ModelCustomizer** widget (see the `airi-model-customizer` skill), which is an embedded settings widget for per-model expression/motion editing with no window of its own.
 
 > **Naming note**: both features go by "customizer" in the UI. The floating window is the **Control Strip Customizer**; the embedded settings widget is the **ModelCustomizer**. Keep `airi-controlstrip-customizer` scoped to the window/catalog/IPC and `airi-model-customizer` scoped to the inline widget.

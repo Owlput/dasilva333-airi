@@ -29,12 +29,10 @@ const subdomainVerified = ref(false)
 const isScanningRemote = ref(false)
 const remoteStats = ref<{
   cardsCount: number
-  modelsCount: number
   motionsCount: number
   hasVault: boolean
 }>({
   cardsCount: 0,
-  modelsCount: 0,
   motionsCount: 0,
   hasVault: false,
 })
@@ -45,14 +43,12 @@ async function checkRemoteVault() {
     const catalog = await syncStore.getRemoteCatalog()
     if (catalog && catalog.success) {
       const cards = catalog.cards?.length || 0
-      const models = catalog.models?.length || 0
       const motions = (catalog.vmds?.length || 0) + (catalog.vrmas?.length || 0)
 
       remoteStats.value = {
         cardsCount: cards,
-        modelsCount: models,
         motionsCount: motions,
-        hasVault: models > 0 || cards > 0 || motions > 0,
+        hasVault: cards > 0 || motions > 0,
       }
     }
   }
@@ -353,9 +349,7 @@ onBeforeUnmount(() => {
           <div class="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] text-neutral-700 font-medium shadow-sm dark:bg-neutral-800 dark:text-neutral-200">
             📇 {{ remoteStats.cardsCount }} Character Cards
           </div>
-          <div class="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] text-neutral-700 font-medium shadow-sm dark:bg-neutral-800 dark:text-neutral-200">
-            🎭 {{ remoteStats.modelsCount }} Display Models
-          </div>
+
           <div class="rounded-lg bg-white/80 px-2.5 py-1 text-[11px] text-neutral-700 font-medium shadow-sm dark:bg-neutral-800 dark:text-neutral-200">
             🎬 {{ remoteStats.motionsCount }} Motions & Animations
           </div>

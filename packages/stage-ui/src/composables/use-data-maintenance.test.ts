@@ -107,12 +107,6 @@ vi.mock('../stores/chat', () => ({
   }),
 }))
 
-vi.mock('../stores/display-models', () => ({
-  useDisplayModelsStore: () => ({
-    resetDisplayModels: vi.fn(),
-  }),
-}))
-
 vi.mock('../stores/mcp', () => ({
   useMcpStore: () => ({
     resetState: vi.fn(),
@@ -169,8 +163,6 @@ vi.mock('../stores/providers', () => ({
 
 vi.mock('../stores/settings', () => ({
   useSettings: () => ({
-    stageModelSelected: 'preset-live2d-1',
-    updateStageModel: vi.fn(),
     resetState: vi.fn(),
   }),
   useSettingsAudioDevice: () => ({

@@ -1,7 +1,6 @@
 import { getArtistryDriver } from '../libs/artistry/catalog'
 import { useAudioContext } from '../stores/audio'
 import { useBackgroundStore } from '../stores/background'
-import { useDisplayModelsStore } from '../stores/display-models'
 import { useAiriCardStore } from '../stores/modules/airi-card'
 import { useArtistryStore } from '../stores/modules/artistry'
 import { useArtistryProviderSettingsStore } from '../stores/modules/artistry-provider-settings'
@@ -61,6 +60,5 @@ export function useSelectiveSyncPanelHost() {
     cloudflareStore: useCloudflareStore(),
     cardStore: useAiriCardStore(),
     backgroundStore: useBackgroundStore(),
-    displayModelsStore: useDisplayModelsStore(),
   }
 }

@@ -19,7 +19,6 @@ import {
 import {
   useArtistryStore,
   useConsciousnessStore,
-  useDisplayModelsStore,
   useSpeechStore,
 } from '@proj-airi/stage-ui/stores'
 import {
@@ -59,7 +58,6 @@ const cardStore = useAiriCardStore()
 const consciousnessStore = useConsciousnessStore()
 const speechStore = useSpeechStore()
 const artistryStore = useArtistryStore()
-const displayModelsStore = useDisplayModelsStore()
 
 const { removeCard } = cardStore
 const { activeCardId } = storeToRefs(cardStore)
@@ -85,7 +83,6 @@ const moduleSettings = computed(() => {
       speechProvider: '',
       speech: '',
       voice: '',
-      displayModelId: '',
     }
   }
 
@@ -96,7 +93,6 @@ const moduleSettings = computed(() => {
     speechProvider: modules.speech?.provider || '',
     speech: modules.speech?.model || '',
     voice: modules.speech?.voice_id || '',
-    displayModelId: modules.displayModelId || '',
   }
 })
 
@@ -243,17 +239,11 @@ const conceptsList = computed(() => {
   return Object.entries(visualAssets.value).map(([key, asset]) => {
     const isBase = asset.isBase ?? false
     const isActiveConcept = activeConcepts.value.includes(key)
-    const modelId = asset.manifestation?.modelId
-    const matchedModel = modelId
-      ? (displayModelsStore.displayModels || []).find(m => m.id === modelId)
-      : null
     return {
       key,
       name: getStringProperty(asset, 'name') || key,
       isBase,
       isActive: isActiveConcept,
-      modelId,
-      modelName: matchedModel?.name || modelId || '',
       description: asset.description || '',
       prompt: asset.prompt || '',
     }
@@ -489,13 +479,6 @@ const directives = computed<DirectiveItem[]>(() => {
 // -------------------------------------------------------------
 // TAB 3: Engine (Physical Model, Brain/LLM, Generation Limits, Tools, 2-hop, System 1, Artistry)
 // -------------------------------------------------------------
-const resolvedDisplayModel = computed(() => {
-  const modelId = moduleSettings.value.displayModelId
-  if (!modelId)
-    return null
-  return (displayModelsStore.displayModels || []).find(m => m.id === modelId)
-})
-
 const generationEnabled = computed(() => airiExt.value?.generation?.enabled ?? false)
 const generationMaxTokens = computed(() => airiExt.value?.generation?.known?.maxTokens ?? 'Default (Uncapped)')
 const generationContextWidth = computed(() => {
@@ -814,11 +797,6 @@ const scheduleAfkThreshold = computed(() => airiExt.value?.heartbeats?.afkThresh
                         </div>
                       </div>
 
-                      <div v-if="concept.modelName" class="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400">
-                        <div class="i-solar:box-minimalistic-linear" />
-                        <span class="truncate">Model: {{ concept.modelName }}</span>
-                      </div>
-
                       <p v-if="concept.description" class="line-clamp-2 text-xs text-neutral-600 dark:text-neutral-300">
                         {{ concept.description }}
                       </p>
@@ -908,18 +886,7 @@ const scheduleAfkThreshold = computed(() => airiExt.value?.heartbeats?.afkThresh
                     </h2>
                   </div>
 
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <!-- Display Model (Vessel) -->
-                    <div class="flex flex-col gap-1 border border-neutral-200/50 rounded-lg bg-white/60 p-3 dark:border-neutral-700/30 dark:bg-black/30">
-                      <span class="flex items-center gap-1.5 text-xs text-neutral-500 font-medium dark:text-neutral-400">
-                        <div class="i-solar:box-minimalistic-linear" />
-                        Display Model (Vessel)
-                      </span>
-                      <span class="truncate text-sm text-neutral-800 font-medium dark:text-neutral-200">
-                        {{ resolvedDisplayModel?.name || moduleSettings.displayModelId || 'Default Stage Model' }}
-                      </span>
-                    </div>
-
+                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <!-- Brain / LLM -->
                     <div class="flex flex-col gap-1 border border-neutral-200/50 rounded-lg bg-white/60 p-3 dark:border-neutral-700/30 dark:bg-black/30">
                       <span class="flex items-center gap-1.5 text-xs text-neutral-500 font-medium dark:text-neutral-400">

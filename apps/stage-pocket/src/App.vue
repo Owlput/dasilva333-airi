@@ -3,12 +3,11 @@ import { OnboardingV3, StageTransitions, ToasterRoot } from '@proj-airi/stage-ui
 import { useChromaticHue } from '@proj-airi/stage-ui/composables'
 import { useSharedAnalyticsStore } from '@proj-airi/stage-ui/stores/analytics'
 import { registerSparkIngress } from '@proj-airi/stage-ui/stores/character'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useModsServerChannelStore } from '@proj-airi/stage-ui/stores/mods/api/channel-server'
 import { useContextBridgeStore } from '@proj-airi/stage-ui/stores/mods/api/context-bridge'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
-import { useSettingsGeneral, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
+import { useSettingsGeneral } from '@proj-airi/stage-ui/stores/settings'
 import { storeToRefs } from 'pinia'
 import { onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -17,8 +16,6 @@ import { toast, Toaster } from 'vue-sonner'
 
 const contextBridgeStore = useContextBridgeStore()
 const i18n = useI18n()
-const displayModelsStore = useDisplayModelsStore()
-const settingsStore = useSettingsStageModel()
 const { language } = storeToRefs(useSettingsGeneral())
 const onboardingStore = useOnboardingStore()
 const serverChannelStore = useModsServerChannelStore()
@@ -51,9 +48,6 @@ onMounted(async () => {
     }).catch(err => console.error('Failed to initialize Mods Server Channel in App.vue:', err))
   }
   await contextBridgeStore.initialize()
-
-  await displayModelsStore.loadDisplayModelsFromIndexedDB()
-  await settingsStore.initializeStageModel()
 })
 
 onUnmounted(() => {

@@ -2,11 +2,9 @@
 import type { AiriCard } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
-import { extractModelIcon, getLatestSelfie } from '@proj-airi/stage-ui/libs/character-media-resolver'
+import { getLatestSelfie } from '@proj-airi/stage-ui/libs/character-media-resolver'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
-import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
 import { Button } from '@proj-airi/ui'
 import {
@@ -41,8 +39,6 @@ const emit = defineEmits<{
 }>()
 
 // Core Stores for character asset query
-const cardStore = useAiriCardStore()
-const displayModelsStore = useDisplayModelsStore()
 const backgroundStore = useBackgroundStore()
 const chatSessionStore = useChatSessionStore()
 
@@ -88,77 +84,8 @@ const safeBaseName = computed(() => {
   return raw.toLowerCase().replace(/[^a-z0-9_-]/g, '_')
 })
 
-// ==================== 1. DYNAMIC MODEL DETECTION ====================
-const displayModelInfo = computed(() => {
-  const modelId = (props.cardId
-    ? cardStore.getCardDisplayModelId(props.cardId)
-    : null)
-  || getStringProperty(activeCard.value, 'displayModelId')
-  || getStringProperty(getRecordProperty(activeCard.value.extensions?.airi, 'model'), 'displayModelId')
-  if (!modelId || modelId === 'none')
-    return null
-
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  if (!model) {
-    return {
-      id: modelId,
-      name: 'Body Model',
-      format: 'VRM',
-      rawFormat: 'vrm',
-      filename: 'body-model.vrm',
-      upstreamFilename: 'body-model.vrm',
-      upstreamFormat: 'vrm',
-      isMmd: false,
-      exportSupported: true,
-      previewImage: null,
-    }
-  }
-
-  const rawFormat = (model.format || '').toLowerCase()
-  const isVrm = rawFormat === 'vrm' || model.name.toLowerCase().endsWith('.vrm')
-  const isMmd = rawFormat.includes('pmx') || rawFormat.includes('pmd')
-  const isLive2d = rawFormat.includes('live2d')
-  const isSpine = rawFormat.includes('spine')
-
-  // Upstream file extensions: [VRM]: 'vrm', [Live2dZip]: 'zip', [SpineZip]: 'zip'.
-  // Upstream manifest literals differ: 'vrm' | 'live2d-zip' | 'spine-zip' (never generic 'zip').
-  const upstreamExt = isVrm ? 'vrm' : 'zip'
-  const upstreamFormat = isVrm
-    ? 'vrm'
-    : isLive2d
-      ? 'live2d-zip'
-      : isSpine ? 'spine-zip' : null
-  const ext = isVrm
-    ? 'vrm'
-    : isMmd ? 'pmx' : 'zip'
-  const cleanName = (model.name || 'model').toLowerCase().replace(/[^a-z0-9_-]/g, '_')
-
-  let formatLabel = '3D/2D'
-  if (isVrm)
-    formatLabel = 'VRM'
-  else if (isLive2d)
-    formatLabel = 'Live2D'
-  else if (isSpine)
-    formatLabel = 'Spine'
-  else if (isMmd)
-    formatLabel = 'MMD'
-
-  return {
-    id: model.id,
-    name: model.name || 'Display Model',
-    format: formatLabel,
-    rawFormat,
-    filename: `${cleanName}.${ext}`,
-    upstreamFilename: `body-model.${upstreamExt}`,
-    upstreamFormat,
-    isMmd,
-    exportSupported: !isMmd,
-    previewImage: model.authorIcon || model.previewImage || null,
-  }
-})
-
-// ==================== 1.1 COVER ART SOURCES (4-TIER STRATEGY) ====================
-export type CoverArtSourceType = 'selfie' | 'preview' | 'author-icon' | 'letter'
+// ==================== 1.1 COVER ART SOURCES (SELFIE OR INITIAL) ====================
+export type CoverArtSourceType = 'selfie' | 'letter'
 
 interface CoverArtOption {
   type: CoverArtSourceType
@@ -168,25 +95,7 @@ interface CoverArtOption {
   icon: string
 }
 
-const lazyExtractedIcon = ref<string | null>(null)
 const selectedCoverSource = ref<CoverArtSourceType>('selfie')
-
-// Lazy extract author icon from model zip if present
-watch(() => displayModelInfo.value?.id, async (modelId) => {
-  if (!modelId) {
-    lazyExtractedIcon.value = null
-    return
-  }
-  try {
-    const icon = await extractModelIcon(modelId)
-    if (icon) {
-      lazyExtractedIcon.value = icon
-    }
-  }
-  catch (err) {
-    console.warn('[CardExportDialog] Failed to extract model icon:', err)
-  }
-}, { immediate: true })
 
 const latestSelfieUrl = computed<string | null>(() => {
   if (!props.cardId)
@@ -194,23 +103,6 @@ const latestSelfieUrl = computed<string | null>(() => {
   return getLatestSelfie(props.cardId)
 })
 
-const modelPreviewUrl = computed<string | null>(() => {
-  const modelId = displayModelInfo.value?.id
-  if (!modelId)
-    return null
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  return model?.previewImage || null
-})
-
-const authorIconUrl = computed<string | null>(() => {
-  const modelId = displayModelInfo.value?.id
-  if (!modelId)
-    return null
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  return model?.authorIcon || lazyExtractedIcon.value || null
-})
-
-// Available cover art sources for this character
 const availableCoverSources = computed<CoverArtOption[]>(() => {
   const sources: CoverArtOption[] = []
 
@@ -224,57 +116,27 @@ const availableCoverSources = computed<CoverArtOption[]>(() => {
     })
   }
 
-  if (modelPreviewUrl.value) {
-    sources.push({
-      type: 'preview',
-      label: 'Model Render',
-      sublabel: `${displayModelInfo.value?.format || 'Avatar'} snapshot`,
-      url: modelPreviewUrl.value,
-      icon: 'i-solar:gallery-wide-bold-duotone',
-    })
-  }
-
-  if (authorIconUrl.value && authorIconUrl.value !== modelPreviewUrl.value) {
-    sources.push({
-      type: 'author-icon',
-      label: 'Author Icon',
-      sublabel: 'Model icon thumbnail',
-      url: authorIconUrl.value,
-      icon: 'i-solar:smile-circle-bold-duotone',
-    })
-  }
-
-  // Real rendered vector monogram canvas for the Initial Badge
-  const monogramDataUrl = generateFallbackAvatarDataUrl(activeCard.value.name || 'A')
-
   sources.push({
     type: 'letter',
     label: 'Initial Badge',
     sublabel: 'Vector monogram art',
-    url: monogramDataUrl,
+    url: generateFallbackAvatarDataUrl(activeCard.value.name || 'A'),
     icon: 'i-solar:text-bold-duotone',
   })
 
   return sources
 })
 
-// Auto-select the highest available tier on card or source change
 watch(availableCoverSources, (sources) => {
   const exists = sources.some(s => s.type === selectedCoverSource.value)
-  if (!exists) {
+  if (!exists)
     selectedCoverSource.value = sources[0]?.type || 'letter'
-  }
 }, { immediate: true })
 
-// The active resolved image URL for PNG preview and export
 const activeCoverImageUrl = computed<string | null>(() => {
   switch (selectedCoverSource.value) {
     case 'selfie':
       return latestSelfieUrl.value
-    case 'preview':
-      return modelPreviewUrl.value
-    case 'author-icon':
-      return authorIconUrl.value
     case 'letter':
       return generateFallbackAvatarDataUrl(activeCard.value.name || 'A')
     default:
@@ -282,9 +144,8 @@ const activeCoverImageUrl = computed<string | null>(() => {
   }
 })
 
-// Header badge avatar uses the active cover art or fallback
 const avatarImageUrl = computed(() => {
-  return activeCoverImageUrl.value || latestSelfieUrl.value || modelPreviewUrl.value || authorIconUrl.value || null
+  return activeCoverImageUrl.value || latestSelfieUrl.value || null
 })
 
 // ==================== 2. DYNAMIC VOICE PROFILE DETECTION ====================
@@ -378,7 +239,6 @@ const detectedChatSessions = computed(() => {
 
 // ==================== OPTIONS STATE & DEFAULTS ====================
 const zipFlavor = ref<'v2' | 'v1'>('v2')
-const includeModels = ref(true)
 const includeBackground = ref(true)
 const includeVoiceProfiles = ref(true)
 const includeCoverFrame = ref(true)
@@ -386,7 +246,6 @@ const includeMemories = ref(false)
 const generateReadme = ref(true)
 
 // Tree folder collapsible toggles
-const treeExpandedModels = ref(true)
 const treeExpandedVoices = ref(true)
 const treeExpandedMemories = ref(true)
 
@@ -402,9 +261,7 @@ const jsonIncludeMemories = ref(false)
 watch([
   () => activeCard.value,
   () => detectedChatSessions.value.length,
-  () => displayModelInfo.value,
 ], () => {
-  includeModels.value = !!displayModelInfo.value?.exportSupported
   includeBackground.value = !!detectedBackground.value
   includeVoiceProfiles.value = !!detectedVoiceProfile.value
   includeMemories.value = detectedChatSessions.value.length > 0
@@ -513,7 +370,6 @@ async function handleExportDownload() {
     else {
       await exportCardZip(props.cardId, {
         flavor: zipFlavor.value,
-        includeModels: includeModels.value,
         includeBackground: includeBackground.value,
         includeVoiceProfiles: includeVoiceProfiles.value,
         includeCover: includeCoverFrame.value,
@@ -764,65 +620,13 @@ async function handleExportDownload() {
               <div :class="['flex flex-col gap-0.5 leading-tight text-[11px]']">
                 <span :class="['font-semibold']">Upstream Whitelist Active (PR #1998)</span>
                 <span :class="['opacity-90']">
-                  Exports clean CCv3 metadata and primary body model into <code>models/body-model.vrm</code>. Custom acting prompts, background scenes, voice profiles, and memory logs are omitted to match upstream's whitelist.
+                  Exports clean CCv3 metadata. Custom acting prompts, background scenes, voice profiles, and memory logs are omitted to match upstream's whitelist.
                 </span>
               </div>
             </div>
 
             <!-- Middle: Dynamic Checkboxes based on detected data -->
             <div :class="['flex flex-col gap-2 rounded-xl border border-neutral-200 dark:border-neutral-800 p-3.5 bg-neutral-50/50 dark:bg-neutral-950/20 text-xs']">
-              <!-- Bundle Models -->
-              <label
-                :class="[
-                  'flex items-start gap-2.5 select-none',
-                  displayModelInfo && displayModelInfo.exportSupported ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
-                ]"
-              >
-                <input
-                  v-model="includeModels"
-                  type="checkbox"
-                  :disabled="!displayModelInfo || !displayModelInfo.exportSupported"
-                  :class="['mt-0.5 rounded text-primary-600']"
-                >
-                <div :class="['flex flex-col']">
-                  <div :class="['flex items-center gap-2']">
-                    <span :class="['font-medium text-neutral-800 dark:text-neutral-200']">
-                      {{ zipFlavor === 'v1' ? `Bundle Body Model (${displayModelInfo?.upstreamFilename || 'body-model.vrm'})` : 'Bundle 3D/2D Display Model' }}
-                    </span>
-                    <span
-                      v-if="displayModelInfo && displayModelInfo.exportSupported"
-                      :class="['text-[10px] px-1.5 py-0.2 rounded bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 font-mono']"
-                    >
-                      {{ displayModelInfo.name }} • {{ displayModelInfo.format }}
-                    </span>
-                    <span
-                      v-else-if="displayModelInfo && displayModelInfo.isMmd"
-                      :class="['text-[10px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-mono font-medium']"
-                    >
-                      MMD export not supported • Metadata only
-                    </span>
-                    <span
-                      v-else
-                      :class="['text-[10px] text-neutral-400 italic']"
-                    >
-                      (No model assigned)
-                    </span>
-                  </div>
-                  <span
-                    v-if="displayModelInfo?.isMmd"
-                    :class="['text-[11px] text-amber-600 dark:text-amber-400 italic mt-0.5']"
-                  >
-                    MMD models utilize decomposed texture maps and are omitted from export archives.
-                  </span>
-                  <span
-                    v-else
-                    :class="['text-[11px] text-amber-600 dark:text-amber-400']"
-                  >
-                    Only share if model licenses permit redistribution
-                  </span>
-                </div>
-              </label>
-
               <!-- v2-only options -->
               <template v-if="zipFlavor === 'v2'">
                 <!-- Scene Background -->
@@ -960,28 +764,6 @@ async function handleExportDownload() {
                       <span :class="['text-[10px] text-neutral-400']">({{ detectedBackground.title }})</span>
                     </div>
                   </template>
-
-                  <!-- Models -->
-                  <div v-if="includeModels && displayModelInfo && displayModelInfo.exportSupported" :class="['flex flex-col pl-2 border-l border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300']">
-                    <button
-                      type="button"
-                      :class="['flex items-center gap-1.5 text-left text-neutral-400 text-[10px] uppercase font-bold hover:text-neutral-600 dark:hover:text-neutral-200 transition-colors py-0.5 select-none']"
-                      @click="treeExpandedModels = !treeExpandedModels"
-                    >
-                      <div
-                        :class="[
-                          treeExpandedModels ? 'i-solar:alt-arrow-down-linear' : 'i-solar:alt-arrow-right-linear',
-                          'text-xs text-neutral-400',
-                        ]"
-                      />
-                      <span>📁 models/</span>
-                      <span :class="['text-[9px] font-normal normal-case opacity-70 ml-1']">(1 item)</span>
-                    </button>
-                    <div v-show="treeExpandedModels" :class="['flex items-center gap-1.5 pl-3 py-0.5']">
-                      <div i-solar:box-linear :class="['text-purple-500 text-xs']" />
-                      <span>{{ zipFlavor === 'v1' ? displayModelInfo.upstreamFilename : displayModelInfo.filename }}</span>
-                    </div>
-                  </div>
 
                   <!-- Voices (v2 only) -->
                   <div v-if="zipFlavor === 'v2' && includeVoiceProfiles && detectedVoiceProfile" :class="['flex flex-col pl-2 border-l border-neutral-300 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300']">
@@ -1146,10 +928,6 @@ async function handleExportDownload() {
                 <div :class="['flex items-center justify-between']">
                   <span>Export File</span>
                   <span :class="['font-mono font-medium text-neutral-700 dark:text-neutral-300']">{{ safeBaseName }}.png</span>
-                </div>
-                <div :class="['flex items-center justify-between']">
-                  <span>Display Model</span>
-                  <span :class="['font-medium text-neutral-700 dark:text-neutral-300']">{{ displayModelInfo?.name || 'Default' }}</span>
                 </div>
                 <div :class="['flex items-center justify-between']">
                   <span>Cover Art Source</span>

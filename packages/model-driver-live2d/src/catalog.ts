@@ -10,8 +10,7 @@
  * picker was always allowed to do, like its own file input.
  *
  * The URLs live here, in the driver, because the driver knows what a loadable Live2D archive is.
- * `packages/stage-ui/src/stores/display-models.ts` imports these constants instead of restating them, so the
- * legacy presets and the picker rows cannot drift apart.
+ * The picker reads these rows directly; the host has no separate model catalog to keep in sync.
  *
  * // NOTICE: `dist.ayaka.moe` answers `Access-Control-Allow-Origin: *` on GET (Cloudflare-fronted), and the
  * renderer windows allow `connect-src https:` (apps/stage-tamagotchi/src/renderer/index.html), so the fetch

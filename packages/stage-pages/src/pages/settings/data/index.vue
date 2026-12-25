@@ -24,7 +24,6 @@ const { t } = useI18n()
 const router = useRouter()
 
 const {
-  deleteAllModels,
   resetProvidersSettings,
   resetModulesSettings,
   deleteAllChatSessions,
@@ -856,31 +855,6 @@ async function executeAdvancedRestore() {
 
     <div class="border-2 border-neutral-200/50 rounded-xl bg-white/70 p-4 shadow-sm dark:border-neutral-800/60 dark:bg-neutral-900/60">
       <div class="flex flex-col gap-3">
-        <div class="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
-          <div class="flex flex-col gap-1 md:max-w-[560px]">
-            <div class="text-lg font-medium">
-              {{ t('settings.pages.data.sections.models.title') }}
-            </div>
-            <p class="text-sm text-neutral-600 dark:text-neutral-400">
-              {{ t('settings.pages.data.sections.models.description') }}
-            </p>
-          </div>
-          <div class="flex flex-col items-start gap-2">
-            <DoubleCheckButton
-              variant="danger"
-              @confirm="runAction(deleteAllModels, 'settings.pages.data.status.models_deleted')"
-            >
-              {{ t('settings.pages.data.sections.models.delete') }}
-              <template #confirm>
-                {{ t('settings.pages.data.confirmations.yes') }}
-              </template>
-              <template #cancel>
-                {{ t('settings.pages.card.cancel') }}
-              </template>
-            </DoubleCheckButton>
-          </div>
-        </div>
-
         <div class="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
           <div class="flex flex-col gap-1 md:max-w-[560px]">
             <div class="text-lg font-medium">

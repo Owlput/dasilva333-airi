@@ -8,6 +8,8 @@ Binary payloads die silently. Vue 3 reactive proxies plus `JSON.stringify()` wil
 
 ## Key Files/Locations
 
+> **Current-state correction (2026-12-25):** `packages/stage-ui/src/stores/display-models.ts` was deleted with the host catalog. Model bytes now live in driver-owned storage. Treat that path as historical and see [`docs/legacy-stage-model-removal.md`](../../../docs/legacy-stage-model-removal.md).
+
 - `packages/stage-ui/src/database/storage.ts` — the localforage-backed persistence surface.
 - `packages/stage-ui/src/stores/display-models.ts` — the display-model store (`displayModels` catalog, `getDisplayModel(id)`, mapping updates).
 - `docs/rosetta-stone.md` §16 (Lessons Learned → Model Persistence & IndexedDB Serialization) — the canonical failure-mode reference.

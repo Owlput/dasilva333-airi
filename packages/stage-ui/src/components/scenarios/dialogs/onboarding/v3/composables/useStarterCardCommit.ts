@@ -1,13 +1,11 @@
 import type { Card, ccv3 } from '@proj-airi/ccc'
 
-import type { DisplayModel } from '../../../../../../stores/display-models'
 import type { AiriExtension } from '../../../../../../stores/modules/airi-card'
 import type { VoiceProfile } from '../../../../../../stores/providers/types'
 import type { ChatHistoryItem, ChatSlices } from '../../../../../../types/chat'
 import type { OnboardingV3DraftState } from '../stores/useOnboardingV3Draft'
 
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
-import { SPOTLIGHT_MODELS } from '@proj-airi/stage-ui/constants'
 import { nanoid } from 'nanoid'
 import { unref } from 'vue'
 
@@ -25,7 +23,6 @@ import {
   STARTER_CHARACTERS,
 } from '../../../../../../constants/prompts/character-defaults'
 import { useChatSessionStore } from '../../../../../../stores/chat/session-store'
-import { useDisplayModelsStore } from '../../../../../../stores/display-models'
 import { ensureMcpServersForAllowedTools } from '../../../../../../stores/mcp-tool-bridge'
 import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
@@ -366,30 +363,9 @@ export function resolvePromptDirectives(draft: OnboardingV3DraftState, card: unk
   airi.generation.known.allowedTools = Array.from(toolsSet)
 }
 
-export function isVessel3D(modelId: string, displayModels: DisplayModel[] = []): boolean {
-  const spotlight = SPOTLIGHT_MODELS.find(m => m.id === modelId)
-  if (spotlight) {
-    const fmt = spotlight.format.toLowerCase()
-    return fmt === 'vrm' || fmt === 'mmd' || fmt.includes('vrm') || fmt.includes('pmx')
-  }
-  const custom = displayModels.find(m => m.id === modelId)
-  if (custom?.format) {
-    const fmt = String(custom.format).toLowerCase()
-    return fmt.includes('vrm') || fmt.includes('pmx') || fmt.includes('pmd') || fmt.includes('mmd')
-  }
-  const lower = modelId.toLowerCase()
-  if (lower.includes('spine') || lower.includes('live2d'))
-    return false
-  if (lower.includes('vrm') || lower.includes('mmd') || lower.includes('pmx') || lower.includes('pmd'))
-    return true
-  return false
-}
-
 export function populateAiriExtensions(
   airi: OnboardingAiriExtension,
   draft: OnboardingV3DraftState,
-  activeModelId: string,
-  displayModels: DisplayModel[] = [],
   persona?: ResolvedPersona,
 ): void {
   const isSpeechEnabled = Boolean(draft.modules?.speech && !isSpeechUnbound(draft.ttsProvider))
@@ -398,7 +374,8 @@ export function populateAiriExtensions(
 
   airi.agents = airi.agents || {}
   airi.modules = airi.modules || {}
-  airi.modules.displayModelId = activeModelId
+  if (draft.vesselBinding)
+    airi.avatar = { ...draft.vesselBinding }
   airi.modules.consciousness = {
     provider: draft.llmProvider || '',
     model: draft.llmModel || '',
@@ -465,14 +442,8 @@ export function populateAiriExtensions(
       const asset = visualAssets[key]
       if (asset && !asset.isBase) {
         asset.manifestation = asset.manifestation || {}
-        if (!asset.manifestation.modelId) {
-          asset.manifestation.modelId = activeModelId
-        }
         if (modules[key]) {
           modules[key].manifestation = modules[key].manifestation || {}
-          if (!modules[key].manifestation.modelId) {
-            modules[key].manifestation.modelId = activeModelId
-          }
           if (draft.modules?.speech) {
             modules[key].speech = { ...airi.modules.speech }
             asset.speech = { ...airi.modules.speech }
@@ -483,7 +454,8 @@ export function populateAiriExtensions(
   }
 
   let modelExpressionPrompt = draft.actingModelExpressionPrompt || DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT
-  if (!isVessel3D(activeModelId, displayModels)) {
+  const driverId = draft.vesselBinding?.driverId.toLowerCase() || ''
+  if (!driverId.endsWith('.vrm') && !driverId.endsWith('.mmd')) {
     // Strip out 3D-only Elemental Manifestation for 2D vessels (Live2D / Spine)
     modelExpressionPrompt = modelExpressionPrompt
       .replace(/### Elemental Manifestation \(VRM \/ MMD\)[\s\S]*?(?=\n## |\n### |$)/g, '')
@@ -641,12 +613,7 @@ export function populateAiriExtensions(
 export function compileCardPayload(
   draft: OnboardingV3DraftState,
   resolvedPersona: ResolvedPersona,
-  displayModels: DisplayModel[] = [],
 ): CompiledCardPayload {
-  const activeModelId = draft.experienceArchetype === 'quiet'
-    ? ''
-    : (draft.vesselDisplayModelId || '')
-
   // If user used AI Character Creator or imported a card, preserve its assets and coalesce extensions.airi
   const rawTarget = draft.personaSource === 'creator'
     ? (draft.customCharacterCardBundle || resolvedPersona.importedCardRaw)
@@ -664,7 +631,7 @@ export function compileCardPayload(
       targetData.nickname = resolvedPersona.nickname
     }
 
-    populateAiriExtensions(targetData.extensions.airi, draft, activeModelId, displayModels, resolvedPersona)
+    populateAiriExtensions(targetData.extensions.airi, draft, resolvedPersona)
     resolvePromptDirectives(draft, card)
     return card
   }
@@ -709,7 +676,7 @@ export function compileCardPayload(
     },
   }
 
-  populateAiriExtensions(cardPayload.data.extensions.airi, draft, activeModelId, displayModels, resolvedPersona)
+  populateAiriExtensions(cardPayload.data.extensions.airi, draft, resolvedPersona)
   resolvePromptDirectives(draft, cardPayload)
   return cardPayload
 }
@@ -722,7 +689,6 @@ export function useStarterCardCommit() {
   const cardStore = useAiriCardStore()
   const speechStore = useSpeechStore()
   const visionStore = useVisionStore()
-  const displayModelsStore = useDisplayModelsStore()
   const chatSessionStore = useChatSessionStore()
   const onboardingStore = useOnboardingStore()
   const syncEngineStore = useSyncEngineStore()
@@ -837,37 +803,8 @@ export function useStarterCardCommit() {
       }
     }
 
-    // 4. Update Display Model Capabilities
-    const activeModelId = draft.experienceArchetype === 'quiet'
-      ? ''
-      : (draft.vesselDisplayModelId || '')
-    if (draft.expressionMappings && Object.keys(draft.expressionMappings).length > 0 && activeModelId) {
-      try {
-        const model = await displayModelsStore.getDisplayModel(activeModelId)
-        const expressionCapabilities = [
-          ...(model?.expressionCapabilities || []),
-        ]
-        for (const [rawKey, label] of Object.entries(draft.expressionMappings)) {
-          const existing = expressionCapabilities.find(e => e.rawKey === rawKey)
-          if (existing) {
-            existing.label = label
-            existing.usable = true
-          }
-          else {
-            expressionCapabilities.push({ rawKey, label, usable: true })
-          }
-        }
-        await displayModelsStore.updateDisplayModelCapabilities(activeModelId, {
-          expressionCapabilities,
-        })
-      }
-      catch (err) {
-        console.warn('[useStarterCardCommit] Display model capabilities update warning:', err)
-      }
-    }
-
     // 4. Compile & Persist AiriCard
-    const payload = compileCardPayload(draft, persona, displayModelsStore.displayModels) as CompiledCardPayload
+    const payload = compileCardPayload(draft, persona) as CompiledCardPayload
 
     // Ensure desktop MCP servers (open-websearch, filesystem) are configured in mcp.json if allowedTools are present
     const allowedTools = payload.data?.extensions?.airi?.generation?.known?.allowedTools
@@ -927,11 +864,7 @@ export function useStarterCardCommit() {
     // 7. Add card to selective sync if cloud sync and selective sync are active
     try {
       if (unref(syncEngineStore.syncEnabled) && unref(syncEngineStore.selectiveSyncEnabled)) {
-        const displayModelId = cardStore.getCardDisplayModelId(createdCardId)
-          || payload.data?.extensions?.airi?.modules?.displayModelId
-        if (displayModelId) {
-          syncEngineStore.addCardToSelectiveSync(createdCardId, displayModelId)
-        }
+        syncEngineStore.addCardToSelectiveSync(createdCardId)
       }
     }
     catch (err) {

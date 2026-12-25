@@ -1,4 +1,5 @@
 import type { Card, ccv3 } from '@proj-airi/ccc'
+import type { AvatarBinding } from '@proj-airi/stage-renderer-sdk/host'
 
 import type { SynthesisProposal } from '../../../../../../composables/use-card-synthesis'
 
@@ -48,7 +49,7 @@ export interface OnboardingV3DraftState {
   selectedProposalId?: string
   customCharacterCardBundle?: OnboardingCardDraft
   customCharacterProposal?: SynthesisProposal
-  vesselDisplayModelId?: string
+  vesselBinding?: AvatarBinding
   userName?: string
   userDescription?: string
   userPrompt?: string
@@ -308,10 +309,6 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
   if (!state.value.experienceArchetype) {
     state.value.experienceArchetype = 'casual'
   }
-  // Built-in display-model presets were removed from the host. A draft saved before
-  // that removal must not carry one of their ids into the starter card.
-  if (state.value.vesselDisplayModelId && /^preset-(?:live2d|vrm)-/.test(state.value.vesselDisplayModelId))
-    state.value.vesselDisplayModelId = ''
   if (state.value.experienceArchetype === 'performer') {
     state.value.experienceArchetype = 'swiss-army'
   }
@@ -356,7 +353,7 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     state.value.modules = { ...ARCHETYPE_MODULE_PRESETS[archetype] }
 
     if (archetype === 'quiet') {
-      state.value.vesselDisplayModelId = ''
+      state.value.vesselBinding = undefined
       state.value.screenWatcherEnabled = false
       state.value.heartbeatsEnabled = false
     }
@@ -418,8 +415,8 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
       state.value.companionHonorific = profile.companionHonorific
   }
 
-  function setVessel(displayModelId: string, visualPrompt?: string) {
-    state.value.vesselDisplayModelId = displayModelId
+  function setVesselBinding(binding: AvatarBinding | undefined, visualPrompt?: string) {
+    state.value.vesselBinding = binding
     if (visualPrompt !== undefined)
       state.value.artistryVisualPrompt = visualPrompt
   }
@@ -814,7 +811,7 @@ export const useOnboardingV3Draft = defineStore('onboarding-v3-draft', () => {
     setExperienceArchetype,
     toggleModule,
     setUserProfile,
-    setVessel,
+    setVesselBinding,
     setPersona,
     setCustomCharacterCreator,
     setHearing,

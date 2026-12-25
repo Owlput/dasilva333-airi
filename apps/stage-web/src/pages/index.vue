@@ -20,9 +20,8 @@ import { useLLM } from '@proj-airi/stage-ui/stores/llm'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { useSettingsAudioDevice, useSettingsControlStrip, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
-import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
-import { breakpointsTailwind, useBreakpoints, useMediaQuery, useMouse } from '@vueuse/core'
+import { useSettingsAudioDevice, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings'
+import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
@@ -34,41 +33,8 @@ function handleSettingsOpen(open: boolean) {
   paused.value = open
 }
 
-const positionCursor = useMouse()
-const stageModelStore = useSettingsStageModel()
 const controlStripStore = useSettingsControlStrip()
-const { stageModelSelected, lastReloadReason } = storeToRefs(stageModelStore)
 const { dockedEdge } = storeToRefs(controlStripStore)
-const positioningStore = usePositioningStore()
-
-const scale = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).scale
-})
-
-const xOffset = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).x
-})
-
-const yOffset = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).y
-})
-
-function handleScaleChange(val: number) {
-  const current = positioningStore.getPosition(stageModelSelected.value)
-  positioningStore.setPosition(stageModelSelected.value, {
-    ...current,
-    scale: val,
-  })
-}
-
-function handleOffsetChange(val: { x: number, y: number }) {
-  const current = positioningStore.getPosition(stageModelSelected.value)
-  positioningStore.setPosition(stageModelSelected.value, {
-    ...current,
-    x: val.x,
-    y: val.y,
-  })
-}
 
 const breakpoints = useBreakpoints(breakpointsTailwind)
 const isLandscape = useMediaQuery('(orientation: landscape)')
@@ -80,18 +46,6 @@ const backgroundSurface = useTemplateRef<InstanceType<typeof BackgroundProvider>
 
 const { syncBackgroundTheme } = useBackgroundThemeColor({ backgroundSurface, selectedOption, sampledColor })
 onMounted(() => syncBackgroundTheme())
-
-// The stage draws the model, so the stage resolves it. Other surfaces that draw
-// a model already resolve it themselves. This used to warm the catalog and model
-// for every route, including `/settings` deep links that draw nothing.
-onMounted(() => {
-  // Fallback only: hydrating the active card already resolves the stage model, and that
-  // runs before this mount on a normal boot. Resolve here just in case no card did (empty
-  // library, or a card whose model is `none`); the store absorbs a same-id request that is
-  // still in flight.
-  if (!stageModelStore.stageModelSelectedDisplayModel)
-    void stageModelStore.updateStageModel('stage page mounted')
-})
 
 // Audio + transcription pipeline (mirrors stage-tamagotchi)
 const settingsAudioDeviceStore = useSettingsAudioDevice()
@@ -258,15 +212,6 @@ onUnmounted(() => {
           v-model:state="componentStateStage"
           flex-1 min-w="1/2"
           :paused="paused"
-          :focus-at="{
-            x: positionCursor.x.value,
-            y: positionCursor.y.value,
-          }"
-          :x-offset="xOffset"
-          :y-offset="yOffset"
-          :scale="scale"
-          @scale-change="handleScaleChange"
-          @offset-change="handleOffsetChange"
         />
         <div v-if="isLoading" class="pointer-events-none absolute left-0 top-0 z-100 h-full w-full">
           <div class="absolute left-0 top-0 z-99 h-full w-full flex cursor-grab items-center justify-center overflow-hidden">
@@ -289,9 +234,6 @@ onUnmounted(() => {
               >
                 <div class="flex flex-col items-center gap-1">
                   <div>Loading...</div>
-                  <div v-if="lastReloadReason" class="text-1rem font-normal opacity-50">
-                    Triggered by: {{ lastReloadReason }}
-                  </div>
                 </div>
               </div>
             </div>

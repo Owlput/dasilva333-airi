@@ -686,17 +686,10 @@ LATEST ${target === 'assistant'
         createdAt: Date.now(),
       })
 
-      // Immediately set the active concept stack, display model, and expressions resolved by the director
+      // Immediately set the active concept stack and expressions resolved by the director
       const immediateModuleUpdates: AiriExtension['modules'] = {
         ...activeCard.extensions.airi.modules,
         active_expressions: folded.activeExpressions,
-      }
-      // NOTICE: apply the Director's resolved model only from a Base concept (e.g. an
-      // outfit swap). Layer-sourced modelIds belong to the ACTOR-token pipeline; applying
-      // them here would clobber the currently speaking actor's stage model.
-      // See docs/design-fix-actor-stage-desync.md (Rail 1 gate).
-      if (folded.modelId && folded.modelIdFromBase) {
-        immediateModuleUpdates.displayModelId = folded.modelId
       }
       cardStore.updateCard(cardId, {
         extensions: {
@@ -943,53 +936,6 @@ LATEST ${target === 'assistant'
     }
   }
 
-  /**
-   * Manually trigger a synchronization of the current concept stack to physical manifestations.
-   * Useful for immediate model swaps when a user toggles an outfit in the UI.
-   */
-  async function applyCurrentStackManifestations() {
-    const { activeCard } = cardStore
-    if (!activeCard || !activeCard.extensions?.airi)
-      return
-
-    const airiExt = activeCard.extensions.airi
-    const visualAssets = airiExt.visual_assets || {}
-    const currentStack = airiExt.active_concepts || []
-    const artistry = airiExt.artistry || {}
-
-    artistLog('Manual Sync: Folding current stack manifestations...', currentStack)
-
-    const folded = foldConceptStack(
-      currentStack,
-      visualAssets,
-      {
-        provider: artistry.provider || artistryStore.activeProvider,
-        model: artistry.model || artistryStore.activeModel,
-        options: artistry.options || artistryStore.providerOptions,
-      },
-    )
-
-    const moduleUpdates: AiriExtension['modules'] = {
-      ...activeCard.extensions.airi.modules,
-    }
-
-    if (folded.modelId) {
-      console.info(`[Artistry] Manual sync manifestation activated: modelId "${folded.modelId}"`)
-      artistLog(`Manual Sync: Applying displayModelId "${folded.modelId}"`)
-      moduleUpdates.displayModelId = folded.modelId
-    }
-
-    cardStore.updateCard(cardStore.activeCardId, {
-      extensions: {
-        ...activeCard.extensions,
-        airi: {
-          ...activeCard.extensions.airi,
-          modules: moduleUpdates,
-        },
-      },
-    })
-  }
-
   async function activateConcept(conceptId: string) {
     const { activeCard, activeCardId } = cardStore
     if (!activeCard || !activeCard.extensions?.airi) {
@@ -1024,12 +970,6 @@ LATEST ${target === 'assistant'
     // 3. Build the surgical update payload for the modules
     const moduleUpdates: AiriExtension['modules'] = {
       ...activeCard.extensions.airi.modules,
-    }
-
-    if (folded.modelId) {
-      console.info(`[Artistry] Actor token manifestation activated: modelId "${folded.modelId}"`)
-      artistLog(`ActivateConcept: Applying manifestation modelId "${folded.modelId}"`)
-      moduleUpdates.displayModelId = folded.modelId
     }
 
     if (folded.speechProvider && folded.speechProvider !== 'inherit') {
@@ -1140,7 +1080,6 @@ LATEST ${target === 'assistant'
     archiveSessionNotes,
     activateConcept,
     resolveSpeechConfigForActor,
-    applyCurrentStackManifestations,
     findNoteForImage,
   }
 })

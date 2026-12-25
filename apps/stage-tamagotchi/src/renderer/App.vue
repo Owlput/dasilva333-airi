@@ -260,6 +260,10 @@ const isStageWindow = computed(() => {
  * memoizes the imported module per address).
  */
 const boundDriverId = computed(() => readCardBinding(activeCard.value ?? {}).binding?.driverId)
+const activeBindingKey = computed(() => {
+  const binding = readCardBinding(activeCard.value ?? {}).binding
+  return binding ? `${binding.driverId}\u0000${binding.modelId}\u0000${binding.profileId}` : ''
+})
 watch(
   () => [modelDriverHost.value, boundDriverId.value] as const,
   ([adapter, driverId]) => {
@@ -426,11 +430,7 @@ async function runStageActorStep() {
       return
     }
     const stageDisabled = await getStageDisabled().catch(() => false)
-    const displayModelId = activeCard.value?.extensions?.airi?.modules?.displayModelId
-      ?? (cardStore.activeCardId
-        ? cardStore.getCardDisplayModelId(cardStore.activeCardId)
-        : undefined)
-    if (!displayModelId || displayModelId === 'none' || stageDisabled) {
+    if (!activeBindingKey.value || stageDisabled) {
       await releaseActorStage().catch((err: unknown) => console.warn('[App] Stage release failed.', err))
       await reportStartupMilestone('stage-actor', 'skipped')
       return
@@ -446,9 +446,8 @@ async function runStageActorStep() {
       return
     }
     // NOTICE: The actor window resolves and mounts the stage model through the
-    // model-driver host. Warming `initializeStageModel()` here made the Control
-    // Strip read the display-model catalog, and imported model bytes, only to
-    // mirror a renderer name it no longer renders.
+    // model-driver host. The Control Strip must not read the legacy display-model
+    // catalog or imported model bytes to mirror a renderer name it no longer renders.
 
     // Hold milestone completion until the 3D VRM/Live2D model finishes loading into WebGL
     await modelReadyPromise
@@ -610,8 +609,8 @@ async function bootWindow(startupAt: number): Promise<void> {
 useChromaticHue()
 
 watch(
-  () => [cardStore.activeCardId, activeCard.value?.extensions?.airi?.modules?.displayModelId] as const,
-  async ([nextCardId, nextModelId], prevValues) => {
+  () => [cardStore.activeCardId, activeBindingKey.value] as const,
+  async ([nextCardId, nextBindingKey], prevValues) => {
     if (!nextCardId || !isMainWindow.value)
       return
 
@@ -623,8 +622,7 @@ watch(
 
     if (prevValues !== undefined) {
       const stageDisabled = await getStageDisabled().catch(() => false)
-      const displayModelId = nextModelId ?? cardStore.getCardDisplayModelId(nextCardId)
-      if (!displayModelId || displayModelId === 'none' || stageDisabled) {
+      if (!nextBindingKey || stageDisabled) {
         await releaseActorStage().catch((err: unknown) => console.warn('[App] Stage release on card switch failed.', err))
       }
       else {

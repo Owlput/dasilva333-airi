@@ -1,5 +1,4 @@
 import type { BackgroundEntry } from '../stores/background'
-import type { DisplayModelFormat } from '../stores/display-models'
 import type { AiriCard } from '../stores/modules/airi-card'
 import type { VoiceProfile } from '../stores/providers/types'
 import type { ChatHistoryItem } from '../types/chat'
@@ -27,7 +26,6 @@ import { storageState } from '../database/storage'
 import { useBackgroundStore } from '../stores/background'
 import { useChatOrchestratorStore } from '../stores/chat'
 import { useChatSessionStore } from '../stores/chat/session-store'
-import { useDisplayModelsStore } from '../stores/display-models'
 import { useMcpStore } from '../stores/mcp'
 import { useShortTermMemoryStore } from '../stores/memory-short-term'
 import { useTextJournalStore } from '../stores/memory-text-journal'
@@ -51,7 +49,6 @@ import {
 export interface CardZipImportResult {
   cardId: string
   flavor: 'v1' | 'v2'
-  importedModelIds: string[]
   importedBackgroundId?: string
   importedVoiceCount: number
   importedSessionCount: number
@@ -162,7 +159,6 @@ function isVoiceProfile(value: unknown): value is VoiceProfile {
 export function useDataMaintenance() {
   const chatStore = useChatSessionStore()
   const chatOrchestrator = useChatOrchestratorStore()
-  const displayModelsStore = useDisplayModelsStore()
   const providersStore = useProvidersStore()
   const settingsStore = useSettings()
   const audioSettingsStore = useSettingsAudioDevice()
@@ -178,12 +174,6 @@ export function useDataMaintenance() {
   const shortTermMemoryStore = useShortTermMemoryStore()
   const textJournalStore = useTextJournalStore()
   const backgroundStore = useBackgroundStore()
-
-  async function deleteAllModels() {
-    await displayModelsStore.resetDisplayModels()
-    settingsStore.stageModelSelected = 'preset-live2d-1'
-    await settingsStore.updateStageModel()
-  }
 
   async function resetProvidersSettings() {
     await providersStore.resetProviderSettings()
@@ -418,8 +408,6 @@ export function useDataMaintenance() {
   }
 
   // --- Single-Card ZIP Import (moeru v1 + dasilva333 v2) ---
-
-  const ZIP_IMPORT_MODEL_FORMATS = ['vrm', 'live2d-zip', 'spine-zip'] as const
 
   function getUniqueCardName(baseName: string): string {
     const existingNames = new Set(
@@ -728,51 +716,10 @@ export function useDataMaintenance() {
     const normalized = validation.output as AiriCard
     normalized.name = getUniqueCardName(normalized.name)
 
-    // --- Display models ---
-    const modelResources: { path: string, format: string, name?: string, role?: string }[] = []
-    if (flavor === 'v1' && manifest?.resources?.displayModel) {
-      modelResources.push(manifest.resources.displayModel)
-    }
-    else if (flavor === 'v2' && Array.isArray(manifest?.resources?.displayModels)) {
-      modelResources.push(...manifest.resources.displayModels)
-    }
-
-    const imported: { resource: (typeof modelResources)[number], id: string }[] = []
-    for (const [i, resource] of modelResources.entries()) {
-      if (!(ZIP_IMPORT_MODEL_FORMATS as readonly string[]).includes(resource.format)) {
-        warnings.push(`Skipped model ${resource.name || resource.path} (unsupported format ${resource.format})`)
-        continue
-      }
-      const binFile = zip.file(resource.path)
-      if (!binFile) {
-        warnings.push(`Skipped model ${resource.name || resource.path} (missing from archive)`)
-        continue
-      }
-      try {
-        const data = await binFile.async('arraybuffer')
-        // NOTICE: this fork's addDisplayModel returns void (unlike upstream),
-        // so resolve the fresh id by diffing the in-memory catalog.
-        const knownIds = new Set(displayModelsStore.displayModels.map(m => m.id))
-        await displayModelsStore.addDisplayModel(
-          resource.format as DisplayModelFormat,
-          new File([data], resource.name || `model-${i}`),
-        )
-        const added = displayModelsStore.displayModels.find(m => !knownIds.has(m.id))
-        if (!added)
-          throw new Error('Model import left no catalog entry')
-        imported.push({ resource, id: added.id })
-      }
-      catch {
-        warnings.push(`Skipped model ${resource.name || resource.path} (failed to import)`)
-      }
-    }
-    const primary = imported.find(entry => entry.resource.role === 'base') ?? imported[0]
-    if (primary) {
-      normalized.extensions = normalized.extensions || {}
-      normalized.extensions.airi = normalized.extensions.airi || {}
-      normalized.extensions.airi.modules = { ...normalized.extensions.airi.modules, displayModelId: primary.id }
-    }
-    const importedModelIds = imported.map(entry => entry.id)
+    // Avatar model resources are no longer imported through the legacy catalog.
+    // The card binds a driver model later in Settings -> Model.
+    if ((flavor === 'v1' && manifest?.resources?.displayModel) || (flavor === 'v2' && manifest?.resources?.displayModels?.length))
+      warnings.push('Avatar model resources were skipped; bind a driver model in Settings -> Model.')
 
     // Tolerant path: older zips may still carry inline voice profiles.
     let importedVoiceCount = importEmbeddedVoiceProfiles(normalized)
@@ -869,7 +816,6 @@ export function useDataMaintenance() {
     return {
       cardId: newCardId,
       flavor,
-      importedModelIds,
       importedBackgroundId,
       importedVoiceCount,
       importedSessionCount,
@@ -951,7 +897,6 @@ export function useDataMaintenance() {
   }
 
   async function deleteAllData() {
-    await deleteAllModels()
     await resetProvidersSettings()
     resetModulesSettings()
     deleteAllChatSessions()
@@ -1175,7 +1120,6 @@ export function useDataMaintenance() {
               modules: {
                 consciousness: { provider: '', model: '' },
                 speech: { provider: '', model: '', voice_id: '' },
-                displayModelId: 'preset-live2d-1',
                 activeBackgroundId: 'none',
               },
               agents: {},
@@ -1359,7 +1303,6 @@ export function useDataMaintenance() {
     chatSessions?: boolean
     memory?: boolean
     providers?: boolean
-    settings?: boolean
     backgrounds?: boolean
   }): Promise<Blob> {
     const payload: ArchivePayload = {}
@@ -1411,12 +1354,6 @@ export function useDataMaintenance() {
 
     if (selection.providers) {
       payload.providers = providersStore.providers || {}
-    }
-
-    if (selection.settings) {
-      payload.settings = {
-        stageModelSelected: settingsStore.stageModelSelected,
-      }
     }
 
     if (selection.backgrounds) {
@@ -1517,7 +1454,6 @@ export function useDataMaintenance() {
   }
 
   return {
-    deleteAllModels,
     resetProvidersSettings,
     resetModulesSettings,
     deleteAllChatSessions,

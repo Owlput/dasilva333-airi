@@ -7,6 +7,13 @@
 > This document's architecture (state scopes, per-scope snapshots, `mountId`-addressed
 > cues, per-scope prompt publication) no longer describes the target; its per-renderer
 > inventories and deletion candidates remain useful input to the driver phases.
+> Current-state note (2026-12-25): the legacy stage-model resolver and renderer-kind hint,
+> the display-model catalog, `stageModelSelected`, the host positioning store/props,
+> `ViewControls/Inputs.vue`, and `stage-three-transparency.ts` are removed. Card
+> `avatar` bindings and the driver host own current model identity. Plan text below that
+> refers to a live display-model store, host positioning, or catalog-backed controls is
+> historical. See [`legacy-stage-model-removal.md`](./legacy-stage-model-removal.md) for
+> the remaining gaps.
 
 Companion to [`rfcs/0001-stage-renderer-plugin-contract.md`](./rfcs/0001-stage-renderer-plugin-contract.md).
 The RFC is the upstream-facing design; this file is the fork-facing work plan for

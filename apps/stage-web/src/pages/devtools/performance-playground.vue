@@ -31,7 +31,7 @@ function setupAnalyser() {
 
 /**
  * The stage half, on the driver machinery (redesign v24): a `MountHost` of the VRM driver. The legacy seam it
- * replaces (`ThreeScene` + `stageModelSelectedUrl` + `animations.idleLoop`) is detached; idle motion is the
+ * replaces (`ThreeScene` + `animations.idleLoop`) is detached; idle motion is the
  * driver's own to manage now, and lip-sync stays absent here exactly as it is absent from the driver
  * (`view.ts`: speech frames deferred) — this bench tests the chat/speech/playback layers, not a canvas.
  */

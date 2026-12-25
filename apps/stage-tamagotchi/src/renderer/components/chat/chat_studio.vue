@@ -2,9 +2,9 @@
 import type { AiriExtension } from '@proj-airi/stage-ui/stores/modules/airi-card'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref } from 'vue'
@@ -15,7 +15,6 @@ type ConceptAsset = NonNullable<AiriExtension['visual_assets']>[string]
 
 const airiCardStore = useAiriCardStore()
 const backgroundStore = useBackgroundStore()
-const displayModelsStore = useDisplayModelsStore()
 const wizardStore = useAnimaDexWizardStore()
 const openSettings = useElectronEventaInvoke(electronOpenSettings)
 
@@ -53,14 +52,6 @@ function togglePlace(key: string) {
 const activeConceptsList = computed<string[]>(() => {
   return activeCard.value?.extensions?.airi?.active_concepts || []
 })
-
-// Get preview image URL for a given model ID
-function getModelPreviewUrl(modelId?: string) {
-  if (!modelId)
-    return ''
-  const model = displayModelsStore.displayModels.find(m => m.id === modelId)
-  return model?.previewImage || ''
-}
 
 // Parsed prose helper from card description/systemPrompt
 const parsedProseMap = computed(() => {
@@ -163,8 +154,8 @@ const characters = computed(() => {
       }
 
       const boundModelId = manifestation?.modelId
-      let avatarUrl = getModelPreviewUrl(boundModelId)
-      if (!avatarUrl) {
+      let avatarUrl = ''
+      {
         const rawPrompt = mod.prompt || asset.prompt || ''
         const match = wizardStore.findCatalogCharacter(rawPrompt)
         const canonicalTrigger = match
@@ -193,10 +184,10 @@ const characters = computed(() => {
   // Only inject when there are truly no actor-type concepts and no model bindings anywhere
   if (isGen1SingleCharacterCard) {
     const displayName = activeCard.value.nickname || activeCard.value.name || 'Main Character'
-    const mainModelId = activeCard.value.extensions?.airi?.modules?.displayModelId
+    const mainModelId = readCardBinding(activeCard.value).binding?.modelId
     const speech = activeCard.value.extensions?.airi?.modules?.speech
-    let avatarUrl = getModelPreviewUrl(mainModelId)
-    if (!avatarUrl) {
+    let avatarUrl = ''
+    {
       const rawPrompt = activeCard.value.systemPrompt || ''
       const match = wizardStore.findCatalogCharacter(rawPrompt)
       const canonicalTrigger = match

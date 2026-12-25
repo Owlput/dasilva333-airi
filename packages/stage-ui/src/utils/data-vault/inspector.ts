@@ -440,7 +440,6 @@ export function applyCompanionAlignment(
               modules: {
                 consciousness: { provider: '', model: '' },
                 speech: { provider: '', model: '', voice_id: '' },
-                displayModelId: 'preset-live2d-1',
                 activeBackgroundId: 'none',
               },
               agents: {},

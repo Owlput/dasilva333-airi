@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { DisplayModelFormat, useDisplayModelsStore } from '../../../../../../stores/display-models'
 import { useOnboardingV3Draft } from '../stores/useOnboardingV3Draft'
 
 const props = defineProps<{
@@ -13,33 +12,8 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const draftStore = useOnboardingV3Draft()
-const displayModelsStore = useDisplayModelsStore()
 
-const activeModelId = computed(() => draftStore.state.vesselDisplayModelId || '')
-const currentModel = computed(() => {
-  const targetId = activeModelId.value
-  return displayModelsStore.displayModels.find((m: { id: string, format?: DisplayModelFormat }) =>
-    m.id === targetId
-    || m.id === `display-model-${targetId}`
-    || m.id.replace(/^display-model-/, '') === targetId.replace(/^display-model-/, ''),
-  )
-})
-
-const isVrmModel = computed(() => {
-  const fmt = currentModel.value?.format
-  if (fmt === DisplayModelFormat.VRM)
-    return true
-  const idLower = (activeModelId.value || '').toLowerCase()
-  if (idLower.includes('vrm'))
-    return true
-  return false
-})
-
-onMounted(async () => {
-  if (displayModelsStore.displayModels.length === 0) {
-    await displayModelsStore.loadDisplayModelsFromIndexedDB?.(true)
-  }
-})
+const isVrmModel = computed(() => /\.vrm$/i.test(draftStore.state.vesselBinding?.driverId || ''))
 
 function handleToggleWebSearch() {
   draftStore.setTools({

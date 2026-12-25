@@ -1,5 +1,7 @@
 # Design: Expression Emoji Mapping & Quick-Trigger System
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 **Status**: Deprecated / Shelved for Redesign
 **Date**: August 2026
 **Catalog Identifier**: `actor-expressions` ("Expressions (Facial)")

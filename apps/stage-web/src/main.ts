@@ -14,7 +14,6 @@ import { debug, isEnvTruthy, setupWebCorsProxy } from '@proj-airi/stage-shared'
 import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { modelDriverHostKey } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
@@ -140,7 +139,6 @@ try {
     consciousness: p => useConsciousnessStore(p),
     speech: p => useSpeechStore(p),
     cards: p => useAiriCardStore(p),
-    models: p => useDisplayModelsStore(p),
     stageModel: p => useSettingsStageModel(p),
     settings: p => useSettings(p),
     onboarding: p => useOnboardingStore(p),

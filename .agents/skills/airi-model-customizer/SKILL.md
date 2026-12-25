@@ -6,6 +6,8 @@ description: >-
 
 # AIRI ModelCustomizer Widget
 
+> **Current-state correction (2026-12-25):** the host `display-models` catalog and `stageModelSelected` were deleted. The current model identity is the card's driver `avatar` binding; per-model controls are driver panels (`DriverPanelHost`) and the host no longer mirrors capability lists. Treat `stores/display-models.ts`, catalog lookup, and `stageModelSelected` instructions below as historical. See [`docs/legacy-stage-model-removal.md`](../../../docs/legacy-stage-model-removal.md).
+
 `ModelCustomizer.vue` is an **inline, embedded widget** — it has no window of its own. It is the universal per-model capability editor: given a `modelId`, it lists the model file's raw expressions (blendshapes/parameter IDs) and motions/animations, lets the user rename them to human words, map them to ACT emotion slots, mark favorites, hide dead keys, add motions to the idle cycle, and (in acting contexts) insert `<|ACT:...|>` tokens into a prompt/textarea.
 
 > **Disambiguation**: the floating glassmorphic **Control Strip Customizer** window (`apps/stage-tamagotchi/src/main/windows/customizer/index.ts`, `CUSTOMIZER_CATALOG`) is a different feature — see the `airi-controlstrip-customizer` skill. Both go by "customizer" in the UI; this skill is strictly the inline widget.

@@ -6,6 +6,8 @@ description: >-
 
 # AIRI Model Preview Caching & Keyframing Engine
 
+> **Current-state correction (2026-12-25):** the host `display-models` catalog was deleted with the stage resolver and positioning store. Current model identity is the card's `extensions.airi.avatar` binding; drivers own model rows, bytes, and previews through the model-driver host. Treat `display-models.ts` paths and host-catalog preview instructions below as historical. See [`docs/legacy-stage-model-removal.md`](../../../docs/legacy-stage-model-removal.md).
+
 This skill provides comprehensive guidelines, architectural mental models, per-format framing theories, offscreen rendering pipelines, batch reprocessing queue architectures, and persistence contracts for generating and maintaining cached model preview thumbnails across all avatar formats supported by AIRI.
 
 ---

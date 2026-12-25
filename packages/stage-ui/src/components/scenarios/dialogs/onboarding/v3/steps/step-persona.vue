@@ -7,7 +7,6 @@ import type { StoryProposalItem } from '../stores/useOnboardingV3Draft'
 
 import { errorMessageFrom } from '@moeru/std'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
-import { SPOTLIGHT_MODELS } from '@proj-airi/stage-ui/constants'
 import { STARTER_CHARACTERS } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
 import { Button } from '@proj-airi/ui'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
@@ -26,7 +25,6 @@ import {
   useCardSynthesis,
 } from '../../../../../../composables/use-card-synthesis'
 import { useAnimaDexWizardStore } from '../../../../../../stores/animadex-wizard'
-import { useDisplayModelsStore } from '../../../../../../stores/display-models'
 import { useConsciousnessStore } from '../../../../../../stores/modules/consciousness'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { listProviderDefinitions } from '../../../../../../stores/providers/catalog'
@@ -54,7 +52,6 @@ const props = defineProps<{
 const { t, te } = useI18n()
 
 const draft = useOnboardingV3Draft()
-const displayModelsStore = useDisplayModelsStore()
 const providersStore = useProvidersStore()
 const consciousnessStore = useConsciousnessStore()
 const wizardStore = useAnimaDexWizardStore()
@@ -794,7 +791,7 @@ function syncCreatorDraft() {
       },
     ],
     userName: userName.value,
-    vesselDisplayModelId: draft.state.vesselDisplayModelId,
+    vesselBinding: draft.state.vesselBinding,
     customAvatarUrl: customAvatar.value,
   })
   if (!isOnboardingCardDraft(cardBundle)) {
@@ -1104,16 +1101,10 @@ function selectProposal(id: string) {
 
 // Pairing resolution
 const vesselName = computed(() => {
-  const id = draft.state.vesselDisplayModelId
-  if (!id)
+  const binding = draft.state.vesselBinding
+  if (!binding)
     return ''
-  const spotlight = SPOTLIGHT_MODELS.find(m => m.id === id)
-  if (spotlight)
-    return `${spotlight.name} (${spotlight.formatLabel || spotlight.format.toUpperCase()})`
-  const custom = displayModelsStore.displayModels.find(m => m.id === id)
-  if (custom)
-    return `${custom.name || custom.id} (Custom)`
-  return id
+  return `${binding.modelId} (${binding.profileId})`
 })
 
 async function generateStoryIdeas() {
@@ -1124,25 +1115,8 @@ async function generateStoryIdeas() {
     const trope = tropeTemplates.find(t => t.id === selectedTropeId.value)
     const charName = customName.value.trim() || 'AI Companion'
 
-    // Determine acting capabilities of bound vessel if selected
-    let actingCapabilities = null
-    const vesselId = draft.state.vesselDisplayModelId
-    if (vesselId) {
-      try {
-        const caps = await displayModelsStore.getOrLoadModelCapabilities(vesselId)
-        if (caps) {
-          actingCapabilities = {
-            format: '3D/2D',
-            modelName: vesselName.value,
-            whitelistedExpressions: (caps.expressionCapabilities || []).filter(c => c.usable).map(c => c.label || c.rawKey),
-            whitelistedMotions: (caps.motionCapabilities || []).filter(c => c.usable).map(c => c.label || c.rawKey),
-          }
-        }
-      }
-      catch (err) {
-        console.warn('[CharacterCreator] Could not query vessel capabilities:', err)
-      }
-    }
+    // Acting capability discovery is driver-owned; no host capability catalog is consulted.
+    const actingCapabilities = null
 
     const synthesizedList = await synthesizeProposal({
       cast: [
@@ -1186,36 +1160,6 @@ async function generateStoryIdeas() {
   finally {
     isGeneratingStory.value = false
   }
-}
-
-const vesselPreviewUrl = computed(() => {
-  const id = draft.state.vesselDisplayModelId
-  if (!id)
-    return ''
-
-  const spotlight = SPOTLIGHT_MODELS.find(m => m.id === id)
-  if (spotlight?.previewUrl)
-    return spotlight.previewUrl
-
-  const custom = displayModelsStore.displayModels.find(m => m.id === id)
-  if (custom) {
-    if ('previewImage' in custom && custom.previewImage)
-      return custom.previewImage
-    if ('authorIcon' in custom && custom.authorIcon)
-      return custom.authorIcon
-  }
-
-  return ''
-})
-
-function useVesselPreviewAsAvatar() {
-  if (!vesselPreviewUrl.value) {
-    toast.error('No preview image available for current vessel')
-    return
-  }
-  customAvatar.value = vesselPreviewUrl.value
-  syncCreatorDraft()
-  toast.success(`Applied preview image from ${vesselName.value}!`)
 }
 
 const activePersonaLabel = computed(() => {
@@ -1743,23 +1687,6 @@ onBeforeUnmount(() => {
                   @change="handleAvatarFileSelected"
                 >
               </div>
-
-              <!-- Bottom Button: From Vessel -->
-              <button
-                type="button"
-                :disabled="!vesselPreviewUrl"
-                :title="vesselPreviewUrl ? `Apply thumbnail from ${vesselName}` : 'No vessel thumbnail available'"
-                :class="[
-                  'w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-xl text-[11px] font-semibold transition-all border shadow-2xs',
-                  vesselPreviewUrl
-                    ? 'cursor-pointer border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-200 hover:border-primary-500 hover:text-primary-600 dark:hover:text-primary-400 active:scale-97'
-                    : 'opacity-40 cursor-not-allowed border-neutral-200 dark:border-neutral-800 bg-neutral-100 dark:bg-neutral-800/40 text-neutral-400',
-                ]"
-                @click="useVesselPreviewAsAvatar"
-              >
-                <div :class="['i-solar:user-rounded-bold-duotone h-3.5 w-3.5 text-primary-500']" />
-                <span>From Vessel</span>
-              </button>
             </div>
 
             <!-- Identity Metadata (Name, Series, Tags) -->

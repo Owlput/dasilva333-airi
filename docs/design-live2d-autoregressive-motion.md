@@ -1,5 +1,7 @@
 # Design: Autoregressive Live2D Ambient Motion & Micro-Movement Synthesis
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 This document establishes the canonical design, mathematical foundation, and porting strategy for **Autoregressive Live2D Ambient Motion Generation** in **AIRI**. It formalizes how learned parameter-space models (Vector Autoregression, Autoregressive Hidden Markov Models, and Harmonic Spring Solvers) provide organic, continuous 2D avatar presence without relying on 3D skeletal retargeting or repetitive looping animation clips.
 
 ---

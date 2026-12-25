@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import type { ContractFailure } from '@proj-airi/stage-renderer-sdk'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
+import type { CardAvatarCarrier } from '../../../../../../libs/model-drivers/binding'
+
 import { errorMessageFrom } from '@moeru/std'
-import { storeToRefs } from 'pinia'
+import { RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import {
   DialogContent,
   DialogOverlay,
@@ -10,18 +13,22 @@ import {
   DialogRoot,
   DialogTitle,
 } from 'reka-ui'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 
+import MountHost from '../../../../../scenes/MountHost.vue'
+
 import { parseActor } from '../../../../../../composables/queues'
 import { stripMarkers, stripPacingEnvelopes } from '../../../../../../composables/response-categoriser'
-import { DisplayModelFormat, useDisplayModelsStore } from '../../../../../../stores/display-models'
+import { useCardAvatarState } from '../../../../../../libs/model-drivers/avatar-state'
+import { readCardBinding } from '../../../../../../libs/model-drivers/binding'
+import { useModelDriverHost } from '../../../../../../libs/model-drivers/host'
+import { unavailableReasonForFailure } from '../../../../../../libs/model-drivers/reason'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
 import { providerDefaultModel } from '../../../../../../stores/providers/derived'
-import { useSettings } from '../../../../../../stores/settings'
 import { useSettingsUserProfile } from '../../../../../../stores/settings/user-profile'
 import { formatActorName } from '../../../../../markdown/actor-colors'
 import { getOnboardingAiriExtension, getVisualAssetName } from '../../card-data'
@@ -39,131 +46,69 @@ const emit = defineEmits<{
   (e: 'finish'): void
 }>()
 
-// NOTICE: see EmotionCalibrationStudio — the finale's live preview must not pull the
-// renderer packages into the onboarding chunk's static graph.
-const RendererStage = defineAsyncComponent(() => import('../../../../../scenes/RendererStage.vue'))
-
 const { t } = useI18n()
 
 // --- Stores ---
 const draft = useOnboardingV3Draft()
-const settingsStore = useSettings()
 const userProfileStore = useSettingsUserProfile()
 const speechStore = useSpeechStore()
 const providersStore = useProvidersStore()
-const displayModelsStore = useDisplayModelsStore()
-
-const { stageModelRenderer } = storeToRefs(settingsStore)
-
-const activeModelId = computed(() => {
-  return draft.state.experienceArchetype === 'quiet'
-    ? ''
-    : (draft.state.vesselDisplayModelId || '')
-})
-
-const currentModel = computed(() => {
-  const targetId = activeModelId.value
-  return displayModelsStore.displayModels.find(m =>
-    m.id === targetId
-    || m.id === `display-model-${targetId}`
-    || m.id.replace(/^display-model-/, '') === targetId.replace(/^display-model-/, ''),
-  )
-})
-
-const modelType = computed<'live2d' | 'vrm' | 'mmd' | 'spine' | 'unknown'>(() => {
-  const fmt = currentModel.value?.format
-  if (fmt) {
-    if (fmt === DisplayModelFormat.Live2dZip || fmt === DisplayModelFormat.Live2dDirectory)
-      return 'live2d'
-    if (fmt === DisplayModelFormat.VRM)
-      return 'vrm'
-    if (fmt === DisplayModelFormat.PMXZip || fmt === DisplayModelFormat.PMXDirectory || fmt === DisplayModelFormat.PMD)
-      return 'mmd'
-    if (fmt === DisplayModelFormat.SpineZip)
-      return 'spine'
-  }
-
-  const idLower = (activeModelId.value || '').toLowerCase()
-  if (idLower.includes('spine'))
-    return 'spine'
-  if (idLower.includes('live2d'))
-    return 'live2d'
-  if (idLower.includes('pmx') || idLower.includes('pmd') || idLower.includes('mmd'))
-    return 'mmd'
-  if (idLower.includes('vrm'))
-    return 'vrm'
-
-  if (stageModelRenderer.value && stageModelRenderer.value !== 'disabled')
-    return stageModelRenderer.value
-
-  return 'unknown'
-})
-
-const modelFormatLabel = computed(() => {
-  const type = modelType.value
-  const name = currentModel.value?.name || activeModelId.value
-  if (type === 'vrm')
-    return `VRM (3D) - ${name}`
-  if (type === 'live2d')
-    return `Live2D (2D) - ${name}`
-  if (type === 'spine')
-    return `Spine (2D) - ${name}`
-  if (type === 'mmd')
-    return `MMD (3D) - ${name}`
-  return `${type.toUpperCase()} - ${name}`
-})
-
-const avatarPreviewUrl = computed(() => {
-  if (currentModel.value && 'previewImage' in currentModel.value && currentModel.value.previewImage)
-    return currentModel.value.previewImage
-  if (currentModel.value && 'authorIcon' in currentModel.value && currentModel.value.authorIcon)
-    return currentModel.value.authorIcon
-  return undefined
-})
-
-// --- Stage Model Live Mounting ---
-const stageModelReady = ref(false)
-const isLoadingModel = ref(false)
-const stageState = ref<'pending' | 'loading' | 'mounted'>('pending')
-const previewXOffset = ref(0)
-const previewYOffset = ref(0)
-const previewScale = ref(1)
-
-function resetPreviewPosition() {
-  previewXOffset.value = 0
-  previewYOffset.value = 0
-  previewScale.value = 1
-}
-
-async function initializeStageRenderer() {
-  isLoadingModel.value = true
-  try {
-    if (activeModelId.value) {
-      settingsStore.stageModelSelected = activeModelId.value
-      await settingsStore.updateStageModel('onboarding-v3-finale')
-    }
-    stageModelReady.value = true
-  }
-  catch (err) {
-    console.warn('[StepFinale] updateStageModel encountered error:', err)
-  }
-  finally {
-    isLoadingModel.value = false
-  }
-}
-
-onMounted(async () => {
-  if (displayModelsStore.displayModels.length === 0) {
-    await displayModelsStore.loadDisplayModelsFromIndexedDB?.(true)
-  }
-  await initializeStageRenderer()
-})
 
 // --- 2. Persona & Greeting Resolution ---
 const userName = computed(() => draft.state.userName || userProfileStore.name || 'Richy')
 const { resolvePersona, compileCardPayload, commitStarterCompanion } = useStarterCardCommit()
 
 const resolvedPersona = computed(() => resolvePersona(draft.state, userName.value))
+const compiledCardPayload = computed(() => compileCardPayload(draft.state, resolvedPersona.value))
+const previewCard = computed(() => compiledCardPayload.value as unknown as CardAvatarCarrier)
+const previewBinding = computed(() => readCardBinding(previewCard.value).binding)
+
+const driverHost = useModelDriverHost()
+const driverAdapter = computed(() => driverHost?.adapter.value)
+const previewAvatar = useCardAvatarState({
+  card: () => previewCard.value,
+  adapter: () => driverAdapter.value,
+  legacyRendererAvailable: () => false,
+})
+
+const previewMount = computed(() => {
+  const adapter = driverAdapter.value
+  const binding = previewBinding.value
+  if (!adapter || !binding)
+    return undefined
+  return {
+    adapter,
+    driverId: binding.driverId,
+    model: { modelId: binding.modelId, profileId: binding.profileId },
+  }
+})
+
+const previewRenders = computed(() => previewMount.value !== undefined && (previewAvatar.state.value?.renders ?? false))
+const previewFailure = ref<string>()
+
+function onPreviewState(state: RendererMountReadinessState) {
+  if (state === RendererMountReadinessState.READY_FOR_MODEL || state === RendererMountReadinessState.MODEL_LOADED)
+    previewFailure.value = undefined
+}
+
+function onPreviewFailure(message: string) {
+  previewFailure.value = message
+}
+
+function onPreviewError(failure: ContractFailure) {
+  onPreviewFailure(failure.message)
+  const reason = unavailableReasonForFailure(failure)
+  if (reason)
+    previewAvatar.reportRefusal(reason)
+}
+
+const previewBindingLabel = computed(() => {
+  const binding = previewBinding.value
+  if (!binding)
+    return 'No avatar bound'
+  return `${binding.driverId.split('.').pop()} · ${binding.modelId}`
+})
+
 const fullGreeting = computed(() => resolvedPersona.value.firstGreeting)
 
 const parsedActorId = computed(() => parseActor(fullGreeting.value))
@@ -394,7 +339,7 @@ const honestyMatrix = computed<HonestyItem[]>(() => {
     id: 'vessel',
     title: t('onboarding.steps.finale.pillars.avatar'),
     status: t('onboarding.steps.finale.status.ready'),
-    subtitle: modelFormatLabel.value,
+    subtitle: previewBindingLabel.value,
     icon: 'i-solar:people-nearby-bold-duotone',
     theme: 'green',
   })
@@ -459,7 +404,6 @@ const honestyMatrix = computed<HonestyItem[]>(() => {
 // --- 6. Compiled Card Payload & Dry-Run Inspector ---
 const isPayloadModalOpen = ref(false)
 const activeInspectorTab = ref<'compiled' | 'draft'>('compiled')
-const compiledCardPayload = computed(() => compileCardPayload(draft.state, resolvedPersona.value, displayModelsStore.displayModels))
 
 function copyPayload() {
   const content = activeInspectorTab.value === 'compiled'
@@ -520,88 +464,49 @@ async function handleLaunch() {
       <div :class="['lg:col-span-5 flex flex-col gap-3 min-h-0 h-full']">
         <!-- Avatar Viewport Frame -->
         <div :class="['flex-1 min-h-[260px] lg:min-h-0 relative rounded-2xl border border-neutral-200/80 dark:border-neutral-800 bg-neutral-900/90 overflow-hidden shadow-inner flex flex-col']">
-          <!-- Top Left: Model Format Badge -->
-          <div v-if="activeModelId" :class="['absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-neutral-900/80 backdrop-blur-md border border-neutral-700/60 text-[11px] font-medium text-neutral-200 flex items-center gap-1.5 shadow-md']">
-            <div
-              :class="[
-                modelType === 'vrm' || modelType === 'mmd' ? 'i-solar:box-bold text-sky-400' : 'i-solar:layers-minimalistic-bold text-emerald-400',
-                'w-3.5 h-3.5',
-              ]"
-            />
-            <span class="max-w-[170px] truncate">{{ modelFormatLabel }}</span>
+          <!-- Top Left: Bound Driver Model Badge -->
+          <div v-if="previewBinding" :class="['absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-neutral-900/80 backdrop-blur-md border border-neutral-700/60 text-[11px] font-medium text-neutral-200 flex items-center gap-1.5 shadow-md']">
+            <div class="i-solar:layers-minimalistic-bold h-3.5 w-3.5 text-emerald-400" />
+            <span class="max-w-[170px] truncate">{{ previewBindingLabel }}</span>
           </div>
 
-          <!-- Top Right: Stage Preview Beacon -->
+          <!-- Top Right: Driver Preview Beacon -->
           <div :class="['absolute top-3 right-3 z-10 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono text-emerald-400 flex items-center gap-1 shadow-md']">
             <span :class="['w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse']" />
-            <span>STAGE READY</span>
+            <span>DRIVER PREVIEW</span>
           </div>
 
-          <!-- Live Model Viewport / Fallback -->
-          <div :class="['w-full h-full relative flex items-center justify-center overflow-hidden']">
-            <div :class="['absolute w-36 h-36 rounded-full bg-primary-500/15 blur-2xl pointer-events-none z-0']" />
-
-            <RendererStage
-              v-if="activeModelId && stageModelReady && stageModelRenderer && stageModelRenderer !== 'disabled' && (settingsStore.stageModelSelected === activeModelId || settingsStore.stageModelSelectedDisplayModel?.id === activeModelId)"
-              v-model:state="stageState"
-              :focus-at="{ x: 0, y: 0 }"
-              :paused="false"
-              :show-background="false"
-              :radial-menu-enabled="false"
-              :draggable="true"
-              :x-offset="previewXOffset"
-              :y-offset="previewYOffset"
-              :scale="previewScale"
-              :class="['absolute inset-0 h-full w-full z-0']"
-              @offset-change="({ x, y }) => { previewXOffset = x; previewYOffset = y }"
-              @scale-change="(s) => previewScale = s"
+          <!-- A real driver mount of the card this draft compiles to. -->
+          <div v-if="previewRenders && previewMount" class="absolute inset-0">
+            <MountHost
+              :key="`${previewMount.driverId}/${previewMount.model.modelId}/${previewMount.model.profileId}`"
+              :adapter="previewMount.adapter"
+              :driver-id="previewMount.driverId"
+              :surface="RendererMountSurfaceKind.PREVIEW"
+              :purpose="RendererMountPurpose.PREVIEW"
+              :model="previewMount.model"
+              @state-change="onPreviewState"
+              @load-failed="onPreviewFailure"
+              @error="onPreviewError"
             />
-
-            <!-- Fallback Static Asset Preview while loading / unmounted -->
             <div
-              v-else
-              :class="['flex flex-col items-center justify-center text-neutral-400 dark:text-neutral-500 space-y-2 select-none z-0']"
+              v-if="previewFailure"
+              :class="['absolute inset-x-2 bottom-2 z-30 rounded-lg px-2.5 py-1.5', 'bg-red-500/15 text-[11px] text-red-200 font-mono backdrop-blur-md']"
             >
-              <img
-                v-if="avatarPreviewUrl"
-                :src="avatarPreviewUrl"
-                alt="Avatar Preview"
-                :class="['h-44 w-44 object-contain rounded-2xl shadow-md border border-neutral-700/50 bg-black/40']"
-              >
-              <div
-                v-else-if="activeModelId"
-                :class="['h-44 w-44 rounded-2xl border border-neutral-700/50 bg-neutral-800/60 flex flex-col items-center justify-center gap-2 p-4 text-center shadow-md']"
-              >
-                <div
-                  :class="[
-                    modelType === 'vrm' || modelType === 'mmd' ? 'i-solar:box-bold text-sky-400' : 'i-solar:layers-minimalistic-bold text-emerald-400',
-                    'w-12 h-12',
-                  ]"
-                />
-                <span class="max-w-full truncate text-xs text-neutral-300 font-medium font-mono">
-                  {{ currentModel?.name || activeModelId }}
-                </span>
-                <span class="text-[10px] text-neutral-500 font-mono uppercase">
-                  {{ modelType }}
-                </span>
-              </div>
-              <div v-if="isLoadingModel" :class="['text-xs text-primary-400 flex items-center gap-1.5 animate-pulse']">
-                <div :class="['i-solar:restart-bold w-3.5 h-3.5 animate-spin']" />
-                <span>Mounting Avatar Vessel...</span>
-              </div>
+              {{ previewFailure }}
             </div>
-
-            <!-- Bottom Right: Reset Position Pill if moved -->
-            <button
-              v-if="previewXOffset !== 0 || previewYOffset !== 0 || previewScale !== 1"
-              type="button"
-              title="Reset Avatar Position"
-              :class="['absolute bottom-3 right-3 z-10 px-2 py-1 rounded-lg bg-neutral-900/80 backdrop-blur-md border border-neutral-700/60 text-[10px] font-mono text-neutral-300 hover:text-white flex items-center gap-1 shadow-md cursor-pointer transition-all']"
-              @click="resetPreviewPosition"
-            >
-              <div :class="['i-solar:restart-bold w-3 h-3']" />
-              <span>Reset Pos</span>
-            </button>
+          </div>
+          <div
+            v-else
+            class="h-full w-full flex flex-col items-center justify-center gap-2 p-4 text-center"
+          >
+            <div class="i-solar:user-speech-rounded-bold-duotone text-5xl text-neutral-500" />
+            <p class="text-xs text-neutral-200 font-medium">
+              {{ previewBinding ? 'Avatar preview is unavailable.' : 'No avatar bound yet.' }}
+            </p>
+            <p class="max-w-xs text-[11px] text-neutral-400">
+              {{ previewBinding ? 'The driver could not mount this binding. You can bind a different model later in Settings → Model.' : 'You can continue and choose a model later in Settings → Model.' }}
+            </p>
           </div>
         </div>
 
@@ -686,7 +591,7 @@ async function handleLaunch() {
               <span class="text-neutral-300 dark:text-neutral-700">•</span>
               <span :class="['flex items-center gap-1 font-mono text-[11px]']">
                 <span class="text-neutral-400">Vessel:</span>
-                <strong>{{ modelType.toUpperCase() }}</strong>
+                <strong>{{ previewBindingLabel }}</strong>
               </span>
               <span class="text-neutral-300 dark:text-neutral-700">•</span>
               <span :class="['flex items-center gap-1 font-mono text-[11px]']">

@@ -15,7 +15,6 @@ import { useAudioRecorder } from '@proj-airi/inference-sdk/audio'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { debug } from '@proj-airi/stage-shared'
 import { WidgetStage } from '@proj-airi/stage-ui/components/scenes'
-import { useIdleAnimations } from '@proj-airi/stage-ui/composables/use-idle-animations'
 import { createVoiceInputBinding } from '@proj-airi/stage-ui/libs/audio'
 import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
 import { usePlatformCursor } from '@proj-airi/stage-ui/libs/model-drivers/platform-cursor'
@@ -30,7 +29,6 @@ import { useLiveSessionStore } from '@proj-airi/stage-ui/stores/modules/live-ses
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { providerDeclaring } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useSettings, useSettingsAudioDevice, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings'
-import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
 import { useBroadcastChannel } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -58,7 +56,6 @@ import {
 } from '../../shared/eventa'
 import { useStageWindowLifecycleStore } from '../stores/stage-window-lifecycle'
 import { builtinTools } from '../stores/tools/builtin'
-import { useWindowStore } from '../stores/window'
 
 const { stagePaused } = storeToRefs(useStageWindowLifecycleStore())
 
@@ -98,8 +95,6 @@ const { isOutside: isOutsideControlStrip } = useElectronMouseInElement(controlSt
 const isOutside = computed(() => isOutsideControlStrip.value)
 const isOutsideForInstant = isOutside
 
-const { stageModelRenderer, stageModelSelected } = storeToRefs(useSettings())
-
 const llmStore = useLLM()
 const providersStore = useProvidersStore()
 const consciousnessStore = useConsciousnessStore()
@@ -116,10 +111,7 @@ watch([activeChatProvider, activeChatModel], async () => {
 }, { immediate: true })
 
 const { stageViewControlsEnabled, alwaysOnTop } = storeToRefs(useSettings())
-const { live2dLookAtX, live2dLookAtY } = storeToRefs(useWindowStore())
-
 const settingsStore = useSettings()
-const positioningStore = usePositioningStore()
 const controlStripStore = useSettingsControlStrip()
 const { stageEnabled, stageMateEnabled, stageMode, captionOpen, collapsed, chatOpen } = storeToRefs(controlStripStore)
 const toggleStageVisibility = useElectronEventaInvoke(electronStageToggleVisibility)
@@ -185,40 +177,6 @@ watch(broadcastAction, (action) => {
     handleControlStripAction(event)
   }
 })
-
-const computedScale = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).scale
-})
-
-const computedXOffset = computed(() => {
-  return positioningStore.getPosition(stageModelSelected.value).x
-})
-
-const computedYOffset = computed(() => {
-  const y = positioningStore.getPosition(stageModelSelected.value).y
-  if (stageModelRenderer.value === 'live2d') {
-    return -y
-  }
-  return y
-})
-
-function handleScaleChange(newScale: number) {
-  const key = stageModelSelected.value
-  const current = positioningStore.getPosition(key)
-  positioningStore.setPosition(key, { ...current, scale: newScale })
-}
-
-function handleOffsetChange(offset: { x: number, y: number }) {
-  const key = stageModelSelected.value
-  const current = positioningStore.getPosition(key)
-  positioningStore.setPosition(key, {
-    ...current,
-    x: offset.x,
-    y: stageModelRenderer.value === 'live2d'
-      ? -offset.y
-      : offset.y,
-  })
-}
 
 const autoHideMode = computed(() => controlStripStore.dockedEdge !== null)
 
@@ -742,54 +700,27 @@ function handleOpenSettings(e: Event) {
   openSettings({ route })
 }
 
-// Rewired (redesign v24): the idle cycle walks HOST records — the card's
-// `acting.idleAnimations` pool, else the display model's motion capability
-// catalogue. Playback rides an ACT motion token through ControlStripHost's
-// `window.testMotion` pipeline to the card's driver as a MOTION cue.
-const idleAnimations = useIdleAnimations()
+// The idle cycle walks the card's explicit `acting.idleAnimations` pool. The
+// host has no model-motion catalogue to fall back to. Playback rides an ACT
+// motion token through ControlStripHost's `window.testMotion` pipeline.
 const idleCycleIndex = ref(0)
-
-function activeDisplayMotionKeys(): string[] {
-  return idleAnimations.getAvailableModelMotions(activeCard.value?.extensions?.airi?.modules?.displayModelId)
-}
 
 function cycleAnimation() {
   const card = activeCard.value
   const pool = card?.extensions?.airi?.acting?.idleAnimations || []
 
-  // "Character Fixed" parity with pre-v24: a single locked idle animation advances to the model's next
-  // recorded motion, persisted back onto the card record — pure host data, so the write survives here.
+  // A single locked idle animation stays fixed because the host has no
+  // model-motion catalogue to advance it to.
   if (pool.length === 1 && card && activeCardId.value) {
-    const motions = activeDisplayMotionKeys()
     const current = pool[0]
-    const next = motions.length === 0
-      ? current
-      : motions[(motions.indexOf(current) + 1) % motions.length]
-    if (next !== current) {
-      void cardStore.updateCard(activeCardId.value, {
-        ...card,
-        extensions: {
-          ...card.extensions,
-          airi: {
-            ...card.extensions?.airi,
-            acting: {
-              ...card.extensions?.airi?.acting,
-              idleAnimations: [next],
-            },
-          },
-        },
-      })
-    }
-    window.testMotion?.(next)
-    toast.info(`Character Fixed: ${next}`, { id: 'animation-cycle' })
+    window.testMotion?.(current)
+    toast.info(`Character Fixed: ${current}`, { id: 'animation-cycle' })
     return
   }
 
-  const keys = pool.length > 0
-    ? pool
-    : activeDisplayMotionKeys()
+  const keys = pool
   if (keys.length === 0) {
-    toast.info('No idle motions recorded for this card or model', { id: 'animation-cycle' })
+    toast.info('No idle motions recorded for this card', { id: 'animation-cycle' })
     return
   }
 
@@ -838,13 +769,6 @@ function handleControlStripAction(e: Event) {
   }
   else if (action === 'actor-idle-animations') {
     cycleAnimation()
-  }
-  else if (action === 'viewport-reset-coordinates') {
-    // NOTICE (redesign v24): the legacy store writes (live2d resetState, three modelOffset/cameraDistance)
-    // are gone with the detached renderer; the durable host position record still resets here, and driver
-    // mounts read it through `positioningStore` / their own panels own view framing.
-    const key = stageModelSelected.value
-    positioningStore.setPosition(key, { x: 0, y: 0, scale: 1 })
   }
 }
 
@@ -1038,12 +962,6 @@ watch([
       v-model:state="componentStateStage"
       :paused="stagePaused"
       :class="['w-full h-full', 'flex-1']"
-      :focus-at="{ x: live2dLookAtX, y: live2dLookAtY }"
-      :scale="computedScale"
-      :x-offset="computedXOffset"
-      :y-offset="computedYOffset"
-      @scale-change="handleScaleChange"
-      @offset-change="handleOffsetChange"
     />
 
     <div v-if="isLoading" :class="['absolute inset-0 z-100', 'flex items-center justify-center', 'bg-transparent']">

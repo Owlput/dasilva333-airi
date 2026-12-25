@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { StageBackgroundDialogPicker } from '@proj-airi/stage-ui/components/scenarios/dialogs/stage-background-picker'
-import { useIdleAnimations } from '@proj-airi/stage-ui/composables'
 import { getArtistryDriver, listArtistryDrivers } from '@proj-airi/stage-ui/libs/artistry/catalog'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useArtistryProviderSettingsStore } from '@proj-airi/stage-ui/stores/modules/artistry-provider-settings'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
@@ -20,7 +18,6 @@ import {
 } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
-import ImageTagExtractorModal from './ImageTagExtractorModal.vue'
 import VoiceCreatorModal from './VoiceCreatorModal.vue'
 
 import { isRecord } from './type-guards'
@@ -62,46 +59,14 @@ const emit = defineEmits<{
 }>()
 
 const artistrySettingsStore = useArtistryProviderSettingsStore()
-const displayModelsStore = useDisplayModelsStore()
 const providersStore = useProvidersStore()
 const speechStore = useSpeechStore()
 const backgroundStore = useBackgroundStore()
 const airiCardStore = useAiriCardStore()
 const userProfileStore = useSettingsUserProfile()
-const selectedModelId = ref<string>('inherit')
 const selectedExpressions = ref<Record<string, number>>({})
 
 const availableExpressions = ref<{ key: string, name: string, type: 'live2d' | 'vrm' | 'spine' | 'mmd' }[]>([])
-
-watch(selectedModelId, async (newId) => {
-  if (!newId || newId === 'inherit') {
-    availableExpressions.value = []
-    return
-  }
-  const model = displayModelsStore.displayModels.find(m => m.id === newId)
-  if (!model) {
-    availableExpressions.value = []
-    return
-  }
-  const caps = await displayModelsStore.getOrLoadModelCapabilities(newId)
-  const list: { key: string, name: string, type: 'live2d' | 'vrm' | 'spine' | 'mmd' }[] = []
-
-  const modelType = model.format.toLowerCase()
-  const displayType = modelType.includes('live2d')
-    ? 'live2d'
-    : (modelType === 'vrm'
-        ? 'vrm'
-        : (modelType.includes('spine')
-            ? 'spine'
-            : 'mmd'))
-
-  for (const item of (caps.expressionCapabilities || [])) {
-    if (item.usable) {
-      list.push({ key: item.rawKey, name: item.label || item.rawKey, type: displayType })
-    }
-  }
-  availableExpressions.value = list
-}, { immediate: true })
 
 function toggleExpression(key: string) {
   if (selectedExpressions.value[key] !== undefined) {
@@ -124,35 +89,6 @@ const id = ref('')
 const description = ref('')
 const prompt = ref('')
 const textColor = ref('')
-
-// Image Tag Extractor State
-const showTagExtractorModal = ref(false)
-const extractorModelId = computed(() => {
-  if (selectedModelId.value && selectedModelId.value !== 'inherit') {
-    return selectedModelId.value
-  }
-  // Inherit active card's display model ID
-  return airiCardStore.activeCard?.extensions?.airi?.modules?.displayModelId || ''
-})
-
-const hasManifestationModel = computed(() => {
-  return !!extractorModelId.value
-})
-
-function handleTagExtractorApply(tags: string) {
-  if (prompt.value) {
-    const trimmed = prompt.value.trim()
-    if (trimmed && !trimmed.endsWith(',')) {
-      prompt.value = `${trimmed}, ${tags}`
-    }
-    else {
-      prompt.value = `${trimmed} ${tags}`
-    }
-  }
-  else {
-    prompt.value = tags
-  }
-}
 
 const conceptIds = computed(() => {
   return Object.keys(airiCardStore.activeCard?.extensions?.airi?.visual_assets || {})
@@ -239,7 +175,6 @@ watch(() => [props.modelValue, props.conceptId, props.initialData], () => {
       ? JSON.stringify(props.initialData.artistry.options, null, 2)
       : '{\n  \n}'
 
-    selectedModelId.value = props.initialData?.manifestation?.modelId || 'inherit'
     selectedMood.value = props.initialData?.manifestation?.mood || ''
     selectedSpeechProvider.value = props.initialData?.speech?.provider || 'inherit'
     selectedSpeechModel.value = props.initialData?.speech?.model || ''
@@ -257,18 +192,11 @@ watch(() => [props.modelValue, props.conceptId, props.initialData], () => {
   }
 }, { immediate: true })
 
-const manifestationSearch = ref('')
-const manifestationFormatFilter = ref<'all' | 'live2d' | 'vrm' | 'spine' | 'mmd'>('all')
-
 const newIdleAnimInput = ref('')
 const isAnimDropdownOpen = ref(false)
 const highlightedIndex = ref(0)
 
-const { getAvailableModelMotions } = useIdleAnimations()
-
-const availableMotionsForSelectedModel = computed(() => {
-  return getAvailableModelMotions(selectedModelId.value)
-})
+const availableMotionsForSelectedModel = computed<string[]>(() => [])
 
 const filteredDropdownOptions = computed(() => {
   const query = newIdleAnimInput.value.trim().toLowerCase()
@@ -342,63 +270,6 @@ function highlightPrev() {
     highlightedIndex.value = (highlightedIndex.value - 1 + max) % max
   }
 }
-
-const mapFormatRenderer: Record<string, string> = {
-  'live2d-zip': 'Live2D',
-  'live2d-directory': 'Live2D',
-  'vrm': 'VRM',
-  'spine-zip': 'Spine',
-  'pmx-directory': 'MMD',
-  'pmx-zip': 'MMD',
-  'pmd': 'MMD',
-}
-
-const filteredManifestationModels = computed(() => {
-  let result = [...displayModelsStore.displayModels]
-
-  // Search (matches name or tags partially)
-  if (manifestationSearch.value.trim()) {
-    const q = manifestationSearch.value.trim().toLowerCase()
-    result = result.filter((m) => {
-      const nameMatches = m.name.toLowerCase().includes(q)
-      const tagMatches = m.tags && Array.isArray(m.tags) && m.tags.some(t => t.toLowerCase().includes(q))
-      return nameMatches || tagMatches
-    })
-  }
-
-  if (manifestationFormatFilter.value !== 'all') {
-    result = result.filter((m) => {
-      const fmt = m.format.toLowerCase()
-      if (manifestationFormatFilter.value === 'live2d')
-        return fmt.includes('live2d')
-      if (manifestationFormatFilter.value === 'vrm')
-        return fmt === 'vrm'
-      if (manifestationFormatFilter.value === 'spine')
-        return fmt.includes('spine')
-      if (manifestationFormatFilter.value === 'mmd')
-        return fmt.includes('pmx') || fmt === 'pmd'
-      return true
-    })
-  }
-
-  // Sort: Put the currently selected model first in the grid list
-  if (selectedModelId.value && selectedModelId.value !== 'inherit') {
-    const selectedIdx = result.findIndex(m => m.id === selectedModelId.value)
-    if (selectedIdx > -1) {
-      const [selectedItem] = result.splice(selectedIdx, 1)
-      result.unshift(selectedItem)
-    }
-  }
-
-  return result
-})
-
-// Helper to determine if the currently selected model is missing from displayModels
-const isSelectedModelMissing = computed(() => {
-  if (!selectedModelId.value || selectedModelId.value === 'inherit')
-    return false
-  return !displayModelsStore.displayModels.some(m => m.id === selectedModelId.value)
-})
 
 const providerOptions = computed(() => [
   { value: 'inherit', label: 'Inherit Global' },
@@ -492,9 +363,6 @@ function buildPayload(): { id: string, data: ConceptData } {
           }
         : undefined,
       manifestation: {
-        modelId: selectedModelId.value !== 'inherit'
-          ? selectedModelId.value
-          : undefined,
         mood: selectedMood.value.trim() || undefined,
         backgroundId: selectedBackgroundId.value !== 'inherit'
           ? selectedBackgroundId.value
@@ -608,15 +476,7 @@ function handleClone() {
                     placeholder=", (iridescent silver tape:1.4), high contrast"
                     class="focus:primary-300 dark:focus:primary-400/50 text-disabled:neutral-400 dark:text-disabled:neutral-600 cursor-disabled:not-allowed w-full border-2 border-neutral-100 rounded-lg border-solid bg-neutral-50 py-1.5 pl-2 pr-9 text-sm shadow-sm outline-none transition-all duration-200 ease-in-out dark:border-neutral-900 dark:bg-neutral-950 focus:bg-neutral-50 dark:focus:bg-neutral-900"
                   />
-                  <button
-                    v-if="hasManifestationModel"
-                    type="button"
-                    class="absolute right-2 top-2 h-8 w-8 flex items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-primary-500 dark:hover:bg-neutral-800 dark:hover:text-primary-400"
-                    title="Extract tags from model preview (WD14)"
-                    @click.prevent="showTagExtractorModal = true"
-                  >
-                    <span i-solar:tag-bold-duotone class="text-lg" />
-                  </button>
+
                 </div>
               </label>
               <!-- Quick Add Buttons -->
@@ -734,111 +594,6 @@ function handleClone() {
 
           <!-- Manifestation Tab -->
           <div v-if="activeTab === 'manifestation'" class="animate-in fade-in slide-in-from-bottom-2 duration-300 space-y-4">
-            <div class="flex flex-col gap-2">
-              <label class="text-sm text-neutral-700 font-bold dark:text-neutral-300">Physical Model Override</label>
-
-              <!-- Search & Filter Controls -->
-              <div class="flex items-center gap-2">
-                <div class="relative flex-1">
-                  <span class="i-solar:magnifer-linear absolute left-2.5 top-1/2 translate-y-[-50%] text-xs text-neutral-400" />
-                  <input
-                    v-model="manifestationSearch"
-                    type="text"
-                    placeholder="Search models..."
-                    class="w-full border border-neutral-200 rounded-lg bg-neutral-50 py-1.5 pl-8 pr-2.5 text-[11px] text-neutral-700 dark:border-neutral-800 dark:bg-neutral-800 dark:text-neutral-300 focus:outline-none focus:ring-1 focus:ring-primary-500/50"
-                  >
-                </div>
-                <select
-                  v-model="manifestationFormatFilter"
-                  class="cursor-pointer border border-neutral-200 rounded-lg bg-neutral-50 px-2 py-1.5 text-[11px] font-medium outline-none dark:border-neutral-800 dark:bg-neutral-800 dark:text-neutral-300"
-                >
-                  <option value="all">
-                    All Formats
-                  </option>
-                  <option value="live2d">
-                    Live2D
-                  </option>
-                  <option value="vrm">
-                    VRM
-                  </option>
-                  <option value="spine">
-                    Spine
-                  </option>
-                  <option value="mmd">
-                    MMD
-                  </option>
-                </select>
-              </div>
-
-              <!-- Compact Models Grid -->
-              <div class="max-h-64 overflow-y-auto pr-1">
-                <div class="grid grid-cols-3 gap-2">
-                  <!-- Inherit Default Card -->
-                  <div
-                    :class="[
-                      'group relative aspect-square border rounded-xl overflow-hidden cursor-pointer flex flex-col items-center justify-center p-2 text-center transition-all duration-200',
-                      selectedModelId === 'inherit'
-                        ? 'border-primary-500 ring-2 ring-primary-500/40 bg-primary-500/5 dark:bg-primary-500/10'
-                        : 'border-neutral-200/40 dark:border-neutral-800/40 hover:ring-2 hover:ring-primary-500/50 bg-neutral-50/50 dark:bg-neutral-800/40',
-                    ]"
-                    @click="selectedModelId = 'inherit'"
-                  >
-                    <span class="i-solar:restart-bold-duotone mb-1 text-2xl text-neutral-400" />
-                    <span class="text-[9px] text-neutral-600 font-bold dark:text-neutral-300">Inherit Default</span>
-                  </div>
-
-                  <!-- Missing Model Card -->
-                  <div
-                    v-if="isSelectedModelMissing"
-                    :class="[
-                      'group relative aspect-square border rounded-xl overflow-hidden cursor-pointer flex flex-col items-center justify-center p-2 text-center transition-all duration-200 border-red-500 ring-2 ring-red-500/40 bg-red-500/10',
-                    ]"
-                  >
-                    <span class="i-solar:danger-triangle-bold-duotone mb-1 text-2xl text-red-500" />
-                    <span class="text-[9px] text-red-600 font-bold dark:text-red-400">Missing Model</span>
-                    <span class="absolute bottom-0 left-0 right-0 truncate bg-red-950/80 px-1 py-0.5 text-center text-[7px] text-white font-mono">
-                      {{ selectedModelId }}
-                    </span>
-                  </div>
-
-                  <!-- Display Models Cards -->
-                  <div
-                    v-for="model in filteredManifestationModels"
-                    :key="model.id"
-                    :class="[
-                      'group relative aspect-square border rounded-xl overflow-hidden cursor-pointer bg-neutral-200/10 dark:bg-neutral-800/10 transition-all duration-200',
-                      selectedModelId === model.id
-                        ? 'border-primary-500 ring-2 ring-primary-500/40'
-                        : 'border-neutral-200/40 dark:border-neutral-800/40 hover:ring-2 hover:ring-primary-500/50',
-                    ]"
-                    @click="selectedModelId = model.id"
-                  >
-                    <img
-                      v-if="model.previewImage"
-                      :src="model.previewImage"
-                      class="h-full w-full object-cover"
-                      loading="lazy"
-                    >
-                    <div v-else class="h-full w-full flex items-center justify-center bg-neutral-500/10 text-neutral-400">
-                      <span class="i-solar:user-bold-duotone text-lg" />
-                    </div>
-                    <div class="absolute bottom-0 left-0 right-0 bg-black/60 px-1 py-0.5 text-center text-[8px] text-white">
-                      <div class="truncate font-semibold">
-                        {{ model.name }}
-                      </div>
-                      <div class="text-[6px] font-mono opacity-75">
-                        {{ mapFormatRenderer[model.format] }}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <p class="mt-1 text-[10px] text-neutral-500 italic">
-                Forces a base model swap (Live2D/VRM/Spine/MMD) when this concept is active.
-              </p>
-            </div>
-
             <!-- Idle Loop / Cycle Animations -->
             <div class="flex flex-col gap-2 border-t border-neutral-100 pt-4 dark:border-neutral-800">
               <label class="text-sm text-neutral-700 font-bold dark:text-neutral-300">
@@ -1123,13 +878,6 @@ function handleClone() {
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
-
-  <!-- Image Tag Extractor Modal -->
-  <ImageTagExtractorModal
-    v-model="showTagExtractorModal"
-    :model-id="extractorModelId"
-    @apply="handleTagExtractorApply"
-  />
 
   <!-- Voice Creator Modal -->
   <VoiceCreatorModal

@@ -269,8 +269,8 @@ export const CUSTOMIZER_CATALOG: CustomizerGroup[] = [
   },
   {
     id: 'actor-wardrobe',
-    name: 'Actor & Wardrobe',
-    description: 'Visual adjustments, expressions grid, clothes swapping, and models.',
+    name: 'Actor',
+    description: 'Character switching, selfies, and expression controls.',
     icon: 'i-solar:user-speak-outline',
     items: [
       {
@@ -280,22 +280,6 @@ export const CUSTOMIZER_CATALOG: CustomizerGroup[] = [
         icon: 'i-solar:users-group-rounded-outline',
         type: 'menu',
         defaultOnStrip: true,
-      },
-      {
-        id: 'actor-avatars',
-        label: 'Avatars',
-        description: 'Quickly browse and swap active models, including favorites and collection.',
-        icon: 'i-solar:user-bold-duotone',
-        type: 'menu',
-        defaultOnStrip: false,
-      },
-      {
-        id: 'actor-wardrobe',
-        label: 'Wardrobe (Outfits)',
-        description: 'Swaps visual skins, textures, and outfit configurations.',
-        icon: 'i-solar:t-shirt-outline',
-        type: 'menu',
-        defaultOnStrip: false,
       },
       {
         id: 'actor-expressions',
@@ -312,22 +296,6 @@ export const CUSTOMIZER_CATALOG: CustomizerGroup[] = [
         description: 'Cycles standard breathing behavior and passive animations loop.',
         icon: 'i-solar:running-2-linear',
         type: 'cycler',
-        defaultOnStrip: false,
-      },
-      {
-        id: 'actor-motions',
-        label: 'Motions',
-        description: 'Plays interactive movements and dynamic body action triggers.',
-        icon: 'i-solar:magic-stick-3-bold-duotone',
-        type: 'menu',
-        defaultOnStrip: false,
-      },
-      {
-        id: 'actor-all-emotions',
-        label: 'All Emotions',
-        description: 'Full list of model emotions/expressions to preview or toggle.',
-        icon: 'i-solar:emoji-funny-square-linear',
-        type: 'menu',
         defaultOnStrip: false,
       },
       {

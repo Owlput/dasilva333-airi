@@ -78,18 +78,15 @@ function getCardSyncStatus(cardId: string): 'synced' | 'cloud-only' | 'partial' 
   if (syncingCardIds.value.has(cardId)) {
     return 'syncing'
   }
-  const displayModelId = cardStore.getCardDisplayModelId(cardId)
-  return syncEngineStore.getCardSyncStatus(cardId, displayModelId)
+  return syncEngineStore.getCardSyncStatus(cardId)
 }
 
 async function handleCardSync(cardId: string) {
   const card = cardStore.getCard(cardId)
   const cardName = card?.name || 'Character'
-  const displayModelId = cardStore.getCardDisplayModelId(cardId)
-
   syncingCardIds.value.add(cardId)
   try {
-    const success = await syncEngineStore.syncCard(cardId, displayModelId)
+    const success = await syncEngineStore.syncCard(cardId)
     if (success) {
       toast.success(`Assets for "${cardName}" synced successfully!`)
     }
@@ -495,8 +492,6 @@ watch(inputFiles, async (newFiles) => {
         const bits = [`${result.flavor === 'v1'
           ? 'Upstream'
           : 'Extended'} package imported`]
-        if (result.importedModelIds.length > 0)
-          bits.push('display model')
         if (result.importedBackgroundId)
           bits.push('background')
         if (result.importedVoiceCount > 0)
@@ -1057,7 +1052,6 @@ function getModuleShortName(id: string, module: 'consciousness' | 'voice') {
           :version="getVersionNumber(item.id)"
           :consciousness-model="getModuleShortName(item.id, 'consciousness')"
           :voice-model="getModuleShortName(item.id, 'voice')"
-          :display-model-id="cardStore.getCardDisplayModelId(item.id)"
           :sync-status="getCardSyncStatus(item.id)"
           @select="handleSelectCard(item.id)"
           @activate="handleCardActivate(item.id)"

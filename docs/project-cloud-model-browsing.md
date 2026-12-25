@@ -1,5 +1,7 @@
 # Design Document: Remote Cloud Model Catalog Browsing
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 **Status:** Proposed / Under Review
 **Goal:** Allow users to browse their remote 3D/Live2D model catalogs directly within the model selector, letting them selectively preview, search, download, and delete models on demand to conserve local disk space.
 

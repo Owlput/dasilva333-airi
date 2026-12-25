@@ -1,3 +1,4 @@
+import type { AvatarBinding } from '@proj-airi/stage-renderer-sdk/host'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import { DEFAULT_POST_HISTORY_INSTRUCTIONS } from '../constants/prompts/character-defaults'
@@ -318,7 +319,7 @@ export function compileCardBundle(options: {
   proposal: SynthesisProposal
   cast: SynthesisCastMember[]
   userName?: string
-  vesselDisplayModelId?: string
+  vesselBinding?: AvatarBinding
   boundVoice?: {
     provider: string
     model?: string
@@ -345,7 +346,7 @@ export function compileCardBundle(options: {
     proposal,
     cast,
     userName = 'Master',
-    vesselDisplayModelId,
+    vesselBinding,
     boundVoice,
     artistry,
     actingPrompts,
@@ -415,7 +416,6 @@ export function compileCardBundle(options: {
   // 5. Visual Assets & Modules Scaffolding
   const visualAssets: Record<string, unknown> = {}
   const modules: Record<string, unknown> = {
-    displayModelId: vesselDisplayModelId || null,
     speech: boundVoice
       ? {
           provider: boundVoice.provider,
@@ -439,9 +439,6 @@ export function compileCardBundle(options: {
       description: proposalActor.short_description || `${c.name}'s default attire`,
       prompt: cleanPrompt,
       isBase: false,
-      manifestation: {
-        modelId: vesselDisplayModelId || null,
-      },
       speech: boundVoice
         ? {
             provider: boundVoice.provider,
@@ -456,9 +453,6 @@ export function compileCardBundle(options: {
       prompt: cleanPrompt,
       isBase: false,
       idleAnimations,
-      manifestation: {
-        modelId: vesselDisplayModelId || null,
-      },
       speech: boundVoice
         ? {
             provider: boundVoice.provider,
@@ -514,6 +508,7 @@ export function compileCardBundle(options: {
       ],
       extensions: {
         airi: {
+          ...(vesselBinding ? { avatar: { ...vesselBinding } } : {}),
           modules,
           visual_assets: visualAssets,
           active_concepts: activeConcepts,

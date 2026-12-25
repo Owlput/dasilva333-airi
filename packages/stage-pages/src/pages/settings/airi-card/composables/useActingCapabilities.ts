@@ -2,11 +2,10 @@ import type { SpeechCapabilitiesInfo } from '@proj-airi/stage-ui/stores/provider
 import type { MaybeRefOrGetter } from 'vue'
 
 import { DEFAULT_ACTING_MODEL_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_EXPRESSION_PROMPT, DEFAULT_ACTING_SPEECH_MANNERISM_PROMPT } from '@proj-airi/stage-ui/constants/prompts/character-defaults'
-import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
+import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings/stage-model'
 import { storeToRefs } from 'pinia'
 import { computed, ref, toValue } from 'vue'
 
@@ -42,74 +41,26 @@ export interface UseActingCapabilitiesOptions {
 }
 
 export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}) {
-  const displayModelsStore = useDisplayModelsStore()
-  const stageModelStore = useSettingsStageModel()
   const speechStore = useSpeechStore()
   const providersStore = useProvidersStore()
   const cardStore = useAiriCardStore()
 
-  const { stageModelSelected: defaultDisplayModelId } = storeToRefs(stageModelStore)
   const { activeSpeechProvider: defaultSpeechProvider, activeSpeechModel: defaultSpeechModel, activeSpeechVoiceId: defaultSpeechVoiceId } = storeToRefs(speechStore)
-  // NOTICE (redesign v24): live-store fallbacks are gone with the detached
-  // renderers. `expressionCapabilities` and `motionCapabilities` on the
-  // DisplayModel row are the only source; they reflect what bound drivers can
-  // perform. A model with no records lists nothing until its driver serves it.
+  // Capability vocabularies are driver-owned; the host no longer mirrors the
+  // legacy display-model capability record.
 
   const activeModelId = computed(() => {
     const selected = toValue(options.selectedDisplayModelId)
-    return selected || defaultDisplayModelId.value || cardStore.activeCard?.extensions?.airi?.modules?.displayModelId || ''
+    return selected || readCardBinding(cardStore.activeCard ?? {}).binding?.modelId || ''
   })
 
-  const activeCardModel = computed(() => {
-    const modelId = activeModelId.value
-    return modelId
-      ? displayModelsStore.displayModels.find(m => m.id === modelId)
-      : null
-  })
+  const isLive2d = computed(() => false)
+  const isSpine = computed(() => false)
+  const isMmd = computed(() => false)
 
-  const isLive2d = computed(() => {
-    const model = activeCardModel.value
-    if (!model)
-      return false
-    return model.format === DisplayModelFormat.Live2dZip || model.format === DisplayModelFormat.Live2dDirectory
-  })
-
-  const isSpine = computed(() => {
-    const model = activeCardModel.value
-    if (!model)
-      return false
-    return model.format === DisplayModelFormat.SpineZip
-  })
-
-  const isMmd = computed(() => {
-    const model = activeCardModel.value
-    if (!model)
-      return false
-    return model.format === DisplayModelFormat.PMXZip || model.format === DisplayModelFormat.PMXDirectory || model.format === DisplayModelFormat.PMD
-  })
-
-  const actingModelEmotionOptions = computed(() => {
-    const activeModel = activeCardModel.value
-    const mapped = (activeModel?.expressionCapabilities ?? [])
-      .filter(c => c.usable)
-      .map(c => c.label || c.rawKey)
-    return [
-      ...new Set(mapped),
-    ].sort((a, b) => a.localeCompare(b))
-  })
-
-  const actingIdleAnimationOptions = computed(() => {
-    const activeModel = activeCardModel.value
-
-    return (activeModel?.motionCapabilities ?? [])
-      .filter(m => m.usable)
-      .map(m => ({ label: m.label || m.rawKey, value: m.label || m.rawKey }))
-      .sort((a, b) => a.label.localeCompare(b.label))
-  })
-
-  const actingModelMotionOptions = computed(() => {
-    return actingIdleAnimationOptions.value.map(opt => opt.value)
-  })
+  const actingModelEmotionOptions = computed<string[]>(() => [])
+  const actingIdleAnimationOptions = computed<Array<{ label: string, value: string }>>(() => [])
+  const actingModelMotionOptions = computed<string[]>(() => [])
 
   const actingSpeechCapabilities = ref<SpeechCapabilitiesInfo | null>(null)
   const actingSpeechCapabilitiesLoading = ref<boolean>(false)
@@ -203,7 +154,6 @@ export function useActingCapabilities(options: UseActingCapabilitiesOptions = {}
 
   return {
     activeModelId,
-    activeCardModel,
     isLive2d,
     isSpine,
     isMmd,

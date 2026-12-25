@@ -6,6 +6,8 @@ description: >-
 
 # AIRI Character Rendering & Avatar Capabilities Engine
 
+> **Current-state correction (2026-12-25):** the host display-model catalog, resolver, and positioning store were deleted. Current rendering identity is the card's driver `avatar` binding mounted by the model-driver host; drivers own model bytes and capability APIs. Treat `display-models.ts`, `stageModelSelected`, and legacy renderer-panel paths below as historical. See [`docs/legacy-stage-model-removal.md`](../../../docs/legacy-stage-model-removal.md).
+
 This skill provides comprehensive guidelines, architectural mental models, exact code paths, and debugging procedures for rendering, configuring, and interactively or programmatically activating 2D and 3D avatar capabilities (expressions, blend shapes, motions, and skeletal animations) across AIRI's modular packages.
 
 ---

@@ -39,7 +39,6 @@ import { getSpeechBusContext, speechSegmentPlaybackEvent } from '../../services/
 import { useAudioContext, useSpeakingStore } from '../../stores/audio'
 import { useChatOrchestratorStore } from '../../stores/chat'
 import { useChatSessionStore } from '../../stores/chat/session-store'
-import { useDisplayModelsStore } from '../../stores/display-models'
 import { useModsServerChannelStore } from '../../stores/mods/api/channel-server'
 import { useAiriCardStore } from '../../stores/modules'
 import { useAutonomousArtistryStore } from '../../stores/modules/artistry-autonomous'
@@ -71,17 +70,7 @@ interface StageDebugWindow extends Window {
 
 withDefaults(defineProps<{
   paused?: boolean
-  focusAt: { x: number, y: number }
-  xOffset?: number | string
-  yOffset?: number | string
-  scale?: number
-}>(), { paused: false, scale: 1 })
-
-const emits = defineEmits<{
-  (e: 'hitAreaHover', value: { name: string, x: number, y: number, hovered: boolean } | null): void
-  (e: 'scaleChange', value: number): void
-  (e: 'offsetChange', value: { x: number, y: number }): void
-}>()
+}>(), { paused: false })
 
 function getStageWindow(): StageDebugWindow | undefined {
   return typeof window === 'undefined' ? undefined : window as StageDebugWindow
@@ -394,14 +383,8 @@ function releaseAutonomousCue(text: string) {
 
 const autonomousCues = useAutonomousCues({
   activeCard: computed(() => activeCard.value),
-  activeModelId: computed(() => activeCard.value?.extensions?.airi?.modules?.displayModelId || null),
-  expressionCapabilities: computed(() => {
-    const displayModelId = activeCard.value?.extensions?.airi?.modules?.displayModelId
-    const activeModel = displayModelId
-      ? useDisplayModelsStore().displayModels.find(m => m.id === displayModelId)
-      : null
-    return activeModel?.expressionCapabilities || []
-  }),
+  activeModelId: computed(() => activeCard.value ? readCardBinding(activeCard.value).binding?.modelId ?? null : null),
+  expressionCapabilities: computed(() => []),
   actuateEmotion: (rawKey, meta) => {
     debug('[Stage] Autonomous System-1 cue firing (evaporates):', { rawKey, meta })
 
@@ -1948,13 +1931,7 @@ defineExpose({
       <RendererStage
         v-model:state="state"
         :paused="paused"
-        :focus-at="focusAt"
-        :x-offset="xOffset"
-        :y-offset="yOffset"
-        :scale="scale"
         :mouth-open-size="mouthOpenSize"
-        @scale-change="emits('scaleChange', $event)"
-        @offset-change="emits('offsetChange', $event)"
       />
     </div>
 

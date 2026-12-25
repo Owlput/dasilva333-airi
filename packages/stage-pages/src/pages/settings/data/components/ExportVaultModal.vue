@@ -29,7 +29,6 @@ const selection = reactive({
   chatSessions: true,
   memory: true,
   providers: true,
-  settings: true,
   backgrounds: false,
 })
 

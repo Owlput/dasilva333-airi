@@ -2,6 +2,8 @@
 
 Skills under `.agents/skills/<skill-name>/SKILL.md` provide domain procedures, source anchors, pitfalls, and verification. Use [Rosetta Stone](./rosetta-stone.md) to locate a subsystem and this catalog to select its guide.
 
+> **Current-state correction (2026-12-25):** the host display-model catalog (`stores/display-models.ts`), stage resolver, `stageModelSelected`, and positioning store were deleted. Current model identity is the card's `extensions.airi.avatar` driver binding; drivers own model lists, bytes, capabilities, previews, and panels. Catalog paths and legacy ModelCustomizer guidance below are historical where they conflict with [`legacy-stage-model-removal.md`](./legacy-stage-model-removal.md).
+
 ## 1. Authoring and semantic routing
 
 ### Description contract

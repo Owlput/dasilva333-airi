@@ -8,7 +8,6 @@ import { toast } from 'vue-sonner'
 import CompanionBubble from '../components/companion-bubble.vue'
 
 import { DEFAULT_POST_HISTORY_INSTRUCTIONS, getStarterCharacter, STARTER_CHARACTERS } from '../../../../../../constants/prompts/character-defaults'
-import { useDisplayModelsStore } from '../../../../../../stores/display-models'
 import { useAiriCardStore } from '../../../../../../stores/modules/airi-card'
 import { useSpeechStore } from '../../../../../../stores/modules/speech'
 import { useOnboardingStore } from '../../../../../../stores/onboarding'
@@ -32,7 +31,6 @@ const cardStore = useAiriCardStore()
 const speechStore = useSpeechStore()
 const onboardingStore = useOnboardingStore()
 const draftStore = useOnboardingV2Draft()
-const displayModelsStore = useDisplayModelsStore()
 
 const badges = [
   { label: 'Consciousness', icon: 'i-solar:cpu-bolt-bold-duotone' },
@@ -143,19 +141,7 @@ const fullGreeting = computed(() => {
 })
 
 const resolvedVesselName = computed(() => {
-  const modelId = draftStore.state.vessel.displayModelId
-  if (!modelId)
-    return 'Hiyori (Free)'
-  const starter = [
-    { id: 'preset-live2d-2', name: 'Hiyori (Free)' },
-    { id: 'preset-live2d-1', name: 'Hiyori (Pro)' },
-    { id: 'preset-vrm-1', name: 'AvatarSample_A' },
-    { id: 'preset-vrm-2', name: 'AvatarSample_B' },
-  ].find(b => b.id === modelId)
-  if (starter)
-    return starter.name
-  const found = displayModelsStore.displayModels.find(m => m.id === modelId)
-  return found?.name || modelId
+  return 'Avatar not bound yet'
 })
 
 const typedGreeting = ref('')
@@ -211,9 +197,6 @@ const compiledCardPayload = computed(() => {
       : (card.extensions = card.extensions || {})
     extTarget.airi = extTarget.airi || {}
     extTarget.airi.modules = extTarget.airi.modules || {}
-    if (draft.vessel.displayModelId) {
-      extTarget.airi.modules.displayModelId = draft.vessel.displayModelId
-    }
     if (draft.consciousness.provider) {
       extTarget.airi.modules.consciousness = {
         provider: draft.consciousness.provider,
@@ -263,7 +246,6 @@ const compiledCardPayload = computed(() => {
             ...inheritedArtistry,
           },
           modules: {
-            displayModelId: draft.vessel.displayModelId || 'preset-live2d-2',
             consciousness: {
               provider: draft.consciousness.provider || '',
               model: draft.consciousness.model || '',

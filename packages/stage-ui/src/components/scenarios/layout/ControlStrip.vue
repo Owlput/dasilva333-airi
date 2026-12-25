@@ -18,7 +18,6 @@ import { useControlStripAction } from '../../../composables/use-control-strip-ac
 import { ATMOSPHERE_PRESETS, CUSTOMIZER_CATALOG } from '../../../constants'
 import { useBackgroundStore } from '../../../stores/background'
 import { useDatingSimStore } from '../../../stores/dating-sim'
-import { useDisplayModelsStore } from '../../../stores/display-models'
 import { useAiriCardStore } from '../../../stores/modules/airi-card'
 import { useLiveSessionStore } from '../../../stores/modules/live-session'
 // ── Voice Switch Popover — state & helpers ─────────────────────────────────
@@ -124,112 +123,8 @@ const autoHideTabClasses = computed(() => {
   return ''
 })
 
-const avatarSearch = ref('')
-const avatarTypeFilter = ref('all')
-const currentAvatarPage = ref(1)
-
-watch([avatarSearch, avatarTypeFilter], () => {
-  currentAvatarPage.value = 1
-})
-
-const favoritesByCharacter = useLocalStorageManualReset<Record<string, string[]>>('settings/control-strip/avatar-favorites-by-char', {})
-
 const cardStore = useAiriCardStore()
 const { cards, activeCard, activeCardId } = storeToRefs(cardStore)
-const avatarApplyMode = ref<'preview' | 'apply'>('preview')
-
-const characterFavorites = computed(() => {
-  const displayModelsStore = useDisplayModelsStore()
-  const charId = activeCardId.value || 'global'
-  const ids = favoritesByCharacter.value[charId] || []
-  return displayModelsStore.displayModels.filter(m => ids.includes(m.id))
-})
-
-const filteredAvatars = computed(() => {
-  const displayModelsStore = useDisplayModelsStore()
-  let list = displayModelsStore.displayModels
-
-  // Search filter (matches name or tags partially)
-  if (avatarSearch.value.trim()) {
-    const query = avatarSearch.value.trim().toLowerCase()
-    list = list.filter((m) => {
-      const nameMatches = m.name.toLowerCase().includes(query)
-      const tagMatches = m.tags && Array.isArray(m.tags) && m.tags.some(t => t.toLowerCase().includes(query))
-      return nameMatches || tagMatches
-    })
-  }
-
-  // Format filter
-  if (avatarTypeFilter.value !== 'all') {
-    const type = avatarTypeFilter.value
-    list = list.filter((m) => {
-      if (type === 'live2d')
-        return m.format.startsWith('live2d')
-      if (type === 'vrm')
-        return m.format === 'vrm'
-      if (type === 'spine')
-        return m.format.startsWith('spine')
-      if (type === 'mmd')
-        return m.format === 'pmx-zip' || m.format === 'pmd' || m.format === 'pmx-directory'
-      return true
-    })
-  }
-
-  return list
-})
-
-const totalAvatarPages = computed(() => {
-  return Math.ceil(filteredAvatars.value.length / 12) || 1
-})
-
-const paginatedAvatars = computed(() => {
-  const start = (currentAvatarPage.value - 1) * 12
-  return filteredAvatars.value.slice(start, start + 12)
-})
-
-function isAvatarFavorite(modelId: string) {
-  const charId = activeCardId.value || 'global'
-  const current = favoritesByCharacter.value[charId] || []
-  return current.includes(modelId)
-}
-
-function toggleAvatarFavorite(modelId: string) {
-  const charId = activeCardId.value || 'global'
-  const current = favoritesByCharacter.value[charId] || []
-  if (current.includes(modelId)) {
-    favoritesByCharacter.value[charId] = current.filter(id => id !== modelId)
-  }
-  else {
-    favoritesByCharacter.value[charId] = [...current, modelId]
-  }
-}
-
-function selectAvatar(modelId: string) {
-  settingsStore.stageModelSelected = modelId
-
-  if (avatarApplyMode.value === 'apply' && activeCard.value && activeCardId.value) {
-    const card = activeCard.value
-    void cardStore.updateCard(activeCardId.value, {
-      extensions: {
-        ...card.extensions,
-        airi: {
-          ...card.extensions?.airi,
-          modules: {
-            ...card.extensions?.airi?.modules,
-            displayModelId: modelId,
-          },
-          active_state: {
-            ...card.extensions?.airi?.active_state,
-            displayModelId: modelId,
-          },
-        },
-      },
-    })
-  }
-
-  activePopover.value = null
-}
-
 // Filter for active buttons
 const activeButtons = computed(() => {
   const isMobile = props.mode === 'mobile'
@@ -766,7 +661,6 @@ async function applyMacaron(shell: string, whip: string, heart: string, presetId
 
 const hoveredButtonId = ref<string | null>(null)
 const popoverRef = ref<HTMLElement | null>(null)
-const wardrobeFilter = ref<'all' | 'base' | 'overlay'>('all')
 
 let lastDispatchedStance: string | null = null
 watch(gunslingerStance, async (stance) => {
@@ -999,10 +893,6 @@ const containerStyle = computed(() => {
 })
 
 watch(activePopover, (newVal) => {
-  if (newVal === 'actor-avatars') {
-    // First touch of the catalog in this window: the picker lists presets and imported models, so open it fresh.
-    void useDisplayModelsStore().loadDisplayModelsFromIndexedDB(true)
-  }
   if (newVal === 'gemini-voice' && activeSpeechProvider.value) {
     // The voice list is provider-validated and, for a remote provider, an HTTP round-trip. It used to run at store
     // mount; it now runs the first time a surface can actually show it.
@@ -1029,56 +919,6 @@ const ACT_EMOTIONS = [
   { key: 'cool', emoji: '😎' },
 ] as const
 
-const wardrobeItems = computed(() => {
-  const outfits = activeCard.value?.extensions?.airi?.outfits || []
-  return outfits.filter(item => wardrobeFilter.value === 'all' || item.type === wardrobeFilter.value)
-})
-
-function isOutfitActive(outfitId: string) {
-  // Rewired (redesign v24): activeness reads the card's own `active_state.active_expressions` record — the
-  // same durable truth `applyOutfit` writes (and toggles off against, with the same tolerance) — so the chip
-  // lights in every window, not only where a legacy renderer held live weights.
-  const airi = activeCard.value?.extensions?.airi
-  const outfit = (airi?.outfits || []).find(o => o.id === outfitId)
-  if (!outfit)
-    return false
-  const expressions = Object.entries(outfit.expressions || {})
-  if (expressions.length === 0)
-    return false
-  const record = airi?.active_state?.active_expressions || {}
-  return expressions.every(([name, weight]) => Math.abs((record[name] || 0) - weight) < 0.05)
-}
-
-// NOTICE (redesign v24): both popovers list the host's capability records: the card's
-// displayModelId row carries expressionCapabilities and motionCapabilities. Expression
-// clicks use the card record's cue dispatch; motion clicks use the ACT-marker pipeline
-// from window.testMotion through ControlStripHost to the bound driver.
-const activeDisplayModel = computed(() => {
-  const displayModelId = activeCard.value?.extensions?.airi?.modules?.displayModelId
-  if (!displayModelId)
-    return undefined
-  // NOTICE: lazy read, same posture as the avatar picker — opening the popover pays for the catalog, boot does not.
-  return useDisplayModelsStore().displayModels.find(m => m.id === displayModelId)
-})
-
-const availableMotions = computed(() =>
-  (activeDisplayModel.value?.motionCapabilities || []).filter(item => item.usable),
-)
-
-const availableAllExpressions = computed(() => {
-  const record = activeCard.value?.extensions?.airi?.active_state?.active_expressions || {}
-  return (activeDisplayModel.value?.expressionCapabilities || [])
-    .filter(item => item.usable)
-    .map(item => ({ ...item, isActive: (record[item.rawKey] || 0) > 0.1 }))
-})
-
-function triggerMotion(rawKey: string) {
-  const controlStripWindow = getControlStripWindow()
-  if (typeof controlStripWindow.testMotion === 'function') {
-    controlStripWindow.testMotion(rawKey)
-  }
-}
-
 function triggerEmotion(emotion: string) {
   const controlStripWindow = getControlStripWindow()
   if (typeof controlStripWindow.testEmotion === 'function') {
@@ -1089,12 +929,6 @@ function triggerEmotion(emotion: string) {
 function triggerRandomEmotion() {
   const random = ACT_EMOTIONS[Math.floor(Math.random() * ACT_EMOTIONS.length)]
   triggerEmotion(random.key)
-}
-
-function triggerExpression(name: string) {
-  // Rewired (redesign v24): toggles the card's durable record; the store dispatches the resulting map as
-  // EXPRESSION cues to the bound driver (the legacy path wrote renderer-store weights directly).
-  void cardStore.toggleCardExpression(name)
 }
 
 function handleViewGallery() {
@@ -1289,11 +1123,7 @@ function handleAction(actionId: string) {
 
   const menuButtons = [
     'actor-characters',
-    'actor-avatars',
-    'actor-wardrobe',
     'actor-expressions',
-    'actor-motions',
-    'actor-all-emotions',
     'actor-selfies',
     'actor-macaron',
     'gemini-voice',
@@ -1505,11 +1335,7 @@ function getShortLabel(btnId: string): string {
     'viewport-reset-coordinates': 'Reset',
     'actor-idle-animations': 'Anim',
     'actor-characters': 'Char',
-    'actor-avatars': 'Avtr',
-    'actor-wardrobe': 'Wear',
     'actor-expressions': 'Expr',
-    'actor-motions': 'Move',
-    'actor-all-emotions': 'Mood',
     'actor-selfies': 'Self',
     'actor-macaron': 'Snack',
     'theme-mode': 'Color',
@@ -2442,7 +2268,6 @@ function getShortLabel(btnId: string): string {
               <CharacterAvatar
                 :card-id="id"
                 :name="card.name"
-                :display-model-id="cardStore.getCardDisplayModelId(id)"
                 shape="rounded"
                 size-class="h-full w-full"
               />
@@ -2477,7 +2302,6 @@ function getShortLabel(btnId: string): string {
                 <CharacterAvatar
                   :card-id="id"
                   :name="card.name"
-                  :display-model-id="cardStore.getCardDisplayModelId(id)"
                   shape="rounded"
                   size-class="size-8 shrink-0"
                 />
@@ -2530,7 +2354,6 @@ function getShortLabel(btnId: string): string {
                 <CharacterAvatar
                   :card-id="id"
                   :name="card.name"
-                  :display-model-id="cardStore.getCardDisplayModelId(id)"
                   shape="rounded"
                   size-class="size-full"
                 />
@@ -2582,100 +2405,6 @@ function getShortLabel(btnId: string): string {
           </div>
         </div>
 
-        <!-- WARDROBE POPOVER -->
-        <div v-if="activePopover === 'actor-wardrobe'" class="flex flex-col gap-2">
-          <div class="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
-            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase">Wardrobe</span>
-            <button class="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300" @click="activePopover = null">
-              <span class="i-solar:close-circle-outline text-lg" />
-            </button>
-          </div>
-
-          <template v-if="settingsStore.stageModelRenderer === 'mmd' || settingsStore.stageModelRenderer === 'spine'">
-            <div class="flex flex-col items-center justify-center py-6 text-center opacity-60">
-              <span class="i-solar:shield-warning-outline animate-pulse text-2xl text-amber-500" />
-              <span class="mt-2 text-xs font-medium">Not supported for {{ settingsStore.stageModelRenderer.toUpperCase() }}</span>
-              <span class="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">Please use the Controls Island.</span>
-            </div>
-          </template>
-          <template v-else>
-            <!-- 3-Column Outfit Grid -->
-            <div class="max-h-40 overflow-y-auto py-1 scrollbar-thin">
-              <div class="grid grid-cols-3 gap-2">
-                <button
-                  v-for="item in wardrobeItems"
-                  :key="item.id"
-                  :class="[
-                    'relative flex flex-col items-center justify-center p-2 rounded-xl border border-solid transition-all duration-200 cursor-pointer',
-                    isOutfitActive(item.id)
-                      ? item.type === 'base'
-                        ? 'bg-amber-500/20 border-amber-400 text-amber-600 dark:text-amber-400'
-                        : 'bg-sky-500/20 border-sky-400 text-sky-600 dark:text-sky-400 ring-2 ring-sky-400/40'
-                      : 'bg-neutral-50/50 dark:bg-neutral-800/40 border-neutral-200/50 dark:border-neutral-800/20 hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50',
-                  ]"
-                  :title="item.name"
-                  @click="cardStore.applyOutfit(item.id)"
-                >
-                  <span
-                    :class="[
-                      'text-xl mb-1',
-                      item.type === 'base' ? 'text-amber-500' : 'text-sky-400',
-                      item.icon || 'i-solar:t-shirt-outline',
-                    ]"
-                  />
-                  <span class="w-full truncate text-center text-[9px]">{{ item.name }}</span>
-                </button>
-
-                <!-- Empty state if no outfits -->
-                <div
-                  v-if="wardrobeItems.length === 0"
-                  class="col-span-3 flex flex-col items-center justify-center py-6 text-center opacity-40"
-                >
-                  <span class="i-solar:t-shirt-outline text-2xl" />
-                  <span class="mt-1 text-[10px]">No outfits found</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Filters Row -->
-            <div class="grid grid-cols-3 gap-2 border-t border-neutral-200 pt-2 dark:border-neutral-800">
-              <button
-                :class="[
-                  'flex items-center justify-center py-1.5 px-2 rounded-xl text-[10px] font-semibold transition-colors cursor-pointer',
-                  wardrobeFilter === 'base'
-                    ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 font-bold border border-amber-400/30'
-                    : 'bg-neutral-500/10 hover:bg-neutral-500/20 text-neutral-600 dark:text-neutral-400',
-                ]"
-                @click="wardrobeFilter = wardrobeFilter === 'base' ? 'all' : 'base'"
-              >
-                Base
-              </button>
-              <button
-                :class="[
-                  'flex items-center justify-center py-1.5 px-2 rounded-xl text-[10px] font-semibold transition-colors cursor-pointer',
-                  wardrobeFilter === 'overlay'
-                    ? 'bg-sky-500/20 text-sky-600 dark:text-sky-400 font-bold border border-sky-400/30'
-                    : 'bg-neutral-500/10 hover:bg-neutral-500/20 text-neutral-600 dark:text-neutral-400',
-                ]"
-                @click="wardrobeFilter = wardrobeFilter === 'overlay' ? 'all' : 'overlay'"
-              >
-                Overlay
-              </button>
-              <button
-                :class="[
-                  'flex items-center justify-center py-1.5 px-2 rounded-xl text-[10px] font-semibold transition-colors cursor-pointer',
-                  wardrobeFilter === 'all'
-                    ? 'bg-purple-500/20 text-purple-600 dark:text-purple-400 font-bold border border-purple-400/30'
-                    : 'bg-neutral-500/10 hover:bg-neutral-500/20 text-neutral-600 dark:text-neutral-400',
-                ]"
-                @click="wardrobeFilter = 'all'"
-              >
-                All
-              </button>
-            </div>
-          </template>
-        </div>
-
         <!-- EXPRESSIONS POPOVER -->
         <div v-if="activePopover === 'actor-expressions'" class="flex flex-col gap-2">
           <div class="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
@@ -2703,248 +2432,6 @@ function getShortLabel(btnId: string): string {
               @click="triggerRandomEmotion"
             >
               <span class="i-solar:shuffle-linear" />
-            </button>
-          </div>
-        </div>
-
-        <!-- MOTIONS POPOVER -->
-        <div v-if="activePopover === 'actor-motions'" class="flex flex-col gap-2">
-          <div class="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
-            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase">Motions</span>
-            <button class="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300" @click="activePopover = null">
-              <span class="i-solar:close-circle-outline text-lg" />
-            </button>
-          </div>
-
-          <div class="max-h-48 flex flex-col gap-1.5 overflow-y-auto py-1 scrollbar-thin">
-            <button
-              v-for="motion in availableMotions"
-              :key="motion.rawKey"
-              :class="[
-                'w-full cursor-pointer border rounded-xl px-3 py-2 text-left text-xs transition-all duration-200',
-                'bg-neutral-50/50 dark:bg-neutral-800/40 border-neutral-200/50 dark:border-neutral-800/20 hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50',
-              ]"
-              @click="triggerMotion(motion.rawKey)"
-            >
-              <span class="mr-2 truncate font-medium">{{ motion.label }}</span>
-            </button>
-
-            <div
-              v-if="availableMotions.length === 0"
-              class="flex flex-col items-center justify-center py-6 text-center opacity-40"
-            >
-              <span class="i-solar:magic-stick-3-bold-duotone text-2xl" />
-              <span class="mt-1 text-[10px]">No motion records for this model — author them in Settings → Model</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- ALL EMOTIONS POPOVER -->
-        <div v-if="activePopover === 'actor-all-emotions'" class="flex flex-col gap-2">
-          <div class="flex items-center justify-between border-b border-neutral-200 pb-2 dark:border-neutral-800">
-            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase">All Emotions</span>
-            <button class="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300" @click="activePopover = null">
-              <span class="i-solar:close-circle-outline text-lg" />
-            </button>
-          </div>
-
-          <div class="max-h-48 flex flex-col gap-1 overflow-y-auto py-1 scrollbar-thin">
-            <button
-              v-for="exp in availableAllExpressions"
-              :key="exp.rawKey"
-              :class="[
-                'w-full cursor-pointer border rounded-xl px-2.5 py-1.5 text-left text-xs transition-all duration-200',
-                exp.isActive
-                  ? 'bg-purple-500/20 border-purple-400/50 text-purple-600 dark:text-purple-300 font-semibold'
-                  : 'bg-neutral-50/50 dark:bg-neutral-800/40 border-neutral-200/50 dark:border-neutral-800/20 hover:bg-neutral-200/50 dark:hover:bg-neutral-700/50',
-              ]"
-              @click="triggerExpression(exp.rawKey)"
-            >
-              <div class="flex items-center justify-between">
-                <span class="mr-2 truncate font-medium">{{ exp.label }}</span>
-                <span
-                  v-if="exp.isActive"
-                  class="i-solar:check-circle-bold flex-shrink-0 text-sm text-purple-500"
-                />
-              </div>
-            </button>
-
-            <div
-              v-if="availableAllExpressions.length === 0"
-              class="flex flex-col items-center justify-center py-6 text-center opacity-40"
-            >
-              <span class="i-solar:emoji-funny-square-linear text-2xl" />
-              <span class="mt-1 text-[10px]">No expression records for this model — author them in Settings → Model</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- AVATARS POPOVER -->
-        <div v-if="activePopover === 'actor-avatars'" class="flex flex-col gap-2">
-          <div class="flex items-center justify-between border-b border-neutral-200 pb-1.5 dark:border-neutral-800">
-            <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase">Avatars</span>
-            <button class="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300" @click="activePopover = null">
-              <span class="i-solar:close-circle-outline text-lg" />
-            </button>
-          </div>
-
-          <!-- Segmented Toggle: Preview vs Apply -->
-          <div class="flex rounded-xl bg-neutral-200/40 p-0.5 dark:bg-neutral-950/40">
-            <button
-              :class="[
-                'flex-1 text-[10px] font-bold py-1 rounded-lg transition-all cursor-pointer text-center',
-                avatarApplyMode === 'preview'
-                  ? 'bg-white text-neutral-800 shadow-sm dark:bg-neutral-800 dark:text-neutral-100'
-                  : 'text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-300',
-              ]"
-              @click="avatarApplyMode = 'preview'"
-            >
-              Preview
-            </button>
-            <button
-              :class="[
-                'flex-1 text-[10px] font-bold py-1 rounded-lg transition-all cursor-pointer text-center',
-                avatarApplyMode === 'apply'
-                  ? 'bg-white text-neutral-800 shadow-sm dark:bg-neutral-800 dark:text-neutral-100'
-                  : 'text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-300',
-              ]"
-              @click="avatarApplyMode = 'apply'"
-            >
-              Apply to Char
-            </button>
-          </div>
-
-          <!-- FAVORITES SECTION (GRID) -->
-          <div v-if="characterFavorites.length > 0" class="flex flex-col gap-1">
-            <span class="text-[10px] text-neutral-400 font-bold tracking-wider uppercase">Favorites</span>
-            <div class="grid grid-cols-3 gap-1">
-              <div
-                v-for="model in characterFavorites"
-                :key="model.id"
-                class="group relative aspect-square cursor-pointer overflow-hidden border border-neutral-200/40 rounded-xl bg-neutral-200/10 dark:border-neutral-800/40 dark:bg-neutral-800/10 hover:ring-2 hover:ring-sky-500/50"
-                @click="selectAvatar(model.id)"
-              >
-                <img
-                  v-if="model.previewImage"
-                  :src="model.previewImage"
-                  class="h-full w-full object-cover"
-                >
-                <div v-else class="h-full w-full flex items-center justify-center bg-neutral-500/10 text-neutral-400">
-                  <span class="i-solar:user-bold-duotone text-lg" />
-                </div>
-                <div class="absolute bottom-0 left-0 right-0 truncate bg-black/60 px-1 py-0.5 text-center text-[8px] text-white opacity-0 transition-opacity group-hover:opacity-100">
-                  {{ model.name }}
-                </div>
-                <!-- Star Corner Favorite Button -->
-                <button
-                  class="absolute right-0.5 top-0.5 h-4 w-4 flex items-center justify-center rounded-full bg-black/40 text-amber-400 hover:bg-black/60"
-                  @click.stop="toggleAvatarFavorite(model.id)"
-                >
-                  <span class="i-solar:star-bold text-[10px]" />
-                </button>
-              </div>
-            </div>
-            <div class="my-1.5 border-b border-neutral-200/50 dark:border-neutral-800/50" />
-          </div>
-
-          <!-- SEARCH INPUT -->
-          <div class="relative">
-            <span class="i-solar:magnifer-linear absolute left-2.5 top-2 text-xs text-neutral-400" />
-            <input
-              v-model="avatarSearch"
-              type="text"
-              placeholder="Search avatars..."
-              class="w-full border border-neutral-200/10 rounded-xl bg-neutral-200/40 py-1 pl-7 pr-2.5 text-[11px] text-neutral-700 dark:border-neutral-800/10 dark:bg-neutral-800/40 dark:text-neutral-300 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
-            >
-          </div>
-
-          <!-- TYPE SELECT DROPDOWN -->
-          <div class="flex items-center gap-1.5">
-            <span class="truncate text-[10px] text-neutral-400 font-semibold">Format:</span>
-            <select
-              v-model="avatarTypeFilter"
-              class="flex-1 cursor-pointer border border-neutral-200/10 rounded-xl bg-neutral-200/40 px-2 py-0.5 text-[10px] text-neutral-700 dark:border-neutral-800/10 dark:bg-neutral-800/40 dark:text-neutral-300 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
-            >
-              <option value="all">
-                All
-              </option>
-              <option value="live2d">
-                Live2D
-              </option>
-              <option value="vrm">
-                VRM
-              </option>
-              <option value="spine">
-                Spine
-              </option>
-              <option value="mmd">
-                MMD
-              </option>
-            </select>
-          </div>
-
-          <!-- COLLECTION GRID -->
-          <div class="grid grid-cols-3 gap-1">
-            <div
-              v-for="model in paginatedAvatars"
-              :key="model.id"
-              :class="[
-                'group relative aspect-square border rounded-xl overflow-hidden cursor-pointer bg-neutral-200/10 dark:bg-neutral-800/10',
-                settingsStore.stageModelSelected === model.id
-                  ? 'border-sky-500 ring-2 ring-sky-500/40'
-                  : 'border-neutral-200/40 dark:border-neutral-800/40 hover:ring-2 hover:ring-sky-500/50',
-              ]"
-              @click="selectAvatar(model.id)"
-            >
-              <img
-                v-if="model.previewImage"
-                :src="model.previewImage"
-                class="h-full w-full object-cover"
-              >
-              <div v-else class="h-full w-full flex items-center justify-center bg-neutral-500/10 text-neutral-400">
-                <span class="i-solar:user-bold-duotone text-lg" />
-              </div>
-              <div class="absolute bottom-0 left-0 right-0 truncate bg-black/60 px-1 py-0.5 text-center text-[8px] text-white opacity-0 transition-opacity group-hover:opacity-100">
-                {{ model.name }}
-              </div>
-              <!-- Hover Favorite Star -->
-              <button
-                :class="[
-                  'absolute top-0.5 right-0.5 h-4 w-4 flex items-center justify-center rounded-full bg-black/40 hover:bg-black/60 transition-opacity',
-                  isAvatarFavorite(model.id) ? 'text-amber-400 opacity-100' : 'text-white opacity-0 group-hover:opacity-100',
-                ]"
-                @click.stop="toggleAvatarFavorite(model.id)"
-              >
-                <span :class="isAvatarFavorite(model.id) ? 'i-solar:star-bold text-[10px]' : 'i-solar:star-linear text-[10px]'" />
-              </button>
-            </div>
-
-            <!-- Empty state for search -->
-            <div
-              v-if="filteredAvatars.length === 0"
-              class="col-span-3 flex flex-col items-center justify-center py-6 text-center opacity-40"
-            >
-              <span class="i-solar:user-bold-duotone text-xl" />
-              <span class="mt-1 text-[9px]">No models found</span>
-            </div>
-          </div>
-
-          <!-- PAGINATION CONTROLS -->
-          <div v-if="totalAvatarPages > 1" class="mt-1 flex items-center justify-between gap-2 border-t border-neutral-200/50 pt-1.5 dark:border-neutral-800/50">
-            <button
-              :disabled="currentAvatarPage <= 1"
-              class="h-5 w-5 flex cursor-pointer items-center justify-center rounded-lg bg-neutral-200/40 text-neutral-600 disabled:cursor-not-allowed dark:bg-neutral-800/40 hover:bg-neutral-200 dark:text-neutral-400 disabled:opacity-30 dark:hover:bg-neutral-700"
-              @click="currentAvatarPage--"
-            >
-              <span class="i-solar:arrow-left-linear text-xs" />
-            </button>
-            <span class="text-[9px] text-neutral-400 font-semibold">Page {{ currentAvatarPage }} of {{ totalAvatarPages }}</span>
-            <button
-              :disabled="currentAvatarPage >= totalAvatarPages"
-              class="h-5 w-5 flex cursor-pointer items-center justify-center rounded-lg bg-neutral-200/40 text-neutral-600 disabled:cursor-not-allowed dark:bg-neutral-800/40 hover:bg-neutral-200 dark:text-neutral-400 disabled:opacity-30 dark:hover:bg-neutral-700"
-              @click="currentAvatarPage++"
-            >
-              <span class="i-solar:arrow-right-linear text-xs" />
             </button>
           </div>
         </div>

@@ -18,7 +18,6 @@ import { useCardAvatarState } from '../../libs/model-drivers/avatar-state'
 import { useModelDriverHost } from '../../libs/model-drivers/host'
 import { unavailableReasonForFailure } from '../../libs/model-drivers/reason'
 import { useAiriCardStore } from '../../stores/modules'
-import { useSettings } from '../../stores/settings'
 import { StickerStack } from '../scenarios/stickers'
 
 interface SceneDisplayInfo {
@@ -29,10 +28,6 @@ interface SceneDisplayInfo {
 
 const props = withDefaults(defineProps<{
   paused?: boolean
-  focusAt: { x: number, y: number }
-  xOffset?: number | string
-  yOffset?: number | string
-  scale?: number
   // NOTICE (redesign v24): `mouthOpenSize` survives from the legacy prop set but is inert on the driver path
   // — lip-sync belongs to each driver (speech frames / its own meter). Callers still stream speaking state
   // here; a driver-facing lip-sync surface is the drivers' to design, not the host's to fake.
@@ -50,7 +45,6 @@ const props = withDefaults(defineProps<{
   displays?: SceneDisplayInfo[]
 }>(), {
   paused: false,
-  scale: 1,
   mouthOpenSize: 0,
   isWindowResizing: false,
   vrmEffectiveIdleCycleEnabled: false,
@@ -65,8 +59,6 @@ const props = withDefaults(defineProps<{
 
 const emits = defineEmits<{
   (e: 'hitAreaHover', value: { name: string, x: number, y: number, hovered: boolean } | null): void
-  (e: 'scaleChange', value: number): void
-  (e: 'offsetChange', value: { x: number, y: number }): void
   (e: 'animationFinished'): void
   (e: 'animationPlayStatus', status: { duration: number, url: string }): void
   (e: 'applyPreset', preset: 'mini' | 'medium' | 'large' | 'full'): void
@@ -81,10 +73,8 @@ debug('[RendererStage.vue] Setup loaded with stage capture listener')
 
 const componentState = defineModel<'pending' | 'loading' | 'mounted'>('state', { default: 'pending' })
 
-const settingsStore = useSettings()
 const cardStore = useAiriCardStore()
 const { activeCard, activeCardId } = storeToRefs(cardStore)
-const { stageModelRenderer } = storeToRefs(settingsStore)
 
 /** The one switch (P3-D26): the driver host is the renderer. */
 const driverHost = useModelDriverHost()
@@ -287,7 +277,6 @@ defineExpose({
     <HeadTetheredRadialMenu
       v-if="radialMenuEnabled"
       v-model:open="radialMenuOpen"
-      :stage-model-renderer="stageModelRenderer"
       :show-background="showBackground"
       :show-model="showModel"
       :monitor-count="monitorCount"

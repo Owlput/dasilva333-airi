@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ArtistryDriverSettings } from '@proj-airi/inference-sdk/provider-settings'
 import { useArtistryDriverSettingsHost } from '@proj-airi/stage-ui/composables'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -24,7 +23,6 @@ const { t } = useI18n()
 const draft = useOnboardingV3Draft()
 const artistryStore = useArtistryStore()
 const artistrySettingsStore = useArtistryProviderSettingsStore()
-const displayModelsStore = useDisplayModelsStore()
 const artistryHost = useArtistryDriverSettingsHost()
 
 // --- State Bindings ---
@@ -37,11 +35,7 @@ const imageJournalToolEnabled = ref<boolean>(draft.state.artistryImageJournalToo
 
 // --- Active Vessel Context & Auto-Injection ---
 const activeVesselName = computed(() => {
-  const modelId = draft.state.vesselDisplayModelId
-  if (!modelId)
-    return 'Avatar'
-  const found = displayModelsStore.displayModels.find(m => m.id === modelId)
-  return found?.name || modelId
+  return draft.state.vesselBinding?.modelId || 'Avatar'
 })
 
 const hasPersonaTags = computed(() => (draft.state.customCharacterTags?.length ?? 0) > 0)
@@ -89,7 +83,7 @@ onMounted(() => {
       visualPrompt.value = buildPromptFromPersona()
     }
     else {
-      visualPrompt.value = getVesselDefaultPrompt(draft.state.vesselDisplayModelId)
+      visualPrompt.value = getVesselDefaultPrompt(draft.state.vesselBinding?.modelId)
     }
     syncDraft()
   }
@@ -100,13 +94,13 @@ function resetToPersonaPrompt() {
     visualPrompt.value = buildPromptFromPersona()
   }
   else {
-    visualPrompt.value = getVesselDefaultPrompt(draft.state.vesselDisplayModelId)
+    visualPrompt.value = getVesselDefaultPrompt(draft.state.vesselBinding?.modelId)
   }
   syncDraft()
 }
 
 function resetToDefaultPrompt() {
-  visualPrompt.value = getVesselDefaultPrompt(draft.state.vesselDisplayModelId)
+  visualPrompt.value = getVesselDefaultPrompt(draft.state.vesselBinding?.modelId)
   syncDraft()
 }
 

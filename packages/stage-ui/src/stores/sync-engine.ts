@@ -1,6 +1,4 @@
-import type { ModelCapabilityItem } from '../libs/character/model-capabilities'
 import type { BackgroundEntry } from './background'
-import type { DisplayModelFile, MmdTextureFile } from './display-models'
 import type { AiriCard } from './modules/airi-card'
 
 import localforage from 'localforage'
@@ -17,11 +15,6 @@ import { toast } from 'vue-sonner'
 import { storage, storageState } from '../database/storage'
 import { SERVER_URL } from '../libs/auth'
 import { extractAllowedSessionIds, mergeVoiceProfiles, shouldSkipMergeableKey } from './sync-engine-merge'
-
-type RemoteDisplayModelEntry = Omit<DisplayModelFile, 'type' | 'file'> & {
-  hasPreview?: boolean
-  hasTextures?: boolean
-}
 
 interface SyncTimestampedItem {
   id: string
@@ -104,33 +97,6 @@ interface SyncConflictData {
       lastMessage: string
     } | null
   }
-}
-
-function mergeCapabilityLists(
-  localList: ModelCapabilityItem[] = [],
-  remoteList: ModelCapabilityItem[] = [],
-): ModelCapabilityItem[] {
-  const map = new Map<string, ModelCapabilityItem>()
-  for (const item of remoteList) {
-    if (item?.rawKey)
-      map.set(item.rawKey, { ...item })
-  }
-  for (const item of localList) {
-    if (!item?.rawKey)
-      continue
-    const existing = map.get(item.rawKey)
-    if (existing) {
-      map.set(item.rawKey, {
-        rawKey: item.rawKey,
-        label: item.label || existing.label,
-        usable: item.usable ?? existing.usable,
-      })
-    }
-    else {
-      map.set(item.rawKey, { ...item })
-    }
-  }
-  return Array.from(map.values()).sort((a, b) => a.rawKey.localeCompare(b.rawKey))
 }
 
 export interface StorageClient {
@@ -552,23 +518,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     return await client.validate()
   }
 
-  async function fetchRemoteDisplayModelsManifest(providerOverride?: string): Promise<{ success: boolean, models?: RemoteDisplayModelEntry[], error?: string }> {
-    const client = getActiveClient(providerOverride)
-    try {
-      const modelsRes = await client.readFile('assets/models/manifest.json')
-      if (modelsRes.success && modelsRes.content) {
-        const manifest = JSON.parse(modelsRes.content) as { models?: Record<string, Omit<RemoteDisplayModelEntry, 'id'>> }
-        const models = Object.entries(manifest.models || {}).map(([id, val]) => ({ id, ...val }))
-        return { success: true, models }
-      }
-      return { success: false, error: modelsRes.error || 'Failed to read remote display models manifest' }
-    }
-    catch (e: unknown) {
-      debug('[SyncEngine] Failed to read remote display models manifest:', e)
-      return { success: false, error: errorMessageFrom(e) ?? 'Error reading remote display models manifest' }
-    }
-  }
-
   async function fetchRemoteSyncManifestCatalog() {
     const client = getActiveClient()
     const listRes = await client.listFiles()
@@ -587,19 +536,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     }
     catch (e) {
       debug('[SyncEngine] Failed to read remote airi-cards:', e)
-    }
-
-    // Read remote display models manifest
-    let models: RemoteDisplayModelEntry[] = []
-    try {
-      const modelsRes = await client.readFile('assets/models/manifest.json')
-      if (modelsRes.success && modelsRes.content) {
-        const manifest = JSON.parse(modelsRes.content) as { models?: Record<string, Omit<RemoteDisplayModelEntry, 'id'>> }
-        models = Object.entries(manifest.models || {}).map(([id, val]) => ({ id, ...val }))
-      }
-    }
-    catch (e) {
-      debug('[SyncEngine] Failed to read remote display models manifest:', e)
     }
 
     // Read remote backgrounds metadata
@@ -659,7 +595,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
       success: true,
       remoteFiles,
       cards,
-      models,
       backgrounds,
       vmds,
       vrmas,
@@ -668,112 +603,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
   // Alias for backward compatibility
   const getRemoteCatalog = fetchRemoteSyncManifestCatalog
-
-  async function downloadSpecificModel(id: string, providerOverride?: string) {
-    const client = getActiveClient(providerOverride)
-    // Read remote manifest
-    let remoteModel: Omit<RemoteDisplayModelEntry, 'id'> | undefined
-    try {
-      const modelsRes = await client.readFile('assets/models/manifest.json')
-      if (modelsRes.success && modelsRes.content) {
-        const manifest = JSON.parse(modelsRes.content) as { models?: Record<string, Omit<RemoteDisplayModelEntry, 'id'>> }
-        remoteModel = manifest.models?.[id]
-      }
-    }
-    catch (e) {
-      console.error('[SyncEngine] Failed to read remote manifest for specific model:', e)
-      return { success: false, error: 'Failed to read remote manifest' }
-    }
-
-    if (!remoteModel) {
-      return { success: false, error: `Model ${id} not found in remote manifest` }
-    }
-
-    try {
-      debug(`[SyncEngine] Targeted download for model: ${id} (${remoteModel.name})`)
-      const readBinRes = await client.readFile(`assets/models/${id}.bin`, 'base64')
-      if (!readBinRes.success || !readBinRes.content) {
-        return { success: false, error: readBinRes.error || 'Failed to read model binary' }
-      }
-
-      // Reconstruct File object
-      const mimeType = 'application/octet-stream'
-      const binRes = await fetch(`data:${mimeType};base64,${readBinRes.content}`)
-      const blob = await binRes.blob()
-      const fileObj = new File([blob], remoteModel.name, { type: mimeType })
-
-      // Download preview sidecar if present
-      let previewImage: string | undefined
-      if (remoteModel.hasPreview) {
-        debug(`[SyncEngine] Downloading model preview: ${id}`)
-        const readPreviewRes = await client.readFile(`assets/models/${id}-preview.png`, 'base64')
-        if (readPreviewRes.success && readPreviewRes.content) {
-          previewImage = `data:image/png;base64,${readPreviewRes.content}`
-        }
-      }
-
-      const entry: DisplayModelFile = {
-        id,
-        format: remoteModel.format,
-        type: 'file',
-        file: fileObj,
-        name: remoteModel.name,
-        authorIcon: remoteModel.authorIcon,
-        previewImage,
-        importedAt: remoteModel.importedAt,
-        nsfw: remoteModel.nsfw,
-        groups: remoteModel.groups,
-        tags: remoteModel.tags,
-        expressionCapabilities: remoteModel.expressionCapabilities,
-        motionCapabilities: remoteModel.motionCapabilities,
-        vfxMappings: remoteModel.vfxMappings,
-      }
-
-      await localforage.setItem(id, entry)
-
-      // Download textures if present
-      if (remoteModel.hasTextures) {
-        const readTexRes = await client.readFile(`assets/models/${id}-textures.json`)
-        if (readTexRes.success && readTexRes.content) {
-          const texturesData = JSON.parse(readTexRes.content) as Array<{ type?: string, base64: string, name: string, relativePath: string }>
-          const textures: MmdTextureFile[] = []
-          for (const tex of texturesData) {
-            const texMime = tex.type || 'image/png'
-            const texRes = await fetch(`data:${texMime};base64,${tex.base64}`)
-            const texBlob = await texRes.blob()
-            const texFile = new File([texBlob], tex.name, { type: texMime })
-            textures.push({
-              relativePath: tex.relativePath,
-              file: texFile,
-            })
-          }
-          await localforage.setItem(`${id}-textures`, textures)
-        }
-      }
-
-      // If selective sync is active, make sure this model is checked so it doesn't get evicted/skipped in future syncs
-      if (selectiveSyncEnabled.value) {
-        const modelNodeId = `model-${id}`
-        if (!selectiveCheckedIds.value.includes(modelNodeId)) {
-          selectiveCheckedIds.value.push(modelNodeId)
-        }
-      }
-
-      // Reload local display models store
-      const { useDisplayModelsStore } = await import('./display-models')
-      const displayModelStore = useDisplayModelsStore()
-      await displayModelStore.loadDisplayModelsFromIndexedDB(true)
-
-      // Broadcast changes so other windows sync
-      displayModelStore.broadcastModelsSync(Date.now())
-
-      return { success: true }
-    }
-    catch (e: unknown) {
-      console.error('[SyncEngine] Error during targeted model download:', e)
-      return { success: false, error: errorMessageFrom(e) ?? 'Error occurred during download' }
-    }
-  }
 
   async function readRemoteFile(relPath: string, encoding?: 'utf-8' | 'base64', providerOverride?: string) {
     const client = getActiveClient(providerOverride)
@@ -995,539 +824,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     catch (err: unknown) {
       await logDebug(`Error in reconcileBackgrounds(): ${errorMessageFrom(err) ?? String(err)}`)
       throw err
-    }
-  }
-
-  async function reconcileModels(): Promise<void> {
-    debug('[SyncEngine] Reconciling models...')
-    // NOTICE: Upload half doesn't fill local quota. Only guard downloads at the critical threshold.
-    const quotaCheck = await checkQuotaLimit('download')
-    if (!quotaCheck.safe) {
-      debug('[SyncEngine] reconcileModels aborted:', quotaCheck.reason)
-      return
-    }
-    let hasLocalMetadataChanges = false
-    try {
-      const client = getActiveClient()
-      // 1. Get list of deleted model IDs from sync metadata
-      const rawLocalKeys = await storage.getKeys('local')
-      const localKeys = rawLocalKeys.map(normalizeStorageKey).filter((k): k is string => k !== null)
-      const deletedModelIds = new Set<string>()
-      const DELETED_PREFIX = 'local:sync-metadata/deleted-models/'
-      for (const k of localKeys) {
-        if (k.startsWith(DELETED_PREFIX)) {
-          deletedModelIds.add(k.substring(DELETED_PREFIX.length))
-        }
-      }
-
-      // 2. Read remote manifest
-      let manifest: {
-        models: Record<string, {
-          id: string
-          format: string
-          name: string
-          importedAt: number
-          previewImage?: string
-          hasTextures: boolean
-          hasPreview?: boolean
-          authorIcon?: string
-          nsfw?: boolean
-          groups?: string[]
-          tags?: string[]
-          expressionCapabilities?: ModelCapabilityItem[]
-          motionCapabilities?: ModelCapabilityItem[]
-          vfxMappings?: Record<string, string[]>
-        }>
-        deleted?: string[]
-      } = { models: {}, deleted: [] }
-      let manifestExists = false
-      try {
-        const readRes = await client.readFile('assets/models/manifest.json')
-        if (readRes.success && readRes.content) {
-          manifest = JSON.parse(readRes.content)
-          if (!manifest.deleted) {
-            manifest.deleted = []
-          }
-          manifestExists = true
-        }
-      }
-      catch (e) {
-        debug('[SyncEngine] Failed to read remote model manifest or it does not exist, initializing new manifest.', e)
-      }
-
-      let manifestModified = false
-
-      // Migration: convert inline previewImage strings to sidecar files to shrink bloated manifest.json
-      for (const [id, remoteModel] of Object.entries(manifest.models)) {
-        if (remoteModel.previewImage && typeof remoteModel.previewImage === 'string' && remoteModel.previewImage.startsWith('data:')) {
-          debug(`[SyncEngine] Migrating bloated previewImage in manifest to sidecar for: ${id}`)
-          const parts = remoteModel.previewImage.split(',')
-          const base64 = parts[1]
-          if (base64) {
-            const previewRelPath = `assets/models/${id}-preview.png`
-            const uploadRes = await client.writeFile(previewRelPath, base64, 'base64')
-            if (uploadRes.success) {
-              remoteModel.hasPreview = true
-            }
-          }
-          delete remoteModel.previewImage
-          manifestModified = true
-        }
-      }
-
-      // 3. Process deletions (both remote and local)
-      for (const id of deletedModelIds) {
-        if (!manifest.deleted) {
-          manifest.deleted = []
-        }
-        if (!manifest.deleted.includes(id)) {
-          manifest.deleted.push(id)
-          manifestModified = true
-        }
-        if (manifest.models[id]) {
-          debug(`[SyncEngine] Deleting remote model assets for: ${id}`)
-          await client.deleteFile(`assets/models/${id}.bin`)
-          if (manifest.models[id].hasTextures) {
-            await client.deleteFile(`assets/models/${id}-textures.json`)
-          }
-          if (manifest.models[id].hasPreview) {
-            await client.deleteFile(`assets/models/${id}-preview.png`)
-          }
-          delete manifest.models[id]
-          manifestModified = true
-        }
-        await localforage.removeItem(id)
-        await localforage.removeItem(`${id}-textures`)
-        await storage.removeItem(`local:sync-metadata/timestamps/${id}`)
-        await storage.removeItem(`local:sync-metadata/deleted-models/${id}`)
-      }
-
-      // 4. Load all local models from localforage (excluding presets & deleted models)
-      const localModels = new Map<string, DisplayModelFile>()
-      const keys755 = await localforage.keys()
-      const modelKeys755 = keys755.filter(key => key.startsWith('display-model-') && !key.endsWith('-textures') && !deletedModelIds.has(key))
-      for (const key of modelKeys755) {
-        const val = await localforage.getItem<DisplayModelFile>(key)
-        if (val) {
-          localModels.set(key, val)
-        }
-      }
-
-      // 4.5 Auto-extract missing capabilities (expressions/motions) only for active models
-      try {
-        // Collect model IDs referenced by cards
-        const referencedModelIds = new Set<string>()
-        const cardsVal = await storage.getItemRaw<unknown>('local:airi-cards')
-        if (cardsVal) {
-          const parsedCards = Array.isArray(cardsVal)
-            ? cardsVal
-            : Object.entries(cardsVal)
-          for (const item of parsedCards) {
-            const card = Array.isArray(item)
-              ? item[1]
-              : item
-            const displayModelId = card?.extensions?.airi?.modules?.displayModelId
-            if (displayModelId) {
-              referencedModelIds.add(displayModelId)
-            }
-          }
-        }
-
-        const { useDisplayModelsStore } = await import('./display-models')
-        const displayModelsStore = useDisplayModelsStore()
-
-        for (const [id, val] of localModels.entries()) {
-          // Skip capabilities extraction for models that are not actively used by any cards
-          if (!referencedModelIds.has(id)) {
-            continue
-          }
-
-          const hasExpressions = val.expressionCapabilities && val.expressionCapabilities.length > 0
-          const hasMotions = val.motionCapabilities && val.motionCapabilities.length > 0
-          if (!hasExpressions || !hasMotions) {
-            debug(`[SyncEngine] Extracting missing capabilities for active model: ${id} (${val.name})`)
-            const caps = await displayModelsStore.getOrLoadModelCapabilities(id)
-            if (caps) {
-              const updatedVal = await localforage.getItem<DisplayModelFile>(id)
-              if (updatedVal) {
-                localModels.set(id, updatedVal)
-              }
-            }
-          }
-
-          if (!val.authorIcon && (val.format?.includes('live2d') || val.format?.includes('spine') || val.format?.includes('pmx'))) {
-            try {
-              const { extractModelIcon } = await import('../libs/character-media-resolver')
-              const icon = await extractModelIcon(id)
-              if (icon) {
-                val.authorIcon = icon
-                const updatedVal = await localforage.getItem<DisplayModelFile>(id)
-                if (updatedVal) {
-                  localModels.set(id, updatedVal)
-                }
-              }
-            }
-            catch (err) {
-              debug('[SyncEngine] Could not auto-extract authorIcon for active model:', err)
-            }
-          }
-        }
-      }
-      catch (e) {
-        console.error('[SyncEngine] Error in model capabilities auto-extraction:', e)
-      }
-
-      // 5. Upload local-only models (not in remote manifest and not in local deleted list)
-      for (const [id, entry] of localModels.entries()) {
-        if (manifest.deleted && manifest.deleted.includes(id)) {
-          debug(`[SyncEngine] Model ${id} (${entry.name}) is marked as deleted remotely. Deleting locally.`)
-          await localforage.removeItem(id)
-          await localforage.removeItem(`${id}-textures`)
-          await storage.removeItem(`local:sync-metadata/timestamps/${id}`)
-          continue
-        }
-
-        if (!manifest.models[id]) {
-          debug(`[SyncEngine] Uploading model to remote: ${id} (${entry.name})`)
-          if (entry.file instanceof Blob) {
-            const binRelPath = `assets/models/${id}.bin`
-            const uploadRes = await client.writeFile(binRelPath, entry.file)
-            if (!uploadRes.success) {
-              console.error(`[SyncEngine] Failed to upload model binary for ${id}:`, uploadRes.error)
-              continue
-            }
-          }
-          else {
-            debug(`[SyncEngine] Local model ${id} does not contain a valid File/Blob.`, entry)
-            continue
-          }
-
-          // Check and upload textures if present
-          let hasTextures = false
-          const textures = await localforage.getItem<MmdTextureFile[]>(`${id}-textures`).catch(() => null)
-          if (textures && Array.isArray(textures) && textures.length > 0) {
-            debug(`[SyncEngine] Uploading textures for model: ${id}`)
-            const texturesData = []
-            for (const tex of textures) {
-              if (tex.file instanceof Blob) {
-                const texBase64 = await blobToBase64(tex.file)
-                texturesData.push({
-                  relativePath: tex.relativePath,
-                  name: tex.file.name,
-                  type: tex.file.type,
-                  base64: texBase64,
-                })
-              }
-            }
-            if (texturesData.length > 0) {
-              const texturesRelPath = `assets/models/${id}-textures.json`
-              const texUploadRes = await client.writeFile(texturesRelPath, JSON.stringify(texturesData, null, 2))
-              if (texUploadRes.success) {
-                hasTextures = true
-              }
-              else {
-                console.error(`[SyncEngine] Failed to upload textures for ${id}:`, texUploadRes.error)
-              }
-            }
-          }
-
-          // Check and upload preview image if present
-          let hasPreview = false
-          if (entry.previewImage && typeof entry.previewImage === 'string' && entry.previewImage.startsWith('data:')) {
-            debug(`[SyncEngine] Uploading preview image sidecar for: ${id}`)
-            const parts = entry.previewImage.split(',')
-            const base64 = parts[1]
-            if (base64) {
-              const previewRelPath = `assets/models/${id}-preview.png`
-              const previewUploadRes = await client.writeFile(previewRelPath, base64, 'base64')
-              if (previewUploadRes.success) {
-                hasPreview = true
-              }
-              else {
-                console.error(`[SyncEngine] Failed to upload preview for ${id}:`, previewUploadRes.error)
-              }
-            }
-          }
-
-          // Add to manifest
-          manifest.models[id] = {
-            id,
-            format: entry.format,
-            name: entry.name || '',
-            importedAt: entry.importedAt || Date.now(),
-            hasPreview,
-            hasTextures,
-            authorIcon: entry.authorIcon,
-            nsfw: entry.nsfw,
-            groups: entry.groups,
-            tags: entry.tags,
-            expressionCapabilities: entry.expressionCapabilities,
-            motionCapabilities: entry.motionCapabilities,
-            vfxMappings: entry.vfxMappings,
-          }
-          manifestModified = true
-
-          // Record sync history timestamp
-          await storage.setItemRaw(`local:sync-metadata/timestamps/${id}`, Date.now())
-        }
-      }
-
-      // 5.5 Reconcile metadata for models existing in both local and remote
-      for (const [id, localEntry] of localModels.entries()) {
-        const remoteEntry = manifest.models[id]
-        if (remoteEntry) {
-          let localModified = false
-
-          // 1. Merge groups
-          const localGroups = localEntry.groups || []
-          const remoteGroups = remoteEntry.groups || []
-          const hasGroupDiff = JSON.stringify(localGroups) !== JSON.stringify(remoteGroups)
-
-          if (hasGroupDiff) {
-            if (conflictStrategy.value === 'local-wins' || (localGroups.length > 0 && remoteGroups.length === 0)) {
-              remoteEntry.groups = localGroups
-              manifestModified = true
-            }
-            else if (conflictStrategy.value === 'remote-wins' || (remoteGroups.length > 0 && localGroups.length === 0)) {
-              localEntry.groups = remoteGroups
-              localModified = true
-            }
-            else {
-              const mergedGroups = Array.from(new Set([
-                ...localGroups,
-                ...remoteGroups,
-              ]))
-              remoteEntry.groups = mergedGroups
-              localEntry.groups = mergedGroups
-              manifestModified = true
-              localModified = true
-            }
-          }
-
-          // 2. Merge nsfw
-          if (localEntry.nsfw !== remoteEntry.nsfw) {
-            if (conflictStrategy.value === 'local-wins' || (localEntry.nsfw !== undefined && remoteEntry.nsfw === undefined)) {
-              remoteEntry.nsfw = localEntry.nsfw
-              manifestModified = true
-            }
-            else if (conflictStrategy.value === 'remote-wins' || (remoteEntry.nsfw !== undefined && localEntry.nsfw === undefined)) {
-              localEntry.nsfw = remoteEntry.nsfw
-              localModified = true
-            }
-            else {
-              const mergedNsfw = localEntry.nsfw || remoteEntry.nsfw
-              remoteEntry.nsfw = mergedNsfw
-              localEntry.nsfw = mergedNsfw
-              manifestModified = true
-              localModified = true
-            }
-          }
-
-          // 3. Merge name
-          if (localEntry.name !== remoteEntry.name && remoteEntry.name) {
-            if (conflictStrategy.value === 'local-wins') {
-              remoteEntry.name = localEntry.name
-              manifestModified = true
-            }
-            else {
-              localEntry.name = remoteEntry.name
-              localModified = true
-            }
-          }
-
-          // 4. Merge tags (union)
-          const localTags = localEntry.tags || []
-          const remoteTags = remoteEntry.tags || []
-          if (JSON.stringify(localTags) !== JSON.stringify(remoteTags)) {
-            const mergedTags = Array.from(new Set([
-              ...localTags,
-              ...remoteTags,
-            ]))
-            remoteEntry.tags = mergedTags
-            localEntry.tags = mergedTags
-            manifestModified = true
-            localModified = true
-          }
-
-          // 5. Merge expressionCapabilities
-          const localExprCaps = localEntry.expressionCapabilities || []
-          const remoteExprCaps = remoteEntry.expressionCapabilities || []
-          if (JSON.stringify(localExprCaps) !== JSON.stringify(remoteExprCaps)) {
-            const mergedExpressions = mergeCapabilityLists(localExprCaps, remoteExprCaps)
-            remoteEntry.expressionCapabilities = mergedExpressions
-            localEntry.expressionCapabilities = mergedExpressions
-            manifestModified = true
-            localModified = true
-          }
-
-          // 6. Merge motionCapabilities
-          const localMotionCaps = localEntry.motionCapabilities || []
-          const remoteMotionCaps = remoteEntry.motionCapabilities || []
-          if (JSON.stringify(localMotionCaps) !== JSON.stringify(remoteMotionCaps)) {
-            const mergedMotions = mergeCapabilityLists(localMotionCaps, remoteMotionCaps)
-            remoteEntry.motionCapabilities = mergedMotions
-            localEntry.motionCapabilities = mergedMotions
-            manifestModified = true
-            localModified = true
-          }
-
-          // 12. Merge authorIcon
-          if (localEntry.authorIcon !== remoteEntry.authorIcon) {
-            if (localEntry.authorIcon && !remoteEntry.authorIcon) {
-              remoteEntry.authorIcon = localEntry.authorIcon
-              manifestModified = true
-            }
-            else if (remoteEntry.authorIcon && !localEntry.authorIcon) {
-              localEntry.authorIcon = remoteEntry.authorIcon
-              localModified = true
-            }
-            else if (localEntry.authorIcon && remoteEntry.authorIcon) {
-              if (conflictStrategy.value === 'remote-wins') {
-                localEntry.authorIcon = remoteEntry.authorIcon
-                localModified = true
-              }
-              else {
-                remoteEntry.authorIcon = localEntry.authorIcon
-                manifestModified = true
-              }
-            }
-          }
-
-          // 13. Reconcile preview image (upload updated or missing preview)
-          const pendingPreviewUpdate = await storage.getItemRaw<number>(`local:sync-metadata/preview-updated/${id}`)
-          if ((pendingPreviewUpdate || !remoteEntry.hasPreview) && localEntry.previewImage && typeof localEntry.previewImage === 'string' && localEntry.previewImage.startsWith('data:')) {
-            debug(`[SyncEngine] Uploading refreshed/missing preview image sidecar for model: ${id}`)
-            const parts = localEntry.previewImage.split(',')
-            const base64 = parts[1]
-            if (base64) {
-              const previewRelPath = `assets/models/${id}-preview.png`
-              const previewUploadRes = await client.writeFile(previewRelPath, base64, 'base64')
-              if (previewUploadRes.success) {
-                remoteEntry.hasPreview = true
-                manifestModified = true
-                await storage.removeItem(`local:sync-metadata/preview-updated/${id}`)
-              }
-              else {
-                console.error(`[SyncEngine] Failed to upload preview for ${id}:`, previewUploadRes.error)
-              }
-            }
-          }
-
-          if (localModified) {
-            debug(`[SyncEngine] Updating local display model metadata for: ${id}`)
-            await localforage.setItem(id, localEntry)
-            hasLocalMetadataChanges = true
-          }
-        }
-      }
-
-      // 6. Download remote-only models (in remote manifest but missing locally)
-      let hasDownloads = false
-      for (const [id, remoteModel] of Object.entries(manifest.models)) {
-        if (deletedModelIds.has(id))
-          continue
-        if (!localModels.has(id)) {
-          if (selectiveSyncEnabled.value) {
-            const modelNodeId = `model-${id}`
-            const rawIdNode = `model-${id.replace('display-model-', '')}`
-            const isChecked = selectiveCheckedIds.value.includes(modelNodeId) || selectiveCheckedIds.value.includes(rawIdNode)
-            if (!isChecked) {
-              debug(`[SyncEngine] Skipping download of model ${id} because it is not selected in selective sync.`)
-              continue
-            }
-          }
-          debug(`[SyncEngine] Downloading model from remote: ${id} (${remoteModel.name})`)
-          const readBinRes = await client.readFile(`assets/models/${id}.bin`, 'base64')
-          if (!readBinRes.success || !readBinRes.content) {
-            console.error(`[SyncEngine] Failed to read remote model binary for ${id}:`, readBinRes.error)
-            if (readBinRes.error?.includes('ENOENT')) {
-              debug(`[SyncEngine] Remote model binary for ${id} is missing on storage. Removing from manifest.`)
-              delete manifest.models[id]
-              manifestModified = true
-            }
-            continue
-          }
-
-          // Reconstruct File object
-          const mimeType = 'application/octet-stream'
-          const res = await fetch(`data:${mimeType};base64,${readBinRes.content}`)
-          const blob = await res.blob()
-          const fileObj = new File([blob], remoteModel.name, { type: mimeType })
-
-          // Download preview sidecar if present
-          let previewImage: string | undefined
-          if (remoteModel.hasPreview) {
-            debug(`[SyncEngine] Downloading model preview: ${id}`)
-            const readPreviewRes = await client.readFile(`assets/models/${id}-preview.png`, 'base64')
-            if (readPreviewRes.success && readPreviewRes.content) {
-              previewImage = `data:image/png;base64,${readPreviewRes.content}`
-            }
-          }
-
-          const entry: unknown = {
-            id,
-            format: remoteModel.format,
-            type: 'file',
-            file: fileObj,
-            name: remoteModel.name,
-            authorIcon: remoteModel.authorIcon,
-            previewImage,
-            importedAt: remoteModel.importedAt,
-            nsfw: remoteModel.nsfw,
-            groups: remoteModel.groups,
-            tags: remoteModel.tags,
-            expressionCapabilities: remoteModel.expressionCapabilities,
-            motionCapabilities: remoteModel.motionCapabilities,
-            vfxMappings: remoteModel.vfxMappings,
-          }
-
-          await localforage.setItem(id, entry)
-
-          // Download textures if present
-          if (remoteModel.hasTextures) {
-            const readTexRes = await client.readFile(`assets/models/${id}-textures.json`)
-            if (readTexRes.success && readTexRes.content) {
-              const texturesData = JSON.parse(readTexRes.content)
-              const textures: unknown[] = []
-              for (const tex of texturesData) {
-                const texMime = tex.type || 'image/png'
-                const texRes = await fetch(`data:${texMime};base64,${tex.base64}`)
-                const texBlob = await texRes.blob()
-                const texFile = new File([texBlob], tex.name, { type: texMime })
-                textures.push({
-                  relativePath: tex.relativePath,
-                  file: texFile,
-                })
-              }
-              await localforage.setItem(`${id}-textures`, textures)
-            }
-          }
-
-          // Record sync history timestamp
-          await storage.setItemRaw(`local:sync-metadata/timestamps/${id}`, Date.now())
-          hasDownloads = true
-        }
-      }
-
-      // Write updated manifest to remote
-      if (manifestModified || !manifestExists) {
-        debug('[SyncEngine] Writing updated model manifest to remote.')
-        await client.writeFile('assets/models/manifest.json', JSON.stringify(manifest, null, 2))
-      }
-
-      if (hasDownloads || hasLocalMetadataChanges) {
-        try {
-          const { useDisplayModelsStore } = await import('./display-models')
-          const modelStore = useDisplayModelsStore()
-          await modelStore.loadDisplayModelsFromIndexedDB()
-        }
-        catch (e) {
-          console.error('[SyncEngine] Failed to refresh display models store:', e)
-        }
-      }
-    }
-    catch (err) {
-      console.error('[SyncEngine] Model reconciliation error:', err)
     }
   }
 
@@ -2984,7 +2280,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
         if (!opts?.skipBinaryAssets) {
           await reconcileBackgrounds()
-          await reconcileModels()
           await reconcileMmdMotions()
           await reconcileVrmaAnimations()
           await reconcileVoiceProfiles()
@@ -3535,7 +2830,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
 
       // B. Reconcile binary backgrounds and models
       await reconcileBackgrounds()
-      await reconcileModels()
       await reconcileMmdMotions()
       await reconcileVrmaAnimations()
 
@@ -3775,53 +3069,38 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     return false
   }
 
-  function getCardSyncStatus(cardId: string, displayModelId?: string): 'synced' | 'cloud-only' | 'partial' {
-    if (!syncEnabled.value || !selectiveSyncEnabled.value) {
+  function getCardSyncStatus(cardId: string): 'synced' | 'cloud-only' | 'partial' {
+    if (!syncEnabled.value || !selectiveSyncEnabled.value)
       return 'synced'
-    }
 
-    if (!selectiveCheckedIds.value || selectiveCheckedIds.value.length === 0) {
+    if (!selectiveCheckedIds.value || selectiveCheckedIds.value.length === 0)
       return 'cloud-only'
-    }
 
     const hasChat = selectiveCheckedIds.value.includes(`chat-${cardId}`)
     const hasBg = selectiveCheckedIds.value.includes(`bg-char-${cardId}`)
-    const hasModel = displayModelId
-      ? (selectiveCheckedIds.value.includes(`model-${displayModelId}`) || selectiveCheckedIds.value.includes(`model-${displayModelId.replace('display-model-', '')}`))
-      : true
 
-    if (hasChat && hasBg && hasModel) {
+    if (hasChat && hasBg)
       return 'synced'
-    }
-    if (hasChat || hasBg || (displayModelId && hasModel)) {
+    if (hasChat || hasBg)
       return 'partial'
-    }
     return 'cloud-only'
   }
 
-  function addCardToSelectiveSync(cardId: string, displayModelId?: string): void {
+  function addCardToSelectiveSync(cardId: string): void {
     const updated = new Set(selectiveCheckedIds.value || [])
     updated.add(`chat-${cardId}`)
     updated.add(`bg-char-${cardId}`)
-    if (displayModelId) {
-      updated.add(`model-${displayModelId}`)
-      const rawModelId = displayModelId.replace('display-model-', '')
-      if (rawModelId !== displayModelId) {
-        updated.add(`model-${rawModelId}`)
-      }
-    }
     selectiveCheckedIds.value = Array.from(updated)
   }
 
-  async function syncCard(cardId: string, displayModelId?: string): Promise<boolean> {
+  async function syncCard(cardId: string): Promise<boolean> {
     if (!syncEnabled.value) {
       toast.error('Cloud Sync is currently disabled.')
       return false
     }
 
-    if (selectiveSyncEnabled.value) {
-      addCardToSelectiveSync(cardId, displayModelId)
-    }
+    if (selectiveSyncEnabled.value)
+      addCardToSelectiveSync(cardId)
 
     toast.info('Starting targeted sync for character assets...')
     await triggerSync(true)
@@ -3854,8 +3133,6 @@ export const useSyncEngineStore = defineStore('sync-engine', () => {
     processOutbox,
     getRemoteCatalog,
     fetchRemoteSyncManifestCatalog,
-    fetchRemoteDisplayModelsManifest,
-    downloadSpecificModel,
     readRemoteFile,
     writeRemoteFile,
     resolveConflict,

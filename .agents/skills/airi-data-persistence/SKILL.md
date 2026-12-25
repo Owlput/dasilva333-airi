@@ -6,6 +6,8 @@ description: >-
 
 # Overview & Architecture
 
+> **Current-state correction (2026-12-25):** the host `display-models` catalog and its sync/reconciliation pipeline were deleted. Model bytes now live in driver-owned storage. Treat `stores/display-models.ts` examples below as historical; see [`docs/legacy-stage-model-removal.md`](../../../docs/legacy-stage-model-removal.md).
+
 AIRI's data persistence architecture is designed for local-first operations, utilizing multiple IndexedDB instances backed by memory buffers, blob storage, and robust outbox-based synchronization mechanisms. It consists of three primary storage domains:
 
 1. **Structured Data (`unstorage`):** In-memory storage synced to IndexedDB (`airi-local`), monkey-patched for automatic outbox enqueuing on mutation.

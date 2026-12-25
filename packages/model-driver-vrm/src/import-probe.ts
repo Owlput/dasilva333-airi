@@ -6,11 +6,11 @@
  * real only when a mount loads it — and the byte-level glTF chunk read is a pure function so the vocabulary the
  * prompt and the ACT tokens will name is testable in plain Node.
  *
- * The chunk walk mirrors the legacy host's scanner (`packages/stage-ui/src/stores/display-models.ts`, the
- * `format === 'vrm'` branch), with two driver-side differences: it also reads the VRM 0.x **presets** (which
+ * The chunk walk follows the removed legacy host scanner's `format === 'vrm'` branch, with two driver-side
+ * differences: it also reads the VRM 0.x **presets** (which
  * `@pixiv/three-vrm` registers on every model even when the file names no custom groups), and it lists
  * animations and mesh names, which the legacy scan never needed because its capability lists came from a live
- * `window.vrm`.
+ * `window.vrm`. There is no host-side model catalog now; this driver owns the vocabulary.
  */
 import type { ContractResult, HostStorageInterface, ModelConfirmOptions, ModelDriverId, ModelId, ModelImportCommit, ModelImportCommitEntry, ModelImportSelection, ModelProbeInput, ModelProbeResult } from '@proj-airi/stage-renderer-sdk'
 

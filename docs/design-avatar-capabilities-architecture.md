@@ -1,5 +1,7 @@
 # Canonical Design: Unified Avatar Capabilities Architecture
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 **Status**: Proposed / Aligned (Oct 2026)
 **Supersedes**: Scattered model mappings (`emotionMappings`, `motionMappings`, `favoriteExpressions`, `hiddenExpressions`, `hiddenMotions`) on `DisplayModelFile`
 **Related Documents**:

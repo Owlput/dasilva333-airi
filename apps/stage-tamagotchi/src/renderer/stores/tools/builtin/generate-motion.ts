@@ -3,7 +3,7 @@ import type { Tool } from '@xsai/shared-chat'
 import { errorMessageFrom } from '@moeru/std'
 import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm/manifest'
 import { useDownload } from '@proj-airi/stage-ui/composables/download'
-import { DisplayModelFormat, useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
+import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { tool } from '@xsai/tool'
 import { z } from 'zod'
@@ -17,25 +17,12 @@ const generateMotionParams = z.object({
 }).strict()
 
 /**
- * Resolve the DisplayModelFormat of the character card currently active in the stage.
- * Returns null if the active card has no display model assigned.
+ * Resolve the model driver bound to the character card currently active in the stage.
  */
-async function resolveActiveModelFormat(): Promise<DisplayModelFormat | null> {
+function resolveActiveDriverId(): string | null {
   const cardStore = useAiriCardStore()
-  const displayModelsStore = useDisplayModelsStore()
-
   const activeCard = cardStore.activeCard
-  if (!activeCard)
-    return null
-
-  const activeCardId = cardStore.activeCardId
-  const displayModelId = cardStore.getCardDisplayModelId(activeCardId)
-  if (!displayModelId)
-    return null
-
-  await displayModelsStore.loadDisplayModelsFromIndexedDB()
-  const model = displayModelsStore.displayModels.find(m => m.id === displayModelId)
-  return model?.format ?? null
+  return activeCard ? readCardBinding(activeCard).binding?.driverId ?? null : null
 }
 
 async function executeGenerateMotion(params: { id: string, prompt: string, overwrite?: boolean }) {
@@ -45,37 +32,11 @@ async function executeGenerateMotion(params: { id: string, prompt: string, overw
   if (!cleanId || !cleanPrompt)
     return 'Error: Both id and prompt parameters are required.'
 
-  // --- Resolve model type and route to the right builder ---
-  const format = await resolveActiveModelFormat()
-
-  if (format === null) {
-    return 'Error: No active character or display model is configured.'
-  }
-
-  // Stubs for formats not yet supported
-  if (
-    format === DisplayModelFormat.Live2dZip
-    || format === DisplayModelFormat.Live2dDirectory
-  ) {
-    return 'Live2D motion generation is not yet supported. This feature is coming soon!'
-  }
-
-  if (
-    format === DisplayModelFormat.PMXZip
-    || format === DisplayModelFormat.PMXDirectory
-    || format === DisplayModelFormat.PMD
-  ) {
-    return 'MMD/VMD motion generation is not yet supported. This feature is coming soon!'
-  }
-
-  if (format === DisplayModelFormat.SpineZip) {
-    return 'Spine motion generation is not yet supported. This feature is coming soon!'
-  }
-
-  // VRM — use the VRMA builder pipeline
-  if (format !== DisplayModelFormat.VRM) {
-    return `Error: Active character model format "${format}" is unsupported for motion generation.`
-  }
+  const driverId = resolveActiveDriverId()
+  if (!driverId)
+    return 'Error: The active character has no bound model driver.'
+  if (driverId !== VRM_DRIVER_ID)
+    return `Error: Active model driver "${driverId}" does not support generated VRMA motion. Only a VRM driver binding can use this tool.`
 
   // Ask the VRM driver for motion generation. Rewired (redesign v24): motion
   // catalogues belong to the driver (`model.{id}.vrma.*`), so the tool generates

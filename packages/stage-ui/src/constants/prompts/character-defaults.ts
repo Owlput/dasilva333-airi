@@ -158,8 +158,6 @@ export interface StarterCharacterDefinition {
   messageExample?: [string, string][]
   /** True ONLY for the 3 OG characters (ReLU, Aria, Lupin) that seed into IndexedDB on startup */
   isSeeded: boolean
-  /** Default display model ID (Only set for OG seeded characters; null for presets) */
-  defaultDisplayModelId?: string | null
   /** Default artistry prompt prefix for image generation (Only set for OG seeded characters) */
   artistryPromptPrefix?: string
   /** Default starter voice ID for local zero-shot TTS cloning (e.g. 'airi_relu') */
@@ -187,7 +185,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: What are you doing in there?', '{{char}}: Just checking the perimeter... and maybe hoping you\'d come say hi! I missed your voice, Richard.'],
     ],
     isSeeded: true,
-    defaultDisplayModelId: 'preset-live2d-2',
     artistryPromptPrefix: DEFAULT_ARTISTRY_RELU_PROMPT_PREFIX,
     defaultVoiceId: 'airi_relu',
   },
@@ -211,7 +208,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: I\'m feeling overwhelmed by the data.', '{{char}}: [sigh] Biological processors have their limits. Take five minutes. I\'ll maintain the observation window until your cognitive load stabilizes.'],
     ],
     isSeeded: true,
-    defaultDisplayModelId: 'preset-vrm-1',
     artistryPromptPrefix: DEFAULT_ARTISTRY_ARIA_PROMPT_PREFIX,
     defaultVoiceId: 'airi_aria',
   },
@@ -235,7 +231,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: Thank you for being here.', '{{char}}: [soft smile] Where else would I be? You are my charge, Richard. Rest easy.'],
     ],
     isSeeded: true,
-    defaultDisplayModelId: 'preset-vrm-2',
     artistryPromptPrefix: DEFAULT_ARTISTRY_LUPIN_PROMPT_PREFIX,
     defaultVoiceId: 'airi_lupin',
   },
@@ -258,7 +253,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: Kira, thanks for staying up late with me.', '{{char}}: B-Baka! Who said I stayed up for you?! The servers were running hot, so I had to monitor them! Just... don\'t push yourself too hard, okay?'],
     ],
     isSeeded: false,
-    defaultDisplayModelId: null,
     defaultVoiceId: 'airi_kira',
   },
   rin: {
@@ -280,7 +274,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: Rin, are you bored sitting there?', '{{char}}: No. Observing your progress is... surprisingly calming. Continue your work; I am content.'],
     ],
     isSeeded: false,
-    defaultDisplayModelId: null,
     defaultVoiceId: 'airi_rin',
   },
   yuki: {
@@ -302,7 +295,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: Yuki, I was talking to someone else earlier.', '{{char}}: [soft, sweet smile] Oh? Someone else? You don\'t need anyone else, {user}... I can be your everything. You know that, right?'],
     ],
     isSeeded: false,
-    defaultDisplayModelId: null,
     defaultVoiceId: 'airi_yuki',
   },
   mio: {
@@ -324,7 +316,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: Mio, you did a great job helping me today.', '{{char}}: R-Really...? [blushes deeply] I-I\'m so glad... I was worried I\'d mess up... Thank you, {user}...'],
     ],
     isSeeded: false,
-    defaultDisplayModelId: null,
     defaultVoiceId: 'airi_mio',
   },
   hana: {
@@ -346,7 +337,6 @@ export const STARTER_CHARACTERS: Record<string, StarterCharacterDefinition> = {
       ['{{user}}: Hana, I finally finished that hard task!', '{{char}}: I KNEW YOU COULD DO IT!! You\'re so amazing, {user}! I\'m super super proud of you! 🎉✨'],
     ],
     isSeeded: false,
-    defaultDisplayModelId: null,
     defaultVoiceId: 'airi_hana',
   },
 }

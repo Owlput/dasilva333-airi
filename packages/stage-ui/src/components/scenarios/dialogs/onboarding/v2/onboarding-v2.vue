@@ -11,7 +11,6 @@ import Step1Hearing from './steps/step-1-hearing.vue'
 import Step2Consciousness from './steps/step-2-consciousness.vue'
 import Step3UserProfile from './steps/step-3-user-profile.vue'
 import Step4Persona from './steps/step-4-persona.vue'
-import Step5Vessel from './steps/step-5-vessel.vue'
 import Step6Speech from './steps/step-6-speech.vue'
 import Step7Calibration from './steps/step-7-calibration.vue'
 import StepCloudInfrastructure from './steps/step-cloud-infrastructure.vue'
@@ -67,7 +66,6 @@ const STEPS = computed<V2StepDef[]>(() => {
       { id: 'consciousness', label: 'Consciousness' },
       { id: 'profile', label: 'You' },
       { id: 'persona', label: 'Persona' },
-      { id: 'vessel', label: 'Vessel' },
       { id: 'speech', label: 'Voice' },
       { id: 'calibration', label: 'Launch', ownNav: true },
     ]
@@ -79,7 +77,6 @@ const STEPS = computed<V2StepDef[]>(() => {
     { id: 'consciousness', label: 'Consciousness' },
     { id: 'profile', label: 'You' },
     { id: 'persona', label: 'Persona' },
-    { id: 'vessel', label: 'Vessel' },
     { id: 'speech', label: 'Voice' },
     { id: 'calibration', label: 'Launch', ownNav: true },
   ]
@@ -239,7 +236,6 @@ function handleFinish() {
       <Step2Consciousness v-else-if="currentId === 'consciousness'" key="consciousness" />
       <Step3UserProfile v-else-if="currentId === 'profile'" key="profile" />
       <Step4Persona v-else-if="currentId === 'persona'" key="persona" />
-      <Step5Vessel v-else-if="currentId === 'vessel'" key="vessel" />
       <Step6Speech v-else-if="currentId === 'speech'" key="speech" />
       <Step7Calibration v-else-if="currentId === 'calibration'" key="calibration" :on-finish="handleFinish" />
     </div>

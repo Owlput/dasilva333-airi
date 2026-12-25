@@ -156,22 +156,10 @@ export const DEFAULT_MOBILE_BUTTONS: ControlStripButton[] = [
     icon: 'i-solar:users-group-rounded-outline',
   },
   {
-    id: 'actor-avatars',
-    enabled: true,
-    label: 'Avatars',
-    icon: 'i-solar:user-bold-duotone',
-  },
-  {
     id: 'stage-atmosphere',
     enabled: true,
     label: 'Stage Theme',
     icon: 'i-solar:magic-stick-3-bold-duotone',
-  },
-  {
-    id: 'actor-wardrobe',
-    enabled: true,
-    label: 'Wardrobe (Outfits)',
-    icon: 'i-solar:t-shirt-outline',
   },
 ]
 

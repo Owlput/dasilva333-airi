@@ -53,7 +53,6 @@
         "packages/stage-ui/src/features/motions/live2d/settings.ts",
         "packages/stage-ui/src/stores/settings/live2d.ts",
         "packages/stage-ui/src/stores/settings/mmd.ts",
-        "packages/stage-ui/src/stores/settings/positioning.ts",
         "packages/stage-ui/src/stores/settings/spine.ts",
         "packages/stage-ui/src/stores/sync-engine.ts"
       ]
@@ -87,7 +86,6 @@
         "packages/stage-ui/src/components/scenes/RendererStage.vue",
         "packages/stage-ui/src/composables/arcade/use-arcade-agent.ts",
         "packages/stage-ui/src/composables/arcade/use-dos-engine.ts",
-        "packages/stage-ui/src/composables/use-expression-curation.ts",
         "packages/stage-ui/src/stores/audio.ts",
         "packages/stage-ui/src/stores/chat.ts",
         "packages/stage-ui/src/types/arcade.ts"
@@ -98,17 +96,7 @@
       "pattern": "display-model-",
       "why": "Only the migration module may mint or parse the legacy id prefix (guard 2).",
       "landedInPhase": 2,
-      "allow": [
-        "packages/stage-pages/src/pages/settings/airi-card/components/CardListItem.vue",
-        "packages/stage-pages/src/pages/settings/airi-card/index.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-finale.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-tools.vue",
-        "packages/stage-ui/src/components/scenarios/layout/ControlStrip.vue",
-        "packages/stage-ui/src/libs/character-media-resolver.ts",
-        "packages/stage-ui/src/stores/display-models.ts",
-        "packages/stage-ui/src/stores/modules/airi-card.ts",
-        "packages/stage-ui/src/stores/sync-engine.ts"
-      ]
+      "allow": []
     },
     {
       "id": "display-model-id-write",
@@ -116,28 +104,7 @@
       "why": "Only the migration module and the revert transaction may write the frozen legacy field (guard 9, D10).",
       "landedInPhase": 2,
       "allow": [
-        "apps/stage-tamagotchi/src/renderer/App.vue",
-        "apps/stage-tamagotchi/src/renderer/components/chat/chat_rehearsal.vue",
-        "apps/stage-tamagotchi/src/renderer/stores/tools/builtin/generate-motion.ts",
-        "packages/stage-pages/src/pages/settings/airi-card/components/CardDetailDialog.vue",
-        "packages/stage-pages/src/pages/settings/airi-card/components/FieldAiGeneratorModal.vue",
-        "packages/stage-pages/src/pages/settings/airi-card/composables/use-card-export.ts",
-        "packages/stage-pages/src/pages/settings/airi-card/index.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-5-vessel.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v2/steps/step-7-calibration.vue",
-        "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/composables/useStarterCardCommit.ts",
-        "packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/stores/useOnboardingV3Draft.ts",
-        "packages/stage-ui/src/components/scenarios/layout/ControlStrip.vue",
-        "packages/stage-ui/src/components/scenes/ControlStripHost.vue",
-        "packages/stage-ui/src/composables/use-card-synthesis.ts",
-        "packages/stage-ui/src/composables/use-data-maintenance.ts",
-        "packages/stage-ui/src/libs/character-media-resolver.ts",
-        "packages/stage-ui/src/stores/modules/airi-card.ts",
-        "packages/stage-ui/src/stores/modules/artistry-autonomous.ts",
-        "packages/stage-ui/src/stores/settings/stage-model.ts",
-        "packages/stage-ui/src/stores/sync-engine.ts",
-        "packages/stage-ui/src/types/card.schema.ts",
-        "packages/stage-ui/src/utils/data-vault/inspector.ts"
+        "packages/stage-ui/src/types/card.schema.ts"
       ]
     },
     {

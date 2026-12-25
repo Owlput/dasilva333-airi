@@ -19,9 +19,8 @@ import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useHearingSpeechInputPipeline, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { useSettings, useSettingsAudioDevice, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings'
-import { usePositioningStore } from '@proj-airi/stage-ui/stores/settings/positioning'
-import { breakpointsTailwind, useBreakpoints, useMediaQuery, useMouse } from '@vueuse/core'
+import { useSettingsAudioDevice, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings'
+import { breakpointsTailwind, useBreakpoints, useMediaQuery } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -38,53 +37,12 @@ function handleSettingsOpen(open: boolean) {
   paused.value = open
 }
 
-const positionCursor = useMouse()
 const breakpoints = useBreakpoints(breakpointsTailwind)
 const isLandscape = useMediaQuery('(orientation: landscape)')
 const isPortraitMobile = computed(() => breakpoints.smaller('md').value && !isLandscape.value)
 
-const positioningStore = usePositioningStore()
-const settingsStore = useSettings()
 const controlStripStore = useSettingsControlStrip()
-const { stageModelSelected, stageModelRenderer } = storeToRefs(settingsStore)
 const { dockedEdge } = storeToRefs(controlStripStore)
-
-const computedScale = computed(() => {
-  const key = stageModelSelected.value || 'global'
-  return positioningStore.getPosition(key).scale
-})
-
-const computedXOffset = computed(() => {
-  const key = stageModelSelected.value || 'global'
-  return positioningStore.getPosition(key).x
-})
-
-const computedYOffset = computed(() => {
-  const key = stageModelSelected.value || 'global'
-  const y = positioningStore.getPosition(key).y
-  if (stageModelRenderer.value === 'live2d') {
-    return -y
-  }
-  return y
-})
-
-function handleScaleChange(newScale: number) {
-  const key = stageModelSelected.value || 'global'
-  const current = positioningStore.getPosition(key)
-  positioningStore.setPosition(key, { ...current, scale: newScale })
-}
-
-function handleOffsetChange(offset: { x: number, y: number }) {
-  const key = stageModelSelected.value || 'global'
-  const current = positioningStore.getPosition(key)
-  positioningStore.setPosition(key, {
-    ...current,
-    x: offset.x,
-    y: stageModelRenderer.value === 'live2d'
-      ? -offset.y
-      : offset.y,
-  })
-}
 
 const backgroundStore = useBackgroundStore()
 const { selectedOption, sampledColor } = storeToRefs(backgroundStore)
@@ -272,15 +230,6 @@ onUnmounted(() => {
         <WidgetStage
           class="min-h-0 min-w-1/2 flex-1"
           :paused="paused"
-          :focus-at="{
-            x: positionCursor.x.value,
-            y: positionCursor.y.value,
-          }"
-          :x-offset="computedXOffset"
-          :y-offset="computedYOffset"
-          :scale="computedScale"
-          @scale-change="handleScaleChange"
-          @offset-change="handleOffsetChange"
         />
         <!-- Pinned Mobile Control Strip with 14px Edge Notch -->
         <ControlStrip mode="mobile" class="z-45" />

@@ -20,7 +20,7 @@ Guidelines and exact code paths for AIRI's stage overlay surfaces. The **Control
 ### Pinia stores
 - `packages/stage-ui/src/stores/settings/control-strip.ts` — `useSettingsControlStrip` (212 lines). Owns `orientation`, `stageMode`/`interactionMode`, `collapsed`, `dockedEdge` (`'left' | 'right' | 'top' | 'bottom'`, default `'right'`), `stageEnabled`, `stageMateEnabled`, `chatOpen`, `captionOpen`, `backgroundTint`, `selfieIncludeBg`, and the **button catalog** `buttons` (see §2.3).
 - `packages/stage-ui/src/stores/settings/controls-island.ts` — `useSettingsControlsIsland`: `alwaysOnTop`, `allowVisibleOnAllWorkspaces`, `controlsIslandIconSize`, and `fadeOnHoverEnabled` (shares the localStorage key `controls-island/fade-on-hover-enabled` with `apps/stage-tamagotchi/src/renderer/stores/controls-island.ts` on purpose — cross-package reactivity without importing app code).
-- `packages/stage-ui/src/stores/settings/stage-model.ts`, `settings/index.ts` — renderer choice and general settings (incl. `stageViewControlsEnabled`, caption followers).
+- `packages/stage-ui/src/stores/settings/stage-model.ts`, `settings/index.ts` — stage selection key, view-control flags, gunslinger stance, and general settings (incl. caption followers). The legacy display-model resolver and renderer-kind hint were removed on 2026-12-25; see `docs/legacy-stage-model-removal.md`.
 
 ## 2. Control Strip Architecture (all apps)
 

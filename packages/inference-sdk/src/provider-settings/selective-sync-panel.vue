@@ -4,7 +4,6 @@ import type {
   AiriCardStore,
   BackgroundStore,
   CloudflareStore,
-  DisplayModelsStore,
   RemoteSyncFile,
   SyncEngineStore,
 } from './host-types'
@@ -12,13 +11,6 @@ import type {
 import { errorMessageFrom } from '@moeru/std'
 import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-
-interface RemoteModelLike {
-  id: string
-  name?: string
-  format: string
-  sizeBytes?: number
-}
 
 interface RemoteBackgroundLike {
   id: string
@@ -40,7 +32,6 @@ interface Props {
   cloudflareStore: CloudflareStore
   cardStore: AiriCardStore
   backgroundStore: BackgroundStore
-  displayModelsStore: DisplayModelsStore
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -59,7 +50,6 @@ const syncStore = props.syncStore
 const cloudflareStore = props.cloudflareStore
 const cardStore = props.cardStore
 const backgroundStore = props.backgroundStore
-const displayModelsStore = props.displayModelsStore
 // NOTICE (redesign v24): the local mmd/custom-VRMA store merges are gone with the detached renderers —
 // those libraries are legacy runtime state nothing loads on driver paths. The tree still lists REMOTE
 // VMD/VRMA manifest entries, so selective control over BYOS files synced from other devices is intact.
@@ -93,7 +83,6 @@ const selectiveCheckedIds = computed<string[]>(() => syncStore.selectiveCheckedI
 
 const searchCharQuery = ref('')
 const remoteCards = ref<Map<string, AiriCardLike>>(new Map())
-const remoteModels = ref<RemoteModelLike[]>([])
 const remoteBgs = ref<RemoteBackgroundLike[]>([])
 const remoteVmds = ref<RemoteAnimationLike[]>([])
 const remoteVrmas = ref<RemoteAnimationLike[]>([])
@@ -119,15 +108,6 @@ interface MergedBackground {
   characterId?: string | null
   title?: string
   size: number
-  isRemote?: boolean
-  isLocal?: boolean
-}
-
-interface MergedModel {
-  id: string
-  name?: string
-  format: string
-  sizeBytes: number
   isRemote?: boolean
   isLocal?: boolean
 }
@@ -178,12 +158,6 @@ const syncTree = ref<TreeNode[]>([
     children: [],
   },
   {
-    id: 'models',
-    label: 'Display Models (VRM / Live2D / Spine / MMD)',
-    checked: false,
-    children: [],
-  },
-  {
     id: 'animations',
     label: 'Custom Motions & Animations (VMD / VRMA)',
     checked: false,
@@ -207,7 +181,6 @@ async function fetchRemoteCatalogData() {
         }
       }
       remoteCards.value = cardsMap
-      remoteModels.value = (res.models ?? []) as RemoteModelLike[]
       remoteBgs.value = (res.backgrounds ?? []) as RemoteBackgroundLike[]
       remoteFilesList.value = res.remoteFiles ?? []
       remoteVmds.value = (res.vmds ?? []) as RemoteAnimationLike[]
@@ -415,58 +388,6 @@ function updateSyncTree() {
     backgroundsNode.checked = backgroundChildren.some(c => c.checked)
   }
 
-  // 4. Display Models
-  const localModels = displayModelsStore.displayModels.filter(m => m.type === 'file')
-  const allModelsMap = new Map<string, MergedModel>()
-  for (const m of remoteModels.value) {
-    allModelsMap.set(m.id, {
-      id: m.id,
-      name: m.name,
-      format: m.format,
-      sizeBytes: m.sizeBytes || 0,
-      isRemote: true,
-    })
-  }
-  for (const m of localModels) {
-    const sizeBytes = m.file?.size || 0
-    allModelsMap.set(m.id, {
-      id: m.id,
-      name: m.name,
-      format: m.format,
-      sizeBytes,
-      isLocal: true,
-    })
-  }
-
-  for (const m of allModelsMap.values()) {
-    if (!m.sizeBytes) {
-      const binPath = `assets/models/${m.id}.bin`
-      const remoteFile = remoteFilesList.value.find(rf => rf.relPath === binPath)
-      if (remoteFile) {
-        m.sizeBytes = remoteFile.size
-      }
-    }
-  }
-
-  const modelChildren: TreeNode[] = Array.from(allModelsMap.values()).map((model) => {
-    return {
-      id: `model-${model.id}`,
-      label: `${model.name} (${model.format.toUpperCase()})`,
-      size: formatSize(model.sizeBytes),
-      checked: checkedMap[`model-${model.id}`] || false,
-    }
-  })
-
-  const modelsNode: TreeNode = {
-    id: 'models',
-    label: 'Display Models (VRM / Live2D / Spine / MMD)',
-    checked: checkedMap.models || false,
-    children: modelChildren,
-  }
-  if (modelChildren.length > 0) {
-    modelsNode.checked = modelChildren.some(c => c.checked)
-  }
-
   // Merge VMDs
   const allVmdsMap = new Map<string, MergedAnimation>()
   for (const m of remoteVmds.value) {
@@ -529,7 +450,6 @@ function updateSyncTree() {
     metadataNode,
     chatsNode,
     backgroundsNode,
-    modelsNode,
     animationsNode,
   ]
 }
@@ -548,7 +468,6 @@ const allCardsMap = computed(() => {
 watch(
   [
     () => backgroundStore.entries,
-    () => displayModelsStore.displayModels,
     () => cardStore.cards,
   ],
   () => {
@@ -556,18 +475,6 @@ watch(
   },
   { deep: true, immediate: true },
 )
-
-const allModelsList = computed(() => {
-  const localModels = displayModelsStore.displayModels.filter(m => m.type === 'file')
-  const allModelsMap = new Map<string, { id: string, name?: string }>()
-  for (const m of remoteModels.value) {
-    allModelsMap.set(m.id, m)
-  }
-  for (const m of localModels) {
-    allModelsMap.set(m.id, m)
-  }
-  return Array.from(allModelsMap.values())
-})
 
 const searchMatchesMessage = computed(() => {
   const query = searchCharQuery.value.trim().toLowerCase()
@@ -587,36 +494,7 @@ const searchMatchesMessage = computed(() => {
     ]
     const charBgs = allBgs.filter(e => e.characterId === cardId)
 
-    const referencedModelIds = new Set<string>()
-    const defaultModelId = matchedCard.extensions?.airi?.modules?.displayModelId
-    if (defaultModelId)
-      referencedModelIds.add(defaultModelId)
-
-    const visualAssets = matchedCard.extensions?.airi?.visual_assets || {}
-    for (const asset of Object.values(visualAssets)) {
-      if (asset.manifestation?.modelId) {
-        referencedModelIds.add(asset.manifestation.modelId)
-      }
-    }
-
-    const localModels = displayModelsStore.displayModels.filter(m => m.type === 'file')
-    const allModels = [
-      ...remoteModels.value,
-      ...localModels,
-    ]
-    const matchedModels = allModels.filter(m => referencedModelIds.has(m.id))
-
-    return `Found: ${matchedCard.name} (${charBgs.length} Backgrounds, ${matchedModels.length} Models)`
-  }
-
-  // Fallback to models
-  const matchedModels = allModelsList.value.filter(m =>
-    m.name?.toLowerCase().includes(query),
-  )
-  if (matchedModels.length > 0) {
-    return `Found: ${matchedModels.length} model${matchedModels.length === 1
-      ? ''
-      : 's'}`
+    return `Found: ${matchedCard.name} (${charBgs.length} Backgrounds)`
   }
 
   return 'No matches'
@@ -637,9 +515,6 @@ function handleSelectRelated() {
 
     targetIds.add(`bg-char-${cardId}`)
 
-    const defaultModelId = matchedCard.extensions?.airi?.modules?.displayModelId
-    if (defaultModelId)
-      targetIds.add(`model-${defaultModelId}`)
     const defaultBgId = matchedCard.extensions?.airi?.modules?.activeBackgroundId
     if (defaultBgId) {
       const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
@@ -658,9 +533,6 @@ function handleSelectRelated() {
 
     const visualAssets = matchedCard.extensions?.airi?.visual_assets || {}
     for (const asset of Object.values(visualAssets)) {
-      if (asset.manifestation?.modelId) {
-        targetIds.add(`model-${asset.manifestation.modelId}`)
-      }
       if (asset.manifestation?.backgroundId) {
         const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
         const allBgs = [
@@ -699,25 +571,6 @@ function handleSelectRelated() {
       }
     }
   }
-  else {
-    // Fallback: search and check matching models directly
-    const matchedModels = allModelsList.value.filter(m =>
-      m.name?.toLowerCase().includes(query),
-    )
-    if (matchedModels.length > 0) {
-      const targetModelIds = new Set(matchedModels.map(m => `model-${m.id}`))
-      for (const group of syncTree.value) {
-        if (group.id === 'models' && group.children) {
-          for (const child of group.children) {
-            if (targetModelIds.has(child.id)) {
-              child.checked = true
-              group.checked = true
-            }
-          }
-        }
-      }
-    }
-  }
 }
 
 function selectRelatedAssetsForCard(cardId: string) {
@@ -727,10 +580,6 @@ function selectRelatedAssetsForCard(cardId: string) {
 
   const targetIds = new Set<string>()
   targetIds.add(`bg-char-${cardId}`)
-
-  const defaultModelId = card.extensions?.airi?.modules?.displayModelId
-  if (defaultModelId)
-    targetIds.add(`model-${defaultModelId}`)
 
   const defaultBgId = card.extensions?.airi?.modules?.activeBackgroundId
   if (defaultBgId) {
@@ -750,9 +599,6 @@ function selectRelatedAssetsForCard(cardId: string) {
 
   const visualAssets = card.extensions?.airi?.visual_assets || {}
   for (const asset of Object.values(visualAssets)) {
-    if (asset.manifestation?.modelId) {
-      targetIds.add(`model-${asset.manifestation.modelId}`)
-    }
     if (asset.manifestation?.backgroundId) {
       const localBgs = Array.from(backgroundStore.entries.values()).filter(e => e.type !== 'builtin')
       const allBgs = [

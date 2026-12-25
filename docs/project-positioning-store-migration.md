@@ -1,5 +1,7 @@
 # Project: Positioning Store Migration
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 ## Goal
 The goal of this project is to migrate the positioning controls (scale, X/Y/Z position) for character models (Spine, Live2D, VRM) from global, type-specific stores to a type-agnostic, per-file persistence store (`usePositioningStore`). This ensures that position and scale settings are remembered for each specific model rather than being shared globally across all models of the same type.
 

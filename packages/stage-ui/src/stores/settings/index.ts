@@ -76,15 +76,7 @@ export const useSettings = defineStore('settings', () => {
     streamIdleTimeoutMs: toRef(chat, 'streamIdleTimeoutMs'),
 
     // Stage model settings
-    stageModelRenderer: toRef(stageModel, 'stageModelRenderer'),
-    stageModelSelected: toRef(stageModel, 'stageModelSelected'),
-    stageModelSelectedUrl: toRef(stageModel, 'stageModelSelectedUrl'),
-    stageModelSelectedFile: toRef(stageModel, 'stageModelSelectedFile'),
-    stageModelSelectedDisplayModel: toRef(stageModel, 'stageModelSelectedDisplayModel'),
     stageViewControlsEnabled: toRef(stageModel, 'stageViewControlsEnabled'),
-    stageViewControlsMode: toRef(stageModel, 'stageViewControlsMode'),
-    lastReloadReason: toRef(stageModel, 'lastReloadReason'),
-    mmdTextureMap: toRef(stageModel, 'mmdTextureMap'),
 
     // Live2D settings
     live2dDisableFocus: toRef(live2d, 'live2dDisableFocus'),
@@ -140,8 +132,6 @@ export const useSettings = defineStore('settings', () => {
     setThemeColorsChromaMultiplier: theme.setThemeColorsChromaMultiplier,
     applyPrimaryColorFrom: theme.applyPrimaryColorFrom,
     isColorSelectedForPrimary: theme.isColorSelectedForPrimary,
-    initializeStageModel: stageModel.initializeStageModel,
-    updateStageModel: stageModel.updateStageModel,
     resetState,
   }
 })

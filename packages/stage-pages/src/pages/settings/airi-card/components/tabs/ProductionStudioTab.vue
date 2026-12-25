@@ -5,7 +5,6 @@ import type { AiriCard, AiriExtension } from '@proj-airi/stage-ui/stores/modules
 import { StageBackgroundDialogPicker } from '@proj-airi/stage-ui/components/scenarios/dialogs/stage-background-picker'
 import { useAnimaDexWizardStore } from '@proj-airi/stage-ui/stores/animadex-wizard'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
-import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useAutonomousArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry-autonomous'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
@@ -64,7 +63,6 @@ const selectedActiveBackgroundId = defineModel<string>('selectedActiveBackground
 
 const cardStore = useAiriCardStore()
 const backgroundStore = useBackgroundStore()
-const displayModelsStore = useDisplayModelsStore()
 const speechStore = useSpeechStore()
 const autonomousArtistryStore = useAutonomousArtistryStore()
 const userProfileStore = useSettingsUserProfile()
@@ -173,15 +171,7 @@ const mappedCharactersForAutoAssign = computed<AutoAssignCharacter[]>(() => {
   return result
 })
 
-const boundModelsMap = computed(() => {
-  const map: Record<string, string> = {}
-  Object.entries(visualAssets.value).forEach(([id, asset]) => {
-    if (id.startsWith('actor_') && asset.manifestation?.modelId) {
-      map[id] = asset.manifestation.modelId
-    }
-  })
-  return map
-})
+const boundModelsMap = computed<Record<string, string>>(() => ({}))
 
 onMounted(async () => {
   if (wizardStore.characters.length === 0) {
@@ -272,14 +262,6 @@ function handleApplyAutoVoices(payload: Record<string, { baseProvider: string, b
 }
 
 function getConceptThumbUrl(asset: VisualAsset): string | undefined {
-  const manifestationModelId = asset.manifestation?.modelId
-  if (manifestationModelId) {
-    const model = displayModelsStore.displayModels.find(m => m.id === manifestationModelId)
-    if (model?.previewImage) {
-      return model.previewImage
-    }
-  }
-
   if (asset.prompt) {
     const match = wizardStore.findCatalogCharacter(asset.prompt)
     const matchedCharacter = isCharacterItem(match) ? match : undefined
@@ -337,9 +319,6 @@ async function toggleConcept(conceptId: string) {
     ...props.card,
     extensions: extension,
   })
-
-  // Sync manifestation immediately (e.g. model swap)
-  await autonomousArtistryStore.applyCurrentStackManifestations()
 }
 </script>
 
@@ -578,7 +557,7 @@ async function toggleConcept(conceptId: string) {
                   ]"
                 >LAYER</span>
                 <div
-                  v-if="asset.manifestation && (asset.manifestation.modelId || asset.manifestation.mood || asset.manifestation.backgroundId || asset.manifestation.active_expressions)"
+                  v-if="asset.manifestation && (asset.manifestation.mood || asset.manifestation.backgroundId || asset.manifestation.active_expressions)"
                   class="i-solar:t-shirt-outline shrink-0 text-sm text-neutral-300"
                 />
                 <div

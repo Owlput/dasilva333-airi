@@ -1,5 +1,7 @@
 # Spine Model Architecture & Integration Design
 
+> **Current-state correction (2026-12-25):** this design/project predates the model-driver cutover that deleted the host display-model catalog, stage resolver, `stageModelSelected`, and positioning store. Current model identity is the card's `extensions.airi.avatar` driver binding. References below to those host APIs, model packaging, or catalog-backed controls are historical; see [legacy-stage-model-removal.md](./legacy-stage-model-removal.md).
+
 This document serves as the canonical technical reference for 2D Spine character models in AIRI, covering asset packaging, metadata schemas, interaction engines, hit detection modes, and downstream `<|ACT|>` token integration for AI actors.
 
 ---
