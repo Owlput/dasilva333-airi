@@ -68,6 +68,7 @@ const driverAdapter = computed(() => driverHost?.adapter.value)
 const previewAvatar = useCardAvatarState({
   card: () => previewCard.value,
   adapter: () => driverAdapter.value,
+  adapterPending: () => !!driverHost && !driverHost.ready.value,
   legacyRendererAvailable: () => false,
 })
 

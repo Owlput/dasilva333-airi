@@ -31,6 +31,7 @@ import { routes } from 'vue-router/auto-routes'
 import App from './App.vue'
 
 import { startWebModelDriverHost } from './libs/model-drivers/host'
+import { readActiveCardDriverId } from './libs/model-drivers/startup-driver'
 import { WEB_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
 import { startWebPlatformHost } from './libs/platform-host'
 import { startServedPluginHost } from './libs/plugin-host'
@@ -56,10 +57,11 @@ await startMultimodalRuntimeHost({ entries: WEB_MULTIMODAL_RUNTIME_RECORDS })
 // host shares the platform; its loopback service and adapter compose on start.
 const inferenceHost = createInferenceHost()
 
-/** The window's host pair, filled after boot; the injection value every host surface reads. */
+/** The window's host refs, filled after boot; the injection value every host surface reads. */
 const modelDriverHost = {
   adapter: shallowRef<ModelDriverAdapter | undefined>(undefined),
   prompts: shallowRef<HostPromptService | undefined>(undefined),
+  ready: shallowRef(false),
 }
 
 // Install transparent Web CORS reverse-proxy interceptor for web clients
@@ -76,11 +78,19 @@ void startWebPlatformHost()
 // Served disk plugins (handover plan §9 P5): apps/server's `/api/plugins` tree,
 // hosted through the same providers hook as the bundled packages above. Never
 // blocks boot — an absent server is an empty tree (§7.2), not an error.
-void startServedPluginHost(inferenceHost)
+let loadDeferredDrivers: (() => Promise<void>) | undefined
+
+void readActiveCardDriverId()
+  .catch((error: unknown) => {
+    console.warn('[plugins] active card driver lookup failed', { error: String(error) })
+    return undefined
+  })
+  .then(startupDriverId => startServedPluginHost(inferenceHost, { startupDriverId }))
   // The shared plugin surfaces (`/settings/modules/plugins`, `/devtools/plugin-host`)
   // read one inspector store: desktop feeds it over IPC (renderer `App.vue`), web
   // feeds it the served platform directly (rosetta §16).
   .then(async (lane) => {
+    loadDeferredDrivers = lane.loadDeferredDrivers
     attachPluginInspectorBridge(lane.platform, lane.inspector, pinia)
     const host = await startWebModelDriverHost(lane)
     if (host) {
@@ -91,6 +101,10 @@ void startServedPluginHost(inferenceHost)
   .catch((error: unknown) => console.warn('[plugins] served lane unavailable', {
     error: String(error),
   }))
+  .finally(() => {
+    modelDriverHost.ready.value = true
+    void loadDeferredDrivers?.()
+  })
 
 // TODO: vite-plugin-vue-layouts is long deprecated, replace with another layout solution
 const routeRecords = setupLayouts(routes as RouteRecordRaw[])

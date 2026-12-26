@@ -41,6 +41,11 @@ export interface CardAvatarStateInput {
   card: () => CardAvatarCarrier | undefined
   /** This window's adapter, when it has one. Only the host's driver list is read before a mount exists. */
   adapter: () => Pick<ModelDriverAdapter, 'hostState'> | undefined
+  /**
+   * Whether this window's host is injected but its adapter bootstrap has not settled yet.
+   * A missing adapter is only a final "driver absent" fact after this returns false.
+   */
+  adapterPending?: () => boolean
   /** Whether this build still renders the card's frozen legacy model (row 2 vs row 3). */
   legacyRendererAvailable: () => boolean
 }
@@ -99,6 +104,14 @@ export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState
     const binding = read.value?.binding
     const adapter = input.adapter()
 
+    // An injected host whose bootstrap has not settled has not answered whether the driver exists yet. Withhold
+    // the verdict instead of recording the missing adapter as the final `absent` fact.
+    if (!adapter && input.adapterPending?.()) {
+      if (token === generation)
+        resolvedKey.value = undefined
+      return
+    }
+
     let next: CardAvatarFacts = NO_FACTS
     try {
       if (adapter && binding) {
@@ -136,7 +149,11 @@ export function useCardAvatarState(input: CardAvatarStateInput): CardAvatarState
     resolvedKey.value = undefined
   })
 
-  watch([key, input.adapter], () => void refresh(), { immediate: true })
+  watch([
+    key,
+    input.adapter,
+    () => input.adapterPending?.() ?? false,
+  ], () => void refresh(), { immediate: true })
 
   const state = computed<AvatarStateResult | undefined>(() => {
     const current = read.value

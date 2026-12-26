@@ -87,6 +87,7 @@ const driverAdapter = computed(() => driverHost?.adapter.value)
 const avatar = useCardAvatarState({
   card: () => activeCard.value,
   adapter: () => driverAdapter.value,
+  adapterPending: () => !!driverHost && !driverHost.ready.value,
   // The legacy scenes are detached (redesign v24): no window renders a legacy model, so a card on the
   // legacy path is §5.6 row 3 — `UnavailableModelView` says exactly that. The switch is the host, not
   // the adapter: the adapter resolves after first paint (P3-D26).

@@ -151,7 +151,7 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
 
 ## P3-D18 — the stage draws what the host says, and the adapter is the window's
 
-- The stage receives the window's adapter by injection; no adapter means `driver-missing`.
+- The stage receives the window's adapter by injection; a settled host with no adapter means `driver-missing`. While a host's bootstrap is pending, the stage withholds the verdict instead of reporting the adapter temporarily missing.
 - The verdict is `resolveAvatarState` over host facts, with model and profile separate.
 - `DriverModelDialog` is the only binding write.
 - Its prompt reconcile is the same write; a store failure never blocks the bind.
@@ -560,4 +560,3 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
   published leaves the following visit showing a stale panel list.
 - Cost: one reactive `Map` per window, one `Map.get` per layout render, and one `watch` over four sources on the page.
   The label list is a computed in the frame (it was resolved per render anyway), so it follows a locale change.
-

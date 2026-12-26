@@ -35,6 +35,7 @@ import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/i
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 
 import { createRuntimeDriverPluginSource } from './model-drivers/runtime-driver-plugins'
+import { planDriverBoot } from './model-drivers/startup-driver'
 import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
 
 /**
@@ -64,12 +65,15 @@ export interface ServedPluginLane {
   platform: PluginPlatform
   log: Logger
   /**
-   * The driver-host seam (redesign v27): the live `model-drivers` hook this platform registered, plus the
-   * bundled driver addresses that did not land. `libs/model-drivers/host.ts` is its only consumer — it
-   * composes the boot host from `tableEntries()`, binds to the registry, and reconciles flags after start.
+   * The driver-host seam (redesign v27): the live `model-drivers` hook this platform registered.
+   * `libs/model-drivers/host.ts` is its only consumer: it composes the boot host from `tableEntries()`, binds to
+   * the registry, and reconciles flags after start.
    */
   drivers: DriversSdkHookHandle
+  /** Driver records the awaited startup pass could not land. */
   failedDrivers: string[]
+  /** Load the remaining driver records once the stage host is running; idempotent. */
+  loadDeferredDrivers: () => Promise<void>
   /**
    * Provenance for the inspector bridge (rosetta §16): the listing origin in
    * place of a disk root (web has no folder to show), and the `known` set
@@ -77,6 +81,12 @@ export interface ServedPluginLane {
    * stamped away by the very scan that finds the plugins.
    */
   inspector: { root: string, knownAtBoot: ReadonlySet<string> }
+}
+
+export interface StartServedPluginHostOptions {
+  log?: Logger
+  /** The active card's binding driver id; only its matching record is awaited before the host starts. */
+  startupDriverId?: string
 }
 
 /**
@@ -88,7 +98,8 @@ export interface ServedPluginLane {
  * (`enable`/`disable` persist to the store; §7.1); nothing loads until a
  * record is enabled (§5.2) — bundled records ride the category default.
  */
-export async function startServedPluginHost(inferenceHost: InferenceHost, log: Logger = createConsoleLogger()): Promise<ServedPluginLane> {
+export async function startServedPluginHost(inferenceHost: InferenceHost, options: StartServedPluginHostOptions = {}): Promise<ServedPluginLane> {
+  const log = options.log ?? createConsoleLogger()
   const origin = window.location.origin
   const platform = createPlatform({
     store: createStoragePolicyStore(window.localStorage, POLICY_STORAGE_KEY),
@@ -130,16 +141,36 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
   if (boot.loadedAtBoot.length > 0) {
     log.info('served plugins loaded at boot', { addresses: boot.loadedAtBoot })
   }
-  // Pull the driver records to hand-off (§7.1): a record that faults lands in `failedDrivers`, and the
-  // host boots with whatever contributions arrived. Sequential, same law as the provider records.
-  const failedDrivers = await ensureRecords(platform, driverPlugins.entries().map(entry => entry.address))
+  // Pull the active card's driver to hand-off (§7.1) before the host starts. The rest wait for the background
+  // pass, so a slow unrelated driver bundle cannot hold the first frame; sequential order is retained in each pass.
+  const bootPlan = planDriverBoot(driverPlugins.entries().map(entry => entry.address), options.startupDriverId)
+  const failedDrivers = await ensureRecords(platform, bootPlan.startup)
   if (failedDrivers.length > 0)
     log.warn('driver records did not land', { addresses: failedDrivers })
+
+  let deferredLoad: Promise<void> | undefined
+  function loadDeferredDrivers(): Promise<void> {
+    deferredLoad ??= (async () => {
+      if (bootPlan.deferred.length === 0)
+        return
+      try {
+        const failed = await ensureRecords(platform, bootPlan.deferred)
+        if (failed.length > 0)
+          log.warn('deferred driver records did not land', { addresses: failed })
+      }
+      catch (error) {
+        log.warn('deferred driver load failed', { error: String(error) })
+      }
+    })()
+    return deferredLoad
+  }
+
   return {
     platform,
     log,
     drivers,
     failedDrivers,
+    loadDeferredDrivers,
     inspector: { root: listUrl, knownAtBoot },
   }
 }

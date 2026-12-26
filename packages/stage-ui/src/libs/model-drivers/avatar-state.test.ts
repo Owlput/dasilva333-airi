@@ -4,7 +4,7 @@ import type { CardAvatarCarrier } from './binding'
 
 import { DriverStatus, UnavailableModelReason } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 import { useCardAvatarState } from './avatar-state'
 
@@ -132,6 +132,45 @@ describe('the state a stage should render', () => {
     await settle()
     expect(state.state.value?.state).toBe('driver-missing')
     expect(state.state.value?.renders).toBe(false)
+  })
+
+  it('withholds the verdict while a host is bootstrapping, then resolves after the adapter arrives', async () => {
+    const card = ref<CardAvatarCarrier>(boundCard())
+    const adapter = shallowRef<Pick<ModelDriverAdapter, 'hostState'>>()
+    const settled = ref(false)
+    const state = useCardAvatarState({
+      card: () => card.value,
+      adapter: () => adapter.value,
+      adapterPending: () => !settled.value,
+      legacyRendererAvailable: () => true,
+    })
+
+    await settle()
+    expect(state.state.value).toBeUndefined()
+
+    adapter.value = fakeAdapter({})
+    settled.value = true
+    await settle()
+    expect(state.state.value?.state).toBe('bound')
+    expect(state.state.value?.renders).toBe(true)
+  })
+
+  it('falls back to driver-missing once the host settles without an adapter', async () => {
+    const card = ref<CardAvatarCarrier>(boundCard())
+    const settled = ref(false)
+    const state = useCardAvatarState({
+      card: () => card.value,
+      adapter: () => undefined,
+      adapterPending: () => !settled.value,
+      legacyRendererAvailable: () => true,
+    })
+
+    await settle()
+    expect(state.state.value).toBeUndefined()
+
+    settled.value = true
+    await settle()
+    expect(state.state.value?.state).toBe('driver-missing')
   })
 
   it('answers driver-missing for a disabled driver', async () => {

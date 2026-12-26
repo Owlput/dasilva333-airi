@@ -90,18 +90,23 @@ const { activeCard } = storeToRefs(cardStore)
  * The window's model-driver host, provided once for every host surface below this app (§4.1, P2-D18).
  *
  * The adapter is started **after the first paint** and filled in when it resolves, so a slow driver entry never
- * delays the shell, and a surface that mounted first re-renders when it appears. A window that cannot host driver code
- * (web, pocket) leaves it undefined and every surface keeps its legacy path — the honest answer, not an error.
+ * delays the shell, and a surface that mounted first re-renders when it appears. `ready` settles after boot,
+ * including a failed one, so a missing adapter is not reported as driver-missing while it is still loading.
  */
 const modelDriverHost = shallowRef<ModelDriverAdapter>()
 /** The same bootstrap builds the prompt service; a bind-time reconciliation needs it (§5.4). */
 const modelDriverPromptsRef = shallowRef<HostPromptService>()
-provideModelDriverHost({ adapter: modelDriverHost, prompts: modelDriverPromptsRef })
+const modelDriverHostReady = shallowRef(false)
+provideModelDriverHost({ adapter: modelDriverHost, prompts: modelDriverPromptsRef, ready: modelDriverHostReady })
 onMounted(() => {
-  void bootstrapModelDriverAdapter().then((adapter) => {
-    modelDriverHost.value = adapter ?? undefined
-    modelDriverPromptsRef.value = modelDriverPrompts()
-  })
+  void bootstrapModelDriverAdapter()
+    .then((adapter) => {
+      modelDriverHost.value = adapter ?? undefined
+      modelDriverPromptsRef.value = modelDriverPrompts()
+    })
+    .finally(() => {
+      modelDriverHostReady.value = true
+    })
 })
 const chatSessionStore = useChatSessionStore()
 const serverChannelStore = useModsServerChannelStore()

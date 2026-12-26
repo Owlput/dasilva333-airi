@@ -140,6 +140,7 @@ watch(promptService, (service, _previous, onCleanup) => {
 const avatar = useCardAvatarState({
   card: () => activeCard.value,
   adapter: () => driverAdapter.value,
+  adapterPending: () => !!driverHost && !driverHost.ready.value,
   legacyRendererAvailable: () => false,
 })
 
