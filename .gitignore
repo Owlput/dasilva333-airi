@@ -61,8 +61,9 @@ apps/stage-pocket/build/
 
 # Vite
 dist
-apps/stage-web/public/runtime-drivers/
-apps/stage-tamagotchi/resources/runtime-drivers/
+apps/stage-web/public/runtime-plugins/
+apps/stage-tamagotchi/resources/runtime-plugins/
+apps/stage-pocket/public/runtime-plugins/
 # Nuxt
 .nuxt
 # vite-plugin-inspect

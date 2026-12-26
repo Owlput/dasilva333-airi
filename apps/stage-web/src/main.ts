@@ -32,10 +32,10 @@ import { routes } from 'vue-router/auto-routes'
 import App from './App.vue'
 
 import { startWebModelDriverHost } from './libs/model-drivers/host'
-import { WEB_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
 import { startWebPlatformHost } from './libs/platform-host'
 import { startServedPluginHost } from './libs/plugin-host'
 import { attachPluginInspectorBridge } from './libs/plugin-inspector-bridge'
+import { createBundledRuntimePluginSource } from './libs/runtime-plugin-source'
 import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
@@ -49,7 +49,7 @@ import 'uno.css'
 
 // Runtime getters are synchronous; load the plugin-SDK-discovered providers before boot.
 // eslint-disable-next-line antfu/no-top-level-await
-await startMultimodalRuntimeHost({ entries: WEB_MULTIMODAL_RUNTIME_RECORDS })
+await startMultimodalRuntimeHost({ sources: [createBundledRuntimePluginSource()], target: 'web' })
 
 // Provider packages arrive through the plugin platform (handover §6.2.3), like
 // desktop: `startServedPluginHost` registers bundled records and the served

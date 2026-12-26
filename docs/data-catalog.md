@@ -1093,7 +1093,7 @@ Persisted Three.js scene state — camera rig, model transform, lighting, and sk
 
 | Key | Type | Default | File |
 | :--- | :--- | :--- | :--- |
-| `airi:plugins:v1` | JSON plugin policy `{ enabled, boot, disabled, known: string[] }` | — | `apps/stage-web/src/libs/plugin-host.ts` (web canonical, handover §13 D2; since redesign v27 it also carries the four bundled `model-drivers` records — one platform, both hooks) |
+| `airi:plugins:v1` | JSON plugin policy `{ enabled, boot, disabled, known: string[] }` | — | `apps/stage-web/src/libs/plugin-host.ts` (web canonical, handover §13 D2; since redesign v27 it also carries the four bundled `model-drivers` records — one platform, both hooks) and `apps/stage-pocket/src/libs/plugin-host.ts` (Pocket's origin-local policy for its served providers, engines and multimodal targets) |
 | `airi:producer:context-depth` | `number` | `6` | `stores/dating-sim.ts` |
 | `airi:producer:auto-send` | `boolean` | — | `composables/use-producer.ts` |
 | `airi:producer:auto-play-all` | `boolean` | — | `composables/use-producer.ts` |

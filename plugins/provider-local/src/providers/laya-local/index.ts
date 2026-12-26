@@ -7,7 +7,6 @@ import { downloadLayaModel } from '@proj-airi/inference-onnxruntime/laya/store'
 import { settle } from '@proj-airi/inference-sdk/consume'
 import { DEFAULT_PROVIDER_PROFILE_ID, unwrapContractResult } from '@proj-airi/inference-sdk/provider-contract'
 
-import { providerTextField } from '../../fields'
 import { defineProvider } from '../registry'
 
 const defaultModel = 'tozp/laya-onnx'
@@ -18,7 +17,13 @@ export interface LayaLocalConfig {
 }
 
 const layaLocalFields = {
-  model: providerTextField('laya-local', 'model', { default: defaultModel }),
+  model: {
+    control: 'text',
+    labelKey: 'settings.pages.providers.provider.laya-local.fields.field.model.label',
+    descriptionKey: 'settings.pages.providers.provider.laya-local.fields.field.model.description',
+    placeholderKey: 'settings.pages.providers.provider.laya-local.fields.field.model.placeholder',
+    default: defaultModel,
+  },
   enableWebGpu: {
     control: 'checkbox',
     labelKey: 'settings.pages.providers.provider.laya-local.fields.field.enable-web-gpu.label',

@@ -14,8 +14,8 @@ import { page } from 'vitest/browser'
 import { createApp, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
-import { createRuntimeDriverPluginSource } from '../../../apps/stage-web/src/libs/model-drivers/runtime-driver-plugins'
 import { ensureRecords } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
+import { createBundledRuntimePluginSource } from '../../../apps/stage-web/src/libs/runtime-plugin-source'
 
 import '@unocss/reset/tailwind.css'
 
@@ -29,7 +29,7 @@ beforeAll(async () => {
   const drivers = createDriversSdkHook({ info: () => {}, warn: () => {} })
   await platform.registerSdkHook('model-drivers', drivers.hook)
 
-  const source = createRuntimeDriverPluginSource()
+  const source = createBundledRuntimePluginSource()
   platform.addSource(source)
   await platform.start()
 

@@ -32,7 +32,6 @@
   "dependencies": {
     "@date-fns/utc": "^2.1.1",
     "@moeru/std": "catalog:",
-    "@proj-airi/inference-onnxruntime": "workspace:^",
     "@proj-airi/inference-sdk": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/storage-sdk": "workspace:^",

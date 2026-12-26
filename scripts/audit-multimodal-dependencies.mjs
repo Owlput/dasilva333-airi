@@ -5,12 +5,11 @@
  *
  * - Application/shared packages import only `@proj-airi/multimodal-sdk` among
  *   multimodal packages. They may not import, re-export or declare a dependency
- *   on a capture/input implementation package. The sole exception is the
- *   `multimodal-plugin-records.ts` composition seam, which supplies plugin-SDK
- *   records; feature code may not import an implementation.
+ *   on a capture/input implementation package. Production discovery lives in
+ *   each package's target manifest; the stage-ui Vitest fixture keeps a test-only
+ *   record module. Feature code may not import an implementation.
  * - Implementation packages may import/depend on only the SDK among `@proj-airi/*`
- *   packages. Each implementation is referenced by a plugin record and exports
- *   its runtime contribution from a plugin module.
+ *   packages. Each implementation's manifest declares its target entry modules.
  * - The SDK may use `@proj-airi/plugin-sdk` for discovery but has no dependency
  *   on (or import of) an implementation package. It owns the contracts, ports,
  *   registry and thin application facades.
@@ -243,8 +242,18 @@ for (const file of allFiles) {
 }
 
 for (const pkg of implementationPackages) {
+  try {
+    const manifest = JSON.parse(await readFile(resolve(ROOT, pkg.dir, 'airi_plugin_manifest.json'), 'utf8'))
+    const entries = Object.values(manifest.entrypoints ?? {}).filter(entry => typeof entry === 'string')
+    if (entries.length > 0)
+      referencedImplementations.add(pkg.dir)
+  }
+  catch {
+    // A package without a target manifest is reported by the check below.
+  }
+
   if (!referencedImplementations.has(pkg.dir))
-    violation(pkg.file, 'implementation-without-plugin-record', `no multimodal-plugin-records.ts loads ${pkg.name}`)
+    violation(pkg.file, 'implementation-without-plugin-record', `no multimodal manifest (or test record) loads ${pkg.name}`)
 }
 
 for (const [pkg, files] of sdkImporters) {

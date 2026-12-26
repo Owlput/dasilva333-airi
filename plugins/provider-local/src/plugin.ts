@@ -1,22 +1,34 @@
 /**
  * The local provider plugin: the on-device catalogue.
  *
- * - the app installs it with `installProviderPlugins` or `pullProviderPlugins`; nothing
- *   imports this package by name except the plugin glob
- * - `providers` is the catalogue and nothing else. The engines and the capabilities they
- *   serve live in `./engines`, installed on their own, so pulling this plugin late does
- *   not remove voice input or the memory index's worker from the app
+ * - `providers` is the catalogue; `install` also contributes the local engine
+ *   registrations and the capabilities the application asks for by name
+ * - engine clients and workers remain dependencies under `plugins/inference-*`
  */
 
 import { defineProviderPlugin } from '@proj-airi/inference-sdk/provider-plugin'
 import { defineStoragePlugin } from '@proj-airi/storage-sdk/plugin'
 
+import {
+  configureEmbeddingStatusSink,
+  registerLocalEngines,
+  searchWorker,
+  streamWebSpeechAPITranscription,
+} from './inference'
 import { listProviders } from './providers'
 import { configureProviderLocalSecureStorage } from './runtime'
 
 export default defineProviderPlugin({
   id: 'provider-local',
   providers: listProviders(),
+
+  install(host) {
+    registerLocalEngines()
+
+    host.addService('streamInputTranscription', streamWebSpeechAPITranscription)
+    host.addService('configureEmbeddingStatusSink', configureEmbeddingStatusSink)
+    host.addService('embeddingSearchWorker', searchWorker)
+  },
 })
 
 export const storagePlugin = defineStoragePlugin({

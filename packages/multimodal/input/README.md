@@ -16,7 +16,7 @@ video.srcObject = capture.stream
 await capture.stop()
 ```
 
-Microphone, camera, display and `audio-capture` streams all enter through this SDK run. Source connections' direct `open` method is an implementation detail of the host, not an application entry point. The browser capture implementation is discovered and loaded by the plugin-SDK runtime host from the app's `multimodal-plugin-records.ts` composition list.
+Microphone, camera, display and `audio-capture` streams all enter through this SDK run. Source connections' direct `open` method is an implementation detail of the host, not an application entry point. The browser capture implementation is discovered and loaded by the plugin-SDK runtime host from its emitted target manifest.
 
 ## Inputs
 

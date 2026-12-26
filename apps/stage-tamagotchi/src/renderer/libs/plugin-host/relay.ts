@@ -24,15 +24,16 @@ export interface RelaySource extends PluginSource {
   entries: () => PluginRelayEntry[]
 }
 
-export function createRelaySource({ list, id = RELAY_SOURCE_ID }: {
+export function createRelaySource({ list, id = RELAY_SOURCE_ID, category = 'user' }: {
   list: () => Promise<PluginRelayEntry[]>
   id?: string
+  category?: 'bundled' | 'user'
 }): RelaySource {
   let latest: PluginRelayEntry[] = []
 
   const base = createServedSource({
     id,
-    category: 'user',
+    category,
     async list() {
       try {
         latest = await list()
@@ -48,7 +49,7 @@ export function createRelaySource({ list, id = RELAY_SOURCE_ID }: {
         path: entry.importUrl ?? `relay-missing:${entry.address}`,
         manifest: entry.manifest,
         module: entry.importUrl
-          ? { kind: 'url' as const, runtime: 'electron' as const, resolveEntry: () => entry.importUrl! }
+          ? { kind: 'url' as const, runtime: 'electron-renderer' as const, resolveEntry: () => entry.importUrl! }
           : null,
       }))
     },

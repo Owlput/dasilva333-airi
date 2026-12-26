@@ -2,17 +2,14 @@
  * The web plugin platform (handover plan §9 P5, bundle seam per §6.2.3).
  *
  * One platform, one destination: the user plugin tree over `/api/plugins` and
- * the first-party driver plugins over the generated `/runtime-drivers/index.json`
+ * the first-party runtime root over the generated `/runtime-plugins/index.json`
  * use the same `{ slug, manifest }` listing and URL artifact loader. The
- * first-party provider packages remain BUNDLED RECORDS — the web mirror of
- * desktop's `RENDERER_PLUGIN_RECORDS` (P1). Both hand `providers` into the same
- * inference host, so a disk plugin and a first-party plugin are indistinguishable
- * at the destination (§6.1, §11: hosts are transport, not policy). The former
- * build-time glob is deleted: provider definitions now
- * arrive through toggleable records, and a disabled record actually removes
- * its providers from the catalogue (the disposal seam in stage-ui's
- * `plugin-host.ts`). Boot still carries no provider modules: discovery is
- * manifests-only (§5.2), module bytes pull when a surface first asks.
+ * first-party packages are target manifests emitted by the build, not app code
+ * that names them. Both hand `providers` (and drivers) into the same host, so a
+ * disk plugin and a first-party plugin are indistinguishable at the destination
+ * (§6.1, §11: hosts are transport, not policy). A disabled record removes its
+ * contributions from the catalogue. Boot still carries no plugin modules:
+ * discovery is manifests-only (§5.2), module bytes pull when a surface first asks.
  *
  * Enablement is canonical HERE (unlike the desktop, D1): there is no second
  * process on web, so this platform's policy store is localStorage itself
@@ -27,7 +24,7 @@ import type { DriversSdkHookHandle } from '@proj-airi/stage-renderer-sdk/host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
-import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import { resolveRuntimeDriverModuleSpecifier } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
@@ -35,8 +32,8 @@ import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/i
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 import { planDriverBoot } from '@proj-airi/stage-ui/libs/model-drivers/startup-driver'
 
-import { createRuntimeDriverPluginSource } from './model-drivers/runtime-driver-plugins'
-import { ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
+import { ensureRecords } from './plugin-bundled-records'
+import { createBundledRuntimePluginSource } from './runtime-plugin-source'
 
 /**
  * Persisted-key inventory: docs/data-catalog.md.
@@ -109,11 +106,10 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
   })
 
   const listUrl = `${origin}/api/plugins`
-  platform.addSource(createBundledSource('bundled', WEB_BUNDLED_RECORDS))
-  // First-party drivers ship as static served plugins: discovery, policy and URL byte loading
-  // use the same source implementation as the user plugin tree.
-  const driverPlugins = createRuntimeDriverPluginSource()
-  platform.addSource(driverPlugins)
+  // First-party packages (providers, engines, drivers) are static served plugins:
+  // discovery, policy and URL byte loading use the same source implementation as
+  // the user plugin tree.
+  platform.addSource(createBundledRuntimePluginSource())
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
   const drivers = createDriversSdkHook(log, {
     resolveEntrypointSpecifier: ({ driverId, specifier }) => {

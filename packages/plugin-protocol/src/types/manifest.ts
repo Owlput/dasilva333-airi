@@ -17,7 +17,7 @@ export const PLUGIN_API_VERSION = 'v1'
  */
 export const PLUGIN_MANIFEST_FILENAME = 'airi_plugin_manifest.json'
 
-export const PLUGIN_RUNTIMES = ['default', 'electron', 'node', 'web'] as const
+export const PLUGIN_RUNTIMES = ['default', 'electron', 'electron-main', 'electron-renderer', 'node', 'web'] as const
 export type PluginRuntime = typeof PLUGIN_RUNTIMES[number]
 
 // §4.1: `name` is a human-facing display label — kebab-case, no uniqueness
@@ -46,17 +46,21 @@ export const pluginDependenciesSchema = pipe(
  * at load, it is not invalid.
  */
 export const pluginEntrypointsSchema = object({
-  default: optional(nonEmptyString),
-  electron: optional(nonEmptyString),
-  node: optional(nonEmptyString),
-  web: optional(nonEmptyString),
+  'default': optional(nonEmptyString),
+  'electron': optional(nonEmptyString),
+  'electron-main': optional(nonEmptyString),
+  'electron-renderer': optional(nonEmptyString),
+  'node': optional(nonEmptyString),
+  'web': optional(nonEmptyString),
 })
 
 export interface PluginEntrypoints {
-  default?: string
-  electron?: string
-  node?: string
-  web?: string
+  'default'?: string
+  'electron'?: string
+  'electron-main'?: string
+  'electron-renderer'?: string
+  'node'?: string
+  'web'?: string
 }
 
 /**

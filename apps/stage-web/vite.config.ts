@@ -640,6 +640,10 @@ export default defineConfig({
                 options.workbox.globIgnores = [
                   ...(options.workbox.globIgnores ?? []),
                   ...inferencePrecacheDrops,
+                  // Runtime plugin bytes are discovered and fetched on demand;
+                  // precaching their worker/wasm graphs would duplicate the
+                  // whole provider tree before the user asks for it.
+                  'runtime-plugins/**',
                 ]
                 if (inferencePrecacheDrops.length > 0) {
                   options.workbox.runtimeCaching = [

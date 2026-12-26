@@ -98,7 +98,14 @@ describe('§4.1 constants', () => {
     expect(PLUGIN_MANIFEST_FILENAME).toBe('airi_plugin_manifest.json')
     expect(PLUGIN_API_VERSION).toBe('v1')
     expect(PLUGIN_MANIFEST_KIND).toBe('manifest.plugin.airi.moeru.ai')
-    expect([...PLUGIN_RUNTIMES].sort()).toEqual(['default', 'electron', 'node', 'web'])
+    expect([...PLUGIN_RUNTIMES].sort()).toEqual([
+      'default',
+      'electron',
+      'electron-main',
+      'electron-renderer',
+      'node',
+      'web',
+    ])
   })
 })
 

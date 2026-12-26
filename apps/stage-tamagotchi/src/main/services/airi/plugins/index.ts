@@ -140,7 +140,7 @@ export async function setupPluginHost(params: SetupPluginHostParams): Promise<Pl
     id: 'user',
     dir: pluginsRoot,
     category: 'user',
-    runtime: 'electron',
+    runtime: 'electron-main',
   }))
   for (const source of params.sources ?? [])
     platform.addSource(source)

@@ -67,7 +67,6 @@ import { emitAppBeforeQuit, emitAppReady, emitAppWindowAllClosed, onAppBeforeQui
 import { setElectronMainDirname } from './libs/electron/location'
 import { flushAllConfigs } from './libs/electron/persistence'
 import { createI18n } from './libs/i18n'
-import { TAMAGOTCHI_MAIN_MULTIMODAL_RUNTIME_RECORDS } from './multimodal-plugin-records'
 import { createServerChannelService, setupServerChannel } from './services/airi/channel-server'
 import { setupDiscordService } from './services/airi/discord'
 import { createI18nService } from './services/airi/i18n'
@@ -305,9 +304,13 @@ registerPluginSchemePrivileges()
 app.dock?.setIcon(icon)
 electronApp.setAppUserModelId('ai.moeru.airi.dasilva333')
 
-// Capture init must precede ready; load its plugin-SDK-discovered provider first.
+const runtimePluginsDir = app.isPackaged
+  ? join(process.resourcesPath, 'runtime-plugins')
+  : join(app.getAppPath(), 'resources', 'runtime-plugins')
+
+// Capture init must precede ready; discover its Electron-main target package first.
 // eslint-disable-next-line antfu/no-top-level-await
-await startMultimodalRuntimeHost({ entries: TAMAGOTCHI_MAIN_MULTIMODAL_RUNTIME_RECORDS })
+await startMultimodalRuntimeHost({ sources: mainBundledPluginSources(runtimePluginsDir), target: 'electron-main' })
 getElectronScreenCaptureMainRuntime().initScreenCaptureForMain()
 
 app.whenReady().then(async () => {
@@ -499,16 +502,12 @@ app.whenReady().then(async () => {
       return importUrl ? resolveRuntimeDriverModuleSpecifier(importUrl, specifier) : undefined
     },
   })
-  const runtimeDriversDir = app.isPackaged
-    ? join(process.resourcesPath, 'runtime-drivers')
-    : join(app.getAppPath(), 'resources', 'runtime-drivers')
-
   const pluginHost = injeca.provide('modules:plugin-host', {
     dependsOn: { serverChannel },
     build: async ({ dependsOn }) => {
       const service = await setupPluginHost({
         serverChannel: dependsOn.serverChannel,
-        sources: mainBundledPluginSources(runtimeDriversDir),
+        sources: mainBundledPluginSources(runtimePluginsDir),
         sdkHooks: [
           { key: 'model-drivers', hook: driversHook.hook },
         ],

@@ -3,7 +3,6 @@ import type { RouteRecordRaw } from 'vue-router'
 import Tres from '@tresjs/core'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
-import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import {
   createLocalPlatformInspectorBridge,
   usePlatformInspectorStore,
@@ -18,7 +17,6 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
-import { TAMAGOTCHI_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
 import { startRendererPlatformHost } from './libs/platform-host'
 import { setupRendererPluginHost } from './libs/plugin-host'
 import { i18n } from './modules/i18n'
@@ -76,7 +74,6 @@ const app = createApp(App)
 
 Promise.all([
   setupRendererPluginHost(inferenceHost),
-  startMultimodalRuntimeHost({ entries: TAMAGOTCHI_MULTIMODAL_RUNTIME_RECORDS }),
   startRendererPlatformHost()
     .then((instance) => {
       if (instance)

@@ -1,105 +1,26 @@
-import type { BundledPluginEntry, Logger } from '@proj-airi/plugin-sdk/plugin-host'
 import type { CardAvatarCarrier } from '@proj-airi/stage-ui/libs/model-drivers/binding'
 
-import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
-import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import { planDriverBoot, startupDriverIdFromCards } from '@proj-airi/stage-ui/libs/model-drivers/startup-driver'
 import { describe, expect, it } from 'vitest'
 
-import { WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
+import { ensureRecords } from './plugin-bundled-records'
 
-const RECORD_ADDRESSES = WEB_BUNDLED_RECORDS.map(({ manifest }) => manifest.id!)
-
-const silent: Logger = {
-  debug: () => {},
-  info: () => {},
-  warn: () => {},
-  error: () => {},
-}
-
-function fakeStorage() {
-  const map = new Map<string, string>()
-  return {
-    map,
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => void map.set(key, value),
-  }
-}
-
-// Stubs stand in for the provider packages: the table's load closures deep-import
-// plugin sources (workers, wasm) that the plain-Node runner cannot evaluate; the
-// load ORDER, addressing, and policy behavior around them are what this suite
-// owns. The real specifiers ride typecheck and the desktop twin's suites.
-function stubbedRecords(loadedOrder: string[]): BundledPluginEntry[] {
-  return WEB_BUNDLED_RECORDS.map(record => ({
-    ...record,
-    load: async () => {
-      loadedOrder.push(record.manifest.id!)
-      return { default: {} }
-    },
-  }))
-}
-
-describe('web bundled records (the §6.2.3 flip, web twin of desktop P1)', () => {
-  it('the table mirrors desktop: same three modules, id-addressed; catalogue plugins request storage', () => {
-    expect(RECORD_ADDRESSES).toEqual([
-      'ai.moeru.provider-local',
-      'ai.moeru.provider-online',
-      'ai.moeru.inference-engines',
-    ])
-    // One SDK key selects all three: there is no catalogue-vs-engine address list.
-    for (const { manifest } of WEB_BUNDLED_RECORDS) {
-      expect(manifest.apiVersion).toBe('v1')
-      expect(manifest.sdkKeys).toContain('providers')
+describe('ensureRecords', () => {
+  it('continues after one load fails and reports only the records that did not land', async () => {
+    const seen: string[] = []
+    const platform = {
+      ensureLoaded: async (address: string) => {
+        seen.push(address)
+        if (address === 'broken')
+          throw new Error('load failed')
+        if (address === 'disabled')
+          return null
+        return { address, namespace: {} }
+      },
     }
-  })
 
-  it('bundled records discover enabled by category default and pull sequentially in precedence order', async () => {
-    const loadedOrder: string[] = []
-    const storage = fakeStorage()
-    const platform = createPlatform({
-      store: createStoragePolicyStore(storage, 'airi:plugins:v1'),
-      log: silent,
-    })
-    platform.addSource(createBundledSource('bundled', stubbedRecords(loadedOrder)))
-
-    await platform.discover()
-    const states = Object.fromEntries(platform.view().map(record => [record.address, record.state]))
-    expect(states).toMatchObject({
-      'ai.moeru.provider-local': 'enabled',
-      'ai.moeru.provider-online': 'enabled',
-      'ai.moeru.inference-engines': 'enabled',
-    })
-
-    // §5.4: record order IS install precedence, and the pull is sequential.
-    expect(await platform.ensureSdk('providers')).toEqual([])
-    expect(loadedOrder).toEqual(RECORD_ADDRESSES)
-
-    // Already-loaded answers without a second import (§8.2 cache).
-    expect(await platform.ensureSdk('providers')).toEqual([])
-    expect(loadedOrder.length).toBe(3)
-  })
-
-  it('a disabled bundled record actually gates the catalogue pull — the law the glob never enforced', async () => {
-    const loadedOrder: string[] = []
-    const storage = fakeStorage()
-    const platform = createPlatform({
-      store: createStoragePolicyStore(storage, 'airi:plugins:v1'),
-      log: silent,
-    })
-    platform.addSource(createBundledSource('bundled', stubbedRecords(loadedOrder)))
-    await platform.discover()
-    await platform.ensureSdk('providers')
-
-    await platform.disable('ai.moeru.provider-online')
-    // Persisted (§7.1): the web lane is its own canonical store.
-    expect(storage.map.size).toBeGreaterThan(0)
-    expect(storage.getItem('airi:plugins:v1')).toContain('ai.moeru.provider-online')
-
-    // The disabled record is no longer selected; the other pulls proceed, and
-    // no new module bytes load.
-    expect(await platform.ensureSdk('providers')).toEqual([])
-    expect(loadedOrder.length).toBe(3)
+    expect(await ensureRecords(platform, ['ready', 'disabled', 'broken', 'last'])).toEqual(['disabled', 'broken'])
+    expect(seen).toEqual(['ready', 'disabled', 'broken', 'last'])
   })
 })
 

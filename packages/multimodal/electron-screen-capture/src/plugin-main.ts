@@ -10,7 +10,7 @@ import {
 } from './main/index'
 
 export default defineMultimodalRuntimePlugin({
-  id: 'multimodal-electron-screen-capture-main',
+  id: 'multimodal-electron-screen-capture',
   install: () => registerElectronScreenCaptureMainRuntime({
     initScreenCaptureForMain,
     initScreenCaptureForWindow,

@@ -17,20 +17,20 @@
  * second GET for the record's entry.
  */
 
-import type { BundledPluginEntry, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import type { PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 
 import { createProviderPluginRegistry, resetProviderPluginServices } from '@proj-airi/inference-sdk/provider-plugin'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
-import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 
 import PluginHostPage from '../../../packages/stage-pages/src/pages/devtools/plugin-host.vue'
 
-import { WEB_BUNDLED_RECORDS } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
 // The two production files, imported as files — not reimplemented.
 import { attachPluginInspectorBridge } from '../../../apps/stage-web/src/libs/plugin-inspector-bridge'
+import { createBundledRuntimePluginSource } from '../../../apps/stage-web/src/libs/runtime-plugin-source'
 import { FIXTURE_ADDRESSES } from './support/fixtures'
 
 import '@unocss/reset/tailwind.css'
@@ -127,7 +127,7 @@ beforeAll(async () => {
     ownerOf: registry.ownerOf,
     collisions: registry.collisions,
   }
-  platform.addSource(createBundledSource('bundled', WEB_BUNDLED_RECORDS as BundledPluginEntry[]))
+  platform.addSource(createBundledRuntimePluginSource())
   platform.addSource(createPluginsApiSource({
     listUrl: `${baseUrl}/api/plugins?full=1`,
     artifactUrl: (slug, relpath) => `${baseUrl}/api/plugins/${encodeURIComponent(slug)}/${relpath}`,

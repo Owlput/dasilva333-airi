@@ -44,7 +44,7 @@ export function toRelayEntries(platform: PluginPlatform, urlFor: (token: string,
       // disappearance the renderer must itself fault on.
       continue
     }
-    const entry = resolveEntrypointPath(record.manifest, 'electron')
+    const entry = resolveEntrypointPath(record.manifest, 'electron-renderer')
     // §5.1: no resolvable bytes is relayed as a visible, load-faulting record.
     // `..` segments are deliberately NOT normalized away here — the scheme
     // resolver rejects them; a silently rewritten entry point would mask that.

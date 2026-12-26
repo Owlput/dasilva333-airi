@@ -4,9 +4,8 @@ import Tres from '@tresjs/core'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
-import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import { setupWebCorsProxy } from '@proj-airi/stage-shared'
-import { createInferenceHost, registerEngineCatalogueLoaders, registerProviderCatalogueLoaders } from '@proj-airi/stage-ui/libs/inference'
+import { createInferenceHost } from '@proj-airi/stage-ui/libs/inference'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import { setupLayouts } from 'virtual:generated-layouts'
@@ -16,7 +15,7 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
-import { POCKET_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
+import { startPocketPluginHost } from './libs/plugin-host'
 import { i18n } from './modules/i18n'
 
 import './modules/posthog'
@@ -28,24 +27,11 @@ import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
 
-// Runtime getters are synchronous; load the plugin-SDK-discovered providers before boot.
-// eslint-disable-next-line antfu/no-top-level-await
-await startMultimodalRuntimeHost({ entries: POCKET_MULTIMODAL_RUNTIME_RECORDS })
-
-// Every `plugins/provider-*` package is a plugin: the glob is the discovery seam, so a
-// new provider package needs no change here. Nothing is evaluated at boot: the engines
-// are pulled by the feature that needs one, the catalogue by the surface that lists it.
+// The SDK discovers the emitted runtime root; manifest SDK keys select providers,
+// engines, and multimodal plugins without app-side address lists.
 const inferenceHost = createInferenceHost()
-
-registerEngineCatalogueLoaders(
-  import.meta.glob('../../../plugins/provider-*/src/engines.ts'),
-  inferenceHost,
-)
-
-registerProviderCatalogueLoaders(
-  import.meta.glob('../../../plugins/provider-*/src/plugin.ts'),
-  inferenceHost,
-)
+// eslint-disable-next-line antfu/no-top-level-await
+await startPocketPluginHost(inferenceHost)
 
 // Install transparent Web CORS reverse-proxy interceptor for Pocket clients
 setupWebCorsProxy()

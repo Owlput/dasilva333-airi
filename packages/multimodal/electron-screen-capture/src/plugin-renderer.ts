@@ -4,7 +4,7 @@ import { setupElectronScreenCapture } from './renderer'
 import { useElectronScreenCapture } from './vue'
 
 export default defineMultimodalRuntimePlugin({
-  id: 'multimodal-electron-screen-capture-renderer',
+  id: 'multimodal-electron-screen-capture',
   install: () => registerElectronScreenCaptureRendererRuntime({
     setupElectronScreenCapture,
     useElectronScreenCapture,

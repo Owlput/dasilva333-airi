@@ -16,8 +16,8 @@ import { createInProcessHost } from '@proj-airi/stage-renderer-sdk/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 
-import { createRuntimeDriverPluginSource } from '../../../apps/stage-web/src/libs/model-drivers/runtime-driver-plugins'
 import { ensureRecords } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
+import { createBundledRuntimePluginSource } from '../../../apps/stage-web/src/libs/runtime-plugin-source'
 
 async function loadCubismCore(baseUrl: string): Promise<void> {
   if (Reflect.get(globalThis, 'Live2DCubismCore') !== undefined)
@@ -41,6 +41,13 @@ function record(address: string) {
   return platform.view().find(entry => entry.address === address)
 }
 
+function driverEntries() {
+  return source.entries().filter((entry) => {
+    const manifest = entry.manifest as { sdkKeys?: unknown } | null
+    return Array.isArray(manifest?.sdkKeys) && manifest.sdkKeys.includes('model-drivers')
+  })
+}
+
 beforeAll(async () => {
   const fixtures = await commands.getFixtures()
   await loadCubismCore(fixtures.baseUrl)
@@ -48,7 +55,7 @@ beforeAll(async () => {
   platform = createPlatform({ store: null })
   drivers = createDriversSdkHook({ info: () => {}, warn: () => {} })
   await platform.registerSdkHook('model-drivers', drivers.hook)
-  source = createRuntimeDriverPluginSource()
+  source = createBundledRuntimePluginSource()
   platform.addSource(source)
   await platform.start()
 
@@ -63,7 +70,7 @@ afterAll(async () => {
 
 describe('the production first-party driver plugin listing on the real platform', () => {
   it('discovers four served records from index.json, bundled-enabled and with no bytes run', () => {
-    const listed = source.entries()
+    const listed = driverEntries()
     expect(listed.map(entry => entry.slug).sort()).toEqual(['live2d', 'mmd', 'spine', 'vrm'])
 
     for (const entry of listed) {
@@ -86,7 +93,7 @@ describe('the production first-party driver plugin listing on the real platform'
   })
 
   it('loads the four artifacts by URL and resolves every renderer entry beside the same plugin', async () => {
-    const listed = source.entries()
+    const listed = driverEntries()
     const failed = await ensureRecords(platform, listed.map(entry => entry.address))
     expect(failed).toEqual([])
 
@@ -118,9 +125,10 @@ describe('the production first-party driver plugin listing on the real platform'
         if (!resolved.ok)
           continue
 
+        const driverUrl = new URL(`runtime-${key}-driver.mjs`, entry.path).href
         expect(resolved.value?.specifier, `${driverId} ${kind}`).toBe(kind === ModelDriverEntryKind.PICKER
           ? new URL(`runtime-${key}-driver-picker.mjs`, entry.path).href
-          : entry.path)
+          : driverUrl)
       }
 
       expect(customElements.get(`airi-${key}-runtime-mount`), driverId).toBeTruthy()

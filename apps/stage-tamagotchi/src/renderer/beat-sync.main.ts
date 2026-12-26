@@ -1,5 +1,4 @@
 import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
-import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import { StageEnvironment } from '@proj-airi/stage-shared'
 import {
   beatSyncBeatSignaledInvokeEventa,
@@ -12,7 +11,7 @@ import {
   createContext,
 } from '@proj-airi/stage-shared/beat-sync'
 
-import { TAMAGOTCHI_MULTIMODAL_RUNTIME_RECORDS } from './libs/multimodal-plugin-records'
+import { startRendererMultimodalHost } from './libs/multimodal-host'
 import { startRendererPlatformHost } from './libs/platform-host'
 
 void startRendererPlatformHost().catch((error) => {
@@ -21,7 +20,7 @@ void startRendererPlatformHost().catch((error) => {
 
 // Runtime getters are synchronous; load the plugin-SDK-discovered providers before boot.
 // eslint-disable-next-line antfu/no-top-level-await
-await startMultimodalRuntimeHost({ entries: TAMAGOTCHI_MULTIMODAL_RUNTIME_RECORDS })
+await startRendererMultimodalHost()
 
 const context = createContext()
 

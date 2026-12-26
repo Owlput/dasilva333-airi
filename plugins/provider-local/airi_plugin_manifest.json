@@ -1,0 +1,13 @@
+{
+  "apiVersion": "v1",
+  "kind": "manifest.plugin.airi.moeru.ai",
+  "id": "ai.moeru.provider-local",
+  "name": "provider-local",
+  "version": "0.1.0",
+  "description": "Local provider definitions (bundled first-party)",
+  "entrypoints": {
+    "web": "src/plugin.ts",
+    "electron-renderer": "src/plugin.ts"
+  },
+  "sdkKeys": ["providers", "storage"]
+}

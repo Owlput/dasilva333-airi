@@ -17,25 +17,24 @@
  */
 
 import type { ProviderPluginRegistry } from '@proj-airi/inference-sdk/provider-plugin'
-import type { BundledPluginEntry, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import type { PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 
 import { createProviderPluginRegistry, getProviderPluginService, resetProviderPluginServices } from '@proj-airi/inference-sdk/provider-plugin'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
-import { createBundledSource, createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
+import { createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
 import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 
 // The production table — not a copy: same file, same record order, same addresses,
 // same manifest-keyed `ensureSdk` call the app's catalogue seams make.
-import { WEB_BUNDLED_RECORDS } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
+import { createBundledRuntimePluginSource } from '../../../apps/stage-web/src/libs/runtime-plugin-source'
 import { captureState } from './support/capture'
 
 const STORE_KEY = 'airi:handover-e2e:providers-bundled:v1'
 const LOCAL_ADDRESS = 'ai.moeru.provider-local'
 const ONLINE_ADDRESS = 'ai.moeru.provider-online'
-const RECORD_ADDRESSES = WEB_BUNDLED_RECORDS.map(({ manifest }) => manifest.id!)
-const ENGINE_ADDRESS_ID = 'ai.moeru.inference-engines'
+const RECORD_ADDRESSES = [LOCAL_ADDRESS, ONLINE_ADDRESS]
 
 /** The definition shape read through the registry: ids are the contract, the rest is the vendor's. */
 interface RealDefinition {
@@ -81,7 +80,7 @@ function buildLane() {
     log: quiet(),
     byteTimeoutMs: 30_000,
   })
-  platform.addSource(createBundledSource('bundled', WEB_BUNDLED_RECORDS as BundledPluginEntry[]))
+  platform.addSource(createBundledRuntimePluginSource())
   return {
     platform,
     registry: registryOf,
@@ -114,10 +113,10 @@ function record(address: string) {
 }
 
 describe('the production bundled table on the real platform', () => {
-  it('lists all three records enabled-by-default, with zero plugin bytes run (§5.4)', () => {
+  it('lists both records enabled-by-default, with zero plugin bytes run (§5.4)', () => {
     // Boot discovery is manifests-only: the records exist, but the real provider modules
     // were never evaluated — an installed catalogue would prove otherwise.
-    expect(RECORD_ADDRESSES).toEqual([LOCAL_ADDRESS, ONLINE_ADDRESS, ENGINE_ADDRESS_ID])
+    expect(RECORD_ADDRESSES).toEqual([LOCAL_ADDRESS, ONLINE_ADDRESS])
     for (const address of RECORD_ADDRESSES) {
       const entry = record(address)
       expect(entry?.category).toBe('bundled')
@@ -128,7 +127,7 @@ describe('the production bundled table on the real platform', () => {
     expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
   })
 
-  it('ensureSdk hands off the real modules: 80+ definitions, both owners, engines live', async () => {
+  it('ensureSdk hands off the real modules: 80+ definitions, both owners, local services live', async () => {
     const failed = await platform.ensureSdk('providers')
     expect(failed).toEqual([])
 
@@ -159,14 +158,14 @@ describe('the production bundled table on the real platform', () => {
     for (const id of ['groq', 'ollama', 'lm-studio'])
       expect(ids).toContain(id)
 
-    // The engines record installs no definitions and three named capabilities (§6.3).
+    // provider-local also installs the local engine services (§6.3).
     expect(registry.ownerOf('groq')).toBe(ONLINE_ADDRESS)
-    const engineServices = [
+    const localServices = [
       'streamInputTranscription',
       'configureEmbeddingStatusSink',
       'embeddingSearchWorker',
     ] as const
-    for (const service of engineServices)
+    for (const service of localServices)
       expect(getProviderPluginService(service), service).toBeDefined()
 
     // The catalogue-change seam bumped for the installs (what drives pinia invalidation
@@ -206,7 +205,7 @@ describe('the production bundled table on the real platform', () => {
               : 'info' as const,
           },
         ]),
-        note: `engines record (${ENGINE_ADDRESS_ID}) installs the four capability services, no definitions: ${engineServices.join(', ')}`,
+        note: `provider-local (${LOCAL_ADDRESS}) also installs the local capability services: ${localServices.join(', ')}`,
       },
     ])
   })

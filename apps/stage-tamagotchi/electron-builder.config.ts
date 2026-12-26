@@ -20,8 +20,8 @@ const stageMateMacCandidates = [
 const stageMateMacSource = stageMateMacCandidates.find(appPath => fs.existsSync(appPath))
 const hasStageMateMac = Boolean(stageMateMacSource)
 
-const runtimeDriverResources = [
-  { from: 'resources/runtime-drivers', to: 'runtime-drivers' },
+const runtimePluginResources = [
+  { from: 'resources/runtime-plugins', to: 'runtime-plugins' },
 ]
 
 const stageMateWinCandidates = [
@@ -206,7 +206,7 @@ export default {
       'nsis',
     ],
     extraResources: [
-      ...runtimeDriverResources,
+      ...runtimePluginResources,
       ...(hasStageMateWin && stageMateWinSource
         ? [
             {
@@ -247,7 +247,7 @@ export default {
     notarize: isReleaseSigning,
     icon: useIconFormattedMacAppIcon ? 'icon.icon' : 'icon.icns',
     extraResources: [
-      ...runtimeDriverResources,
+      ...runtimePluginResources,
       ...(hasStageMateMac
         ? [
             {
@@ -264,7 +264,7 @@ export default {
   },
   linux: {
     files: nativeAddonFilePatterns.linux,
-    extraResources: runtimeDriverResources,
+    extraResources: runtimePluginResources,
     target: [
       'deb',
       'rpm',
