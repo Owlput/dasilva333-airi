@@ -14,7 +14,7 @@ import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useLiveSessionStore } from '@proj-airi/stage-ui/stores/modules/live-session'
-import { useBroadcastChannel, useLocalStorage, useWindowSize } from '@vueuse/core'
+import { breakpointsTailwind, useBreakpoints, useBroadcastChannel, useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -138,7 +138,8 @@ function handleOpenJournal() {
 }
 
 const isRightPanelOpen = useLocalStorage('airi:chat:right-panel-open', false)
-const { width } = useWindowSize()
+const breakpoints = useBreakpoints(breakpointsTailwind)
+const isDesktopViewport = breakpoints.greaterOrEqual('md')
 const mediaDisplayCount = ref(12)
 const rightPanelMemoriesCollapsed = useLocalStorage('airi:chat:rp-memories-collapsed', false)
 const rightPanelCurrentSceneCollapsed = useLocalStorage('airi:chat:rp-current-scene-collapsed', false)
@@ -247,7 +248,7 @@ const activeSurfaceIcon = computed(() => SURFACE_ICONS[activeSurface.value] || '
 // Track loaded sub-surfaces to skip coordinator on subsequent warm visits
 const loadedSurfaces = ref<Set<string>>(new Set())
 const isCurrentSurfaceReady = computed(() => loadedSurfaces.value.has(activeSurface.value))
-const showRightPanel = computed(() => isRightPanelOpen.value && width.value >= 768 && activeSurface.value === 'messages' && isCurrentSurfaceReady.value)
+const showRightPanel = computed(() => isRightPanelOpen.value && isDesktopViewport.value && activeSurface.value === 'messages' && isCurrentSurfaceReady.value)
 
 const coordinatorProgress = ref(15)
 const coordinatorStatus = ref('Connecting to workspace...')
@@ -429,8 +430,8 @@ const activeSurfaceComponent = computed(() => {
 })
 
 // Whether left panel is rendered in persistent or overlay mode
-const showLeftSidebar = computed(() => isLeftPanelOpen.value && width.value >= 768)
-const showLeftOverlay = computed(() => isLeftPanelOpen.value && width.value < 768)
+const showLeftSidebar = computed(() => isLeftPanelOpen.value && isDesktopViewport.value)
+const showLeftOverlay = computed(() => isLeftPanelOpen.value && !isDesktopViewport.value)
 
 // --- Grounding toggle helpers ---
 function handleToggleGrounding() {
@@ -998,7 +999,7 @@ function formatMonthDay(ts: number): string {
 
 function selectSurface(surface: typeof activeSurface.value) {
   activeSurface.value = surface
-  if (width.value < 768) {
+  if (!isDesktopViewport.value) {
     isLeftPanelOpen.value = false
   }
 }

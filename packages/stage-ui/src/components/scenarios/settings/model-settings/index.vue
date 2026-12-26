@@ -3,7 +3,7 @@ import type { ContractFailure, ModelDriverPreviewExposed, ModelPromptPublication
 
 import { ModelDriverPanelHostSurface, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout } from '@proj-airi/ui'
-import { useMediaQuery } from '@vueuse/core'
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -174,7 +174,8 @@ const previewRenders = computed(() => previewMount.value !== undefined && (avata
  * The breakpoint is the layout's own (`stage-layouts/src/layouts/settings.vue`): at and above it there *is* an aside;
  * below it there is none, so the selector has to stay in the page or the page has no navigation for its panels at all.
  */
-const isWidescreen = useMediaQuery('(min-width: 1024px)')
+const breakpoints = useBreakpoints(breakpointsTailwind)
+const isWidescreen = breakpoints.greaterOrEqual('lg')
 const panelItems = ref<Array<{ id: string, label: string }>>([])
 const activePanelId = ref<string>()
 

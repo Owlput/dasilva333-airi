@@ -17,7 +17,7 @@ import JSZip from 'jszip'
 import { DSLVirtualMachine } from '@proj-airi/live2d-runtime'
 import { listenBeatSyncBeatSignal } from '@proj-airi/stage-shared/beat-sync'
 import { useTheme } from '@proj-airi/ui'
-import { breakpointsTailwind, until, useBreakpoints, useBroadcastChannel, useDebounceFn } from '@vueuse/core'
+import { until, useBroadcastChannel, useDebounceFn } from '@vueuse/core'
 import { formatHex } from 'culori'
 import { Mutex } from 'es-toolkit'
 import { storeToRefs } from 'pinia'
@@ -341,8 +341,6 @@ function resolveMotionPlaybackPolicy(context: Live2DMotionPlaybackContext) {
 }
 
 const { isDark: dark } = useTheme()
-const breakpoints = useBreakpoints(breakpointsTailwind)
-const isMobile = computed(() => breakpoints.between('sm', 'md').value || breakpoints.smaller('sm').value)
 const dropShadowFilter = shallowRef(new DropShadowFilter({
   alpha: 0.2,
   blur: 0,
@@ -419,13 +417,8 @@ function setScaleAndPosition() {
   if (props.width <= 0 || props.height <= 0 || !initialModelHeight.value || !initialModelWidth.value)
     return
 
-  let offsetFactor = 1.0
-  if (isMobile.value) {
-    offsetFactor = 1.0
-  }
-
-  const heightScale = (props.height * 0.95 / initialModelHeight.value * offsetFactor)
-  const widthScale = (props.width * 0.95 / initialModelWidth.value * offsetFactor)
+  const heightScale = (props.height * 0.95 / initialModelHeight.value)
+  const widthScale = (props.width * 0.95 / initialModelWidth.value)
   let scale = Math.min(heightScale, widthScale)
 
   // Prevent zero or NaN values to fix the "headless" model issue.

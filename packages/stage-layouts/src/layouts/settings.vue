@@ -8,7 +8,7 @@ import { pullEnginesIfRegistered } from '@proj-airi/stage-ui/libs/inference/engi
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { useSettingsRemoteHost } from '@proj-airi/stage-ui/stores/settings/remote-host'
 import { useTheme } from '@proj-airi/ui'
-import { useMediaQuery } from '@vueuse/core'
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
@@ -34,7 +34,8 @@ onMounted(() => {
 })
 
 // Widescreen breakpoint for Master-Detail dual-pane mode (1024px+)
-const isWidescreen = useMediaQuery('(min-width: 1024px)')
+const breakpoints = useBreakpoints(breakpointsTailwind)
+const isWidescreen = breakpoints.greaterOrEqual('lg')
 
 /**
  * Which sidebar this route wants (`meta.sidebar`, `settings-sidebar.ts`).

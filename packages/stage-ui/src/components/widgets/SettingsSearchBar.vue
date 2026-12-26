@@ -4,7 +4,7 @@ import type { SearchItem } from '@proj-airi/stage-ui/constants'
 import { convertCatalogItemToSearchItem, getAllCatalogItems } from '@proj-airi/stage-ui/constants'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
-import { onClickOutside, useMediaQuery } from '@vueuse/core'
+import { breakpointsTailwind, onClickOutside, useBreakpoints } from '@vueuse/core'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -14,7 +14,8 @@ const cardStore = useAiriCardStore()
 const providersStore = useProvidersStore()
 
 const mobileSearchOpen = defineModel<boolean>('mobileSearchOpen', { default: false })
-const isDesktop = useMediaQuery('(min-width: 640px)')
+const breakpoints = useBreakpoints(breakpointsTailwind)
+const isDesktop = breakpoints.greaterOrEqual('sm')
 
 const searchQuery = ref('')
 const isOpen = ref(false)

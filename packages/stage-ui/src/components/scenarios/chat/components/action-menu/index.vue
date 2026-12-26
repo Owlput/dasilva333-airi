@@ -26,7 +26,6 @@ import { computed, inject, reactive, ref, shallowRef, toRef, useTemplateRef, wat
 import UniversePickerModal from '../../../dialogs/UniversePickerModal.vue'
 
 import { createChatActionMenuItems } from '.'
-import { useBreakpoints } from '../../../../../composables/use-breakpoints'
 import { useAiriCardStore } from '../../../../../stores/modules/airi-card'
 import { useElementScroll } from '../../composables/use-element-scroll'
 import { chatScrollContainerKey } from '../../constants'
@@ -101,8 +100,8 @@ const bottomSentinelVisible = useElementVisibility(bottomSentinelRef, {
   scrollTarget: effectiveScrollTarget,
 })
 
-const { isMobile } = useBreakpoints()
-const shouldDisableDropdownMenu = computed(() => (isStageWeb() || isStageCapacitor()) && isMobile.value)
+// Keep the platform predicate in JS; `<md:hidden` applies the viewport threshold without a media-query listener.
+const hideDropdownMenuOnNarrow = isStageWeb() || isStageCapacitor()
 
 const menuItems = computed(() => createChatActionMenuItems({
   canCopy: props.canCopy && props.copyText.trim().length > 0,
@@ -368,9 +367,9 @@ watch(isTouching, (val) => {
 
         <DropdownMenuRoot>
           <DropdownMenuTrigger
-            v-if="!shouldDisableDropdownMenu"
             as-child
             :class="[
+              hideDropdownMenuOnNarrow ? '<md:hidden' : '',
               'absolute z-10 opacity-0 transition-opacity duration-200',
               'group-hover/chat-action:opacity-100 group-focus-within/chat-action:opacity-100',
               forceVisible ? 'opacity-100' : '',
@@ -433,8 +432,8 @@ watch(isTouching, (val) => {
             :style="floatingTriggerStyle"
           >
             <DropdownMenuTrigger
-              v-if="!shouldDisableDropdownMenu"
               as-child
+              :class="hideDropdownMenuOnNarrow ? '<md:hidden' : ''"
             >
               <button
                 :class="[
