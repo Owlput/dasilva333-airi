@@ -23,6 +23,7 @@ import Live2DPolaroidPanel from '../../../model-driver-live2d/src/panels/Live2DP
 import Live2DPromptPanel from '../../../model-driver-live2d/src/panels/Live2DPromptPanel.vue'
 import Live2DRenderPanel from '../../../model-driver-live2d/src/panels/Live2DRenderPanel.vue'
 import Live2DStudioPanel from '../../../model-driver-live2d/src/panels/Live2DStudioPanel.vue'
+import Live2DPicker from '../../../model-driver-live2d/src/picker/Live2DPicker.vue'
 
 import { createImportEntry as createLive2DImportEntry } from '../../../model-driver-live2d/src/import'
 import { createManager as createLive2DManager } from '../../../model-driver-live2d/src/manager'
@@ -36,7 +37,8 @@ export { LIVE2D_MANIFEST as manifest }
 export const startProviderEntry = startLive2DProviderEntry
 export const createImportEntry = createLive2DImportEntry
 
-const ENTRY_SPECIFIER = './runtime-live2d-driver.mjs'
+const ENTRY_SPECIFIER = import.meta.url
+const PICKER_ENTRY_SPECIFIER = new URL('./runtime-live2d-driver-picker.mjs', import.meta.url).href
 const runtimeGlobal = globalThis as typeof globalThis & { __RUNTIME_LIVE2D_SFC_CSS__?: string }
 if (!runtimeGlobal.__RUNTIME_LIVE2D_SFC_CSS__)
   throw new Error('The runtime Live2D bundle is missing its compiled SFC styles')
@@ -88,6 +90,8 @@ const panelDefinitions = [
   { id: 'live2d-polaroid', label: 'model-drivers.live2d.panel.polaroid', tag: defineDriverElement(Live2DPolaroidPanel, 'airi-live2d-runtime-panel-polaroid') },
 ] as const
 
+export const pickerTag = defineDriverElement(Live2DPicker, 'airi-live2d-runtime-picker')
+
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
     id,
@@ -104,7 +108,7 @@ export function createManager(handle: Parameters<typeof createLive2DManager>[0])
     ...manager,
     async resolveEntrypoint(request: EntrypointRequest) {
       if (request.kind === 'picker')
-        return { ok: true as const, value: null }
+        return { ok: true as const, value: { specifier: PICKER_ENTRY_SPECIFIER } }
 
       if (request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
         return { ok: true as const, value: { specifier: ENTRY_SPECIFIER } }

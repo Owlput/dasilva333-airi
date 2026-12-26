@@ -61,6 +61,7 @@ apps/stage-pocket/build/
 
 # Vite
 dist
+apps/stage-web/public/runtime-drivers/
 # Nuxt
 .nuxt
 # vite-plugin-inspect

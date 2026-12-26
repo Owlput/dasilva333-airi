@@ -18,6 +18,7 @@ import SpineMotionPanel from '../../../model-driver-spine/src/panels/SpineMotion
 import SpinePromptPanel from '../../../model-driver-spine/src/panels/SpinePromptPanel.vue'
 import SpineRenderPanel from '../../../model-driver-spine/src/panels/SpineRenderPanel.vue'
 import SpineStudioPanel from '../../../model-driver-spine/src/panels/SpineStudioPanel.vue'
+import SpinePicker from '../../../model-driver-spine/src/picker/SpinePicker.vue'
 
 import { createImportEntry as createSpineImportEntry } from '../../../model-driver-spine/src/import'
 import { createManager as createSpineManager } from '../../../model-driver-spine/src/manager'
@@ -31,7 +32,8 @@ export { SPINE_MANIFEST as manifest }
 export const startProviderEntry = startSpineProviderEntry
 export const createImportEntry = createSpineImportEntry
 
-const ENTRY_SPECIFIER = './runtime-spine-driver.mjs'
+const ENTRY_SPECIFIER = import.meta.url
+const PICKER_ENTRY_SPECIFIER = new URL('./runtime-spine-driver-picker.mjs', import.meta.url).href
 const runtimeGlobal = globalThis as typeof globalThis & { __RUNTIME_SPINE_SFC_CSS__?: string }
 if (!runtimeGlobal.__RUNTIME_SPINE_SFC_CSS__)
   throw new Error('The runtime Spine bundle is missing its compiled SFC styles')
@@ -79,6 +81,8 @@ const panelDefinitions = [
   { id: 'spine-capabilities', label: 'model-drivers.spine.panel.capabilities', tag: defineDriverElement(SpineCapabilitiesPanel, 'airi-spine-runtime-panel-capabilities') },
 ] as const
 
+export const pickerTag = defineDriverElement(SpinePicker, 'airi-spine-runtime-picker')
+
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
     id,
@@ -95,7 +99,7 @@ export function createManager(handle: Parameters<typeof createSpineManager>[0]) 
     ...manager,
     async resolveEntrypoint(request: EntrypointRequest) {
       if (request.kind === 'picker')
-        return { ok: true as const, value: null }
+        return { ok: true as const, value: { specifier: PICKER_ENTRY_SPECIFIER } }
 
       if (request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
         return { ok: true as const, value: { specifier: ENTRY_SPECIFIER } }

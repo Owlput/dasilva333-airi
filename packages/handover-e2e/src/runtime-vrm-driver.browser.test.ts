@@ -20,7 +20,7 @@ import { createApp, h, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import vrmLocales from '../../model-driver-vrm/src/locales'
-import runtimeVrmDriverUrl from './artifacts/runtime-vrm-driver.mjs?url'
+import runtimeVrmDriverUrl from './artifacts/vrm/runtime-vrm-driver.mjs?url'
 
 import { VRM_DRIVER_ID } from '../../model-driver-vrm/src/manifest'
 import { fileFrom } from './support/driver-fixtures'
@@ -371,6 +371,17 @@ describe('runtime-loaded real VRM driver in Chromium', () => {
         ).toBeGreaterThan((data.length / 4) * 0.001)
       }, { timeout: 30_000 })
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+
+      const picker = await stageWindow.adapter.pickerComponent(VRM_DRIVER_ID)
+      expect(picker.ok, picker.ok ? '' : `${picker.error.code}: ${picker.error.message}`).toBe(true)
+      if (picker.ok) {
+        const pickerComponent = picker.value
+        expect(typeof pickerComponent).toBe('string')
+        if (typeof pickerComponent === 'string') {
+          expect(pickerComponent).toBe('airi-vrm-runtime-picker')
+          expect(customElements.get(pickerComponent)).toBeTruthy()
+        }
+      }
 
       const panel = workspace.querySelector('airi-vrm-runtime-panel-appearance') as HTMLElement
       const panelText = visibleShadowText(panel.shadowRoot)

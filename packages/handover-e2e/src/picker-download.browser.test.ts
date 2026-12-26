@@ -313,8 +313,8 @@ beforeAll(async () => {
   expect(getComputedStyle(header!).display, 'uno utilities must reach the browser').toBe('flex')
   const cancel = buttonWith('Cancel')!
   const cancelStyle = getComputedStyle(cancel)
-  expect(cancelStyle.borderRadius, 'computed values come back in px (the `rounded` scale)').toBe('4px')
-  expect(cancelStyle.padding, '`py-1 px-2` on the shipped action button').toBe('4px 8px')
+  expect(cancelStyle.borderRadius, 'computed values come back in px (the `rounded-lg` scale)').toBe('8px')
+  expect(cancelStyle.padding, '`px-3 py-1.5` on the shipped action button').toBe('6px 12px')
   expect(cancelStyle.backgroundColor, 'the `bg-neutral-800` surface').not.toBe('rgba(0, 0, 0, 0)')
 })
 

@@ -18,6 +18,7 @@ import MMDMotionPanel from '../../../model-driver-mmd/src/panels/MMDMotionPanel.
 import MMDPromptPanel from '../../../model-driver-mmd/src/panels/MMDPromptPanel.vue'
 import MMDRenderPanel from '../../../model-driver-mmd/src/panels/MMDRenderPanel.vue'
 import MMDStudioPanel from '../../../model-driver-mmd/src/panels/MMDStudioPanel.vue'
+import MMDPicker from '../../../model-driver-mmd/src/picker/MMDPicker.vue'
 
 import { createImportEntry as createMMDImportEntry } from '../../../model-driver-mmd/src/import'
 import { createManager as createMMDManager } from '../../../model-driver-mmd/src/manager'
@@ -31,7 +32,8 @@ export { MMD_MANIFEST as manifest }
 export const startProviderEntry = startMMDProviderEntry
 export const createImportEntry = createMMDImportEntry
 
-const ENTRY_SPECIFIER = './runtime-mmd-driver.mjs'
+const ENTRY_SPECIFIER = import.meta.url
+const PICKER_ENTRY_SPECIFIER = new URL('./runtime-mmd-driver-picker.mjs', import.meta.url).href
 const runtimeGlobal = globalThis as typeof globalThis & { __RUNTIME_MMD_SFC_CSS__?: string }
 if (!runtimeGlobal.__RUNTIME_MMD_SFC_CSS__)
   throw new Error('The runtime MMD bundle is missing its compiled SFC styles')
@@ -79,6 +81,8 @@ const panelDefinitions = [
   { id: 'mmd-capabilities', label: 'model-drivers.mmd.panel.capabilities', tag: defineDriverElement(MMDCapabilitiesPanel, 'airi-mmd-runtime-panel-capabilities') },
 ] as const
 
+export const pickerTag = defineDriverElement(MMDPicker, 'airi-mmd-runtime-picker')
+
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
     id,
@@ -95,7 +99,7 @@ export function createManager(handle: Parameters<typeof createMMDManager>[0]) {
     ...manager,
     async resolveEntrypoint(request: EntrypointRequest) {
       if (request.kind === 'picker')
-        return { ok: true as const, value: null }
+        return { ok: true as const, value: { specifier: PICKER_ENTRY_SPECIFIER } }
 
       if (request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
         return { ok: true as const, value: { specifier: ENTRY_SPECIFIER } }

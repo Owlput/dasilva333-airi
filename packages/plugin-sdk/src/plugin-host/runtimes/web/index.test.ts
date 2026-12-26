@@ -209,9 +209,10 @@ describe('§5.5 web entry — same guarantees as the native one', () => {
 
 // §9 P5 served-lane groundwork — the source speaking apps/server's /api/plugins shape.
 describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
-  function apiSource(plugins: Array<{ slug: string, manifest: unknown }>, opts: { failFetch?: boolean, notOk?: boolean } = {}) {
+  function apiSource(plugins: Array<{ slug: string, manifest: unknown }>, opts: { failFetch?: boolean, notOk?: boolean, category?: 'bundled' | 'user' } = {}) {
     const imports: string[] = []
     const source = createPluginsApiSource({
+      category: opts.category,
       listUrl: 'https://host.test/api/plugins',
       fetchImpl: async () => {
         if (opts.failFetch) {
@@ -261,6 +262,15 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
 
     expect(imports).toEqual(['https://host.test/api/plugins/good/entry.mjs'])
     expect(handoffs[0]).toEqual({ servedFrom: 'https://host.test/api/plugins/good/entry.mjs' })
+  })
+
+  it('keeps the API tree user-category by default and allows a first-party bundled listing', () => {
+    const plugins = [{
+      slug: 'first-party',
+      manifest: manifest({ id: 'a.first-party', name: 'first-party', entrypoints: { web: 'entry.mjs' } }),
+    }]
+    expect(apiSource(plugins).source.category).toBe('user')
+    expect(apiSource(plugins, { category: 'bundled' }).source.category).toBe('bundled')
   })
 
   it('runtime keys resolve web-first with the default fallback, and a missing entry lists then faults (§4.1, §5.1)', async () => {

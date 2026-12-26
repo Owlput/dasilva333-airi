@@ -20,6 +20,7 @@ import VRMMotionPanel from '../../../model-driver-vrm/src/panels/VRMMotionPanel.
 import VRMPromptPanel from '../../../model-driver-vrm/src/panels/VRMPromptPanel.vue'
 import VRMRenderPanel from '../../../model-driver-vrm/src/panels/VRMRenderPanel.vue'
 import VRMStudioPanel from '../../../model-driver-vrm/src/panels/VRMStudioPanel.vue'
+import VRMPicker from '../../../model-driver-vrm/src/picker/VRMPicker.vue'
 
 import { createImportEntry as createVRMImportEntry } from '../../../model-driver-vrm/src/import'
 import { createManager as createVRMManager } from '../../../model-driver-vrm/src/manager'
@@ -33,7 +34,8 @@ export { VRM_MANIFEST as manifest }
 export const startProviderEntry = startVRMProviderEntry
 export const createImportEntry = createVRMImportEntry
 
-const ENTRY_SPECIFIER = './runtime-vrm-driver.mjs'
+const ENTRY_SPECIFIER = import.meta.url
+const PICKER_ENTRY_SPECIFIER = new URL('./runtime-vrm-driver-picker.mjs', import.meta.url).href
 const runtimeGlobal = globalThis as typeof globalThis & { __RUNTIME_VRM_SFC_CSS__?: string }
 // The build script prepends the SFC CSS Vite extracts as a JSON string. Both sheets go into
 // each custom element's shadow root, so the plugin owns its styling.
@@ -87,6 +89,8 @@ const panelDefinitions = [
   { id: 'vrm-studio', label: 'model-drivers.vrm.panel.studio', tag: defineDriverElement(VRMStudioPanel, 'airi-vrm-runtime-panel-studio') },
 ] as const
 
+export const pickerTag = defineDriverElement(VRMPicker, 'airi-vrm-runtime-picker')
+
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
     id,
@@ -103,7 +107,7 @@ export function createManager(handle: Parameters<typeof createVRMManager>[0]) {
     ...manager,
     async resolveEntrypoint(request: EntrypointRequest) {
       if (request.kind === 'picker')
-        return { ok: true as const, value: null }
+        return { ok: true as const, value: { specifier: PICKER_ENTRY_SPECIFIER } }
 
       if (request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
         return { ok: true as const, value: { specifier: ENTRY_SPECIFIER } }

@@ -1,14 +1,14 @@
 /**
  * The web plugin platform (handover plan §9 P5, bundle seam per §6.2.3).
  *
- * One platform, two sources, one destination: `apps/server`'s disk tree over
- * `/api/plugins` (P5 server half — a listing of `{ slug, manifest }` and
- * artifact bytes, turned into an ordinary platform source, no bespoke loading
- * path) and the first-party provider packages as BUNDLED RECORDS — the web
- * mirror of desktop's `RENDERER_PLUGIN_RECORDS` (P1). Both hand `providers`
- * into the same inference host, so a disk plugin and a first-party plugin are
- * indistinguishable at the destination (§6.1, §11: hosts are transport, not
- * policy). The former build-time glob is deleted: provider definitions now
+ * One platform, one destination: the user plugin tree over `/api/plugins` and
+ * the first-party driver plugins over the generated `/runtime-drivers/index.json`
+ * use the same `{ slug, manifest }` listing and URL artifact loader. The
+ * first-party provider packages remain BUNDLED RECORDS — the web mirror of
+ * desktop's `RENDERER_PLUGIN_RECORDS` (P1). Both hand `providers` into the same
+ * inference host, so a disk plugin and a first-party plugin are indistinguishable
+ * at the destination (§6.1, §11: hosts are transport, not policy). The former
+ * build-time glob is deleted: provider definitions now
  * arrive through toggleable records, and a disabled record actually removes
  * its providers from the catalogue (the disposal seam in stage-ui's
  * `plugin-host.ts`). Boot still carries no provider modules: discovery is
@@ -34,7 +34,7 @@ import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 
-import { WEB_DRIVER_IDS, WEB_DRIVER_RECORDS } from './model-drivers/driver-records'
+import { createRuntimeDriverPluginSource } from './model-drivers/runtime-driver-plugins'
 import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
 
 /**
@@ -99,10 +99,10 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
 
   const listUrl = `${origin}/api/plugins`
   platform.addSource(createBundledSource('bundled', WEB_BUNDLED_RECORDS))
-  // The four first-party drivers ride the same platform as the provider records: their own
-  // manifests are the ship records (§8.2), and a served disk plugin declaring the
-  // `model-drivers` key joins the same hook with no extra path (§11: hosts are transport, not policy).
-  platform.addSource(createBundledSource('bundled-drivers', WEB_DRIVER_RECORDS))
+  // First-party drivers ship as static served plugins: discovery, policy and URL byte loading
+  // use the same source implementation as the user plugin tree.
+  const driverPlugins = createRuntimeDriverPluginSource()
+  platform.addSource(driverPlugins)
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
   const drivers = createDriversSdkHook(log, {
     resolveEntrypointSpecifier: ({ driverId, specifier }) => {
@@ -132,7 +132,7 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, log: L
   }
   // Pull the driver records to hand-off (§7.1): a record that faults lands in `failedDrivers`, and the
   // host boots with whatever contributions arrived. Sequential, same law as the provider records.
-  const failedDrivers = await ensureRecords(platform, WEB_DRIVER_IDS)
+  const failedDrivers = await ensureRecords(platform, driverPlugins.entries().map(entry => entry.address))
   if (failedDrivers.length > 0)
     log.warn('driver records did not land', { addresses: failedDrivers })
   return {

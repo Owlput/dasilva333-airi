@@ -20,6 +20,7 @@
 import type {
   ContractResult,
   CueAck,
+  DriverLoaderTable,
   HostClient,
   ModelDriverAdapter,
   ModelDriverEntryRequest,
@@ -39,8 +40,14 @@ import {
 import { storage } from '@proj-airi/stage-ui/database/storage'
 
 import { startWebPlatformHost } from '../platform-host'
-import { driverLoaders } from './loaders'
 import { createRendererHostStorage } from './storage'
+
+// First-party runtime bundles resolve their entries as absolute module URLs. There is no
+// build-time specifier→import table in this window: an unknown specifier is refused by the adapter.
+const driverLoaders: DriverLoaderTable = {
+  resolve: () => undefined,
+  specifiers: () => [],
+}
 
 /**
  * The host's own persisted snapshot — desktop's `{userData}/model-drivers/state.json` counterpart.

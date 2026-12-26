@@ -421,6 +421,9 @@ export default defineConfig({
     ],
   },
   resolve: {
+    // `@proj-airi/ui-transitions` and stage-web resolve different pnpm peer variants
+    // of vue-router. Their injection keys must share one module instance in the app.
+    dedupe: ['vue-router'],
     alias: {
       '@proj-airi/server-sdk': resolve(join(import.meta.dirname, '..', '..', 'packages', 'server-sdk', 'src')),
       // Headless DSL runtime ships TS source only (no build step); alias to source for dev HMR.

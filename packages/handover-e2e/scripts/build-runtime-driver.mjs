@@ -1,7 +1,7 @@
 import process from 'node:process'
 
 import { readFileSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -21,13 +21,30 @@ const drivers = {
   mmd: { cssGlobal: '__RUNTIME_MMD_SFC_CSS__' },
 }
 
-const requested = process.argv.slice(2)
-if (requested.length === 0)
-  throw new Error(`Usage: node scripts/build-runtime-driver.mjs <${Object.keys(drivers).join('|')}>`)
-
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = resolve(packageRoot, '../..')
 const artifacts = resolve(packageRoot, 'src/artifacts')
+
+const requested = []
+let outDir = artifacts
+for (let index = 0; index < process.argv.length - 2; index++) {
+  const arg = process.argv[index + 2]
+  if (arg === '--out-dir') {
+    const value = process.argv[index + 3]
+    if (!value)
+      throw new Error('--out-dir requires a directory')
+    outDir = resolve(process.cwd(), value)
+    index += 1
+  }
+  else {
+    requested.push(arg)
+  }
+}
+
+if (requested.length === 0)
+  throw new Error(`Usage: node scripts/build-runtime-driver.mjs <${Object.keys(drivers).join('|')}> [--out-dir <directory>]`)
+
+const plugins = []
 
 for (const driver of requested) {
   const entry = drivers[driver]
@@ -35,10 +52,16 @@ for (const driver of requested) {
     throw new Error(`Unknown runtime driver "${driver}"`)
 
   const bundleName = `runtime-${driver}-driver`
+  const pluginDir = resolve(outDir, driver)
   await build({
     configFile: false,
     root: packageRoot,
     logLevel: 'info',
+    // These JS files are served as static assets, outside the app's Vite module graph.
+    // Vue's esm-bundler build must not leave a bare `process.env.NODE_ENV` for the browser.
+    define: {
+      'process.env.NODE_ENV': JSON.stringify('production'),
+    },
     plugins: [
       vue(),
       UnoCSS(mergeConfigs([
@@ -69,7 +92,7 @@ for (const driver of requested) {
       ])),
     ],
     build: {
-      outDir: artifacts,
+      outDir: pluginDir,
       emptyOutDir: false,
       target: 'esnext',
       minify: false,
@@ -91,9 +114,30 @@ for (const driver of requested) {
 
   // Vite extracts SFC styles into a sidecar file. A runtime plugin is imported as one JS URL,
   // so fold that CSS into the module before its entry reads the bootstrap.
-  const jsPath = resolve(artifacts, `${bundleName}.mjs`)
-  const cssPath = resolve(artifacts, `${bundleName}.css`)
+  const jsPath = resolve(pluginDir, `${bundleName}.mjs`)
+  const cssPath = resolve(pluginDir, `${bundleName}.css`)
   const code = await readFile(jsPath, 'utf-8')
   const css = await readFile(cssPath, 'utf-8')
   await writeFile(jsPath, `globalThis.${entry.cssGlobal} = ${JSON.stringify(css)};\n${code}`)
+  await writeFile(
+    resolve(pluginDir, `${bundleName}-picker.mjs`),
+    `export { pickerTag as default } from './${bundleName}.mjs'\n`,
+  )
+
+  const manifest = JSON.parse(
+    await readFile(resolve(repoRoot, `packages/model-driver-${driver}/airi_plugin_manifest.json`), 'utf-8'),
+  )
+  plugins.push({
+    slug: driver,
+    manifest: {
+      ...manifest,
+      entrypoints: {
+        ...manifest.entrypoints,
+        web: `${bundleName}.mjs`,
+      },
+    },
+  })
 }
+
+await mkdir(outDir, { recursive: true })
+await writeFile(resolve(outDir, 'index.json'), `${JSON.stringify({ plugins }, null, 2)}\n`)

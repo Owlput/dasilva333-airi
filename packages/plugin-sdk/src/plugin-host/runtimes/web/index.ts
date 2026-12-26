@@ -82,8 +82,10 @@ const MISSING_MARK = 'plugins-api-missing:'
  * grammar (`resolveEntrypointPath`, runtime-keyed), and §5.5 rule 5 holds —
  * the transport differs, the artifact contract is identical.
  */
-export function createPluginsApiSource({ id = 'plugins-api', listUrl, artifactUrl, fetchImpl, runtime = 'web', importImpl }: {
+export function createPluginsApiSource({ id = 'plugins-api', category = 'user', listUrl, artifactUrl, fetchImpl, runtime = 'web', importImpl }: {
   id?: string
+  /** First-party static listings keep the bundled policy default; the server tree stays `user`. */
+  category?: 'bundled' | 'user'
   /** URL of the listing endpoint, e.g. `${origin}/api/plugins`. */
   listUrl: string
   /** Artifact addressing; defaults to this host's `/api/plugins` route shape. */
@@ -106,7 +108,7 @@ export function createPluginsApiSource({ id = 'plugins-api', listUrl, artifactUr
 
   const base = createServedSource({
     id,
-    category: 'user',
+    category,
     async list(): Promise<Array<{ path: string, manifest: unknown }>> {
       try {
         const response = await fetchList(listUrl)

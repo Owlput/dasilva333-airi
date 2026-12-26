@@ -174,8 +174,9 @@ const visualColorScheme = process.env.VITE_HANDOVER_COLOR_SCHEME === 'light'
   : 'dark'
 
 export default defineConfig({
-  // Nothing is served from disk here; fixtures come from the node fixture server.
-  publicDir: false,
+  // The driver-discovery suite imports stage-web's shipped records, whose runtime assets are
+  // generated into the app's public directory. Fixtures still come from the node fixture server.
+  publicDir: resolve(repo, 'apps', 'stage-web', 'public'),
   // The Live2D mount is a real `.vue` file: the driver's own production component.
   plugins: [
     // NOTICE: stage-pages SFCs carry unplugin-vue-router `<route lang="yaml">` blocks;

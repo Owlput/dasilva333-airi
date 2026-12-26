@@ -12,8 +12,12 @@
   "scripts": {
     "build": "vite build",
     "build:pages": "BASE_URL=/airi/web-stage/ vite build",
+    "build:runtime-drivers": "node ../../packages/handover-e2e/scripts/build-runtime-driver.mjs live2d vrm mmd spine --out-dir public/runtime-drivers",
     "dev": "vite --host",
     "lint": "eslint .",
+    "prebuild": "pnpm run build:runtime-drivers",
+    "prebuild:pages": "pnpm run build:runtime-drivers",
+    "predev": "pnpm run build:runtime-drivers",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit"
   },

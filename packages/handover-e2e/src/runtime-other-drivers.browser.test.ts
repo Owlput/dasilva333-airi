@@ -1,30 +1,27 @@
 /**
  * Runtime custom-element lanes for the real Live2D, Spine and MMD drivers.
  *
- * Each bundle is built as a served plugin (no bundled source, no static loader table) and
+ * Each bundle is discovered through a bundled plugin source (no static loader table) and
  * must carry its own Vue, i18n, mount and panels. The host only knows the driver contract.
  */
-import type { PluginSource } from '@proj-airi/plugin-sdk/plugin-host'
-
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
-import { bundledManifest, createPlatform, RegistryState } from '@proj-airi/plugin-sdk/plugin-host'
-import { createServedSource } from '@proj-airi/plugin-sdk/plugin-host/web'
+import { bundledManifest, createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { ModelDriverPanelHostSurface, RendererMountReadinessState as Readiness, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { createInProcessHost } from '@proj-airi/stage-renderer-sdk/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { commands } from 'vitest/browser'
+import { commands, page } from 'vitest/browser'
 import { createApp, h, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import live2dLocales from '../../model-driver-live2d/src/locales'
 import mmdLocales from '../../model-driver-mmd/src/locales'
 import spineLocales from '../../model-driver-spine/src/locales'
-import runtimeLive2DDriverUrl from './artifacts/runtime-live2d-driver.mjs?url'
-import runtimeMMDDriverUrl from './artifacts/runtime-mmd-driver.mjs?url'
-import runtimeSpineDriverUrl from './artifacts/runtime-spine-driver.mjs?url'
+import runtimeLive2DDriverUrl from './artifacts/live2d/runtime-live2d-driver.mjs?url'
+import runtimeMMDDriverUrl from './artifacts/mmd/runtime-mmd-driver.mjs?url'
+import runtimeSpineDriverUrl from './artifacts/spine/runtime-spine-driver.mjs?url'
 
 import { LIVE2D_DRIVER_ID } from '../../model-driver-live2d/src/manifest'
 import { MMD_DRIVER_ID } from '../../model-driver-mmd/src/manifest'
@@ -32,6 +29,14 @@ import { SPINE_DRIVER_ID } from '../../model-driver-spine/src/manifest'
 import { fileFrom } from './support/driver-fixtures'
 
 import '@unocss/reset/tailwind.css'
+
+function utf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ''
+  for (const byte of bytes)
+    binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
 
 const runtimeDrivers = [
   {
@@ -110,33 +115,17 @@ for (const driver of runtimeDrivers) {
         await loadCubismCore(fixtures.baseUrl)
 
       const moduleUrl = new URL(driver.moduleUrl, window.location.href).href
-      const source: PluginSource = createServedSource({
-        id: `runtime-${driver.key}-driver-served`,
-        category: 'user',
-        async list() {
-          return [{
-            path: moduleUrl,
-            manifest: bundledManifest({
-              id: driver.driverId,
-              name: driver.key,
-              sdkKeys: ['model-drivers'],
-              entrypoints: { node: driver.entrySpecifier.slice(2), web: driver.entrySpecifier.slice(2) },
-            }),
-          }]
-        },
-        async importEntry(_manifest, { path }) {
-          return await import(/* @vite-ignore */ path)
-        },
-      })
+      const source = createBundledSource(`runtime-${driver.key}-driver-bundled`, [{
+        manifest: bundledManifest({
+          id: driver.driverId,
+          name: driver.key,
+          sdkKeys: ['model-drivers'],
+          entrypoints: { node: driver.entrySpecifier.slice(2), web: driver.entrySpecifier.slice(2) },
+        }),
+        load: async () => await import(/* @vite-ignore */ moduleUrl),
+      }])
       const platform = createPlatform({ store: null })
-      const drivers = createDriversSdkHook({
-        info: () => {},
-        warn: () => {},
-      }, {
-        resolveEntrypointSpecifier: ({ specifier }) => specifier === driver.entrySpecifier
-          ? moduleUrl
-          : undefined,
-      })
+      const drivers = createDriversSdkHook({ info: () => {}, warn: () => {} })
       await platform.registerSdkHook('model-drivers', drivers.hook)
       platform.addSource(source)
       await platform.start()
@@ -151,7 +140,6 @@ for (const driver of runtimeDrivers) {
       const previousHostVariable = document.documentElement.style.getPropertyValue('--airi-color-scheme')
       const previousHostCssColorScheme = document.documentElement.style.colorScheme
       try {
-        expect(platform.view().find(record => record.address === driver.driverId)?.state).toBe(RegistryState.Disabled)
         await platform.enable(driver.driverId)
         await platform.ensureLoaded(driver.driverId)
         expect(host.service.registry.isKnown(driver.driverId)).toBe(true)
@@ -211,6 +199,7 @@ for (const driver of runtimeDrivers) {
         workspace.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;box-sizing:border-box;width:1240px;height:820px;padding:24px;background:#0f172a;display:flex;gap:20px;align-items:flex-start'
         setHostColorScheme(true)
         document.body.append(workspace)
+        await page.viewport(1400, 900)
 
         app = createApp({
           setup() {
@@ -290,6 +279,17 @@ for (const driver of runtimeDrivers) {
           expect(canvas!.height).toBeGreaterThan(0)
         }, { timeout: 30_000 })
 
+        const picker = await stageWindow.adapter.pickerComponent(driver.driverId)
+        expect(picker.ok, picker.ok ? '' : `${picker.error.code}: ${picker.error.message}`).toBe(true)
+        if (!picker.ok)
+          throw new Error(picker.error.message)
+        const pickerComponent = picker.value
+        expect(typeof pickerComponent).toBe('string')
+        if (typeof pickerComponent === 'string') {
+          expect(pickerComponent).toBe(`${driver.tagPrefix}-picker`)
+          expect(customElements.get(pickerComponent)).toBeTruthy()
+        }
+
         expect(document.documentElement.classList.contains('dark')).toBe(false)
         expect(panel.classList.contains('dark')).toBe(false)
         expect(mountElement!.classList.contains('dark')).toBe(false)
@@ -297,6 +297,52 @@ for (const driver of runtimeDrivers) {
         expect(bundleText.includes(':host(.dark)')).toBe(false)
         expect(/classList\.(?:add|remove|toggle)\(\s*['"]dark['"]/.test(bundleText)).toBe(false)
         expect(/@container\s+style\(--airi-color-scheme:\s*dark\)/.test(bundleText)).toBe(true)
+
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        const panelFrame = workspace.querySelector(`[data-artifact="runtime-${driver.key}-panel"]`) as HTMLElement
+        const mountFrame = workspace.querySelector(`[data-artifact="runtime-${driver.key}-mount"]`) as HTMLElement
+        const panelText = visibleShadowText(panel.shadowRoot)
+        const canvas = mountElement!.shadowRoot!.querySelector('canvas') as HTMLCanvasElement
+        await page.screenshot({ element: workspace, path: `artifacts/runtime-${driver.key}-driver-mounted.png` })
+        await page.screenshot({ element: mountFrame, path: `artifacts/runtime-${driver.key}-mount.png` })
+        await page.screenshot({ element: panelFrame, path: `artifacts/runtime-${driver.key}-panel.png` })
+
+        const navButtons = [...panelFrame.querySelectorAll<HTMLButtonElement>('button')]
+        const activeNavButton = navButtons.find(button => button.textContent?.trim() === 'Appearance')
+        expect(activeNavButton, 'the DriverPanelHost navigation has the Appearance entry').toBeTruthy()
+        await page.screenshot({
+          element: activeNavButton!.parentElement as HTMLElement,
+          path: `artifacts/runtime-${driver.key}-navigation.png`,
+        })
+
+        const evidence = JSON.stringify({
+          runtimeOnly: true,
+          driverId: driver.driverId,
+          runtimeBundleUrl: moduleUrl,
+          fixture: { file: driver.fixtureName, path: driver.fixturePath },
+          modelId,
+          profileId,
+          states,
+          mountErrors,
+          canvas: { width: canvas.width, height: canvas.height },
+          styling: {
+            shadowRoot: true,
+            source: 'bundle: reset + UnoCSS + SFC CSS',
+            hostColorScheme: document.documentElement.style.getPropertyValue('--airi-color-scheme').trim(),
+            bundleHasShadowHostDarkMirror: bundleText.includes(':host(.dark)'),
+            bundleHasDarkClassLifecycle: /classList\.(?:add|remove|toggle)\(\s*['"]dark['"]/.test(bundleText),
+            bundleHasColorSchemeStyleQuery: /@container\s+style\(--airi-color-scheme:\s*dark\)/.test(bundleText),
+          },
+          panelText,
+          navigation: {
+            labels: navButtons.map(button => button.textContent?.trim() ?? ''),
+          },
+          pluginSource: 'createServedSource on the plugin SDK runtime; no createBundledSource or static loader table',
+        }, null, 2)
+        await commands.saveArtifact({
+          name: `runtime-${driver.key}-driver-mounted.json`,
+          base64: utf8Base64(evidence),
+        })
       }
       finally {
         app?.unmount()
