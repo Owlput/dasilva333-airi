@@ -31,6 +31,7 @@ import {
   modelDriverIdentifyInvokeEventa,
   modelDriverManagerMessageInvokeEventa,
   modelDriverMountReadinessInvokeEventa,
+  modelDriverPrepareStartupInvokeEventa,
   modelDriverPullRowsInvokeEventa,
   modelDriverRegisterMountInvokeEventa,
   modelDriverResolveEntrypointInvokeEventa,
@@ -73,6 +74,7 @@ export interface ModelDriverHandlerControl {
   snapshot: () => ModelDriverHostState
   setEnabled: (request: { driverId: ModelDriverId, enabled: boolean }) => Promise<ContractResult<void>>
   pullRows: (request: { driverId: ModelDriverId }) => Promise<ContractResult<ModelSummary[]>>
+  prepareStartup?: (driverId?: ModelDriverId) => Promise<void>
   entryResult: (windowId: string, payload: { requestId: string, error?: { message: string } }) => Promise<ContractResult<void>>
   managerMessage: (windowId: string, payload: { driverId: ModelDriverId, message: unknown }) => Promise<ContractResult<void>>
   deliverPromptResolution: (windowId: string, payload: {
@@ -166,6 +168,10 @@ export function registerModelDriverHandlers<EO extends { raw?: unknown }>(option
   defineInvokeHandler(context, modelDriverWithdrawCuesInvokeEventa, async request => control.withdraw(request))
   defineInvokeHandler(context, modelDriverResolveEntrypointInvokeEventa, async request => control.resolveEntrypoint(request))
   defineInvokeHandler(context, modelDriverStateInvokeEventa, async () => control.snapshot())
+  defineInvokeHandler(context, modelDriverPrepareStartupInvokeEventa, async (request) => {
+    await control.prepareStartup?.(request.driverId)
+    return { ok: true as const, value: undefined }
+  })
   defineInvokeHandler(context, modelDriverSetEnabledInvokeEventa, async request => control.setEnabled(request))
   defineInvokeHandler(context, modelDriverPullRowsInvokeEventa, async request => control.pullRows(request))
 

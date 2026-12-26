@@ -27,14 +27,18 @@ const artifacts = resolve(packageRoot, 'src/artifacts')
 
 const requested = []
 let outDir = artifacts
-for (let index = 0; index < process.argv.length - 2; index++) {
-  const arg = process.argv[index + 2]
+let includeElectron = false
+for (let index = 2; index < process.argv.length; index++) {
+  const arg = process.argv[index]
   if (arg === '--out-dir') {
-    const value = process.argv[index + 3]
+    const value = process.argv[index + 1]
     if (!value)
       throw new Error('--out-dir requires a directory')
     outDir = resolve(process.cwd(), value)
     index += 1
+  }
+  else if (arg === '--include-electron') {
+    includeElectron = true
   }
   else {
     requested.push(arg)
@@ -112,6 +116,33 @@ for (const driver of requested) {
     },
   })
 
+  // Desktop's manager runs in the Electron main process. It is a separate
+  // artifact from the renderer bundle: the renderer bundle owns Vue and the
+  // custom elements, while this one only imports the DOM-free manager.
+  if (includeElectron) {
+    await build({
+      configFile: false,
+      root: packageRoot,
+      logLevel: 'info',
+      build: {
+        outDir: pluginDir,
+        emptyOutDir: false,
+        target: 'node20',
+        minify: false,
+        lib: {
+          entry: resolve(packageRoot, `src/support/runtime-${driver}-manager.entry.ts`),
+          formats: ['es'],
+          fileName: () => `${bundleName}-manager.mjs`,
+        },
+        rollupOptions: {
+          output: {
+            inlineDynamicImports: true,
+          },
+        },
+      },
+    })
+  }
+
   // Vite extracts SFC styles into a sidecar file. A runtime plugin is imported as one JS URL,
   // so fold that CSS into the module before its entry reads the bootstrap.
   const jsPath = resolve(pluginDir, `${bundleName}.mjs`)
@@ -124,18 +155,24 @@ for (const driver of requested) {
     `export { pickerTag as default } from './${bundleName}.mjs'\n`,
   )
 
-  const manifest = JSON.parse(
+  const sourceManifest = JSON.parse(
     await readFile(resolve(repoRoot, `packages/model-driver-${driver}/airi_plugin_manifest.json`), 'utf-8'),
   )
+  const entrypoints = {
+    ...sourceManifest.entrypoints,
+    web: `${bundleName}.mjs`,
+  }
+  if (includeElectron)
+    entrypoints.electron = `${bundleName}-manager.mjs`
+  const manifest = {
+    ...sourceManifest,
+    entrypoints,
+  }
+  if (includeElectron)
+    await writeFile(resolve(pluginDir, 'airi_plugin_manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
   plugins.push({
     slug: driver,
-    manifest: {
-      ...manifest,
-      entrypoints: {
-        ...manifest.entrypoints,
-        web: `${bundleName}.mjs`,
-      },
-    },
+    manifest,
   })
 }
 

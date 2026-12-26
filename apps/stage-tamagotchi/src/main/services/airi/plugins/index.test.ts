@@ -164,6 +164,28 @@ describe('setupPluginHost', () => {
     expect(loaded.plugins.find(plugin => plugin.address === 'ai.moeru.greeter')?.state).toBe('loaded')
   })
 
+  it('enabling a record also loads it for a hook this process owns', async () => {
+    await writePlugin('auto', manifestFor('auto', { id: 'ai.moeru.auto' }), 'export const loaded = true\n')
+    const handoffs: string[] = []
+    service = await setupPluginHost({
+      serverChannel: fakeChannel(),
+      sdkHooks: [{
+        key: 'providers',
+        hook: {
+          onHandoffInProcess: (_namespace, info) => {
+            handoffs.push(info.address)
+          },
+        },
+      }],
+    })
+    const invokeSetEnabled = defineInvoke(contextState.lastContext!, electronPluginSetEnabled)
+
+    const snapshot = await invokeSetEnabled({ address: 'ai.moeru.auto', enabled: true })
+
+    expect(snapshot.plugins.find(plugin => plugin.address === 'ai.moeru.auto')?.state).toBe('loaded')
+    expect(handoffs).toEqual(['ai.moeru.auto'])
+  })
+
   it('a crashing entry faults its record only; the bulk load continues (§7.5)', async () => {
     await writePlugin('boomer', manifestFor('boomer', { id: 'ai.moeru.boomer' }), 'throw new Error(\'entry exploded\')\n')
     await writePlugin('survivor', manifestFor('survivor', { id: 'ai.moeru.survivor' }), 'export const fine = 1\n')

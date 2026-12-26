@@ -38,6 +38,7 @@ import {
   modelDriverIdentifyInvokeEventa,
   modelDriverManagerMessageInvokeEventa,
   modelDriverMountReadinessInvokeEventa,
+  modelDriverPrepareStartupInvokeEventa,
   modelDriverPullRowsInvokeEventa,
   modelDriverRegisterMountInvokeEventa,
   modelDriverResolveEntrypointInvokeEventa,
@@ -137,6 +138,9 @@ function createControl() {
     pullRows: async (request) => {
       record('pullRows', [request])
       return { ok: true, value: [] }
+    },
+    prepareStartup: async (driverId) => {
+      record('prepareStartup', [driverId])
     },
     entryResult: async (windowId, payload) => {
       record('entryResult', [windowId, payload])
@@ -317,6 +321,13 @@ describe('the invoke table', () => {
 
     expect(await defineInvoke(renderer, modelDriverStateInvokeEventa)()).toEqual(HOST_STATE)
     expect(calls.at(-1)).toEqual({ method: 'snapshot', args: [] })
+
+    expect(await defineInvoke(renderer, modelDriverPrepareStartupInvokeEventa)({ driverId: DRIVER }))
+      .toEqual({ ok: true, value: undefined })
+    expect(calls.at(-1)).toEqual({
+      method: 'prepareStartup',
+      args: [DRIVER],
+    })
 
     await defineInvoke(renderer, modelDriverPullRowsInvokeEventa)({ driverId: DRIVER })
     expect(calls.at(-1)).toEqual({

@@ -20,6 +20,10 @@ const stageMateMacCandidates = [
 const stageMateMacSource = stageMateMacCandidates.find(appPath => fs.existsSync(appPath))
 const hasStageMateMac = Boolean(stageMateMacSource)
 
+const runtimeDriverResources = [
+  { from: 'resources/runtime-drivers', to: 'runtime-drivers' },
+]
+
 const stageMateWinCandidates = [
   path.join(stageMateBinDir, 'Windows'),
   path.join(stageMateBinDir, 'StageMate'),
@@ -201,15 +205,18 @@ export default {
     target: [
       'nsis',
     ],
-    extraResources: (hasStageMateWin && stageMateWinSource
-      ? [
-          {
-            from: stageMateWinSource,
-            to: 'StageMate',
-            filter: STAGE_MATE_RESOURCE_FILTERS,
-          },
-        ]
-      : []),
+    extraResources: [
+      ...runtimeDriverResources,
+      ...(hasStageMateWin && stageMateWinSource
+        ? [
+            {
+              from: stageMateWinSource,
+              to: 'StageMate',
+              filter: STAGE_MATE_RESOURCE_FILTERS,
+            },
+          ]
+        : []),
+    ],
   },
   nsis: {
     artifactName: 'airi-dasilva333-${version}-windows-${arch}-setup.${ext}',
@@ -239,21 +246,25 @@ export default {
     hardenedRuntime: isReleaseSigning,
     notarize: isReleaseSigning,
     icon: useIconFormattedMacAppIcon ? 'icon.icon' : 'icon.icns',
-    extraResources: (hasStageMateMac
-      ? [
-          {
-            from: stageMateMacSource,
-            to: 'StageMate/StageMate.app',
-            filter: STAGE_MATE_RESOURCE_FILTERS,
-          },
-        ]
-      : []),
+    extraResources: [
+      ...runtimeDriverResources,
+      ...(hasStageMateMac
+        ? [
+            {
+              from: stageMateMacSource,
+              to: 'StageMate/StageMate.app',
+              filter: STAGE_MATE_RESOURCE_FILTERS,
+            },
+          ]
+        : []),
+    ],
   },
   dmg: {
     artifactName: 'airi-dasilva333-${version}-darwin-${arch}.${ext}',
   },
   linux: {
     files: nativeAddonFilePatterns.linux,
+    extraResources: runtimeDriverResources,
     target: [
       'deb',
       'rpm',

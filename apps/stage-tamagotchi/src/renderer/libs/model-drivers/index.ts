@@ -17,11 +17,14 @@ import type { HostWindowKind, ModelDriverAdapter } from '@proj-airi/stage-render
  */
 import type { HostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 
+import { defineInvoke } from '@moeru/eventa'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import { createModelDriverAdapter } from '@proj-airi/stage-renderer-sdk'
 import { createHostPromptService } from '@proj-airi/stage-renderer-sdk/host'
 import { storage } from '@proj-airi/stage-ui/database/storage'
+import { readActiveCardDriverId } from '@proj-airi/stage-ui/libs/model-drivers/startup-driver'
 
+import { modelDriverPrepareStartupInvokeEventa } from '../../../shared/model-drivers-eventa'
 import { startRendererPlatformHost } from '../platform-host'
 import { createEventaHostClient } from './eventa-client'
 import { driverLoaders } from './loaders'
@@ -52,6 +55,21 @@ export function bootstrapModelDriverAdapter(options?: { windowKind?: HostWindowK
     if (!context) {
       console.warn('[model-drivers] No eventa context in this window; the adapter was not started')
       return undefined
+    }
+
+    // Let main await the active card's driver plugin before this window exposes
+    // an adapter; the other allowed driver records keep loading in the background.
+    const startupDriverId = await readActiveCardDriverId().catch((error) => {
+      console.warn('[model-drivers] Could not read the active card driver before startup:', error)
+      return undefined
+    })
+    try {
+      const prepared = await defineInvoke(context, modelDriverPrepareStartupInvokeEventa)({ driverId: startupDriverId })
+      if (!prepared.ok)
+        console.warn('[model-drivers] Main could not prepare the startup driver:', prepared.error.message)
+    }
+    catch (error) {
+      console.warn('[model-drivers] Could not ask main to prepare the startup driver:', error)
     }
 
     // The one place the app's database is wired in: the adapter takes the window's primitives and composes the

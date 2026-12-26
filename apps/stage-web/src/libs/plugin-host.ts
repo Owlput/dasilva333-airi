@@ -33,9 +33,9 @@ import { resolveRuntimeDriverModuleSpecifier } from '@proj-airi/stage-renderer-s
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
+import { planDriverBoot } from '@proj-airi/stage-ui/libs/model-drivers/startup-driver'
 
 import { createRuntimeDriverPluginSource } from './model-drivers/runtime-driver-plugins'
-import { planDriverBoot } from './model-drivers/startup-driver'
 import { ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
 
 /**

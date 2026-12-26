@@ -76,6 +76,8 @@ export interface ModelDriverHostServiceOptions {
   background: ModelDriverBackgroundWindowPort
   /** The static first-party table (§4.2 step 1), plugin contributions appended at composition. */
   table: DriverTableEntry[]
+  /** Load the active card's driver first, then the remaining allowed drivers in the background. */
+  prepareStartup?: (driverId?: string) => Promise<void>
   /** Present once the plugin host exists; without it every id writes its flag directly. */
   mediation?: ModelDriverEnablementMediation
   logger?: HostLogger
@@ -260,23 +262,26 @@ export function createModelDriverHostService(options: ModelDriverHostServiceOpti
    * request. First-party ids, and every other control operation, pass through untouched.
    */
   const mediation = options.mediation
-  const control: ModelDriverHandlerControl = mediation
-    ? {
-        ...service,
-        setEnabled: async (request) => {
-          if (!mediation.isSourced(request.driverId))
-            return service.setEnabled(request)
-          await mediation.route(request.driverId, request.enabled)
-          if (service.registry.isEnabled(request.driverId) !== request.enabled) {
-            return {
-              ok: false,
-              error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: `platform enablement for \`${request.driverId}\` did not settle on \`${request.enabled}\`` },
+  const control: ModelDriverHandlerControl = {
+    ...service,
+    prepareStartup: options.prepareStartup,
+    ...(mediation
+      ? {
+          setEnabled: async (request) => {
+            if (!mediation.isSourced(request.driverId))
+              return service.setEnabled(request)
+            await mediation.route(request.driverId, request.enabled)
+            if (service.registry.isEnabled(request.driverId) !== request.enabled) {
+              return {
+                ok: false,
+                error: { code: ContractFailureCode.DRIVER_UNAVAILABLE, message: `platform enablement for \`${request.driverId}\` did not settle on \`${request.enabled}\`` },
+              }
             }
-          }
-          return { ok: true, value: undefined }
-        },
-      }
-    : service
+            return { ok: true, value: undefined }
+          },
+        }
+      : {}),
+  }
 
   registerModelDriverHandlers({
     context: options.context,

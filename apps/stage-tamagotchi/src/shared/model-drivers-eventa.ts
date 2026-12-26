@@ -107,6 +107,17 @@ export const modelDriverResolveEntrypointInvokeEventa = defineInvokeEventa<
   EntrypointRequest
 >('eventa:invoke:model-drivers:entrypoint:resolve')
 
+/**
+ * Name the active card's bound driver before this window uses the adapter.
+ *
+ * Main awaits that driver's plugin record first and loads the remaining allowed
+ * driver records in the background; the window only waits for the former.
+ */
+export const modelDriverPrepareStartupInvokeEventa = defineInvokeEventa<
+  ModelDriverResult<void>,
+  { driverId?: ModelDriverId }
+>('eventa:invoke:model-drivers:startup:prepare')
+
 /** Read the driver list, rows and refusals. */
 export const modelDriverStateInvokeEventa = defineInvokeEventa<ModelDriverHostState>(
   'eventa:invoke:model-drivers:state',

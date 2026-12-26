@@ -1,7 +1,7 @@
-import type { CardAvatarCarrier } from '@proj-airi/stage-ui/libs/model-drivers/binding'
+import type { CardAvatarCarrier } from './binding'
 
-import { storage } from '@proj-airi/stage-ui/database/storage'
-import { readCardBinding } from '@proj-airi/stage-ui/libs/model-drivers/binding'
+import { storage } from '../../database/storage'
+import { readCardBinding } from './binding'
 
 const ACTIVE_CARD_ID_KEY = 'airi-card-active-id'
 const ACTIVE_CARD_ID_DEFAULT = 'default'

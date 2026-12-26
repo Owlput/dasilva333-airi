@@ -3,9 +3,9 @@ import type { CardAvatarCarrier } from '@proj-airi/stage-ui/libs/model-drivers/b
 
 import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
+import { planDriverBoot, startupDriverIdFromCards } from '@proj-airi/stage-ui/libs/model-drivers/startup-driver'
 import { describe, expect, it } from 'vitest'
 
-import { planDriverBoot, startupDriverIdFromCards } from './model-drivers/startup-driver'
 import { WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
 
 const RECORD_ADDRESSES = WEB_BUNDLED_RECORDS.map(({ manifest }) => manifest.id!)

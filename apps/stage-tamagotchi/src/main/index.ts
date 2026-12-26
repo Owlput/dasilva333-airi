@@ -82,6 +82,7 @@ import { setupAutoUpdater } from './services/electron/auto-updater'
 import { createVisionService } from './services/electron/vision'
 import { createModelDriverHostService } from './services/model-drivers'
 import { firstPartyDriverTable } from './services/model-drivers/driver-table'
+import { createModelDriverStartupLoader } from './services/model-drivers/startup-load'
 import { createModelDriverStateStore } from './services/model-drivers/state-store'
 import { setupDesktopPlatform } from './services/platform'
 import { createSensorsService } from './services/sensors'
@@ -498,13 +499,16 @@ app.whenReady().then(async () => {
       return importUrl ? resolveRuntimeDriverModuleSpecifier(importUrl, specifier) : undefined
     },
   })
+  const runtimeDriversDir = app.isPackaged
+    ? join(process.resourcesPath, 'runtime-drivers')
+    : join(app.getAppPath(), 'resources', 'runtime-drivers')
 
   const pluginHost = injeca.provide('modules:plugin-host', {
     dependsOn: { serverChannel },
     build: async ({ dependsOn }) => {
       const service = await setupPluginHost({
         serverChannel: dependsOn.serverChannel,
-        sources: mainBundledPluginSources(),
+        sources: mainBundledPluginSources(runtimeDriversDir),
         sdkHooks: [
           { key: 'model-drivers', hook: driversHook.hook },
         ],
@@ -531,12 +535,23 @@ app.whenReady().then(async () => {
     dependsOn: { app: electronApp, backgroundWindow, pluginHost },
     build: async ({ dependsOn }) => {
       const platform = dependsOn.pluginHost.platform
-      // §5.4 — bundled records are `enabled` but un-loaded until asked, and the ask
-      // must land BEFORE the one-shot table is composed. `ensureLoaded` is idempotent
-      // and policy-respecting: a user-disabled driver contributes nothing and returns null.
-      await platform.ensureSdk('model-drivers')
+      // The renderer names the active card's driver once its adapter boots. That
+      // record is awaited first; the remaining allowed drivers join the live
+      // registry through the bound hook after `service.start()`.
+      let releaseStarted = () => {}
+      const started = new Promise<void>((resolve) => {
+        releaseStarted = resolve
+      })
+      const loadStartup = createModelDriverStartupLoader(platform, {
+        warn: (message, error) => console.warn(`[@proj-airi/stage-tamagotchi] [model-drivers] ${message}`, error ?? ''),
+      })
+      const prepareStartup = async (driverId?: string) => {
+        await started
+        await loadStartup(driverId)
+      }
       const service = createModelDriverHostService({
         context,
+        prepareStartup,
         logger: createConsoleLogger(),
         state: createModelDriverStateStore({
           path: join(dependsOn.app.getPath('userData'), 'model-drivers', 'state.json'),
@@ -544,8 +559,8 @@ app.whenReady().then(async () => {
         }),
         background: dependsOn.backgroundWindow,
         // The stub is a fixture, so it is registered only by a development build (§4.8).
-        // Plugin contributions join the SAME one-shot table (§7.1): `registry.load` validates
-        // them through the unchanged chain (§10.5 — refused by the same code as first-party).
+        // A boot-loaded plugin contribution joins the SAME one-shot table (§7.1);
+        // runtime driver contributions arrive later through `registerDriver`.
         table: [
           ...firstPartyDriverTable({ includeStub: is.dev }),
           ...driversHook.tableEntries(),
@@ -571,15 +586,20 @@ app.whenReady().then(async () => {
       return {
         ...service,
         start: async () => {
-          await service.start()
-          // §7.4 hydration order: state read, then derived flags FOLLOW the platform's
-          // policy — a stale `state.json` can never outvote an explicit platform disable.
-          // `isAllowed`, not the `enabled` list: a bundled record is enabled by category
-          // default and never named in the list until a user touches it.
-          await driversHook.reconcile((address) => {
-            const record = platform.view().find(entry => entry.address === address)
-            return !!record && platform.policy.isAllowed(address, record.category)
-          })
+          try {
+            await service.start()
+            // §7.4 hydration order: state read, then derived flags FOLLOW the platform's
+            // policy — a stale `state.json` can never outvote an explicit platform disable.
+            // `isAllowed`, not the `enabled` list: a bundled record is enabled by category
+            // default and never named in the list until a user touches it.
+            await driversHook.reconcile((address) => {
+              const record = platform.view().find(entry => entry.address === address)
+              return !!record && platform.policy.isAllowed(address, record.category)
+            })
+          }
+          finally {
+            releaseStarted()
+          }
         },
       }
     },
