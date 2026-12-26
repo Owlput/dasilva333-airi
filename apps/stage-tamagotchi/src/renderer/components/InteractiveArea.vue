@@ -730,11 +730,10 @@ async function handleScreenshotClick() {
   console.info('[InteractiveArea] Manual screenshot capture requested via visionStore...')
   try {
     const result = await visionStore.captureSnapshot({ width: 1280, height: 720 })
-    console.info('[InteractiveArea] Capture result:', result
-      ? (result.error ? result.error : 'Success')
-      : 'Null/Empty')
+    const captureError = result && 'error' in result ? result.error : undefined
+    console.info('[InteractiveArea] Capture result:', captureError ?? (result ? 'Success' : 'Null/Empty'))
 
-    if (result?.error === 'permission_denied') {
+    if (captureError === 'permission_denied') {
       toast.error('Screen recording permission required.', {
         action: {
           label: 'Open Settings',
@@ -744,7 +743,7 @@ async function handleScreenshotClick() {
       return
     }
 
-    if (result?.dataUrl) {
+    if (result && 'dataUrl' in result && result.dataUrl) {
       const base64 = result.dataUrl.split(',')[1]
       if (base64) {
         addScreenshotAttachment(base64, 'image/png')
@@ -785,7 +784,8 @@ async function captureAndSendScreenshot() {
   console.info('[InteractiveArea] Auto-send screenshot requested (shortcut) via visionStore...')
   try {
     const result = await visionStore.captureSnapshot({ width: 1280, height: 720 })
-    if (result?.error === 'permission_denied') {
+    const captureError = result && 'error' in result ? result.error : undefined
+    if (captureError === 'permission_denied') {
       toast.error('Permission denied. Cannot auto-send.', {
         action: {
           label: 'Settings',
@@ -794,7 +794,7 @@ async function captureAndSendScreenshot() {
       })
       return
     }
-    if (result?.dataUrl) {
+    if (result && 'dataUrl' in result && result.dataUrl) {
       const base64 = result.dataUrl.split(',')[1]
       if (base64) {
         addScreenshotAttachment(base64, 'image/png')

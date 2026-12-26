@@ -713,7 +713,7 @@ onMounted(() => {
         <div class="flex items-center gap-2" style="-webkit-app-region: no-drag;">
           <button
             class="pointer-events-auto cursor-pointer border border-neutral-700/50 rounded-lg bg-neutral-900/60 px-2.5 py-1 text-[10px] text-neutral-300 font-bold tracking-wide uppercase transition-all duration-200 active:scale-95 dark:border-neutral-800 hover:bg-white/10 hover:text-neutral-100"
-            @click="resetWindowPositions"
+            @click="() => resetWindowPositions()"
           >
             Reset Positions
           </button>

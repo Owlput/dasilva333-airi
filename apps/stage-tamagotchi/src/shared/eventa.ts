@@ -6,9 +6,9 @@ import { defineEventa, defineInvokeEventa } from '@moeru/eventa'
 export const electronStartDraggingWindow = defineInvokeEventa('eventa:invoke:electron:start-dragging-window')
 
 export const electronOpenMainDevtools = defineInvokeEventa('eventa:invoke:electron:windows:main:devtools:open')
-export const electronOpenSettings = defineInvokeEventa<void, { route?: string }>('eventa:invoke:electron:windows:settings:open')
+export const electronOpenSettings = defineInvokeEventa<void, { route?: string } | undefined>('eventa:invoke:electron:windows:settings:open')
 export const electronSettingsNavigate = defineEventa<{ route: string }>('eventa:event:electron:windows:settings:navigate')
-export const electronOpenChat = defineInvokeEventa('eventa:invoke:electron:windows:chat:open')
+export const electronOpenChat = defineInvokeEventa<void, boolean | undefined>('eventa:invoke:electron:windows:chat:open')
 export const electronOpenSettingsDevtools = defineInvokeEventa('eventa:invoke:electron:windows:settings:devtools:open')
 export const electronOpenDevtoolsWindow = defineInvokeEventa<void, { route?: string }>('eventa:invoke:electron:windows:devtools:open')
 
@@ -371,8 +371,28 @@ export const electronWindowLifecycleChanged = defineEventa<ElectronWindowLifecyc
 // performance-visualizer cluster. No driver emits mount telemetry until the
 // SDK's HostDiagnosticsSink is wired; re-add a perf surface through that sink.
 
-export const electronGetMainWindowConfig = defineInvokeEventa<unknown>('eventa:invoke:electron:windows:main:get-config')
-export const electronMainWindowConfigChanged = defineEventa<unknown>('eventa:event:electron:windows:main:config-changed')
+export interface ElectronMainWindowConfig {
+  title?: string
+  tag?: string
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  enabled?: boolean
+  dock?: string
+  locked?: boolean
+  orientation?: 'vertical' | 'horizontal'
+  collapsed?: boolean
+  backgroundColor?: string
+  snapshot?: {
+    x: number
+    y: number
+    width: number
+    height: number
+  }
+}
+export const electronGetMainWindowConfig = defineInvokeEventa<ElectronMainWindowConfig | undefined>('eventa:invoke:electron:windows:main:get-config')
+export const electronMainWindowConfigChanged = defineEventa<ElectronMainWindowConfig | undefined>('eventa:event:electron:windows:main:config-changed')
 
 export const electronGetChatWindowState = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:chat:get-state')
 export const electronGetCaptionWindowState = defineInvokeEventa<boolean>('eventa:invoke:electron:windows:caption:get-state')

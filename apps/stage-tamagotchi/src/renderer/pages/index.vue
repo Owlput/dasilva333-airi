@@ -768,7 +768,7 @@ function handleControlStripAction(e: Event) {
   }
   else if (action === 'caption-docking') {
     const current = settingsStore.captionDocking ?? 'none'
-    syncCaptionDocking(current)
+    syncCaptionDocking(current === 'top' || current === 'bottom' ? current : undefined)
   }
   else if (action === 'actor-idle-animations') {
     cycleAnimation()

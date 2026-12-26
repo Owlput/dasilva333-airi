@@ -333,13 +333,16 @@ async function reportStartupMilestone(id: StartupMilestoneId, status: StartupMil
 async function runCoreServicesStep(): Promise<Partial<ElectronServerChannelConfig>> {
   await reportStartupMilestone('core-services', 'loading')
   try {
-    const serverChannelConfig = await getServerChannelConfig().catch((err: unknown) => {
+    const serverChannelConfig: Partial<ElectronServerChannelConfig> = await getServerChannelConfig().catch((err: unknown) => {
       console.error('[PipelineTTS:App] FAILED server channel config:', err)
       return {}
     })
-    serverChannelSettingsStore.websocketTlsConfig = serverChannelConfig.websocketTlsConfig
-    serverChannelSettingsStore.authToken = serverChannelConfig.authToken
-    serverChannelSettingsStore.hostname = serverChannelConfig.hostname
+    if (serverChannelConfig.websocketTlsConfig !== undefined)
+      serverChannelSettingsStore.websocketTlsConfig = serverChannelConfig.websocketTlsConfig
+    if (serverChannelConfig.authToken !== undefined)
+      serverChannelSettingsStore.authToken = serverChannelConfig.authToken
+    if (serverChannelConfig.hostname !== undefined)
+      serverChannelSettingsStore.hostname = serverChannelConfig.hostname
 
     // Synchronize keys so the shared connection store reads the correct one immediately
     if (serverChannelConfig.authToken) {

@@ -92,10 +92,14 @@ async function captureAndProcess() {
     const height = Math.round(720 * (captureDownscalePercent.value / 100))
 
     const result = await visionStore.captureSnapshot({ width, height })
-    if (!result?.dataUrl) {
-      orchestrator.lastError = result?.error === 'permission_denied'
+    if (result && 'error' in result) {
+      orchestrator.lastError = result.error === 'permission_denied'
         ? 'Screen capture permission denied.'
         : 'Capture returned no frame.'
+      return
+    }
+    if (!result?.dataUrl) {
+      orchestrator.lastError = 'Capture returned no frame.'
       return
     }
 

@@ -662,13 +662,13 @@ async function handleInstall(server: RegistryServer) {
 
     const result = await handleApplyAndRestart()
     currentTab.value = 'manage'
-    if (result?.started?.includes(slug)) {
+    if (result?.started?.some(entry => entry.name === slug)) {
       lastActionMessage.value = `Successfully installed and started ${server.name}`
     }
-    else if (result?.failed?.includes(slug)) {
+    else if (result?.failed?.some(entry => entry.name === slug)) {
       errorMessage.value = `Server "${server.name}" was added to mcp.json but failed to start. Check server logs in the runtime panel.`
     }
-    else if (result?.skipped?.includes(slug)) {
+    else if (result?.skipped?.some(entry => entry.name === slug)) {
       lastActionMessage.value = `Server "${server.name}" was added to mcp.json (startup was skipped because it is disabled or already running).`
     }
     else {
