@@ -18,7 +18,7 @@
 import type { ModelDriverAdapter, ModelDriverId, ModelSelection } from '@proj-airi/stage-renderer-sdk'
 
 import { DriverStatus } from '@proj-airi/stage-renderer-sdk'
-import { Button } from '@proj-airi/ui'
+import { Button, Skeleton } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,7 +31,8 @@ import { bindCardModel } from '../../../../libs/model-drivers/prompt'
 import { useAiriCardStore } from '../../../../stores/modules'
 
 const props = defineProps<{
-  adapter: ModelDriverAdapter
+  /** Absent while the stage is still booting the driver host. */
+  adapter?: ModelDriverAdapter
   /** The character to bind. Defaults to the active one. */
   characterId?: string
   currentModelId?: string
@@ -71,15 +72,18 @@ const characterId = computed(() => props.characterId ?? activeCardId.value)
  * view just told the user). The current binding's driver is preferred, so re-opening the dialog starts where the
  * character is rather than at the top of the list.
  */
-watch(open, async (isOpen) => {
+watch([open, () => props.adapter], async ([isOpen, adapter]) => {
   if (!isOpen)
     return
 
   loading.value = true
   error.value = undefined
   drivers.value = []
+  if (!adapter)
+    return
+
   try {
-    const state = await props.adapter.hostState()
+    const state = await adapter.hostState()
     const allowed = props.driverIds
       ? new Set<string>(props.driverIds)
       : undefined
@@ -98,7 +102,9 @@ watch(open, async (isOpen) => {
   finally {
     loading.value = false
   }
-})
+  // The stage warning can set `open` before driver boot resolves. This dialog mounts
+  // immediately with a skeleton, then loads again when the adapter arrives.
+}, { immediate: true })
 
 async function onSelect(selection: ModelSelection) {
   const target = characterId.value
@@ -196,9 +202,40 @@ async function onSelect(selection: ModelSelection) {
           </button>
         </div>
 
-        <p v-if="loading" class="shrink-0 p-3 text-xs text-neutral-500">
-          {{ t('settings.pages.models.model-drivers.dialog.loading') }}
-        </p>
+        <div v-if="loading" class="min-h-0 flex flex-1 flex-col gap-3" role="status" aria-live="polite" aria-busy="true">
+          <div class="flex shrink-0 flex-wrap gap-2" aria-hidden="true">
+            <Skeleton v-for="index in 4" :key="index" class="h-9 w-20 rounded-lg" />
+          </div>
+          <div class="min-h-0 flex flex-1 flex-col gap-3 overflow-hidden" aria-hidden="true">
+            <div class="flex items-center justify-between gap-3">
+              <Skeleton class="h-4 w-28 rounded-md" />
+              <Skeleton class="h-8 w-20 rounded-lg" />
+            </div>
+            <div class="space-y-2">
+              <Skeleton class="h-3 w-full rounded-md" />
+              <Skeleton class="h-3 w-4/5 rounded-md" />
+            </div>
+            <div class="border-t border-neutral-200 pt-4 dark:border-neutral-800">
+              <div class="flex items-center gap-2">
+                <Skeleton class="h-4 w-4 rounded-full" />
+                <Skeleton class="h-4 w-40 rounded-md" />
+              </div>
+              <div class="mt-2 space-y-2">
+                <Skeleton class="h-3 w-full rounded-md" />
+                <Skeleton class="h-3 w-3/4 rounded-md" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div v-for="index in 2" :key="index" class="flex flex-col gap-2 border border-neutral-200 rounded-xl p-2 dark:border-neutral-800">
+                <Skeleton class="h-36 w-full rounded-lg sm:h-48" />
+                <Skeleton class="h-4 w-2/3 rounded-md" />
+                <Skeleton class="h-3 w-1/3 rounded-md" />
+                <Skeleton class="h-9 w-full rounded-lg" />
+              </div>
+            </div>
+          </div>
+          <span class="sr-only">{{ t('settings.pages.models.model-drivers.dialog.loading') }}</span>
+        </div>
         <p
           v-else-if="error"
           :class="[
@@ -210,7 +247,7 @@ async function onSelect(selection: ModelSelection) {
           {{ error }}
         </p>
 
-        <template v-if="!loading && driverId">
+        <template v-if="!loading && driverId && adapter">
           <DriverPickerHost
             :key="driverId"
             :adapter="adapter"

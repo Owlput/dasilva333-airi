@@ -56,14 +56,24 @@ function configureOwnI18n(app: App): void {
   app.provide(I18nInjectionKey, i18n)
 }
 
-function defineDriverElement<ComponentType extends Component>(component: ComponentType, tag: string): string {
+function defineDriverElement<ComponentType extends Component>(component: ComponentType, tag: string, fillsFlexSlot = false): string {
   const base = defineCustomElement(component as never, {
     configureApp: configureOwnI18n,
     styles: [runtimeStyle],
   })
   class DriverElement extends base {
     connectedCallback(): void {
-      this.style.display = 'block'
+      if (fillsFlexSlot) {
+        // The picker root is the scroll area; the custom-element host must carry the flex
+        // constraint or the shadow content grows past the dialog and never overflows.
+        this.style.display = 'flex'
+        this.style.flexDirection = 'column'
+        this.style.flex = '1 1 0%'
+        this.style.minHeight = '0'
+      }
+      else {
+        this.style.display = 'block'
+      }
       this.style.width = '100%'
       this.style.height = '100%'
       super.connectedCallback()
@@ -90,7 +100,7 @@ const panelDefinitions = [
   { id: 'live2d-polaroid', label: 'model-drivers.live2d.panel.polaroid', tag: defineDriverElement(Live2DPolaroidPanel, 'airi-live2d-runtime-panel-polaroid') },
 ] as const
 
-export const pickerTag = defineDriverElement(Live2DPicker, 'airi-live2d-runtime-picker')
+export const pickerTag = defineDriverElement(Live2DPicker, 'airi-live2d-runtime-picker', true)
 
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({

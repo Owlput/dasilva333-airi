@@ -262,7 +262,7 @@ defineExpose({
     </div>
 
     <DriverModelDialog
-      v-if="driverAdapter"
+      v-if="driverAdapter || driverPickerOpen"
       v-model:open="driverPickerOpen"
       :adapter="driverAdapter"
       :character-id="activeCardId"
