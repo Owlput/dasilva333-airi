@@ -84,6 +84,8 @@ export interface Live2DRenderer {
    * supplies the transient default (`renderer/cues.ts`).
    */
   applyExpression: (key: string, options?: ExpressionHoldOptions) => Promise<boolean>
+  /** Apply an observed speech frame's mouth shape; never a cue. `undefined` leaves an analyzer without a mouth value alone. */
+  applySpeechMouth: (mouthOpen: number | undefined, viseme?: string) => void
   /** Rejects when the key is not a motion this driver can play; resolves `true` when the motion finished. */
   playMotion: (key: string, repeat?: number) => Promise<boolean>
   /**

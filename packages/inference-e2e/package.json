@@ -31,8 +31,11 @@
     "@proj-airi/inference-transformers": "workspace:^",
     "@proj-airi/inference-web-llm": "workspace:^",
     "@proj-airi/inference-web-rwkv": "workspace:^",
+    "@proj-airi/multimodal-audio-capture": "workspace:^",
+    "@proj-airi/multimodal-sdk": "workspace:^",
     "@proj-airi/onnx-runner": "workspace:^",
     "@proj-airi/onnx-runner-node": "workspace:^",
+    "@proj-airi/stage-renderer-sdk": "workspace:^",
     "@proj-airi/stage-shared": "workspace:^",
     "@proj-airi/vad": "workspace:^",
     "@proj-airi/worker-sdk": "workspace:^",
@@ -40,8 +43,13 @@
     "undici": "catalog:"
   },
   "devDependencies": {
+    "@cryscan/web-rwkv-wasm": "catalog:",
+    "@mlc-ai/web-llm": "^0.2.89",
     "@vitest/browser-playwright": "catalog:vitest",
+    "onnxruntime-web": "^1.31.1",
+    "picomatch": "4.0.7",
     "playwright": "^1.66.0",
+    "tesseract.js": "^7.0.0",
     "vite": "catalog:",
     "vitest": "catalog:vitest"
   }

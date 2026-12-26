@@ -29,6 +29,7 @@
     "./components/markdown": "./src/components/markdown/index.ts",
     "./components/physics": "./src/components/physics/index.ts",
     "./components/widgets": "./src/components/widgets/index.ts",
+    "./color": "./src/libs/image-rgb.ts",
     "./theme-bootstrap": "./src/theme/theme-bootstrap.ts",
     "./*": "./*"
   },

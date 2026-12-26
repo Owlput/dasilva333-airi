@@ -16,13 +16,14 @@ import type { VRMProfileBody } from '../profile'
 import type { StoredVRM } from '../storage'
 
 import { errorMessageFrom } from '@moeru/std'
-import { Button, Callout, FieldCheckbox, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
+import { Button, Callout, ColorPaletteExtractor, FieldCheckbox, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { isProfileBodyEmpty, isProfileBodyEqual, normalizeProfileBody } from '../profile'
 import { commitProfileBody, previewProfileBody, profileBodyLiveKey, watchProfileBody } from '../storage'
 import { loadPanelData } from './model-data'
+import { previewVRMColors } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -317,6 +318,18 @@ watch(() => [props.modelId, props.profileId], () => void load())
         <p v-else class="text-xs text-neutral-500 dark:text-neutral-400">
           {{ t('model-drivers.vrm.appearance.no-meshes') }}
         </p>
+      </SettingsGroup>
+
+      <SettingsGroup
+        :title="t('model-drivers.vrm.appearance.colors')"
+        icon="i-solar:palette-bold-duotone"
+      >
+        <ColorPaletteExtractor
+          :label="t('model-drivers.vrm.appearance.extract-colors')"
+          :empty-label="t('model-drivers.vrm.appearance.colors-empty')"
+          :error-label="t('model-drivers.vrm.appearance.colors-error')"
+          :extract="previewVRMColors"
+        />
       </SettingsGroup>
 
       <p v-if="props.readOnly" class="text-xs text-neutral-500">

@@ -49,7 +49,6 @@ const { activeCard, activeCardId } = storeToRefs(airiCardStore)
 const { activeProvider, activeModel } = storeToRefs(consciousnessStore)
 
 interface SpeakingState {
-  mouthOpenSize: number
   nowSpeaking: boolean
 }
 const { data: speakingState } = useBroadcastChannel<SpeakingState, SpeakingState>({ name: 'airi-speaking-state' })
@@ -1165,7 +1164,6 @@ function selectModel(m: typeof onSetModels.value[0]) {
                 :show-background="false"
                 :radial-menu-enabled="false"
                 :draggable="true"
-                :mouth-open-size="speakingState?.mouthOpenSize || 0"
                 class="absolute inset-0 h-full w-full"
               />
             </div>

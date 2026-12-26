@@ -31,6 +31,12 @@ pnpm -F @proj-airi/inference-e2e exec playwright install chromium
 
 Each suite names the mode it needs and prints why it skipped if it did.
 
+`src/speech-pipeline.browser.test.ts` extends the model lane into the speech observation
+pipeline: a fixed sentence is synthesised by local Kokoro, decoded and played through a
+real `AudioContext`, converted to mouth/viseme frames by the multimodal speech-analysis
+runtime's real wLipSync `AudioWorklet`, published on the window speech-frame bus, and
+received through the read-only `HostServices.speech` port a model driver reads.
+
 ## The model cache
 
 `model-cache/` (gitignored) holds every model file the engines have asked for,

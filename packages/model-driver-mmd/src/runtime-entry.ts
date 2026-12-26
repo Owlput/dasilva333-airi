@@ -10,35 +10,35 @@ import type { App, Component } from 'vue'
 import { defineCustomElement } from 'vue'
 import { createI18n, I18nInjectionKey } from 'vue-i18n'
 
-import mmdLocales from '../../../model-driver-mmd/src/locales'
-import MMDMount from '../../../model-driver-mmd/src/mount/MMDMount.vue'
-import MMDAppearancePanel from '../../../model-driver-mmd/src/panels/MMDAppearancePanel.vue'
-import MMDCapabilitiesPanel from '../../../model-driver-mmd/src/panels/MMDCapabilitiesPanel.vue'
-import MMDMotionPanel from '../../../model-driver-mmd/src/panels/MMDMotionPanel.vue'
-import MMDPreview from '../../../model-driver-mmd/src/panels/MMDPreview.vue'
-import MMDPromptPanel from '../../../model-driver-mmd/src/panels/MMDPromptPanel.vue'
-import MMDRenderPanel from '../../../model-driver-mmd/src/panels/MMDRenderPanel.vue'
-import MMDStudioPanel from '../../../model-driver-mmd/src/panels/MMDStudioPanel.vue'
-import MMDPicker from '../../../model-driver-mmd/src/picker/MMDPicker.vue'
+import mmdLocales from './locales'
+import MMDMount from './mount/MMDMount.vue'
+import MMDAppearancePanel from './panels/MMDAppearancePanel.vue'
+import MMDCapabilitiesPanel from './panels/MMDCapabilitiesPanel.vue'
+import MMDMotionPanel from './panels/MMDMotionPanel.vue'
+import MMDPreview from './panels/MMDPreview.vue'
+import MMDPromptPanel from './panels/MMDPromptPanel.vue'
+import MMDRenderPanel from './panels/MMDRenderPanel.vue'
+import MMDStudioPanel from './panels/MMDStudioPanel.vue'
+import MMDPicker from './picker/MMDPicker.vue'
 
-import { createImportEntry as createMMDImportEntry } from '../../../model-driver-mmd/src/import'
-import { createManager as createMMDManager } from '../../../model-driver-mmd/src/manager'
-import { MMD_MANIFEST } from '../../../model-driver-mmd/src/manifest'
-import { startProviderEntry as startMMDProviderEntry } from '../../../model-driver-mmd/src/provider'
+import { createImportEntry as createMMDImportEntry } from './import'
+import { createManager as createMMDManager } from './manager'
+import { MMD_MANIFEST } from './manifest'
+import { startProviderEntry as startMMDProviderEntry } from './provider'
 
 import runtimeResetCss from '@unocss/reset/tailwind.css?inline'
 import runtimeUnoCss from 'virtual:uno.css?inline'
 
 export { MMD_MANIFEST as manifest }
+export const locales = mmdLocales
 export const startProviderEntry = startMMDProviderEntry
 export const createImportEntry = createMMDImportEntry
 
 const ENTRY_SPECIFIER = import.meta.url
-const PICKER_ENTRY_SPECIFIER = new URL('./runtime-mmd-driver-picker.mjs', import.meta.url).href
-const runtimeGlobal = globalThis as typeof globalThis & { __RUNTIME_MMD_SFC_CSS__?: string }
-if (!runtimeGlobal.__RUNTIME_MMD_SFC_CSS__)
+const runtimeGlobal = globalThis as typeof globalThis & { __AIRI_RUNTIME_SFC_CSS__?: string }
+if (!runtimeGlobal.__AIRI_RUNTIME_SFC_CSS__)
   throw new Error('The runtime MMD bundle is missing its compiled SFC styles')
-const runtimeStyle = `${runtimeResetCss}\n${runtimeUnoCss}\n${runtimeGlobal.__RUNTIME_MMD_SFC_CSS__}`
+const runtimeStyle = `${runtimeResetCss}\n${runtimeUnoCss}\n${runtimeGlobal.__AIRI_RUNTIME_SFC_CSS__}`
   .replaceAll(':root', ':host')
 
 function configureOwnI18n(app: App): void {
@@ -114,10 +114,7 @@ export function createManager(handle: Parameters<typeof createMMDManager>[0]) {
   return {
     ...manager,
     async resolveEntrypoint(request: EntrypointRequest) {
-      if (request.kind === 'picker')
-        return { ok: true as const, value: { specifier: PICKER_ENTRY_SPECIFIER } }
-
-      if (request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
+      if (request.kind === 'picker' || request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
         return { ok: true as const, value: { specifier: ENTRY_SPECIFIER } }
 
       return await manager.resolveEntrypoint(request)

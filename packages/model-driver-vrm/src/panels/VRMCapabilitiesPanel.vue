@@ -77,7 +77,7 @@ async function preview(action: () => Promise<VRMPreviewActionOutcome>) {
       : t('model-drivers.vrm.capabilities.send-failed', { message: result.error })
 }
 
-function previewExpression(key: string) {
+function applyExpressionPreview(key: string) {
   void preview(() => previewVRMExpression(key))
 }
 
@@ -137,7 +137,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="previewExpression(expression.key)"
+            @click="applyExpressionPreview(expression.key)"
           >
             <span class="truncate">{{ expression.label }}</span>
           </Button>

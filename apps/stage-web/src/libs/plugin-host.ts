@@ -19,21 +19,23 @@
  * surfaces already render what is missing (`useProviderAvailability`).
  */
 
-import type { Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
+import type { Logger, PluginPlatform, PluginSource } from '@proj-airi/plugin-sdk/plugin-host'
 import type { DriversSdkHookHandle } from '@proj-airi/stage-renderer-sdk/host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
-import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
-import { createPluginsApiSource, createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
+import { ensureMultimodalRuntimePlugins, registerMultimodalRuntimeSdkHook } from '@proj-airi/multimodal-sdk/plugin-host'
+import { createI18nSdkHook, createPlatform, I18N_SDK_KEY } from '@proj-airi/plugin-sdk/plugin-host'
+import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import { resolveRuntimeDriverModuleSpecifier } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 import { planDriverBoot } from '@proj-airi/stage-ui/libs/model-drivers/startup-driver'
 
+import { installPluginLocales } from '../modules/i18n'
 import { ensureRecords } from './plugin-bundled-records'
-import { createBundledRuntimePluginSource } from './runtime-plugin-source'
+import { createWebRuntimePluginSources } from './runtime-plugin-source'
 
 /**
  * Persisted-key inventory: docs/data-catalog.md.
@@ -84,6 +86,10 @@ export interface StartServedPluginHostOptions {
   log?: Logger
   /** The active card's binding driver id; only its matching record is awaited before the host starts. */
   startupDriverId?: string
+  /** The shared source set; the multimodal host consumes the same instances. */
+  sources?: readonly PluginSource[]
+  /** Listing origin for the inspector when the source set is supplied. */
+  listUrl?: string
 }
 
 /**
@@ -97,7 +103,8 @@ export interface StartServedPluginHostOptions {
  */
 export async function startServedPluginHost(inferenceHost: InferenceHost, options: StartServedPluginHostOptions = {}): Promise<ServedPluginLane> {
   const log = options.log ?? createConsoleLogger()
-  const origin = window.location.origin
+  const defaults = options.sources ? undefined : createWebRuntimePluginSources()
+  const listUrl = options.listUrl ?? defaults?.listUrl ?? `${window.location.origin}/api/plugins`
   const platform = createPlatform({
     store: createStoragePolicyStore(window.localStorage, POLICY_STORAGE_KEY),
     log,
@@ -105,12 +112,16 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
     byteTimeoutMs: 30_000,
   })
 
-  const listUrl = `${origin}/api/plugins`
-  // First-party packages (providers, engines, drivers) are static served plugins:
-  // discovery, policy and URL byte loading use the same source implementation as
-  // the user plugin tree.
-  platform.addSource(createBundledRuntimePluginSource())
+  // First-party packages and the served user tree use the same source set as
+  // the multimodal runtime host; one platform stores the policy for all SDKs.
+  for (const source of options.sources ?? defaults!.sources)
+    platform.addSource(source)
+  await registerMultimodalRuntimeSdkHook(platform)
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
+  const i18nHook = createI18nSdkHook({
+    onChange: () => installPluginLocales(i18nHook.localeBundles()),
+  })
+  await platform.registerSdkHook(I18N_SDK_KEY, i18nHook.hook)
   const drivers = createDriversSdkHook(log, {
     resolveEntrypointSpecifier: ({ driverId, specifier }) => {
       const record = platform.view().find(entry => entry.address === driverId)
@@ -118,7 +129,6 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
     },
   })
   await platform.registerSdkHook('model-drivers', drivers.hook)
-  platform.addSource(createPluginsApiSource({ listUrl }))
 
   // The stage-ui seams keep their timing contract; the install route is the
   // platform's. SDK keys + manifests are the selection: a served provider the
@@ -135,6 +145,8 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
   const knownAtBoot = new Set((await platform.policy.hydrate()).known)
 
   const boot = await platform.start()
+  await ensureMultimodalRuntimePlugins(platform, { target: 'web' })
+  installPluginLocales(i18nHook.localeBundles())
   if (boot.loadedAtBoot.length > 0) {
     log.info('served plugins loaded at boot', { addresses: boot.loadedAtBoot })
   }

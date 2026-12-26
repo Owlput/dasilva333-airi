@@ -89,6 +89,8 @@ export interface SpineRenderer {
    * the cue layer supplies the transient default (P3-D39) and the one-shot auto-clears on complete (legacy).
    */
   applyExpression: (key: string, options?: { intensity?: number, holdMs?: number }) => Promise<boolean>
+  /** Apply an observed speech frame's mouth shape; never a cue. `undefined` leaves an analyzer without a mouth value alone. */
+  applySpeechMouth: (mouthOpen: number | undefined, viseme?: string) => void
   /** Resolves `true` when the animation finished, `false` when the key is unknown or a newer motion replaced it. */
   playMotion: (key: string, repeat?: number) => Promise<boolean>
   /**

@@ -1,5 +1,6 @@
 export { default as Button } from './button.vue'
 export { default as Callout } from './callout.vue'
+export { default as ColorPaletteExtractor } from './color-palette-extractor.vue'
 export { default as CoverflowCarousel } from './coverflow-carousel.vue'
 export { default as DoubleCheckButton } from './double-check-button.vue'
 export { default as LevelMeter } from './level-meter.vue'

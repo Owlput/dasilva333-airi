@@ -18,11 +18,13 @@ import { defineInvoke } from '@moeru/eventa'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createMultimodalRuntimeSdkHook, MULTIMODAL_SDK_KEY } from '@proj-airi/multimodal-sdk'
+import { ensureMultimodalRuntimePlugins } from '@proj-airi/multimodal-sdk/plugin-host'
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { registerProviderCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/catalogue'
 import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inference/engines'
 
 import { electronPluginRelayChangedEvent, electronPluginRelayList } from '../../../shared/eventa'
+import { installPluginLocales } from '../../modules/i18n'
 import { createRelaySource, refreshRelay } from './relay'
 
 // The providers hook itself lives at the destination: `@proj-airi/inference-sdk/provider-sdk-hook`
@@ -55,13 +57,19 @@ function attachRelayLane(platform: PluginPlatform, log: Logger): RelaySource | n
   })
   platform.addSource(source)
   ctx.on(electronPluginRelayChangedEvent, () => {
-    refreshRelay(platform, source, log).catch((error: unknown) => {
-      log.warn('relay refresh failed', {
-        error: String((error as Error)?.message ?? error),
+    refreshRelay(platform, source, log)
+      .then(() => installRelayPluginLocales(source))
+      .catch((error: unknown) => {
+        log.warn('relay refresh failed', {
+          error: String((error as Error)?.message ?? error),
+        })
       })
-    })
   })
   return source
+}
+
+function installRelayPluginLocales(source: RelaySource): void {
+  installPluginLocales(source.entries().flatMap(entry => entry.locales ? [entry.locales] : []))
 }
 
 export async function setupRendererPluginHost(inferenceHost: InferenceHost): Promise<{
@@ -98,6 +106,8 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
     // Discovery already ran once inside start(); this performs the enablement mirror
     // and the disappearance sweep for records that arrived mid-boot (§6.2 D2).
     await refreshRelay(platform, relay, log)
+    installRelayPluginLocales(relay)
+    await ensureMultimodalRuntimePlugins(platform, { target: 'electron-renderer' })
   }
   return { platform, loadedAtBoot }
 }

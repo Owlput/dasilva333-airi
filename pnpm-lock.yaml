@@ -2692,12 +2692,21 @@ importers:
       '@proj-airi/inference-web-rwkv':
         specifier: workspace:^
         version: link:../../plugins/inference-web-rwkv
+      '@proj-airi/multimodal-audio-capture':
+        specifier: workspace:^
+        version: link:../multimodal/audio-capture
+      '@proj-airi/multimodal-sdk':
+        specifier: workspace:^
+        version: link:../multimodal/multimodal-sdk
       '@proj-airi/onnx-runner':
         specifier: workspace:^
         version: link:../onnx-runner
       '@proj-airi/onnx-runner-node':
         specifier: workspace:^
         version: link:../onnx-runner-node
+      '@proj-airi/stage-renderer-sdk':
+        specifier: workspace:^
+        version: link:../stage-renderer-sdk
       '@proj-airi/stage-shared':
         specifier: workspace:^
         version: link:../stage-shared
@@ -2714,12 +2723,27 @@ importers:
         specifier: 'catalog:'
         version: 6.21.3
     devDependencies:
+      '@cryscan/web-rwkv-wasm':
+        specifier: 'catalog:'
+        version: 0.10.20
+      '@mlc-ai/web-llm':
+        specifier: ^0.2.89
+        version: 0.2.89
       '@vitest/browser-playwright':
         specifier: catalog:vitest
         version: 5.1.2(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(playwright@1.66.0)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+      onnxruntime-web:
+        specifier: npm:onnxruntime-web@^1.31.1
+        version: 1.31.1
+      picomatch:
+        specifier: 4.0.7
+        version: 4.0.7
       playwright:
         specifier: ^1.66.0
         version: 1.66.0
+      tesseract.js:
+        specifier: ^7.0.0
+        version: 7.0.0
       vite:
         specifier: ~8.4.4
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
@@ -2796,12 +2820,6 @@ importers:
       vue-tsc:
         specifier: ^3.4.1
         version: 3.4.1(patch_hash=91704c3e28328ccf5794d8c37525385331d3c424fa9aa8f4cc8a88f7440e92df)(typescript@7.0.2)
-
-  packages/model-driver-lipsync:
-    dependencies:
-      wlipsync:
-        specifier: ^1.3.1
-        version: 1.3.1
 
   packages/model-driver-live2d:
     dependencies:
@@ -3155,6 +3173,9 @@ importers:
       vue:
         specifier: 'catalog:'
         version: 3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)
+      wlipsync:
+        specifier: ^1.3.1
+        version: 1.3.1
     devDependencies:
       vitest:
         specifier: catalog:vitest
@@ -3712,6 +3733,9 @@ importers:
       '@moeru/std':
         specifier: 'catalog:'
         version: 0.1.0-beta.17
+      '@proj-airi/multimodal-sdk':
+        specifier: workspace:^
+        version: link:../multimodal/multimodal-sdk
       '@proj-airi/platform':
         specifier: workspace:^
         version: link:../platform
@@ -3825,9 +3849,6 @@ importers:
       '@proj-airi/inference-sdk':
         specifier: workspace:^
         version: link:../inference-sdk
-      '@proj-airi/model-driver-lipsync':
-        specifier: workspace:^
-        version: link:../model-driver-lipsync
       '@proj-airi/model-driver-magic-live2d':
         specifier: workspace:^
         version: link:../model-driver-magic-live2d
@@ -11565,9 +11586,6 @@ packages:
 
   '@webext-core/match-patterns@2.0.1':
     resolution: {integrity: sha512-DOOy3t2zh66zjwF0Vuz2M5VI/LajDXT4wBGLhS4XisXQeGaF9rZh32dj3sp3bHYFNIBOX3f/19INz0k1zhKrFQ==}
-
-  '@webgpu/types@0.1.68':
-    resolution: {integrity: sha512-3ab1B59Ojb6RwjOspYLsTpCzbNB3ZaamIAxBMmvnNkiDoLTZUOBXZ9p5nAYVEkQlDdf6qAZWi1pqj9+ypiqznA==}
 
   '@webgpu/types@0.1.74':
     resolution: {integrity: sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==}
@@ -20772,7 +20790,7 @@ snapshots:
       '@mlc-ai/web-tokenizers': 0.1.6
       '@mlc-ai/web-xgrammar': 0.1.27
       '@types/chrome': 0.0.266
-      '@webgpu/types': 0.1.68
+      '@webgpu/types': 0.1.74
       loglevel: 1.9.2
 
   '@mlc-ai/web-runtime@0.28.0-dev2':
@@ -24260,8 +24278,6 @@ snapshots:
       is-potential-custom-element-name: 1.0.1
 
   '@webext-core/match-patterns@2.0.1': {}
-
-  '@webgpu/types@0.1.68': {}
 
   '@webgpu/types@0.1.74': {}
 

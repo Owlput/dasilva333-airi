@@ -106,6 +106,7 @@ export class VRMView {
 
   /** One held expression: weight 0..1 and the seconds left before it fades (Infinity = held until replaced). */
   private emotes = new Map<string, { weight: number, remaining: number }>()
+  private speechMouthOpen: number | undefined
 
   private blinkTime = Math.random() * BLINK_INTERVAL_MAX_S
   private blinkPhase = 0
@@ -303,6 +304,11 @@ export class VRMView {
         : Number.POSITIVE_INFINITY,
     })
     return true
+  }
+
+  /** Apply an observed speech frame's mouth value; never a cue. */
+  setSpeechMouthOpen(value: number | undefined): void {
+    this.speechMouthOpen = value
   }
 
   stopAll(): void {
@@ -678,7 +684,15 @@ export class VRMView {
     this.updateGaze(vrm, delta)
     this.updateBlink(vrm, delta)
     this.updateEmotes(delta)
+    this.updateSpeechMouth()
     vrm.expressionManager?.update()
+  }
+
+  private updateSpeechMouth(): void {
+    if (this.speechMouthOpen === undefined)
+      return
+    const mouthOpen = Math.max(0, Math.min(1, this.speechMouthOpen))
+    this.vrm?.expressionManager?.setValue('aa', mouthOpen * 0.75)
   }
 
   private updateEmotes(delta: number): void {

@@ -22,8 +22,9 @@ import { Format, LogLevel, setGlobalFormat, setGlobalLogLevel, useLogg } from '@
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
 import { errorMessageFrom } from '@moeru/std'
-import { getElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
-import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
+import { createMultimodalRuntimeSdkHook, getElectronScreenCaptureMainRuntime, MULTIMODAL_SDK_KEY } from '@proj-airi/multimodal-sdk'
+import { ensureMultimodalRuntimePlugins } from '@proj-airi/multimodal-sdk/plugin-host'
+import { createI18nSdkHook, I18N_SDK_KEY } from '@proj-airi/plugin-sdk/plugin-host'
 import { createConsoleLogger, createDriversSdkHook, resolveRuntimeDriverModuleSpecifier } from '@proj-airi/stage-renderer-sdk/host'
 import { DEFAULT_CORS_BYPASS_URLS } from '@proj-airi/stage-shared'
 import { app, BrowserWindow, ipcMain, Notification, screen, session } from 'electron'
@@ -71,8 +72,8 @@ import { createServerChannelService, setupServerChannel } from './services/airi/
 import { setupDiscordService } from './services/airi/discord'
 import { createI18nService } from './services/airi/i18n'
 import { createMcpServersService, setupMcpStdioManager } from './services/airi/mcp-servers'
-import { setupPluginHost } from './services/airi/plugins'
-import { mainBundledPluginSources } from './services/airi/plugins/bundled'
+import { createMainPluginPlatform, setupPluginHost } from './services/airi/plugins'
+import { mainBundledPluginSources, mainUserPluginSource } from './services/airi/plugins/bundled'
 import { toRelayEntries } from './services/airi/plugins/relay'
 import { registerPluginSchemePrivileges } from './services/airi/plugins/scheme'
 import { createMicToggleService } from './services/airi/shortcuts/mic-toggle'
@@ -307,10 +308,24 @@ electronApp.setAppUserModelId('ai.moeru.airi.dasilva333')
 const runtimePluginsDir = app.isPackaged
   ? join(process.resourcesPath, 'runtime-plugins')
   : join(app.getAppPath(), 'resources', 'runtime-plugins')
+const mainUserPluginsDir = join(app.getPath('userData'), 'plugins', 'v1')
+mkdirSync(mainUserPluginsDir, { recursive: true })
+const mainPluginSources = mainBundledPluginSources(runtimePluginsDir)
+const mainUserSource = mainUserPluginSource(mainUserPluginsDir)
 
-// Capture init must precede ready; discover its Electron-main target package first.
-// eslint-disable-next-line antfu/no-top-level-await
-await startMultimodalRuntimeHost({ sources: mainBundledPluginSources(runtimePluginsDir), target: 'electron-main' })
+/* eslint-disable antfu/no-top-level-await */
+// Build the one main-process plugin platform early, but load only the multimodal
+// target before app-ready. setupPluginHost later attaches the other SDK hooks to
+// this same instance and runs the normal boot pass.
+const mainPluginPlatform = createMainPluginPlatform({
+  pluginsRoot: mainUserPluginsDir,
+  sources: [mainUserSource, ...mainPluginSources],
+})
+await mainPluginPlatform.registerSdkHook(MULTIMODAL_SDK_KEY, createMultimodalRuntimeSdkHook())
+const mainPluginKnownAtBoot = new Set((await mainPluginPlatform.policy.hydrate()).known)
+await mainPluginPlatform.discover()
+await ensureMultimodalRuntimePlugins(mainPluginPlatform, { target: 'electron-main' })
+/* eslint-enable antfu/no-top-level-await */
 getElectronScreenCaptureMainRuntime().initScreenCaptureForMain()
 
 app.whenReady().then(async () => {
@@ -502,15 +517,21 @@ app.whenReady().then(async () => {
       return importUrl ? resolveRuntimeDriverModuleSpecifier(importUrl, specifier) : undefined
     },
   })
+  const i18nHook = createI18nSdkHook({
+    onChange: () => pluginHostService?.notifyRelayChanged(),
+  })
   const pluginHost = injeca.provide('modules:plugin-host', {
     dependsOn: { serverChannel },
     build: async ({ dependsOn }) => {
       const service = await setupPluginHost({
         serverChannel: dependsOn.serverChannel,
-        sources: mainBundledPluginSources(runtimePluginsDir),
+        platform: mainPluginPlatform,
+        knownAtBoot: mainPluginKnownAtBoot,
         sdkHooks: [
           { key: 'model-drivers', hook: driversHook.hook },
+          { key: I18N_SDK_KEY, hook: i18nHook.hook },
         ],
+        relayLocales: () => Object.fromEntries(i18nHook.localeContributions().map(({ address, locales }) => [address, locales])),
       })
       pluginHostService = service
       return service

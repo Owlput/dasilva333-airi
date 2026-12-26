@@ -66,7 +66,7 @@ export interface GameAdapter {
   id: string
   title: string
   engine: GameEngineType
-  captureFrame: () => Promise<string | null> // Returns data URL or null
+  captureGameFrame: () => Promise<string | null> // Returns data URL or null
   getCanvasElement: () => HTMLCanvasElement | null
   executeClick: (normX: number, normY: number, button?: 'left' | 'right' | 'middle') => Promise<void>
   executeDrag?: (fromNormX: number, fromNormY: number, toNormX: number, toNormY: number) => Promise<void>

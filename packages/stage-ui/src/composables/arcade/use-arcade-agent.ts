@@ -225,7 +225,7 @@ export function useArcadeAgent() {
     turnState.value = 'capturing'
 
     try {
-      const frameDataUrl = await activeAdapter.value.captureFrame()
+      const frameDataUrl = await activeAdapter.value.captureGameFrame()
       if (!frameDataUrl) {
         throw new Error('Failed to capture active game frame')
       }

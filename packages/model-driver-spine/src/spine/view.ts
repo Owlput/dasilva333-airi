@@ -85,6 +85,12 @@ function currentTrack(state: AnimationState, trackIndex: number): TrackEntry | n
   return state.getTrack(trackIndex)
 }
 
+interface SpeechMouthBonePose {
+  y?: number
+  pose?: { y: number }
+  data?: { y?: number, setupPose?: { y?: number } }
+}
+
 export class SpineView {
   readonly canvasElement: HTMLCanvasElement
 
@@ -109,6 +115,7 @@ export class SpineView {
   private firstFrameFired = false
   private frameElapsed = 0
   private lastFrameTime = 0
+  private speechMouthOpen: number | undefined
 
   private emotionHoldTimer: ReturnType<typeof globalThis.setTimeout> | undefined
   private motionSlot: MotionSlot | undefined
@@ -650,6 +657,11 @@ export class SpineView {
     return true
   }
 
+  /** Apply an observed speech frame's mouth shape; never a cue. */
+  setSpeechMouthOpen(value: number | undefined): void {
+    this.speechMouthOpen = value
+  }
+
   // ------------------------------------------------------------------------- the frame loop
 
   private tick(delta: number): void {
@@ -666,6 +678,21 @@ export class SpineView {
     const speed = this.body.animationSpeed ?? 1
     this.animationState.update(delta * speed)
     this.animationState.apply(this.skeleton)
+    if (this.speechMouthOpen !== undefined) {
+      const mouthBone = this.skeleton.findBone('mouth') || this.skeleton.findBone('jaw') || this.skeleton.findBone('mouth_open')
+      const pose: SpeechMouthBonePose | null | undefined = mouthBone
+      if (pose) {
+        const mouthOpen = Math.max(0, Math.min(1, this.speechMouthOpen))
+        // Spine 4.3 moved local translation to `bone.pose`; 4.0–4.2 keep it on the bone and its data.
+        const setupY = pose.pose ? pose.data?.setupPose?.y : pose.data?.y
+        if (setupY !== undefined) {
+          if (pose.pose)
+            pose.pose.y = setupY - (mouthOpen * 15)
+          else if (typeof pose.y === 'number')
+            pose.y = setupY - (mouthOpen * 15)
+        }
+      }
+    }
     // Spine 4.2 added Physics to the world-transform update; older runtimes take no argument (`Model.vue:568-572`).
     const physics: { update?: Physics } | undefined = this.spine?.Physics
     if (physics?.update !== undefined) {

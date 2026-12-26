@@ -2,8 +2,6 @@ import messages from '@proj-airi/i18n/locales'
 
 import { createI18n } from 'vue-i18n'
 
-import { installedDriverLocales } from '../libs/model-drivers/locales'
-
 const languageRemap: Record<string, string> = {
   'zh-CN': 'zh-Hans',
   'zh-TW': 'zh-Hant',
@@ -42,11 +40,17 @@ export const i18n = createI18n({
   messages,
 })
 
-// Drivers ship locale records for their own UI (P3-D23). Merge them after the
-// instance exists: each bundle is namespaced (e.g. `model-drivers.live2d.*`),
-// and deep merging keeps drivers from colliding. Missing languages still fall
-// back through `fallbackLocale`.
-for (const bundle of installedDriverLocales) {
-  for (const [locale, driverMessages] of Object.entries(bundle))
-    i18n.global.mergeLocaleMessage(locale, driverMessages)
+// Plugins deliver locale records through the plugin SDK's i18n hook (P3-D23). Each bundle
+// is namespaced (e.g. `model-drivers.live2d.*`), so deep merging keeps drivers
+// from colliding. Missing languages still fall back through `fallbackLocale`.
+let pluginLocaleBundles: Array<Record<string, unknown>> = []
+
+export function installPluginLocales(bundles: readonly Record<string, unknown>[]): void {
+  pluginLocaleBundles = [...bundles]
+  for (const bundle of pluginLocaleBundles) {
+    for (const [locale, driverMessages] of Object.entries(bundle)) {
+      if (driverMessages && typeof driverMessages === 'object')
+        i18n.global.mergeLocaleMessage(locale, driverMessages)
+    }
+  }
 }

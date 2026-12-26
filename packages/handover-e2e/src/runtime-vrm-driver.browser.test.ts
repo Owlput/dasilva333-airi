@@ -20,14 +20,14 @@ import { createApp, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import vrmLocales from '../../model-driver-vrm/src/locales'
-import runtimeVrmDriverUrl from './artifacts/vrm/runtime-vrm-driver.mjs?url'
+import runtimeVrmDriverUrl from './artifacts/vrm/web.mjs?url'
 
 import { VRM_DRIVER_ID } from '../../model-driver-vrm/src/manifest'
 import { fileFrom } from './support/driver-fixtures'
 
 import '@unocss/reset/tailwind.css'
 
-const ENTRY_SPECIFIER = './runtime-vrm-driver.mjs'
+const ENTRY_SPECIFIER = './web.mjs'
 const runtimeVrmDriverModuleUrl = new URL(runtimeVrmDriverUrl, window.location.href).href
 
 function utf8Base64(text: string): string {
@@ -74,7 +74,7 @@ describe('runtime-loaded real VRM driver in Chromium', () => {
             id: VRM_DRIVER_ID,
             name: 'vrm',
             sdkKeys: ['model-drivers'],
-            entrypoints: { node: 'runtime-vrm-driver.mjs', web: 'runtime-vrm-driver.mjs' },
+            entrypoints: { node: 'web.mjs', web: 'web.mjs' },
           }),
           module: { kind: 'url', runtime: 'web', resolveEntry: () => runtimeVrmDriverModuleUrl },
         }]

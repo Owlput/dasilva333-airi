@@ -5,7 +5,6 @@ import type { Router, RouteRecordRaw } from 'vue-router'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
-import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 import {
   createLocalPlatformInspectorBridge,
   usePlatformInspectorStore,
@@ -35,7 +34,7 @@ import { startWebModelDriverHost } from './libs/model-drivers/host'
 import { startWebPlatformHost } from './libs/platform-host'
 import { startServedPluginHost } from './libs/plugin-host'
 import { attachPluginInspectorBridge } from './libs/plugin-inspector-bridge'
-import { createBundledRuntimePluginSource } from './libs/runtime-plugin-source'
+import { createWebRuntimePluginSources } from './libs/runtime-plugin-source'
 import { publishDebugBridge } from './modules/debug-bridge'
 import { i18n } from './modules/i18n'
 
@@ -47,15 +46,22 @@ import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
 
-// Runtime getters are synchronous; load the plugin-SDK-discovered providers before boot.
-// eslint-disable-next-line antfu/no-top-level-await
-await startMultimodalRuntimeHost({ sources: [createBundledRuntimePluginSource()], target: 'web' })
-
-// Provider packages arrive through the plugin platform (handover §6.2.3), like
-// desktop: `startServedPluginHost` registers bundled records and the served
-// `/api/plugins` tree. Engines and catalogues load on demand. The model-driver
-// host shares the platform; its loopback service and adapter compose on start.
+const runtimePluginSources = createWebRuntimePluginSources()
+// Provider, engine, driver, and multimodal packages share one plugin platform.
 const inferenceHost = createInferenceHost()
+let servedPluginLane: Awaited<ReturnType<typeof startServedPluginHost>> | undefined
+/* eslint-disable antfu/no-top-level-await */
+try {
+  const startupDriverId = await readActiveCardDriverId().catch((error: unknown) => {
+    console.warn('[plugins] active card driver lookup failed', { error: String(error) })
+    return undefined
+  })
+  servedPluginLane = await startServedPluginHost(inferenceHost, { startupDriverId, ...runtimePluginSources })
+}
+catch (error) {
+  console.warn('[plugins] served lane unavailable', { error: String(error) })
+}
+/* eslint-enable antfu/no-top-level-await */
 
 /** The window's host refs, filled after boot; the injection value every host surface reads. */
 const modelDriverHost = {
@@ -75,36 +81,30 @@ void startWebPlatformHost()
     error: String(error),
   }))
 
-// Served disk plugins (handover plan §9 P5): apps/server's `/api/plugins` tree,
-// hosted through the same providers hook as the bundled packages above. Never
-// blocks boot — an absent server is an empty tree (§7.2), not an error.
 let loadDeferredDrivers: (() => Promise<void>) | undefined
 
-void readActiveCardDriverId()
-  .catch((error: unknown) => {
-    console.warn('[plugins] active card driver lookup failed', { error: String(error) })
-    return undefined
-  })
-  .then(startupDriverId => startServedPluginHost(inferenceHost, { startupDriverId }))
-  // The shared plugin surfaces (`/settings/modules/plugins`, `/devtools/plugin-host`)
-  // read one inspector store: desktop feeds it over IPC (renderer `App.vue`), web
-  // feeds it the served platform directly (rosetta §16).
-  .then(async (lane) => {
-    loadDeferredDrivers = lane.loadDeferredDrivers
-    attachPluginInspectorBridge(lane.platform, lane.inspector, pinia)
-    const host = await startWebModelDriverHost(lane)
-    if (host) {
-      modelDriverHost.adapter.value = host.adapter
-      modelDriverHost.prompts.value = host.prompts
-    }
-  })
-  .catch((error: unknown) => console.warn('[plugins] served lane unavailable', {
-    error: String(error),
-  }))
-  .finally(() => {
-    modelDriverHost.ready.value = true
-    void loadDeferredDrivers?.()
-  })
+if (servedPluginLane) {
+  const lane = servedPluginLane
+  loadDeferredDrivers = lane.loadDeferredDrivers
+  attachPluginInspectorBridge(lane.platform, lane.inspector, pinia)
+  void startWebModelDriverHost(lane)
+    .then((host) => {
+      if (host) {
+        modelDriverHost.adapter.value = host.adapter
+        modelDriverHost.prompts.value = host.prompts
+      }
+    })
+    .catch((error: unknown) => console.warn('[plugins] model driver host unavailable', {
+      error: String(error),
+    }))
+    .finally(() => {
+      modelDriverHost.ready.value = true
+      void loadDeferredDrivers?.()
+    })
+}
+else {
+  modelDriverHost.ready.value = true
+}
 
 // TODO: vite-plugin-vue-layouts is long deprecated, replace with another layout solution
 const routeRecords = setupLayouts(routes as RouteRecordRaw[])

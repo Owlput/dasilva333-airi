@@ -1,6 +1,6 @@
 import { getAudioCaptureRuntime } from '@proj-airi/multimodal-sdk'
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 import { enableIOSPlayback } from '../utils/ios-audio-unmute'
 
@@ -127,23 +127,10 @@ export function useAudioDevice(requestPermission = false) {
 }
 
 export const useSpeakingStore = defineStore('character-speaking', () => {
-  const nowSpeakingAvatarBorderOpacityMin = 30
-  const nowSpeakingAvatarBorderOpacityMax = 100
-  const mouthOpenSize = ref(0)
   const nowSpeaking = ref(false)
 
-  const nowSpeakingAvatarBorderOpacity = computed<number>(() => {
-    if (!nowSpeaking.value)
-      return nowSpeakingAvatarBorderOpacityMin
-
-    return ((nowSpeakingAvatarBorderOpacityMin
-      + (nowSpeakingAvatarBorderOpacityMax - nowSpeakingAvatarBorderOpacityMin) * mouthOpenSize.value) / 100)
-  })
-
   return {
-    mouthOpenSize,
     nowSpeaking,
-    nowSpeakingAvatarBorderOpacity,
   }
 })
 

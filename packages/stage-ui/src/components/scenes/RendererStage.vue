@@ -28,10 +28,6 @@ interface SceneDisplayInfo {
 
 const props = withDefaults(defineProps<{
   paused?: boolean
-  // NOTICE (redesign v24): `mouthOpenSize` survives from the legacy prop set but is inert on the driver path
-  // — lip-sync belongs to each driver (speech frames / its own meter). Callers still stream speaking state
-  // here; a driver-facing lip-sync surface is the drivers' to design, not the host's to fake.
-  mouthOpenSize?: number
   currentAudioSource?: AudioBufferSourceNode
   isWindowResizing?: boolean
   vrmActiveAnimation?: string
@@ -48,7 +44,6 @@ const props = withDefaults(defineProps<{
   displays?: SceneDisplayInfo[]
 }>(), {
   paused: false,
-  mouthOpenSize: 0,
   isWindowResizing: false,
   vrmEffectiveIdleCycleEnabled: false,
   showBackground: true,
@@ -176,7 +171,7 @@ function readRenderTargetRegionAtClientPoint(_clientX: number, _clientY: number,
 /** A capture encodes the whole canvas, so it gets a deadline; without one a hung driver blocks the selfie. */
 const CAPTURE_TIMEOUT_MS = 10_000
 
-async function captureFrame(): Promise<Blob | null> {
+async function captureStageFrame(): Promise<Blob | null> {
   const adapter = driverAdapter.value
   const driver = driverId.value
   const model = driverModel.value
@@ -219,7 +214,7 @@ async function captureFrame(): Promise<Blob | null> {
 }
 
 // Selfie requests from other windows; the flow lives in `useStageCapture`.
-useStageCapture({ canvasElement, captureModelFrame: captureFrame })
+useStageCapture({ canvasElement, captureModelFrame: captureStageFrame })
 
 const radialMenuOpen = ref(false)
 let pointerDownPos = { x: 0, y: 0 }
@@ -241,7 +236,7 @@ function onStageContextMenu(e: MouseEvent) {
 
 defineExpose({
   canvasElement,
-  captureFrame,
+  captureStageFrame,
   readRenderTargetRegionAtClientPoint,
   radialMenuOpen,
 })

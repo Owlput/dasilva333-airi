@@ -377,6 +377,10 @@ export function createLive2DRenderer(options: Live2DRendererOptions): Live2DRend
       return view?.setExpression(name, options) ?? false
     },
 
+    applySpeechMouth: (mouthOpen) => {
+      view?.setSpeechMouthOpen(mouthOpen)
+    },
+
     playMotion: async (key, repeat) => {
       const current = view
       if (!current)

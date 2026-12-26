@@ -6,6 +6,7 @@
  * manager knows about it. A preview can only be driven through the renderer's own verbs.
  */
 import type { CueRejection, ResetScope } from '@proj-airi/stage-renderer-sdk'
+import type { RgbColor } from '@proj-airi/ui/color'
 
 import type { Live2DInspectableRenderer } from '../authoring/live'
 import type { ExpressionHoldOptions } from '../live2d/expression'
@@ -13,6 +14,7 @@ import type { Live2DRendererState } from '../renderer/interface'
 
 import { errorMessageFrom } from '@moeru/std'
 import { RendererMountReadinessState as Readiness, CueRejection as Rejection } from '@proj-airi/stage-renderer-sdk'
+import { extractRgbPalette } from '@proj-airi/ui/color'
 import { shallowRef } from 'vue'
 
 import { expressionOptions } from '../renderer/cues'
@@ -97,4 +99,12 @@ export async function previewLive2DReset(scope: ResetScope): Promise<Live2DPrevi
   catch (cause) {
     return failed(cause)
   }
+}
+
+/** Return RGB values from the preview's current frame; the driver owns the frame and any color choice. */
+export async function previewLive2DColors(): Promise<RgbColor[]> {
+  const captured = await live2dPreviewRenderer.value?.capture()
+  if (!captured)
+    return []
+  return await extractRgbPalette(new Blob([captured.data], { type: captured.mime }))
 }

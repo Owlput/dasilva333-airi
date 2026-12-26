@@ -11,6 +11,7 @@ The SDK owns:
 - graph validation and run lifecycle: streams and results, bounded pressure, overflow reporting, failure and stopping
 - runtime references, immutable asset registration and per-run source bindings
 - runtime ports and the thin public helper facades that connect applications to registered input/capture implementations
+- the observation-only speech-frame vocabulary, validation and latest-wins window bus, plus the runtime port for converting live audio into frames
 
 The SDK does not own capture, decoding, resampling, resizing, transcription, delivery encoding, or a catalogue of transformation nodes. Those belong in separate packages beside their graph nodes. Graph assembly and expressiveness are deliberately not central here: a graph is the small declaration the runtime needs to connect offered nodes and name outputs.
 
@@ -52,9 +53,11 @@ Source adapters live in their own packages and report only sources they can actu
 
 Applications depend on this SDK, not on capture implementation packages. `openLiveMediaStream` opens a live source through a one-node `MediaHost` run and returns its stream plus an idempotent `stop()`; `screenCaptureSource`, `addChatImageAttachmentSource` and `appMediaStreamSource` cover the other application inputs.
 
-The SDK owns the port types (`BrowserCaptureRuntime`, `AudioCaptureRuntime`, `ImageFileSourceRuntime`, `ElectronScreenCaptureMainRuntime`, `ElectronScreenCaptureRendererRuntime`, `MultimodalInputRuntime`) and the `register*Runtime` / `get*Runtime` registry functions in `src/runtime.ts`. Each `register*Runtime` returns a withdrawal that restores the previous registration. Concrete implementations implement these ports and depend only on the SDK. The input helpers (`openLiveMediaStream`, `screenCaptureSource`, `appMediaStreamSource`, `addChatImageAttachmentSource`) are implemented by the separate `@proj-airi/multimodal-input` runtime package; the SDK exports matching facade functions that delegate to the registered input runtime.
+The SDK owns the port types (`BrowserCaptureRuntime`, `AudioCaptureRuntime`, `ImageFileSourceRuntime`, `ElectronScreenCaptureMainRuntime`, `ElectronScreenCaptureRendererRuntime`, `MultimodalInputRuntime`, `SpeechAnalysisRuntime`) and the `register*Runtime` / `get*Runtime` registry functions in `src/runtime.ts`. Each `register*Runtime` returns a withdrawal that restores the previous registration. Concrete implementations implement these ports and depend only on the SDK. The input helpers (`openLiveMediaStream`, `screenCaptureSource`, `appMediaStreamSource`, `addChatImageAttachmentSource`) are implemented by the separate `@proj-airi/multimodal-input` runtime package; the SDK exports matching facade functions that delegate to the registered input runtime.
 
-Implementation packages export a default `MultimodalRuntimePlugin` authored with `defineMultimodalRuntimePlugin()`; `install()` registers its port and returns the withdrawal. Each package has one target manifest. `startMultimodalRuntimeHost()` accepts plugin-SDK discovery sources (or an entry list for tests), registers the `multimodal` hook from `createMultimodalRuntimeSdkHook()`, selects entries matching the target, and loads them before app boot. Applications never import an implementation package from feature code. Tests can use the same host or call `register*Runtime` explicitly.
+`SpeechAnalysisFrame` (`at`, `rms`, optional `mouthOpen`/`viseme`) is observation traffic, never a cue. Frames are latest-wins with no ack, queue or replay: `createSpeechFrameBus()` owns the local fan-out, optional `BroadcastChannel` transport and the single Stage-Mate sidecar hop, and `getSpeechFrameBus()` returns the one bus for a renderer window. `SpeechAnalysisRuntime.create()` is implemented by the audio-capture provider; it owns the analyzer and returns a session with `connectSource`, `subscribe` and a `close()` that emits the final silent frame. Host services expose only the read-only `subscribe` side to drivers.
+
+Implementation packages export a default `MultimodalRuntimePlugin` authored with `defineMultimodalRuntimePlugin()`; `install()` registers its port and returns the withdrawal. Each package has one target manifest. Applications register multimodal on their process's existing plugin platform with `registerMultimodalRuntimeSdkHook(platform)`, then call `ensureMultimodalRuntimePlugins(platform, { target })` to load the matching records. There is no second multimodal platform or entry-list bootstrap. Applications never import an implementation package from feature code. Tests can use the same platform seam or call `register*Runtime` explicitly.
 
 ## A graph run
 
@@ -102,4 +105,4 @@ pnpm -F @proj-airi/multimodal-sdk typecheck
 pnpm -F @proj-airi/multimodal-sdk test
 ```
 
-The Node-only suite covers source declarations and requirement matching, graph validation and lifecycle, backpressure and overflow reporting, recorded and live source binding, source swapping, execution of nodes registered outside the SDK, and the capture runtime registry's explicit registration requirement.
+The Node-only suite covers source declarations and requirement matching, graph validation and lifecycle, backpressure and overflow reporting, recorded and live source binding, source swapping, execution of nodes registered outside the SDK, the capture and speech-analysis runtime registries' explicit registration requirements, and the speech-frame validation and latest-wins bus.

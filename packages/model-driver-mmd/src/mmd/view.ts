@@ -63,6 +63,14 @@ import { clipDurationMs, clipPlayability, CROSSFADE_SECONDS, motionPlayDecision,
 import { buildArchiveUrlMap, isZipBytes, pickModelPath, resolveArchiveUrl, withModelExtension } from './paths'
 import { resolveSlots } from './slots'
 
+const SPEECH_VOWEL_SLOTS: Record<string, MorphSlot> = {
+  A: 'vowelA',
+  I: 'vowelI',
+  U: 'vowelU',
+  E: 'vowelE',
+  O: 'vowelO',
+}
+
 export interface MMDViewCallbacks {
   onReady?: () => void
   onFirstFrame?: () => void
@@ -126,6 +134,9 @@ export class MMDView {
   private targetWeights = new Map<string, number>()
   private resetTimer: ReturnType<typeof setTimeout> | undefined
   private restingExpression: string | undefined
+  private speechMouthOpen: number | undefined
+  private speechViseme: string | undefined
+  private speechMouthMorph: string | undefined
 
   private blink = initialBlinkState()
   private gaze: { mode: MMDViewGazeMode, pointer: { x: number, y: number } | undefined, target: { x: number, y: number }, current: { x: number, y: number }, saccade: { x: number, y: number }, nextSaccadeInMs: number } = {
@@ -501,6 +512,26 @@ export class MMDView {
       this.setInfluence(name, blendInfluence(this.startWeights.get(name) ?? 0, target, this.transition))
   }
 
+  /** Apply an observed speech frame's mouth shape; never a cue. */
+  setSpeechMouthOpen(value: number | undefined, viseme?: string): void {
+    this.speechMouthOpen = value
+    this.speechViseme = viseme
+  }
+
+  private updateSpeechMouth(): void {
+    if (this.speechMouthOpen === undefined)
+      return
+    const slot = (this.speechViseme && SPEECH_VOWEL_SLOTS[this.speechViseme.toUpperCase()]) || 'vowelA'
+    const name = this.nameBySlot.get(slot) ?? this.nameBySlot.get('vowelA')
+    if (this.speechMouthMorph && this.speechMouthMorph !== name)
+      this.setInfluence(this.speechMouthMorph, 0)
+    this.speechMouthMorph = name
+    if (!name)
+      return
+    const mouthOpen = Math.max(0, Math.min(1, this.speechMouthOpen))
+    this.setInfluence(name, mouthOpen * 0.7)
+  }
+
   // --------------------------------------------------------------------------- motions
 
   /** Register a VMD from bytes; rejects with a readable reason when the file is not a model motion. */
@@ -794,6 +825,7 @@ export class MMDView {
     // so they win over VMD keyframes and grant pulls (legacy loop, MMD.vue:427-456).
     this.helper?.update(delta)
     this.updateExpression(delta)
+    this.updateSpeechMouth()
     this.updateBlink(delta)
     this.updateGaze(delta)
     this.renderer.render(this.scene, this.camera)

@@ -10,35 +10,35 @@ import type { App, Component } from 'vue'
 import { defineCustomElement } from 'vue'
 import { createI18n, I18nInjectionKey } from 'vue-i18n'
 
-import spineLocales from '../../../model-driver-spine/src/locales'
-import SpineMount from '../../../model-driver-spine/src/mount/SpineMount.vue'
-import SpineAppearancePanel from '../../../model-driver-spine/src/panels/SpineAppearancePanel.vue'
-import SpineCapabilitiesPanel from '../../../model-driver-spine/src/panels/SpineCapabilitiesPanel.vue'
-import SpineMotionPanel from '../../../model-driver-spine/src/panels/SpineMotionPanel.vue'
-import SpinePreview from '../../../model-driver-spine/src/panels/SpinePreview.vue'
-import SpinePromptPanel from '../../../model-driver-spine/src/panels/SpinePromptPanel.vue'
-import SpineRenderPanel from '../../../model-driver-spine/src/panels/SpineRenderPanel.vue'
-import SpineStudioPanel from '../../../model-driver-spine/src/panels/SpineStudioPanel.vue'
-import SpinePicker from '../../../model-driver-spine/src/picker/SpinePicker.vue'
+import spineLocales from './locales'
+import SpineMount from './mount/SpineMount.vue'
+import SpineAppearancePanel from './panels/SpineAppearancePanel.vue'
+import SpineCapabilitiesPanel from './panels/SpineCapabilitiesPanel.vue'
+import SpineMotionPanel from './panels/SpineMotionPanel.vue'
+import SpinePreview from './panels/SpinePreview.vue'
+import SpinePromptPanel from './panels/SpinePromptPanel.vue'
+import SpineRenderPanel from './panels/SpineRenderPanel.vue'
+import SpineStudioPanel from './panels/SpineStudioPanel.vue'
+import SpinePicker from './picker/SpinePicker.vue'
 
-import { createImportEntry as createSpineImportEntry } from '../../../model-driver-spine/src/import'
-import { createManager as createSpineManager } from '../../../model-driver-spine/src/manager'
-import { SPINE_MANIFEST } from '../../../model-driver-spine/src/manifest'
-import { startProviderEntry as startSpineProviderEntry } from '../../../model-driver-spine/src/provider'
+import { createImportEntry as createSpineImportEntry } from './import'
+import { createManager as createSpineManager } from './manager'
+import { SPINE_MANIFEST } from './manifest'
+import { startProviderEntry as startSpineProviderEntry } from './provider'
 
 import runtimeResetCss from '@unocss/reset/tailwind.css?inline'
 import runtimeUnoCss from 'virtual:uno.css?inline'
 
 export { SPINE_MANIFEST as manifest }
+export const locales = spineLocales
 export const startProviderEntry = startSpineProviderEntry
 export const createImportEntry = createSpineImportEntry
 
 const ENTRY_SPECIFIER = import.meta.url
-const PICKER_ENTRY_SPECIFIER = new URL('./runtime-spine-driver-picker.mjs', import.meta.url).href
-const runtimeGlobal = globalThis as typeof globalThis & { __RUNTIME_SPINE_SFC_CSS__?: string }
-if (!runtimeGlobal.__RUNTIME_SPINE_SFC_CSS__)
+const runtimeGlobal = globalThis as typeof globalThis & { __AIRI_RUNTIME_SFC_CSS__?: string }
+if (!runtimeGlobal.__AIRI_RUNTIME_SFC_CSS__)
   throw new Error('The runtime Spine bundle is missing its compiled SFC styles')
-const runtimeStyle = `${runtimeResetCss}\n${runtimeUnoCss}\n${runtimeGlobal.__RUNTIME_SPINE_SFC_CSS__}`
+const runtimeStyle = `${runtimeResetCss}\n${runtimeUnoCss}\n${runtimeGlobal.__AIRI_RUNTIME_SFC_CSS__}`
   .replaceAll(':root', ':host')
 
 function configureOwnI18n(app: App): void {
@@ -114,10 +114,7 @@ export function createManager(handle: Parameters<typeof createSpineManager>[0]) 
   return {
     ...manager,
     async resolveEntrypoint(request: EntrypointRequest) {
-      if (request.kind === 'picker')
-        return { ok: true as const, value: { specifier: PICKER_ENTRY_SPECIFIER } }
-
-      if (request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
+      if (request.kind === 'picker' || request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
         return { ok: true as const, value: { specifier: ENTRY_SPECIFIER } }
 
       return await manager.resolveEntrypoint(request)

@@ -1,7 +1,8 @@
 // Setup file for stage-ui vitest unit test execution
-import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
+import { createMultimodalRuntimeSdkHook, MULTIMODAL_SDK_KEY } from '@proj-airi/multimodal-sdk'
+import { createBundledSource, createPlatform, ensureMultimodalRuntimePlugins } from '@proj-airi/multimodal-sdk/plugin-host'
 
-import { STAGE_UI_TEST_MULTIMODAL_RUNTIME_RECORDS } from './vitest.multimodal-plugin-records'
+import { STAGE_UI_TEST_MULTIMODAL_RUNTIME_ENTRIES } from './vitest.multimodal-plugin-records'
 
 if (typeof window === 'undefined') {
   Reflect.set(globalThis, 'window', globalThis)
@@ -136,7 +137,10 @@ if (Reflect.get(globalThis, 'DOMParser') === undefined) {
   catch {}
 }
 
-// eslint-disable-next-line antfu/no-top-level-await
-await startMultimodalRuntimeHost({
-  entries: STAGE_UI_TEST_MULTIMODAL_RUNTIME_RECORDS,
-})
+/* eslint-disable antfu/no-top-level-await */
+const stageUiPluginPlatform = createPlatform({ store: null })
+await stageUiPluginPlatform.registerSdkHook(MULTIMODAL_SDK_KEY, createMultimodalRuntimeSdkHook())
+stageUiPluginPlatform.addSource(createBundledSource('stage-ui-test-multimodal', STAGE_UI_TEST_MULTIMODAL_RUNTIME_ENTRIES))
+await stageUiPluginPlatform.start()
+await ensureMultimodalRuntimePlugins(stageUiPluginPlatform)
+/* eslint-enable antfu/no-top-level-await */

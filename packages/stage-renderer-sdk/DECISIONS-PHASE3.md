@@ -44,6 +44,7 @@ and source comments, so a gap is a withdrawn record, not a missing one.
 | P3-D40 | The motion policy is per model, and the library's idle request is the one seam that decides what plays on its own |
 | P3-D41 | A prompt is authored against the catalogue: the palette inserts, and the published pair is inspected before it is saved |
 | P3-D42 | The settings sidebar is injectable, and the route chooses it |
+| P3-D44 | Speech frames belong to multimodal: the host observes, it does not analyze or publish cues |
 
 Withdrawn: P3-D2 → P3-D32 (bytes), P3-D6 → P3-D14 (a profile cue is applied), P3-D9 → P3-D12 (the adapter mints; the
 loader table is the only importer), P3-D11 (a build incident, never a rule).
@@ -578,12 +579,31 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
   to `UNKNOWN_KEY`, matching `renderer/cues.ts`. Do not let a caller invent a second default or result rule.
 - `ModelDriverPanelProps.readiness` and `DriverPanelHost.readiness` are gone. The capability panel reads the preview's
   renderer state directly, so an unmounted preview is simply the driver's `unmounted` value, never a host constant.
-- Theme colour extraction still belongs to the host. The driver preview exposes one `captureFrame()` method for that
-  palette; the host does not receive the renderer or its canvas.
+- Color extraction belongs to the driver too. Its appearance panel renders the shared `ColorPaletteExtractor` from
+  `@proj-airi/ui` with a package-private callback that captures its own preview renderer and returns RGB triples
+  only. The host receives neither the renderer, a frame, nor palette values, and never changes its theme.
 - A runtime-bundled driver owns a separate Vue runtime, so its panels entry's `preview()` may return the registered
-  custom-element tag instead of a host-realm Vue component. `ModelDriverPreviewComponent` admits that tag; Vue's
-  custom-element expose puts `captureFrame()` on the element, and `DriverPreviewHost` reaches either form the same way.
+  custom-element tag instead of a host-realm Vue component. `ModelDriverPreviewComponent` admits that tag, and
+  `DriverPreviewHost` mounts it the same way without reaching into any exposed preview method.
 - The preview uses the direct pointer verb (`setPointerAt`) for its own element where the driver has one. Host pointer
   hub registration remains a property of host-addressed stage mounts, not of a panel's raw renderer.
 - Cost: the settings preview is a driver component loaded lazily from the panels module; a driver without one shows no
   preview. No contract-less host shortcut is kept for that case.
+
+## P3-D44 — speech frames belong to multimodal: the host observes, it does not analyze or publish cues
+
+- `SpeechAnalysisFrame`, its validation and the latest-wins frame bus live in `@proj-airi/multimodal-sdk`. The
+  renderer SDK imports that vocabulary and exposes only the read-only `HostServices.speech.subscribe` to drivers; a
+  driver cannot publish a frame, and no speech payload is a `CueChannel` message.
+- Audio-to-frame conversion is a multimodal runtime contribution (`SpeechAnalysisRuntime`), implemented by the
+  multimodal audio-capture plugin. It owns the wLipSync worklet and the PCM analyser, and emits `rms` from the
+  waveform, optional `mouthOpen` from the analyzer and optional `viseme` from a real vowel weight. It never aliases
+  `getMouthOpen()` or the old `mouthOpenSize` to `rms`.
+- The stage host publishes the analyzer's output on the window speech-frame bus, with a `BroadcastChannel` when
+  available and the existing Stage-Mate IPC only as the main-crossing hop. It owns no mouth value, no prop chain and
+  no `requestAnimationFrame` lip-sync loop. A speech frame is observation, not host state.
+- Each driver mount subscribes through its `HostServices.speech` while mounted and unsubscribes on unmount. Its
+  renderer's `applySpeechMouth` writes the mouth after the animation/expression update (Live2D `ParamMouthOpenY`,
+  VRM `aa`, MMD vowel morph, Spine mouth/jaw bone); an absent `mouthOpen` is not treated as zero.
+- The `legacy-renderer-surface` allowlist is now exactly the ten files in the four frozen legacy renderer packages;
+  neither a new speech seam nor a new host seam may add to it.

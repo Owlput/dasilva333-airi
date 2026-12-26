@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { getAudioCaptureRuntime, getBrowserCaptureRuntime, getMultimodalInputRuntime, registerAudioCaptureRuntime } from './runtime'
+import { getAudioCaptureRuntime, getBrowserCaptureRuntime, getMultimodalInputRuntime, getSpeechAnalysisRuntime, registerAudioCaptureRuntime, registerSpeechAnalysisRuntime } from './runtime'
 
 describe('multimodal capture runtime', () => {
   it('requires an implementation provider to be registered', () => {
@@ -19,5 +19,18 @@ describe('multimodal capture runtime', () => {
 
   it('requires an input helper runtime provider', () => {
     expect(() => getMultimodalInputRuntime()).toThrow('Multimodal input runtime is not registered')
+  })
+
+  it('requires and returns a speech analysis runtime provider', () => {
+    expect(() => getSpeechAnalysisRuntime()).toThrow('Speech analysis runtime is not registered')
+
+    const runtime = {
+      create: vi.fn(),
+    }
+    const withdraw = registerSpeechAnalysisRuntime(runtime)
+
+    expect(getSpeechAnalysisRuntime()).toBe(runtime)
+    withdraw()
+    expect(() => getSpeechAnalysisRuntime()).toThrow('Speech analysis runtime is not registered')
   })
 })

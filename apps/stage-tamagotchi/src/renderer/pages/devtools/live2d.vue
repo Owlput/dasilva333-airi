@@ -25,13 +25,13 @@ import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
+import { LIVE2D_DRIVER_ID } from '@proj-airi/model-driver-live2d/manifest'
 import { neutralPose } from '@proj-airi/model-driver-magic-live2d'
 import { HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { defaultLive2DMotionMagicDataset, live2dMotionMagicProfiles } from '@proj-airi/stage-ui/features/motions/live2d/profiles'
 import { useLive2DMotionMagic } from '@proj-airi/stage-ui/features/motions/live2d/use-live2d-motion-magic'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 
-import { LIVE2D_DRIVER_ID } from '../../../shared/model-driver-specifiers'
 import { bootstrapModelDriverAdapter } from '../../libs/model-drivers'
 
 const isDev = import.meta.env.DEV

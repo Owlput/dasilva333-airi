@@ -70,6 +70,7 @@ const root = ref<HTMLElement>()
 const renderer = shallowRef<ReturnType<typeof createVRMRenderer>>()
 
 let pointerSubscription: (() => void) | undefined
+let speechSubscription: (() => void) | undefined
 
 /**
  * The sink the provider entry forwards this mount's envelopes to.
@@ -156,9 +157,14 @@ onMounted(() => {
   pointerSubscription = services.pointer.subscribe(props.mountId, (event: RendererPointerEvent) => {
     renderer.value?.applyPointer(event)
   })
+  speechSubscription = services.speech?.subscribe((frame) => {
+    renderer.value?.applySpeechMouth(frame.mouthOpen, frame.viseme)
+  })
 })
 
 onUnmounted(() => {
+  speechSubscription?.()
+  speechSubscription = undefined
   pointerSubscription?.()
   pointerSubscription = undefined
   vrmSession.unregisterMount(props.mountId)

@@ -5,6 +5,7 @@ import type { CueChannel } from '../contract/cues'
 import type { HostLogger, HostPromptService, HostStorageInterface, RendererPointerService } from '../contract/host-services'
 import type { DriverWindowServicesOptions } from './services'
 
+import { getSpeechFrameBus } from '@proj-airi/multimodal-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { HostToastLevel, HostWindowKind } from '../contract/host-services'
@@ -189,5 +190,19 @@ describe('the loggers a host can use without a logging library', () => {
     createConsoleLogger().info('model-drivers')
 
     expect(info).toHaveBeenCalledWith('[model-drivers]')
+  })
+
+  it('offers a read-only speech observation stream from the window bus', () => {
+    const { services } = createServices()
+    const handler = vi.fn()
+    const stop = services.speech!.subscribe(handler)
+
+    getSpeechFrameBus().publish({ rms: 0.4, mouthOpen: 0.5 })
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({ rms: 0.4, mouthOpen: 0.5 }))
+    expect('publish' in services.speech!).toBe(false)
+
+    stop()
+    getSpeechFrameBus().publish({ rms: 0.1, mouthOpen: 0.1 })
+    expect(handler).toHaveBeenCalledTimes(1)
   })
 })

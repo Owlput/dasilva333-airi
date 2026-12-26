@@ -18,13 +18,14 @@ import type { SpineProfileBody } from '../profile'
 import type { StoredSpine } from '../storage'
 
 import { errorMessageFrom } from '@moeru/std'
-import { Button, Callout, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
+import { Button, Callout, ColorPaletteExtractor, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { isProfileBodyEqual, normalizeProfileBody } from '../profile'
 import { commitProfileBody, previewProfileBody, watchProfileBody } from '../storage'
 import { loadPanelData } from './model-data'
+import { previewSpineColors } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -278,6 +279,18 @@ watch(() => [props.modelId, props.profileId], () => void load())
             {{ t('model-drivers.spine.appearance.catalogue-pending') }}
           </span>
         </div>
+      </SettingsGroup>
+
+      <SettingsGroup
+        :title="t('model-drivers.spine.appearance.colors')"
+        icon="i-solar:palette-bold-duotone"
+      >
+        <ColorPaletteExtractor
+          :label="t('model-drivers.spine.appearance.extract-colors')"
+          :empty-label="t('model-drivers.spine.appearance.colors-empty')"
+          :error-label="t('model-drivers.spine.appearance.colors-error')"
+          :extract="previewSpineColors"
+        />
       </SettingsGroup>
 
       <p v-if="props.readOnly" class="text-xs text-neutral-500">

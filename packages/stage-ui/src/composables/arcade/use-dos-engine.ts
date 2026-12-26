@@ -772,7 +772,7 @@ export function useDosEngine(options?: {
     dosLoadingProgress.value = ''
   }
 
-  function captureFrame(withGrid = false): { dataUrl: string, base64: string, mimeType: string } | null {
+  function captureGameFrame(withGrid = false): { dataUrl: string, base64: string, mimeType: string } | null {
     const canvas = dosContainerRef.value?.querySelector('canvas')
     if (!canvas)
       return null
@@ -784,8 +784,8 @@ export function useDosEngine(options?: {
       id: currentGameIdentifier.value || 'jsdos',
       title: currentGameTitle.value || 'DOS Game',
       engine: 'jsdos',
-      captureFrame: async () => {
-        const frame = captureFrame(false)
+      captureGameFrame: async () => {
+        const frame = captureGameFrame(false)
         return frame?.dataUrl || null
       },
       getCanvasElement: () => {
@@ -838,7 +838,7 @@ export function useDosEngine(options?: {
     toggleMute,
     duckAudio,
     stopEngine,
-    captureFrame,
+    captureGameFrame,
     createGameAdapter,
   }
 }

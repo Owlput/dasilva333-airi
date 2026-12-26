@@ -3,18 +3,19 @@
  *
  * The panels draw their preview with the driver's own `Live2DPreview`, which creates and holds a raw renderer.
  * This composable only supplies the picker/storage state around it: there is no host-mounted preview, no mount
- * id and no cue envelope. The preview's exposed capture is the same renderer capture the renderer interface
- * exposes.
+ * id and no cue envelope. The preview exposes one driver-local capture handle to this devtools composable; no
+ * host contract names or proxies it.
  */
 import type {
   ContractFailure,
   HostServices,
-  ModelDriverPreviewExposed,
   ModelId,
   ModelProfileId,
   ModelSelection,
   RendererMountReadinessState,
 } from '@proj-airi/stage-renderer-sdk'
+
+import type { Live2DCapture } from '../renderer/interface'
 
 import { errorMessageFrom } from '@moeru/std'
 import { RendererMountReadinessState as Readiness } from '@proj-airi/stage-renderer-sdk'
@@ -33,13 +34,17 @@ export interface Live2DDevtoolsCapture {
   mime: string
 }
 
+interface Live2DDevtoolsPreviewHandle {
+  capture: () => Promise<Live2DCapture | null>
+}
+
 export function useLive2DDevtoolsPreview(options: Live2DDevtoolsPreviewOptions) {
   const selected = ref<ModelSelection | undefined>(
     options.profileId ? { modelId: options.modelId, profileId: options.profileId } : undefined,
   )
   const rows = ref(0)
   const readiness = ref<RendererMountReadinessState>(Readiness.UNMOUNTED)
-  const previewRef = shallowRef<ModelDriverPreviewExposed>()
+  const previewRef = shallowRef<Live2DDevtoolsPreviewHandle>()
   const log = ref<string[]>([])
   const mountError = ref<string>()
   const model = computed(() => selected.value)
@@ -87,7 +92,7 @@ export function useLive2DDevtoolsPreview(options: Live2DDevtoolsPreviewOptions) 
   }
 
   function setPreviewRef(instance: unknown) {
-    previewRef.value = (instance ?? undefined) as ModelDriverPreviewExposed | undefined
+    previewRef.value = (instance ?? undefined) as Live2DDevtoolsPreviewHandle | undefined
   }
 
   async function capture(): Promise<Live2DDevtoolsCapture | undefined> {
@@ -95,12 +100,12 @@ export function useLive2DDevtoolsPreview(options: Live2DDevtoolsPreviewOptions) 
       return
 
     try {
-      const frame = await previewRef.value.captureFrame()
+      const frame = await previewRef.value.capture()
       if (!frame) {
         say('capture refused')
         return
       }
-      return { data: await frame.arrayBuffer(), mime: frame.type }
+      return { data: frame.data, mime: frame.mime }
     }
     catch (error) {
       say(`capture threw: ${errorMessageFrom(error) ?? String(error)}`)

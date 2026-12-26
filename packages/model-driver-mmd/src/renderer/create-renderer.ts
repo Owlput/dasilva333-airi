@@ -451,6 +451,9 @@ export function createMMDRenderer(options: MMDRendererOptions): MMDRenderer {
         : key
       return Promise.resolve(view.emote(name, { intensity: opts?.intensity, holdMs: opts?.holdMs }))
     },
+    applySpeechMouth: (mouthOpen, viseme) => {
+      view.setSpeechMouthOpen(mouthOpen, viseme)
+    },
     playMotion: (key, repeat) => {
       const name = loadedRecord
         ? resolveMotionName(loadedRecord, loadedMotionNames, key)

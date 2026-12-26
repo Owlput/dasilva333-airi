@@ -76,6 +76,10 @@ export default defineConfig({
         replacement: at('stage-renderer-sdk', 'src'),
       },
       {
+        find: '@proj-airi/ui/color',
+        replacement: at('ui', 'src/libs/image-rgb.ts'),
+      },
+      {
         find: '@proj-airi/ui',
         replacement: at('ui', 'src'),
       },
@@ -93,6 +97,7 @@ export default defineConfig({
     exclude: [
       '@proj-airi/stage-renderer-sdk',
       '@proj-airi/ui',
+      '@proj-airi/ui/color',
     ],
     include: [
       '@vueuse/core',

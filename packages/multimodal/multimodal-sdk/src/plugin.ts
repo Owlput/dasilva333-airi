@@ -1,4 +1,4 @@
-import type { AudioCaptureRuntime, BrowserCaptureRuntime, ElectronScreenCaptureMainRuntime, ElectronScreenCaptureRendererRuntime, ImageFileSourceRuntime, MultimodalInputRuntime } from './runtime'
+import type { AudioCaptureRuntime, BrowserCaptureRuntime, ElectronScreenCaptureMainRuntime, ElectronScreenCaptureRendererRuntime, ImageFileSourceRuntime, MultimodalInputRuntime, SpeechAnalysisRuntime } from './runtime'
 
 /** Bumped when the multimodal runtime plugin contract changes incompatibly. */
 export const MULTIMODAL_RUNTIME_PLUGIN_API = 1
@@ -23,6 +23,7 @@ export type MultimodalRuntimeContribution
     | ElectronScreenCaptureMainRuntime
     | ElectronScreenCaptureRendererRuntime
     | MultimodalInputRuntime
+    | SpeechAnalysisRuntime
 
 export function defineMultimodalRuntimePlugin(
   plugin: Omit<MultimodalRuntimePlugin, 'apiVersion'>,

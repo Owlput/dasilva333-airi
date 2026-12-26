@@ -2,14 +2,39 @@ import type { PluginPackage, PluginSource } from '@proj-airi/plugin-sdk/plugin-h
 
 import type { ImageFileSourceRuntime } from './runtime'
 
-import { bundledManifest } from '@proj-airi/plugin-sdk/plugin-host'
+import { bundledManifest, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { describe, expect, it } from 'vitest'
 
 import { defineMultimodalRuntimePlugin } from './plugin'
-import { startMultimodalRuntimeHost } from './plugin-host'
+import { ensureMultimodalRuntimePlugins, registerMultimodalRuntimeSdkHook } from './plugin-host'
 import { getImageFileSourceRuntime, registerImageFileSourceRuntime } from './runtime'
 
 const ADDRESS = 'ai.moeru.test-multimodal-runtime'
+
+async function platformWith(source: PluginSource, target?: 'web' | 'electron-renderer' | 'electron-main') {
+  const platform = createPlatform({ store: null })
+  await registerMultimodalRuntimeSdkHook(platform)
+  platform.addSource(source)
+  await platform.start()
+  await ensureMultimodalRuntimePlugins(platform, target ? { target } : {})
+  return platform
+}
+
+function sourceWithPlugin(plugin: unknown): PluginSource {
+  return {
+    id: 'test-multimodal-source',
+    category: 'bundled',
+    discover: async (): Promise<PluginPackage[]> => [{
+      path: 'memory/multimodal',
+      manifest: bundledManifest({
+        id: ADDRESS,
+        name: 'test-multimodal-runtime',
+        sdkKeys: ['multimodal'],
+      }),
+      module: { kind: 'namespace', load: async () => ({ default: plugin }) },
+    }],
+  }
+}
 
 function fakeImageRuntime(): ImageFileSourceRuntime {
   return {
@@ -21,23 +46,14 @@ function fakeImageRuntime(): ImageFileSourceRuntime {
 }
 
 describe('multimodal runtime plugin host', () => {
-  it('loads a bundled record through the plugin SDK and disposes it on disable', async () => {
+  it('loads multimodal records through the canonical plugin platform and disposes them on disable', async () => {
     const runtime = fakeImageRuntime()
     const plugin = defineMultimodalRuntimePlugin({
       id: 'test.multimodal',
       install: () => registerImageFileSourceRuntime(runtime),
     })
 
-    const platform = await startMultimodalRuntimeHost({
-      entries: [
-        {
-          id: ADDRESS,
-          name: 'test-multimodal-runtime',
-          load: async () => ({ default: plugin }),
-        },
-      ],
-    })
-
+    const platform = await platformWith(sourceWithPlugin(plugin))
     try {
       expect(getImageFileSourceRuntime()).toBe(runtime)
       expect(platform.view().find(record => record.address === ADDRESS)?.sdkStatuses.multimodal)
@@ -52,22 +68,16 @@ describe('multimodal runtime plugin host', () => {
   })
 
   it('fails clearly when a record cannot complete the multimodal hand-off', async () => {
-    await expect(startMultimodalRuntimeHost({
-      entries: [
-        {
-          id: ADDRESS,
-          name: 'invalid-multimodal-runtime',
-          load: async () => ({
-            default: {
-              apiVersion: 999,
-              id: 'invalid',
-              install: () => () => {},
-            },
-          }),
-        },
-      ],
-    })).rejects.toThrow('Multimodal runtime plugins did not load')
+    const platform = createPlatform({ store: null })
+    await registerMultimodalRuntimeSdkHook(platform)
+    platform.addSource(sourceWithPlugin({
+      apiVersion: 999,
+      id: 'invalid',
+      install: () => () => {},
+    }))
+    await platform.start()
 
+    await expect(ensureMultimodalRuntimePlugins(platform)).rejects.toThrow('Multimodal runtime plugins did not hand off')
     expect(() => getImageFileSourceRuntime()).toThrow('Image file source runtime is not registered')
   })
 
@@ -109,7 +119,7 @@ describe('multimodal runtime plugin host', () => {
       ],
     }
 
-    const platform = await startMultimodalRuntimeHost({ sources: [source] })
+    const platform = await platformWith(source)
     try {
       expect(getImageFileSourceRuntime()).toBe(runtime)
       expect(unrelatedLoads).toBe(0)
@@ -156,7 +166,7 @@ describe('multimodal runtime plugin host', () => {
       ],
     }
 
-    const platform = await startMultimodalRuntimeHost({ sources: [source], target: 'web' })
+    const platform = await platformWith(source, 'web')
     try {
       expect(getImageFileSourceRuntime()).toBe(runtime)
       expect(otherTargetLoads).toBe(0)

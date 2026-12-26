@@ -6,7 +6,9 @@
   "version": "0.1.0",
   "description": "VRM (Three.js) stage driver (RFC 0002). Bundled plugin record: the plugin manifest carries identity only — the driver's capabilities and requirements stay in ModelDriverManifest, and the declaration half never crosses a wire.",
   "entrypoints": {
-    "electron": "dist/manager.js"
+    "web": "src/runtime-entry.ts",
+    "electron-renderer": "src/runtime-entry.ts",
+    "electron-main": "src/runtime-entry-main.ts"
   },
-  "sdkKeys": ["model-drivers"]
+  "sdkKeys": ["model-drivers", "i18n"]
 }

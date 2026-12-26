@@ -71,17 +71,14 @@ const controlsIslandStore = useSettingsControlsIsland()
 const { fadeOnHoverEnabled } = storeToRefs(controlsIslandStore)
 
 const speakingStore = useSpeakingStore()
-const { mouthOpenSize } = storeToRefs(speakingStore)
 
 interface SpeakingState {
-  mouthOpenSize: number
   nowSpeaking: boolean
 }
 const { data: speakingState } = useBroadcastChannel<SpeakingState, SpeakingState>({ name: 'airi-speaking-state' })
 
 watch(speakingState, (val) => {
   if (val) {
-    speakingStore.mouthOpenSize = val.mouthOpenSize
     speakingStore.nowSpeaking = val.nowSpeaking
   }
 })
@@ -572,7 +569,6 @@ onBeforeUnmount(() => {
         <RendererStage
           v-model:state="stageState"
           :paused="!stageEnabled || !modelVisible"
-          :mouth-open-size="mouthOpenSize"
           :show-background="showBackgroundLayer"
           :show-model="modelVisible"
           :monitor-count="monitorCount"

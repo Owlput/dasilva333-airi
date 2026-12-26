@@ -80,7 +80,7 @@ async function preview(action: () => Promise<MMDPreviewActionOutcome>) {
       : t('model-drivers.mmd.capabilities.send-failed', { message: result.error })
 }
 
-function previewExpression(key: string) {
+function applyExpressionPreview(key: string) {
   void preview(() => previewMMDExpression(key))
 }
 
@@ -147,7 +147,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="previewExpression(morph.slot ?? morph.name)"
+            @click="applyExpressionPreview(morph.slot ?? morph.name)"
           >
             <span class="truncate">{{ morph.slot ? slotLabel(morph.slot) : morph.name }}</span>
           </Button>

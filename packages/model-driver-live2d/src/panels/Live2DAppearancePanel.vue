@@ -20,13 +20,14 @@ import type { Live2DProfileBody } from '../profile'
 import type { StoredLive2DModel } from '../storage'
 
 import { errorMessageFrom } from '@moeru/std'
-import { Button, Callout, FieldInput, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
+import { Button, Callout, ColorPaletteExtractor, FieldInput, FieldRange, Select, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { isProfileBodyEmpty, isProfileBodyEqual, normalizeProfileBody } from '../profile'
 import { commitProfileBody, previewProfileBody, profileBodyLiveKey, watchProfileBody } from '../storage'
 import { loadPanelData } from './model-data'
+import { previewLive2DColors } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -340,6 +341,18 @@ watch(() => [props.modelId, props.profileId], () => void load())
             {{ t('model-drivers.live2d.appearance.clear-expression') }}
           </Button>
         </div>
+      </SettingsGroup>
+
+      <SettingsGroup
+        :title="t('model-drivers.live2d.appearance.colors')"
+        icon="i-solar:palette-bold-duotone"
+      >
+        <ColorPaletteExtractor
+          :label="t('model-drivers.live2d.appearance.extract-colors')"
+          :empty-label="t('model-drivers.live2d.appearance.colors-empty')"
+          :error-label="t('model-drivers.live2d.appearance.colors-error')"
+          :extract="previewLive2DColors"
+        />
       </SettingsGroup>
 
       <p v-if="props.readOnly" class="text-xs text-neutral-500">

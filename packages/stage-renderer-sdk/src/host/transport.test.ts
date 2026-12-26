@@ -1,14 +1,14 @@
 /**
  * Speech frames are observation traffic: they fan out locally, never become a cue, and reach main only via the sidecar relay.
  */
-import type { SpeechAnalysisFrame } from '../contract/plugin-port'
-import type { SpeechFrameBroadcast } from './speech'
+import type { SpeechAnalysisFrame, SpeechFrameBroadcast } from '@proj-airi/multimodal-sdk'
 
+import { createSpeechFrameBus } from '@proj-airi/multimodal-sdk'
 import { describe, expect, it } from 'vitest'
 
 import { ContractFailureCode, CueKind, CueSource, RendererMountPurpose } from '../contract'
 import { validateCueEnvelope } from '../validate'
-import { assertNotSpeechCue, createSpeechFrameBus } from './speech'
+import { assertNotSpeechCue } from './speech'
 import { createTestHost, envelope } from './testing/harness'
 import { STUB_DRIVER_ID } from './testing/stub-driver'
 

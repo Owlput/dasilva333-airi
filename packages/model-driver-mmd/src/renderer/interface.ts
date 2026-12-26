@@ -85,6 +85,8 @@ export interface MMDRenderer {
    * the profile's rest face; absent, the cue layer supplies the transient default (P3-D39).
    */
   applyExpression: (key: string, options?: { intensity?: number, holdMs?: number }) => Promise<boolean>
+  /** Apply an observed speech frame's mouth shape; never a cue. `undefined` leaves an analyzer without a mouth value alone. */
+  applySpeechMouth: (mouthOpen: number | undefined, viseme?: string) => void
   /** Resolves `true` when the animation finished, `false` when the key is unknown or a newer motion replaced it. */
   playMotion: (key: string, repeat?: number) => Promise<boolean>
   /**

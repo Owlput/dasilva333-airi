@@ -17,6 +17,7 @@ const CORE_FILES = [
   'registry.ts',
   'policy.ts',
   'hooks.ts',
+  'i18n.ts',
   'platform.ts',
   'bridge.ts',
   'backoff.ts',

@@ -271,6 +271,11 @@ describe('relay projection, electron-free (main side)', () => {
     expect(resolveRuntimeDriverModuleSpecifier(echo!.importUrl!, './panels.mjs'))
       .toBe(`airi-plugin://local/${echo?.serveToken}/panels.mjs`)
     expect(decodeServeToken(serveTokenFor('user:/whatever:x'))).toBe('user:/whatever:x')
+    const locales = { en: { 'model-drivers': { echo: { title: 'Echo' } } } }
+    expect(toRelayEntries(mainPlatform, undefined, { 'com.example.echo': locales })
+      .find(entry => entry.address === 'com.example.echo')
+      ?.locales).toEqual(locales)
+    expect(echo?.locales).toBeUndefined()
 
     // Invalid grammar is listed on the canonical instance and NEVER mirrored.
     const broken = mainPlatform.view().find(r => r.address !== 'com.example.echo')

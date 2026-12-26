@@ -34,7 +34,6 @@ describe('host subpath barrel', () => {
     expect(typeof hostApi.createPromptStore).toBe('function')
     expect(typeof hostApi.createIdMinter).toBe('function')
     expect(typeof hostApi.createModelDriverHostService).toBe('function')
-    expect(typeof hostApi.createSpeechFrameBus).toBe('function')
     expect(typeof hostApi.createPointerHub).toBe('function')
     expect(typeof hostApi.createMemoryStoragePort).toBe('function')
     expect(hostApi.HOST_STORAGE_KEYS.root).toBe('model-drivers')

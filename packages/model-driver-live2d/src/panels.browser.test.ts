@@ -516,6 +516,7 @@ describe('the remaining Live2D settings panels', () => {
       }),
       load: async () => ({ ok: true }),
       applyExpression: async () => true,
+      applySpeechMouth: () => {},
       playMotion: async () => true,
       applyProfile: async () => 'applied',
       setGaze: () => true,

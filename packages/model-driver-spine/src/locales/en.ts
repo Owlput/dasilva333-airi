@@ -58,6 +58,10 @@ export default {
       appearance: {
         'title': 'Placement and look',
         'description': 'Where this profile puts the model on screen, and which of the model\'s own variant and skin it shows.',
+        'colors': 'Colors',
+        'extract-colors': 'Extract model colors',
+        'colors-empty': 'No colors found in this model.',
+        'colors-error': 'Could not extract colors from this model preview.',
         'no-profile': 'This panel edits a profile, and no profile is selected. Pick one in the model picker.',
         'placement': 'Placement',
         'outfit': 'Variant & skin',

@@ -550,7 +550,11 @@ export async function createModelDriverAdapter(options: ModelDriverAdapterOption
       return loaded
     if (loaded.value === null)
       return { ok: true, value: null }
-    return { ok: true, value: (loaded.value as ModelPickerComponentModule).default }
+    const module = loaded.value as ModelPickerComponentModule
+    const component = module.pickerTag ?? module.default
+    return component === undefined
+      ? invalidEntrypoint(`The picker module for driver \`${driverId}\` has no component export`)
+      : { ok: true, value: component }
   }
 
   const importEntry = async (driverId: ModelDriverId): Promise<ContractResult<ModelImportEntry | null>> => {

@@ -57,11 +57,6 @@ async function loadModel(): Promise<void> {
   }
 }
 
-async function captureFrame(): Promise<Blob | null> {
-  const captured = await renderer?.capture()
-  return captured ? new Blob([captured.data], { type: captured.mime }) : null
-}
-
 onMounted(() => {
   const element = root.value
   if (!element) {
@@ -98,8 +93,6 @@ onBeforeUnmount(() => {
     renderer = undefined
   }
 })
-
-defineExpose({ captureFrame })
 </script>
 
 <template>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  clampRadialMenuPosition,
   computeParallaxTilt,
   computePolarLayout,
   describeAnnularSector,
@@ -10,15 +9,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useControlStripAction } from '../../composables/use-control-strip-action'
 import { useSettingsControlStrip } from '../../stores/settings/control-strip'
-
-export interface HeadPoseData {
-  screenX: number
-  screenY: number
-  yaw: number
-  pitch: number
-  roll: number
-  modelHeightPx: number
-}
 
 interface RadialWedgeDef {
   id: 'size' | 'align' | 'mode' | 'layers' | 'hide' | 'monitor'
@@ -57,8 +47,6 @@ interface SceneDisplayInfo {
 
 const props = withDefaults(defineProps<{
   open?: boolean
-  sceneRef?: { getHeadPose?: () => HeadPoseData | null | undefined } | null
-  live2dSceneRef?: unknown
   showBackground?: boolean
   showModel?: boolean
   monitorCount?: number
@@ -379,29 +367,9 @@ function updateHeadAnchor() {
     }
   }
 
-  const headPose = props.sceneRef?.getHeadPose?.()
-  const scale = menuScale.value || 1
-  const effectiveOuterRadius = OUTER_RADIUS * scale
-  if (headPose && Number.isFinite(headPose.screenX) && Number.isFinite(headPose.screenY)) {
-    // Offset below the head (at upper torso/chest)
-    const verticalOffset = Math.max(60 * scale, Math.min(160 * scale, (headPose.modelHeightPx || 450) * 0.22))
-    const clamped = clampRadialMenuPosition(
-      headPose.screenX,
-      headPose.screenY,
-      containerBounds.value.width,
-      containerBounds.value.height,
-      effectiveOuterRadius,
-      8,
-      verticalOffset,
-    )
-    menuCenter.value = clamped
-  }
-  else {
-    // Fallback: center in container
-    menuCenter.value = {
-      x: containerBounds.value.width / 2,
-      y: containerBounds.value.height / 2,
-    }
+  menuCenter.value = {
+    x: containerBounds.value.width / 2,
+    y: containerBounds.value.height / 2,
   }
 
   rafId = requestAnimationFrame(updateHeadAnchor)

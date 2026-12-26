@@ -40,6 +40,7 @@ function fakeModel(options: {
   overrides?: Live2DParameterOverrides
   motionUpdated?: boolean
   pointer?: { x: number, y: number }
+  speechMouthOpen?: number
 }) {
   const settings = {
     ...DEFAULT_VIEW_SETTINGS,
@@ -74,6 +75,7 @@ function fakeModel(options: {
   const uninstall = installRenderPipeline(target, {
     settings: () => settings,
     overrides: () => options.overrides ?? {},
+    speechMouthOpen: () => options.speechMouthOpen,
     pointerTarget: () => options.pointer,
     driftTarget: () => ({ x: 0.4, y: 0 }),
     random: () => 0,
@@ -90,6 +92,25 @@ function fakeModel(options: {
 }
 
 describe('live2d render pipeline', () => {
+  it('writes an observed speech mouth after motion and parameter overrides', () => {
+    const model = fakeModel({
+      overrides: { ParamMouthOpenY: 0.2 },
+      speechMouthOpen: 2,
+    })
+    model.target.motionManager!.update!({}, 1)
+
+    const mouthCalls = model.coreModel.calls.filter(call => call.id === 'ParamMouthOpenY')
+    expect(mouthCalls.at(-1)?.value).toBe(1)
+    expect(model.coreModel.writes()).toContain('ParamMouthOpenY')
+  })
+
+  it('does not invent a mouth write when the analyzer has no mouth value', () => {
+    const model = fakeModel({})
+    model.target.motionManager!.update!({}, 1)
+
+    expect(model.coreModel.writes()).not.toContain('ParamMouthOpenY')
+  })
+
   it('advances the motion before writing anything, and reports the eyes as handled', () => {
     const model = fakeModel({})
     const handled = model.target.motionManager!.update!({}, 1)

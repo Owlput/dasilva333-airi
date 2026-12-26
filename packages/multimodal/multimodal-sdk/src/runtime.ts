@@ -5,6 +5,7 @@ import type { MaybeRefOrGetter, Ref, ShallowRef } from 'vue'
 
 import type { MediaHost } from './host'
 import type { SourceConnection, SourceRequirement } from './source'
+import type { SpeechAnalysisFrame } from './speech'
 import type { ImageMediaAsset, RunOutcome } from './types'
 
 export interface BrowserCaptureTrack {
@@ -268,12 +269,35 @@ export interface MultimodalInputRuntime {
   screenCaptureSource: (options: ScreenCaptureSourceOptions) => SourceConnection
 }
 
+/** Analyzer-specific tuning; each implementation may ignore fields it does not use. */
+export interface SpeechAnalysisOptions {
+  cap?: number
+  volumeScale?: number
+  volumeExponent?: number
+  mouthUpdateIntervalMs?: number
+  mouthLerpWindowMs?: number
+  frameIntervalMs?: number
+}
+
+/** One live analysis session: connect audio sources here and receive low-rate speech frames. */
+export interface SpeechAnalysisSession {
+  connectSource: (source: AudioNode) => void
+  subscribe: (handler: (frame: SpeechAnalysisFrame) => void) => () => void
+  close: () => Promise<void>
+}
+
+/** The multimodal speech-analysis contribution: converts live audio into the speech-frame vocabulary. */
+export interface SpeechAnalysisRuntime {
+  create: (options: { audioContext: AudioContext, options?: SpeechAnalysisOptions }) => Promise<SpeechAnalysisSession>
+}
+
 let browserCaptureRuntime: BrowserCaptureRuntime | undefined
 let audioCaptureRuntime: AudioCaptureRuntime | undefined
 let imageFileSourceRuntime: ImageFileSourceRuntime | undefined
 let electronScreenCaptureMainRuntime: ElectronScreenCaptureMainRuntime | undefined
 let electronScreenCaptureRendererRuntime: ElectronScreenCaptureRendererRuntime | undefined
 let multimodalInputRuntime: MultimodalInputRuntime | undefined
+let speechAnalysisRuntime: SpeechAnalysisRuntime | undefined
 
 function installRuntime<T>(
   get: () => T | undefined,
@@ -346,4 +370,14 @@ export function getMultimodalInputRuntime(): MultimodalInputRuntime {
   if (!multimodalInputRuntime)
     throw new Error('Multimodal input runtime is not registered. Load a multimodal runtime provider through the plugin SDK runtime host.')
   return multimodalInputRuntime
+}
+
+export function registerSpeechAnalysisRuntime(runtime: SpeechAnalysisRuntime): () => void {
+  return installRuntime(() => speechAnalysisRuntime, value => (speechAnalysisRuntime = value), runtime)
+}
+
+export function getSpeechAnalysisRuntime(): SpeechAnalysisRuntime {
+  if (!speechAnalysisRuntime)
+    throw new Error('Speech analysis runtime is not registered. Load a multimodal runtime provider through the plugin SDK runtime host.')
+  return speechAnalysisRuntime
 }

@@ -2212,7 +2212,7 @@ function createCurrentGameAdapter(): GameAdapter {
     engine: activeEngine.value === 'jsdos'
       ? 'jsdos'
       : 'html5-canvas',
-    captureFrame: async () => {
+    captureGameFrame: async () => {
       const frame = await captureCurrentGameFrame({ withGrid: showGridOverlay.value })
       return frame?.dataUrl || null
     },

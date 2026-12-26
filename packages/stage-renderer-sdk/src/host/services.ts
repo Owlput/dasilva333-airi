@@ -11,6 +11,7 @@ import type {
   HostPromptService,
   HostServices,
   HostSharedValueInterface,
+  HostSpeechService,
   HostStorageInterface,
   HostThemeService,
   HostUiService,
@@ -18,6 +19,8 @@ import type {
   RendererPointerService,
 } from '../contract/host-services'
 import type { ModelDriverContractVersion, ModelDriverId } from '../contract/shared'
+
+import { getSpeechFrameBus } from '@proj-airi/multimodal-sdk'
 
 import { MODEL_DRIVER_CONTRACT_VERSION } from '../contract/shared'
 import { createDriverSharedValue, createDriverSharedValueHub } from './shared-value'
@@ -38,6 +41,8 @@ export interface DriverWindowServicesOptions {
   contract?: ModelDriverContractVersion
   /** Platform-owned SDK lookup handed to the driver. */
   sdkLookup?: SdkLookup
+  /** The window's speech observation route; omitted, the multimodal window bus is used. */
+  speech?: HostSpeechService
 }
 
 /** Builds one driver's container; omitted ports fall back to inert defaults. */
@@ -70,6 +75,10 @@ export function createDriverWindowServices(options: DriverWindowServicesOptions)
       : navigator.language,
   }
 
+  const speech: HostSpeechService = options.speech ?? {
+    subscribe: handler => getSpeechFrameBus().subscribe(handler),
+  }
+
   return {
     modelDriverId: options.driverId,
     contract: options.contract ?? MODEL_DRIVER_CONTRACT_VERSION,
@@ -80,6 +89,7 @@ export function createDriverWindowServices(options: DriverWindowServicesOptions)
     ...(options.sdkLookup ? { sdkLookup: options.sdkLookup } : {}),
     cues: options.cues,
     pointer,
+    speech,
     theme,
     ui,
     i18n,

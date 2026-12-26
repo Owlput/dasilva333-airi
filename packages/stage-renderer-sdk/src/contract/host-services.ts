@@ -1,3 +1,4 @@
+import type { SpeechAnalysisFrame } from '@proj-airi/multimodal-sdk'
 /**
  * Services the host injects into a model driver at activation; the driver MUST NOT reach around them.
  * The container is pull-shaped, except `prompt`, the one member the host hands a resolution back through.
@@ -229,6 +230,11 @@ export interface HostPromptService {
   promptConflict?: (handler: (publication: ModelPromptPublication | undefined) => MaybePromise<void>) => Unsubscribe
 }
 
+/** Read-only speech observation: latest-wins, no replay, never a cue. */
+export interface HostSpeechService {
+  subscribe: (handler: (frame: SpeechAnalysisFrame) => void) => Unsubscribe
+}
+
 /** The service container handed to a driver at activation; a missing optional service is a reduction. */
 export interface HostServices {
   modelDriverId: ModelDriverId
@@ -246,6 +252,8 @@ export interface HostServices {
   cues: CueChannel
   /** Pointer input, delivered per mount; a second conversion creates a second coordinate space. */
   pointer: RendererPointerService
+  /** This window's read-only speech-frame observation stream, when the host has a window bus. */
+  speech?: HostSpeechService
   theme: HostThemeService
   ui: HostUiService
   i18n: HostI18nService

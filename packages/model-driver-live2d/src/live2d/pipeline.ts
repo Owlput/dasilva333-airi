@@ -72,6 +72,8 @@ export interface PipelineOptions {
   /** Read at each frame rather than captured: a panel edits these while the mount is running. */
   settings: () => Live2DViewSettings
   overrides: () => Live2DParameterOverrides
+  /** Observed speech mouth, read per frame; `undefined` means the analyzer has no mouth value. */
+  speechMouthOpen?: () => number | undefined
   /**
    * The idle policy this model is under, or `undefined` for the library's own behaviour.
    *
@@ -246,8 +248,12 @@ export function installRenderPipeline(target: RenderTarget, options: PipelineOpt
       resetBlink(blink, random)
     }
 
-    if (coreModel)
+    if (coreModel) {
       applyParameterOverrides(coreModel, options.overrides())
+      const speechMouthOpen = options.speechMouthOpen?.()
+      if (speechMouthOpen !== undefined)
+        coreModel.setParameterValueById('ParamMouthOpenY', Math.max(0, Math.min(1, speechMouthOpen)))
+    }
 
     // `true` means "the eyes were handled this frame", which is what makes the library skip its own blink. Reporting a
     // motion's result instead would let both blink, on different clocks.

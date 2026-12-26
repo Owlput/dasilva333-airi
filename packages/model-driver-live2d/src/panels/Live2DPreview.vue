@@ -2,7 +2,7 @@
 import type { ModelDriverPreviewEmits, ModelDriverPreviewProps, RendererMountPoint } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DInspectableRenderer } from '../authoring/live'
-import type { Live2DLoadRefusal } from '../renderer/interface'
+import type { Live2DCapture, Live2DLoadRefusal } from '../renderer/interface'
 
 import { errorMessageFrom } from '@moeru/std'
 import { ContractFailureCode } from '@proj-airi/stage-renderer-sdk'
@@ -61,9 +61,9 @@ async function loadModel(): Promise<void> {
   }
 }
 
-async function captureFrame(): Promise<Blob | null> {
-  const captured = await renderer?.capture()
-  return captured ? new Blob([captured.data], { type: captured.mime }) : null
+/** Driver-local handle for the devtools photo booth; not part of the SDK preview contract. */
+function capture(): Promise<Live2DCapture | null> {
+  return renderer?.capture() ?? Promise.resolve(null)
 }
 
 function pointerPoint(event: PointerEvent): RendererMountPoint | undefined {
@@ -120,7 +120,7 @@ onBeforeUnmount(() => {
   }
 })
 
-defineExpose({ captureFrame })
+defineExpose({ capture })
 </script>
 
 <template>

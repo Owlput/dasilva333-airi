@@ -9,7 +9,7 @@ import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm'
 import { createPlaybackManager, createSpeechPipeline } from '@proj-airi/pipelines-audio'
 import { ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { useModelDriverHost } from '@proj-airi/stage-ui/libs/model-drivers/host'
-import { useAudioContext, useSpeakingStore } from '@proj-airi/stage-ui/stores/audio'
+import { useAudioContext } from '@proj-airi/stage-ui/stores/audio'
 import { useChatOrchestratorStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatMaintenanceStore } from '@proj-airi/stage-ui/stores/chat/maintenance'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
@@ -68,7 +68,6 @@ const { activeSpeechProvider, activeSpeechVoice, activeSpeechModel, ssmlEnabled,
 const consciousnessStore = useConsciousnessStore()
 const { activeProvider: activeChatProvider, activeModel: activeChatModel } = storeToRefs(consciousnessStore)
 
-const { mouthOpenSize } = storeToRefs(useSpeakingStore())
 const nowSpeaking = ref(false)
 const logLines = ref<string[]>([])
 const chatInput = ref('')
@@ -184,7 +183,6 @@ playbackManager.onStart(({ item }) => {
 
 playbackManager.onEnd(({ item }) => {
   nowSpeaking.value = false
-  mouthOpenSize.value = 0
 
   if (item.special)
     log(`播放结束，special: ${item.special}`)

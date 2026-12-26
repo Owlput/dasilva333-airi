@@ -23,6 +23,7 @@ function fakePreviewRenderer(overrides: Partial<Live2DInspectableRenderer> = {})
     state: () => ({ readiness: RendererMountReadinessState.MODEL_LOADED }),
     load: async () => ({ ok: true }),
     applyExpression: async () => true,
+    applySpeechMouth: () => {},
     playMotion: async () => true,
     applyProfile: async () => 'applied',
     setGaze: () => true,

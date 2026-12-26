@@ -28,7 +28,7 @@ Read the source of truth before changing behaviour:
 | Host core: registry, broker, mounts, records, prompts | `packages/stage-renderer-sdk/src/host/core/` |
 | Prompt reconciliation / arbitration, avatar table | `src/host/core/prompt-service.ts`, `src/host/core/binding.ts` |
 | Pointer conversion (box measured per dispatch, per mount) | `src/host/core/pointer.ts`; the element and listeners are `MountHost.vue` |
-| Speech frame bus (observation only) | `src/host/speech.ts` |
+| Speech frame vocabulary, validation and window bus (observation only) | `packages/multimodal/multimodal-sdk/src/speech.ts`; audio-to-frame conversion is the multimodal runtime plugin in `packages/multimodal/audio-capture/src/speech-analysis.ts`; drivers read the read-only `HostServices.speech.subscribe` |
 | Host service (main's decisions, no Electron) | `src/host/service.ts` |
 | Stub driver, harness, in-process host, fixture components | `src/host/testing/` (`./testing` is Vue-free; components are `./testing/components`; `createInProcessHost` takes an optional `storage: WindowStorage` — the memory port by default, so a lane can inject a durable implementation and restart the whole host over it; the picker-download lane’s `packages/handover-e2e/src/support/durable-port.ts` is the contract-shaped raw-IndexedDB implementation it supplies, and that lane is the model for a DRIVER-side proof: the shipped `VRMPicker.vue` mounted on an in-file fake `HostServices`, the import contract replayed through the driver’s own entries — no app module in the graph, host behavior simulated at its interface and never assumed) |
 | Electron resources (windows, IPC, `state.json`) | `apps/stage-tamagotchi/src/main/services/model-drivers/`, `src/shared/model-drivers-eventa.ts` |
@@ -59,8 +59,11 @@ Read the source of truth before changing behaviour:
 7. **`extensions.airi.avatar` absent ≡ `{}`**, and legacy is "no `avatar.modelId`" — never "no object". A missing
    model is not an error; a missing profile is (D4, §5.6).
 8. **Nothing but the migration/revert path writes `modules.displayModelId`.** It is frozen at cutover (D10).
-9. **Speech frames are observation, not cues.** Latest-wins, no ack, no retention; the Stage-Mate sidecar relay is
-   the single main crossing (D3, §5.5).
+9. **Speech frames are observation, not cues, and they live in the multimodal SDK.** Latest-wins, no ack, no
+   retention; the Stage-Mate sidecar relay is the single main crossing (D3, §5.5). The multimodal audio provider
+   converts live audio into `rms` (from PCM), optional `mouthOpen` and optional `viseme`; the stage host publishes
+   those frames through the window bus and passes only `HostServices.speech.subscribe` to drivers. `rms` is never
+   the old `mouthOpenSize`/`getMouthOpen()` value, and the host owns no speech-analysis loop.
 10. **Migration is user-requested, gated by arithmetic, and partial is terminal.** Nothing moves until the user
     asks; normal mode needs the library's size free, progressive needs the largest model's; a park stays on the
     legacy path with a reason and the run continues (D13, D17).
@@ -208,11 +211,14 @@ change that fixes its violation (the check fails on a stale entry).
 - A panel-owned preview holds the handle returned by `createXRenderer(...)` in its own driver package. It needs no
   mount id, session registration, live-renderer index, manager query or readiness prop; adding any of those is the
   same ownership bug in a new place. Sibling driver panels read the handle through the package-private
-  `panels/preview-context.ts`, and host chrome reaches only the preview's `captureFrame()`.
+  `panels/preview-context.ts`. Color extraction is driver-owned too: the appearance panel renders the shared
+  `ColorPaletteExtractor` from `@proj-airi/ui` with a package-private callback that captures its own preview
+  renderer and returns RGB triples only. The host receives neither a frame nor colors and never changes its theme.
 - `ModelDriverPanelProps.readiness` and `DriverPanelHost.readiness` are gone. `DriverPreviewHost` loads a driver's
   optional `preview` component from the panels entry; it never mounts a host `MountHost`.
 - A runtime-bundled driver returns its registered custom-element tag from `panels.preview()` (separate Vue realm);
-  `ModelDriverPreviewComponent` admits a Vue component or that tag. Its exposed `captureFrame()` is reached the same way.
+  `ModelDriverPreviewComponent` admits a Vue component or that tag. The host only mounts it; no preview-handle
+  contract is exposed through the SDK.
 - A settings preview calls `renderer.load(...)`, state/readers and verbs such as `applyExpression` / `playMotion`
   directly, using the cue wrapper's exported argument helpers and result rules (`expressionOptions`,
   `isLoopingMotion`; Live2D uses `durationMs` and maps its rejecting `playMotion` to `UNKNOWN_KEY`). Cue envelopes

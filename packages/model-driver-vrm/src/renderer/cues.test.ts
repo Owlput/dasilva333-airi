@@ -73,6 +73,7 @@ function fakeRenderer(options: FakeOptions = {}): FakeRenderer {
       calls.expression.push({ key, opts })
       return options.hasExpression?.(key) ?? true
     },
+    applySpeechMouth() {},
     async playMotion(key, repeat) {
       calls.motion.push({ key, repeat })
       return options.motionFinish?.(key, repeat) ?? true

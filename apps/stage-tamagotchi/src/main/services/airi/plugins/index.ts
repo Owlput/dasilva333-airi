@@ -1,4 +1,4 @@
-import type { Logger, PluginSource, PolicyState, PolicyStore, SdkHook } from '@proj-airi/plugin-sdk/plugin-host'
+import type { Logger, PluginPlatform, PluginSource, PolicyState, PolicyStore, SdkHook } from '@proj-airi/plugin-sdk/plugin-host'
 import type { ManifestV1 } from '@proj-airi/plugin-sdk/types'
 
 import type {
@@ -16,7 +16,7 @@ import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
-import { createDirectorySource, createFilePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/node'
+import { createFilePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/node'
 import { app, ipcMain } from 'electron'
 
 import {
@@ -30,6 +30,7 @@ import {
   electronPluginSetEnabled,
 } from '../../../../shared/eventa'
 import { createHubBridge } from './bridge'
+import { mainUserPluginSource } from './bundled'
 import { relayRoots, toRelayEntries } from './relay'
 import { attachPluginSchemeHandler } from './scheme'
 
@@ -52,6 +53,7 @@ export interface PluginHostService {
   platform: ReturnType<typeof createPlatform>
   manifests: ManifestV1[]
   bridge: ReturnType<typeof createHubBridge>
+  notifyRelayChanged: () => void
 }
 
 /**
@@ -116,12 +118,32 @@ function createLogger(): Logger {
   }
 }
 
+/** Create the process's one plugin platform; it may be built before app-ready, then started later. */
+export function createMainPluginPlatform(params: { pluginsRoot: string, sources: readonly PluginSource[] }): PluginPlatform {
+  const platform = createPlatform({
+    store: createMigratedPolicyStore(join(app.getPath('userData'), 'plugins-v1.json')),
+    log: createLogger(),
+    byteTimeoutMs: 30_000,
+  })
+  for (const source of params.sources)
+    platform.addSource(source)
+  return platform
+}
+
 export interface SetupPluginHostParams {
   serverChannel: HubServerChannelLike
   /** §5.1/§7 — sources beyond the disk folder (the app's bundled plugin records). */
   sources?: readonly PluginSource[]
   /** §7 — the destination hooks this app instance installs, keyed by sdkKey. */
   sdkHooks?: readonly { key: string, hook: SdkHook }[]
+  /** Plugin locale trees keyed by the canonical plugin address. */
+  relayLocales?: () => Record<string, Record<string, unknown>>
+  /** Shared with the multimodal main host so both scan the same user tree. */
+  userDirectorySource?: PluginSource
+  /** A platform built early (for pre-ready plugins) and reused here, not a second instance. */
+  platform?: PluginPlatform
+  /** Preserve first-sight state across the early discovery pass. */
+  knownAtBoot?: ReadonlySet<string>
 }
 
 export async function setupPluginHost(params: SetupPluginHostParams): Promise<PluginHostService> {
@@ -129,21 +151,13 @@ export async function setupPluginHost(params: SetupPluginHostParams): Promise<Pl
   const pluginsRoot = join(app.getPath('userData'), 'plugins', 'v1')
   await mkdir(pluginsRoot, { recursive: true })
 
-  const platform = createPlatform({
-    store: createMigratedPolicyStore(join(app.getPath('userData'), 'plugins-v1.json')),
-    log: createLogger(),
-    // §5.2 — the platform's own byte-acquisition guard. Local imports are
-    // fast; this only catches wedged sources (network drives, dead mounts).
-    byteTimeoutMs: 30_000,
+  const platform = params.platform ?? createMainPluginPlatform({
+    pluginsRoot,
+    sources: [
+      params.userDirectorySource ?? mainUserPluginSource(pluginsRoot),
+      ...(params.sources ?? []),
+    ],
   })
-  platform.addSource(createDirectorySource({
-    id: 'user',
-    dir: pluginsRoot,
-    category: 'user',
-    runtime: 'electron-main',
-  }))
-  for (const source of params.sources ?? [])
-    platform.addSource(source)
   // Before `start()`, always: boot-enabled records hand off during the boot pass
   // (§5.4), so a hook registered afterwards would miss its first contributions.
   for (const { key, hook } of params.sdkHooks ?? [])
@@ -169,7 +183,7 @@ export async function setupPluginHost(params: SetupPluginHostParams): Promise<Pl
   log.withFields({ pluginsRoot }).log('starting plugin host')
   // `isNew` (§7.1 first-sight badge) must be measured BEFORE this run's
   // discovery stamps the seen set.
-  const knownAtBoot = new Set((await platform.policy.hydrate()).known)
+  const knownAtBoot = params.knownAtBoot ?? new Set((await platform.policy.hydrate()).known)
   const boot = await platform.start() // hydrate → discover → boot (§5.4)
   log.withFields({ loadedAtBoot: boot.loadedAtBoot.length }).log('plugin host started')
 
@@ -242,7 +256,7 @@ export async function setupPluginHost(params: SetupPluginHostParams): Promise<Pl
   // The relay feed (§6.2 D1/D2): a pure projection of canonical state — scanning is
   // the list/inspect handlers' job; the renderer re-pulls whenever anything changed.
   defineInvokeHandler(context, electronPluginRelayList, async () => {
-    return toRelayEntries(platform)
+    return toRelayEntries(platform, undefined, params.relayLocales?.())
   })
 
   defineInvokeHandler(context, electronPluginSetEnabled, async (payload) => {
@@ -303,5 +317,5 @@ export async function setupPluginHost(params: SetupPluginHostParams): Promise<Pl
     .map(record => record.manifest as ManifestV1 | null)
     .filter((manifest): manifest is ManifestV1 => manifest !== null)
 
-  return { platform, manifests, bridge }
+  return { platform, manifests, bridge, notifyRelayChanged: pushRelay }
 }

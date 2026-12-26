@@ -66,6 +66,7 @@ const emit = defineEmits<{
 
 const root = ref<HTMLElement>()
 const renderer = shallowRef<ReturnType<typeof createSpineRenderer>>()
+let speechSubscription: (() => void) | undefined
 
 /**
  * The sink the provider entry forwards this mount's envelopes to — the one place the two vocabularies meet.
@@ -143,9 +144,14 @@ onMounted(() => {
   // Registered in the same tick as `ready-for-model`: the host learns the state over IPC, so a cue can only
   // arrive on a later task, after this line.
   spineSession.registerMount(binding)
+  speechSubscription = services.speech?.subscribe((frame) => {
+    renderer.value?.applySpeechMouth(frame.mouthOpen, frame.viseme)
+  })
 })
 
 onUnmounted(() => {
+  speechSubscription?.()
+  speechSubscription = undefined
   spineSession.unregisterMount(props.mountId)
   // `dispose` releases the driver's own subscriptions, destroys the context and reports `unmounted`; the host
   // is told the mount is gone by this frame's `unregisterMount`, not by this state change.

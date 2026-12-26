@@ -20,10 +20,10 @@ import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
+import { VRM_DRIVER_ID } from '@proj-airi/model-driver-vrm/manifest'
 import { CueKind, CueSource, GazeMode, HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountSurfaceKind, ResetScope } from '@proj-airi/stage-renderer-sdk'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
-import { VRM_DRIVER_ID } from '../../../shared/model-driver-specifiers'
 import { bootstrapModelDriverAdapter } from '../../libs/model-drivers'
 
 const isDev = import.meta.env.DEV

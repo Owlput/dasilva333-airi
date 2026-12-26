@@ -57,11 +57,6 @@ async function loadModel(): Promise<void> {
   }
 }
 
-async function captureFrame(): Promise<Blob | null> {
-  const captured = await renderer?.capture()
-  return captured ? new Blob([captured.data], { type: captured.mime }) : null
-}
-
 function pointerPoint(event: PointerEvent): RendererMountPoint | undefined {
   const box = root.value?.getBoundingClientRect()
   return box ? { x: event.clientX - box.left, y: event.clientY - box.top } : undefined
@@ -112,8 +107,6 @@ onBeforeUnmount(() => {
     renderer = undefined
   }
 })
-
-defineExpose({ captureFrame })
 </script>
 
 <template>

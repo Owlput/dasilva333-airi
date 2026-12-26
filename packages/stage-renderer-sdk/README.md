@@ -9,11 +9,16 @@ today, and anything else later).
 > by `isContractCompatible`. Phase 1 moved the renderer adapter here (`src/host/`, P1-D24): it has no
 > transport of its own and is written against `HostClient`, which the desktop app satisfies over
 > its typed IPC and a Web/Pocket build will satisfy in-process. It also moved the host here (P1-D27), so the
-> package has four entries: `.` for the contract and adapter, `./host` for the host core and the host service
-> that turns it into the operations a host process exposes, `./testing` for the stub driver and harness, and
+> package's public entrypoints are `.` for the contract and adapter, `./host` for the host core and the host
+> service that turns it into the operations a host process exposes, `./host-services` for the narrow, DOM-free
+> host-service factory a browser or contract test can build a driver's `HostServices` with,
+> `./driver-conformance` for the reusable driver kit, `./testing` for the stub driver and harness, and
 > `./testing/components` for the fixture's Vue components (kept apart so the Node suites never load Vue).
-> Phase 2 added the prompt service, the avatar table and the speech frame bus to `./host`, and the host UI to
-> `stage-ui`; its choices are in [`DECISIONS-PHASE2.md`](./DECISIONS-PHASE2.md).
+> The full barrel and `./host` remain the application entries.
+> Phase 2 added the prompt service and the avatar table to `./host`, and the host UI to `stage-ui`; its choices are in
+> [`DECISIONS-PHASE2.md`](./DECISIONS-PHASE2.md). The speech-frame vocabulary and bus now live in
+> `@proj-airi/multimodal-sdk`; this package exposes the read-only `HostServices.speech` port and the cue-level
+> speech guard.
 > This release is **first-party only**: the
 > package stays `private` and source-only; third-party distribution is deferred until the contract and
 > renderer host are stable. See "Deliberate non-goals".
@@ -142,7 +147,7 @@ The emitted events from the mount are interpreted by AIRI.
 | `src/host/testing/in-process.ts`, `src/host/testing/stub-entry.ts` | AIRI (fixture) | the in-process host — the real service and one real adapter per window joined by a loopback transport — and the stub's provider entry with the session it creates; what `src/host/in-process.test.ts` drives |
 | `src/host/testing/stub-components.ts`, `src/host/testing/stub-modules.ts` | AIRI (fixture) | the fixture's render-function mount/panel/picker components and the module shapes the loader table resolves; the `./testing/components` subpath, so `./testing` stays Vue-free |
 | `src/host/core/prompt-service.ts`, `src/host/core/binding.ts` | AIRI (host) | the prompt service (publication, reconciliation, arbitration, `onResolution` delivery) and the eight-row avatar table with the card-facing helpers |
-| `src/host/speech.ts` | AIRI (host) | the speech frame bus: observation only, latest-wins, with the Stage-Mate sidecar relay as the single documented main crossing |
+| `src/host/speech.ts` | AIRI (host) | `assertNotSpeechCue` only: speech frames are never a cue. The vocabulary, validation and bus live in `@proj-airi/multimodal-sdk`; drivers read the read-only `HostServices.speech.subscribe` |
 | `src/host/core/pointer.ts` | AIRI (renderer host) | the one pointer conversion: a mount's box measured at dispatch time, per-mount addressing by registry id, no clamping or DPR scaling, and a throwing renderer contained rather than fatal |
 | `scripts/run-suites.mjs`, `scripts/suite-assertions.mjs` | CI / local | the fallback that executes the suites where `vitest` cannot start — no Vite, no esbuild, no child process: suite discovery, the module-resolution hooks, and the small `describe`/`it`/`expect` subset. It reads nothing outside this package, which is why it lives here and not in the repository's `scripts/` |
 

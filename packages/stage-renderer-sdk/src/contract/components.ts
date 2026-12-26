@@ -88,11 +88,6 @@ export interface ModelDriverPreviewEmits {
   (event: 'loadFailed', message: string): void
 }
 
-/** The one host-used verb on a driver preview: theme extraction still belongs to the host. */
-export interface ModelDriverPreviewExposed {
-  captureFrame: () => Promise<Blob | null>
-}
-
 /** A driver-drawn settings preview. Unlike a panel it owns the renderer and the element it draws in. */
 export type ModelDriverPreviewComponent = Component<ModelDriverPreviewProps> | string
 
@@ -146,9 +141,10 @@ export interface ModelImportRequest {
  */
 export type ModelPickerComponent = Component<ModelPickerProps> | string
 
-/** What the picker entry resolves to; `default` is what the host mounts. */
+/** What the picker entry resolves to; a runtime bundle may name its custom element with `pickerTag`. */
 export interface ModelPickerComponentModule {
-  default: ModelPickerComponent
+  default?: ModelPickerComponent
+  pickerTag?: ModelPickerComponent
 }
 
 /**

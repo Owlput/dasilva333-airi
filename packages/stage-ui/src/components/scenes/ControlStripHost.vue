@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { Live2DLipSync, Live2DLipSyncOptions } from '@proj-airi/model-driver-lipsync'
-import type { Profile } from '@proj-airi/model-driver-lipsync/shared/wlipsync'
+import type { SpeechAnalysisSession } from '@proj-airi/multimodal-sdk'
 import type { PlaybackItem, TtsRequest } from '@proj-airi/pipelines-audio'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 import type { UnElevenLabsOptions } from 'unspeech'
@@ -12,8 +11,7 @@ import type { PacingPlaybackMeta } from '../../types/pacing'
 
 import { useElectronWindowResizeStateEvent } from '@proj-airi/electron-vueuse'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
-import { createLive2DLipSync } from '@proj-airi/model-driver-lipsync'
-import { wlipsyncProfile } from '@proj-airi/model-driver-lipsync/shared/wlipsync'
+import { getSpeechAnalysisRuntime, getSpeechFrameBus } from '@proj-airi/multimodal-sdk'
 import { alignSpokenSentences, createPlaybackManager, createSpeechPipeline } from '@proj-airi/pipelines-audio'
 import { CueKind, CueSource, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { debug } from '@proj-airi/stage-shared'
@@ -36,7 +34,7 @@ import { EmotionThinkMotionName } from '../../constants/emotions'
 import { readCardBinding } from '../../libs/model-drivers/binding'
 import { useModelDriverHost } from '../../libs/model-drivers/host'
 import { getSpeechBusContext, speechSegmentPlaybackEvent } from '../../services/speech/bus'
-import { useAudioContext, useSpeakingStore } from '../../stores/audio'
+import { useAudioContext } from '../../stores/audio'
 import { useChatOrchestratorStore } from '../../stores/chat'
 import { useChatSessionStore } from '../../stores/chat/session-store'
 import { useModsServerChannelStore } from '../../stores/mods/api/channel-server'
@@ -90,7 +88,6 @@ const state = defineModel<'pending' | 'loading' | 'mounted'>('state', { default:
 // const transformersProvider = createTransformers({ embedWorkerURL })
 
 const vhackStore = useVHackStore()
-const { mouthOpenSize } = storeToRefs(useSpeakingStore())
 const { audioContext } = useAudioContext()
 const currentAudioSource = ref<AudioBufferSourceNode>()
 const isPlaybackSuppressed = ref(false)
@@ -175,20 +172,17 @@ const { post: postPresent } = useBroadcastChannel<PresentEvent, PresentEvent>({ 
 
 const audioAnalyser = ref<AnalyserNode>()
 const nowSpeaking = ref(false)
-const lipSyncStarted = ref(false)
-const lipSyncLoopId = ref<number>()
-const live2dLipSync = ref<Live2DLipSync>()
-const live2dLipSyncOptions: Live2DLipSyncOptions = { mouthUpdateIntervalMs: 50, mouthLerpWindowMs: 50 }
+const speechAnalysisSession = ref<SpeechAnalysisSession>()
+let unsubscribeSpeechFrames: (() => void) | undefined
 
-// Broadcast speaking state (mouthOpenSize, nowSpeaking) to other windows (e.g., actor.vue)
+// Broadcast speaking state to other windows (e.g., actor.vue).
 interface SpeakingState {
-  mouthOpenSize: number
   nowSpeaking: boolean
 }
 const { post: postSpeakingState } = useBroadcastChannel<SpeakingState, SpeakingState>({ name: 'airi-speaking-state' })
 
-watch([mouthOpenSize, nowSpeaking], ([mouth, speaking]) => {
-  postSpeakingState({ mouthOpenSize: mouth, nowSpeaking: speaking })
+watch(nowSpeaking, (speaking) => {
+  postSpeakingState({ nowSpeaking: speaking })
 })
 
 const cardStore = useAiriCardStore()
@@ -472,8 +466,6 @@ modsServerCleanups.push(modsServer.onEvent('input:text', (event) => {
 let currentChatIntent: ReturnType<typeof speechRuntimeStore.openIntent> | null = null
 const currentChatIntentReceivedLiteral = ref(false)
 
-const lipSyncNode = ref<AudioNode>()
-
 if (typeof window !== 'undefined') {
   const debugWindow = window as StageDebugWindow
   debugWindow.testEmotion = (emotion: string) => {
@@ -722,12 +714,8 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
     lastNode.connect(audioAnalyser.value)
 
   // Explicitly ensure lip-sync setup is called if not already started
-  if (!lipSyncStarted.value) {
-    await setupLipSync()
-  }
-
-  if (lipSyncNode.value)
-    source.connect(lipSyncNode.value)
+  await setupSpeechAnalysis()
+  speechAnalysisSession.value?.connectSource(source)
 
   return new Promise<void>((resolve) => {
     let settled = false
@@ -1505,7 +1493,6 @@ playbackManager.onEnd(({ item }) => {
   }
 
   nowSpeaking.value = false
-  mouthOpenSize.value = 0
 })
 
 playbackManager.onStart(({ item }) => {
@@ -1562,59 +1549,55 @@ playbackManager.onStart(({ item }) => {
 let lastStageMateLipSyncTime = 0
 let lastStageMateRms = -1
 
-function startLipSyncLoop() {
-  if (lipSyncLoopId.value)
+function publishStageMateLipSync(rms: number) {
+  if (!stageMateEnabled.value || !isElectron.value)
     return
 
-  const tick = () => {
-    if (!nowSpeaking.value || !live2dLipSync.value) {
-      mouthOpenSize.value = 0
-    }
-    else {
-      mouthOpenSize.value = live2dLipSync.value.getMouthOpen()
-    }
+  const now = performance.now()
+  if (now - lastStageMateLipSyncTime <= 33 && (rms !== 0 || lastStageMateRms <= 0))
+    return
 
-    if (stageMateEnabled.value && isElectron.value) {
-      const now = performance.now()
-      const curRms = mouthOpenSize.value
-      if (now - lastStageMateLipSyncTime > 33 || (curRms === 0 && lastStageMateRms > 0)) {
-        lastStageMateLipSyncTime = now
-        lastStageMateRms = curRms
-        import('@proj-airi/electron-vueuse').then(({ useElectronEventaInvoke }) => {
-          import('@proj-airi/stage-shared').then(({ electronStageMateLipSync }) => {
-            const triggerLipSync = useElectronEventaInvoke(electronStageMateLipSync)
-            triggerLipSync({ rms: curRms })
-          })
-        }).catch(() => {})
-      }
-    }
-
-    lipSyncLoopId.value = requestAnimationFrame(tick)
-  }
-
-  lipSyncLoopId.value = requestAnimationFrame(tick)
+  lastStageMateLipSyncTime = now
+  lastStageMateRms = rms
+  import('@proj-airi/electron-vueuse').then(({ useElectronEventaInvoke }) => {
+    import('@proj-airi/stage-shared').then(({ electronStageMateLipSync }) => {
+      const triggerLipSync = useElectronEventaInvoke(electronStageMateLipSync)
+      triggerLipSync({ rms })
+    })
+  }).catch(() => {})
 }
 
-async function setupLipSync() {
-  if (lipSyncStarted.value)
+async function setupSpeechAnalysis() {
+  if (speechAnalysisSession.value)
     return
 
   if (!audioContext || !audioContext.audioWorklet) {
-    debug('[Stage] Lip sync skipped: AudioWorklet is not available in this browser context (requires HTTPS or localhost).')
+    debug('[Stage] Speech analysis skipped: AudioWorklet is not available in this browser context (requires HTTPS or localhost).')
     return
   }
 
   try {
-    const lipSync = await createLive2DLipSync(audioContext, wlipsyncProfile as Profile, live2dLipSyncOptions)
-    live2dLipSync.value = lipSync
-    lipSyncNode.value = lipSync.node
+    const session = await getSpeechAnalysisRuntime().create({
+      audioContext,
+      options: {
+        mouthUpdateIntervalMs: 50,
+        mouthLerpWindowMs: 50,
+        frameIntervalMs: 33,
+      },
+    })
+    speechAnalysisSession.value = session
+    unsubscribeSpeechFrames = session.subscribe((frame) => {
+      const output = nowSpeaking.value
+        ? frame
+        : { at: frame.at, rms: 0, mouthOpen: 0 }
+      getSpeechFrameBus().publish(output)
+      publishStageMateLipSync(output.rms)
+    })
     await audioContext.resume()
-    startLipSyncLoop()
-    lipSyncStarted.value = true
   }
   catch (error) {
-    lipSyncStarted.value = false
-    console.error('Failed to setup Live2D lip sync', error)
+    speechAnalysisSession.value = undefined
+    console.error('Failed to setup multimodal speech analysis', error)
   }
 }
 
@@ -1676,7 +1659,7 @@ chatHookCleanups.push(onBeforeMessageComposed(async (_message, context) => {
   turnPacing.cancel('new-message')
 
   setupAnalyser()
-  await setupLipSync()
+  await setupSpeechAnalysis()
   // Reset assistant caption and actor tracking for a new message
   assistantCaptionSegments.value = []
   parserActorId.value = activeCardId.value
@@ -1810,9 +1793,8 @@ chatHookCleanups.push(onGenerationStopped(async () => {
   speechPipeline.stopAll('generation-stopped')
   playbackManager.stopAll('generation-stopped')
   nowSpeaking.value = false
-  mouthOpenSize.value = 0
   try {
-    postSpeakingState({ mouthOpenSize: 0, nowSpeaking: false })
+    postSpeakingState({ nowSpeaking: false })
   }
   catch (error) {
     debug('[Stage] Failed to post speaking state on stop', { error })
@@ -1840,9 +1822,8 @@ watch(activeSessionId, (newSessionId, oldSessionId) => {
     playbackManager.stopAll('session-switch')
     resetHeldAutonomousCues()
     nowSpeaking.value = false
-    mouthOpenSize.value = 0
     try {
-      postSpeakingState({ mouthOpenSize: 0, nowSpeaking: false })
+      postSpeakingState({ nowSpeaking: false })
     }
     catch (error) {
       debug('[Stage] Failed to post speaking state on session switch', { error })
@@ -1856,10 +1837,6 @@ watch(activeSessionId, (newSessionId, oldSessionId) => {
       debug('[Stage] Failed to post caption reset on session switch', { error })
     }
   }
-})
-
-onUnmounted(() => {
-  lipSyncStarted.value = false
 })
 
 // Resume audio context on first user interaction (browser requirement)
@@ -1896,16 +1873,13 @@ function readRenderTargetRegionAtClientPoint(_clientX: number, _clientY: number,
   return null
 }
 
-async function captureFrame() {
-  return null
-}
-
 onUnmounted(() => {
-  if (lipSyncLoopId.value) {
-    cancelAnimationFrame(lipSyncLoopId.value)
-    lipSyncLoopId.value = undefined
-  }
-
+  const session = speechAnalysisSession.value
+  speechAnalysisSession.value = undefined
+  if (session)
+    void session.close()
+  unsubscribeSpeechFrames?.()
+  unsubscribeSpeechFrames = undefined
   chatHookCleanups.forEach(dispose => dispose?.())
   modsServerCleanups.forEach(dispose => dispose?.())
   void speechRuntimeStore.unregisterHost(speechPipeline)
@@ -1918,7 +1892,6 @@ const controlStripRef = ref<{ $el?: unknown } | null>(null)
 
 defineExpose({
   canvasElement,
-  captureFrame,
   readRenderTargetRegionAtClientPoint,
   controlStripElement: computed(() => controlStripRef.value?.$el || null),
 })
@@ -1931,7 +1904,6 @@ defineExpose({
       <RendererStage
         v-model:state="state"
         :paused="paused"
-        :mouth-open-size="mouthOpenSize"
         :show-model="modelRenderingEnabled"
         :model-rendering-enabled="modelRenderingEnabled"
         @update:show-model="(val) => modelRenderingEnabled = val"

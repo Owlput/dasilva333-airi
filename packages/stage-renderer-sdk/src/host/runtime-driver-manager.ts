@@ -9,21 +9,19 @@ import { ModelDriverEntryKind } from '@proj-airi/stage-renderer-sdk'
  */
 export function wrapRuntimeDriverManager(
   manager: ModelDriverManager,
-  paths: { bundle: string, picker: string },
+  bundle: string,
 ): ModelDriverManager {
   return {
     ...manager,
     async resolveEntrypoint(request) {
-      if (request.kind === ModelDriverEntryKind.PICKER)
-        return { ok: true, value: { specifier: paths.picker } }
-
       if (
-        request.kind === ModelDriverEntryKind.PROVIDER
+        request.kind === ModelDriverEntryKind.PICKER
+        || request.kind === ModelDriverEntryKind.PROVIDER
         || request.kind === ModelDriverEntryKind.MOUNT
         || request.kind === ModelDriverEntryKind.PANELS
         || request.kind === ModelDriverEntryKind.IMPORT
       ) {
-        return { ok: true, value: { specifier: paths.bundle } }
+        return { ok: true, value: { specifier: bundle } }
       }
 
       return await manager.resolveEntrypoint(request)

@@ -285,7 +285,6 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
   const activeSpokenColor = ref('')
 
   interface SpeakingBroadcastState {
-    mouthOpenSize: number
     nowSpeaking: boolean
   }
 

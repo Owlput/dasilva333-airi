@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { Vibrant } from 'node-vibrant/browser'
 import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -8,7 +7,6 @@ import ModelSettingsSkeleton from './components/ModelSettingsSkeleton.vue'
 
 interface ModelSettingsExposed {
   openModelSelector: (tab?: 'library' | 'explore' | 'cloud') => void
-  captureFrame: () => Promise<Blob | null>
 }
 
 const ModelSettings = defineAsyncComponent({
@@ -21,30 +19,6 @@ const cardStore = useAiriCardStore()
 const modelSettingsRef = ref<ModelSettingsExposed>()
 const route = useRoute()
 const router = useRouter()
-
-const palette = ref<string[]>([])
-
-async function extractColorsFromModel() {
-  if (!modelSettingsRef.value)
-    return
-
-  const frame = await modelSettingsRef.value.captureFrame()
-  if (!frame) {
-    console.error('No frame captured')
-    return
-  }
-
-  const frameUrl = URL.createObjectURL(frame)
-  try {
-    const vibrant = new Vibrant(frameUrl)
-
-    const paletteFromVibrant = await vibrant.getPalette()
-    palette.value = Object.values(paletteFromVibrant).map(color => color?.hex).filter(it => typeof it === 'string')
-  }
-  finally {
-    URL.revokeObjectURL(frameUrl)
-  }
-}
 
 watch(
   [
@@ -85,8 +59,6 @@ onBeforeUnmount(async () => {
   <div class="relative h-[calc(100dvh-100px-56px)] w-full overflow-hidden">
     <ModelSettings
       ref="modelSettingsRef"
-      :palette="palette"
-      @extract-colors-from-model="extractColorsFromModel"
     />
   </div>
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContractFailure, ModelDriverPreviewExposed, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
+import type { ContractFailure, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
 
 import { ModelDriverPanelHostSurface, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout } from '@proj-airi/ui'
@@ -22,17 +22,12 @@ import { clearSettingsSidebarContext, setSettingsSidebarContext } from '../../..
 import { useAiriCardStore } from '../../../../stores/modules'
 
 const props = defineProps<{
-  palette: string[]
   settingsClass?: string | string[]
 
   live2dSceneClass?: string | string[]
   vrmSceneClass?: string | string[]
   initialTab?: 'library' | 'explore' | 'cloud'
 }>()
-defineEmits<{
-  (e: 'extractColorsFromModel'): void
-}>()
-
 const { t } = useI18n()
 
 const isStageExpanded = ref(false)
@@ -217,8 +212,6 @@ watch([
 onBeforeUnmount(() => clearSettingsSidebarContext())
 
 const previewFailure = ref<string>()
-const previewHostRef = ref<ModelDriverPreviewExposed>()
-
 function onPreviewState(state: RendererMountReadinessState) {
   if (state === RendererMountReadinessState.READY_FOR_MODEL || state === RendererMountReadinessState.MODEL_LOADED)
     previewFailure.value = undefined
@@ -252,13 +245,6 @@ function openModelSelector(_tab: 'library' | 'explore' | 'cloud' = 'library') {
 
 defineExpose({
   openModelSelector,
-  /**
-   * One frame of whatever this page is previewing, for the theme-colour extraction beside it.
-   *
-   * The preview owns its renderer, so the driver component exposes this one capture verb for the host's palette.
-   * The legacy preview it used to fall back to is detached (v24), so an unbound page simply has no frame.
-   */
-  captureFrame: async () => await previewHostRef.value?.captureFrame() ?? null,
 })
 </script>
 
@@ -302,7 +288,6 @@ defineExpose({
       <div v-if="previewMount && previewRenders" class="absolute inset-0">
         <DriverPreviewHost
           :key="`${previewMount.driverId}/${previewMount.model.modelId}/${previewMount.model.profileId}`"
-          ref="previewHostRef"
           :adapter="previewMount.adapter"
           :driver-id="previewMount.driverId"
           :model-id="previewMount.model.modelId"
@@ -350,13 +335,6 @@ defineExpose({
       <div v-if="driverAdapter" :class="['flex w-full gap-2']">
         <Button variant="secondary" class="flex-1" @click="driverPickerOpen = true">
           {{ previewMount ? t('settings.pages.models.model-drivers.action.change-model') : t('settings.pages.models.model-drivers.action.choose-model') }}
-        </Button>
-        <!--
-            Theme extraction is AIRI's, not the driver's: the palette tints this app's accent, and the driver has no
-            notion of a theme. So it sits in the host chrome beside the slot, and captures through `CAPTURE`.
-          -->
-        <Button v-if="previewMount" variant="secondary" class="flex-1" @click="$emit('extractColorsFromModel')">
-          {{ t('settings.pages.models.model-drivers.action.extract-colors') }}
         </Button>
       </div>
 

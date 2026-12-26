@@ -1,21 +1,9 @@
 /**
  * The plugin-level speech analyzer: host-owned and not part of the model driver contract.
  */
-import type { ContractResult, Unsubscribe } from './shared'
+import type { SpeechAnalysisFrame } from '@proj-airi/multimodal-sdk'
 
-/**
- * One low-rate speech analysis sample: latest-wins, no ack, never sent through `CueChannel`.
- */
-export interface SpeechAnalysisFrame {
-  /** Host clock, milliseconds. */
-  at: number
-  /** Root-mean-square amplitude of the analysed window, 0..1. */
-  rms: number
-  /** Mouth openness, 0..1; absent means no mouth concept, which a renderer MUST distinguish from `0`. */
-  mouthOpen?: number
-  /** Optional viseme id from the analyzer's own vocabulary. */
-  viseme?: string
-}
+import type { ContractResult, Unsubscribe } from './shared'
 
 /** What a plugin hands the host to register an analyzer. */
 export interface SpeechAnalyzerRegistration {

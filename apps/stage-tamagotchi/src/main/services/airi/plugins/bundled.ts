@@ -18,3 +18,13 @@ export function mainBundledPluginSources(dir: string) {
     }),
   ]
 }
+
+/** The user-installed plugin tree shared by every main-process plugin host. */
+export function mainUserPluginSource(dir: string) {
+  return createDirectorySource({
+    id: 'user',
+    dir,
+    category: 'user',
+    runtime: 'electron-main',
+  })
+}

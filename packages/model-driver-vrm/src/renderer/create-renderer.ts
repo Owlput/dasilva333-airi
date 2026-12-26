@@ -438,6 +438,9 @@ export function createVRMRenderer(options: VRMRendererOptions): VRMRenderer {
         : key
       return Promise.resolve(view.applyExpression(name, hold?.intensity ?? 1, hold?.holdMs))
     },
+    applySpeechMouth: (mouthOpen) => {
+      view.setSpeechMouthOpen(mouthOpen)
+    },
     playMotion: (key, repeat) => {
       const name = loadedRecord
         ? resolveMotionKey(loadedRecord, loadedVrmAs, key)

@@ -63,13 +63,6 @@
       "why": "The legacy renderer seams may only be named by the allowlisted surfaces until Phase 8 removes them (guard 5).",
       "landedInPhase": 2,
       "allow": [
-        "apps/stage-pocket/src/pages/devtools/performance-playground.vue",
-        "apps/stage-tamagotchi/src/renderer/components/chat/chat_arcade.vue",
-        "apps/stage-tamagotchi/src/renderer/components/chat/chat_rehearsal.vue",
-        "apps/stage-tamagotchi/src/renderer/pages/actor.vue",
-        "apps/stage-tamagotchi/src/renderer/pages/chat.vue",
-        "apps/stage-web/src/pages/devtools/performance-playground.vue",
-        "packages/stage-pages/src/pages/settings/models/index.vue",
         "packages/stage-ui-live2d/src/components/scenes/Live2D.vue",
         "packages/stage-ui-live2d/src/components/scenes/live2d/Canvas.vue",
         "packages/stage-ui-live2d/src/components/scenes/live2d/Model.vue",
@@ -79,16 +72,7 @@
         "packages/stage-ui-spine/src/components/scenes/spine/Canvas.vue",
         "packages/stage-ui-spine/src/components/scenes/spine/Model.vue",
         "packages/stage-ui-three/src/components/Model/VRMModel.vue",
-        "packages/stage-ui-three/src/components/ThreeScene.vue",
-        "packages/stage-ui/src/components/scenarios/settings/model-settings/index.vue",
-        "packages/stage-ui/src/components/scenes/ControlStripHost.vue",
-        "packages/stage-ui/src/components/scenes/HeadTetheredRadialMenu.vue",
-        "packages/stage-ui/src/components/scenes/RendererStage.vue",
-        "packages/stage-ui/src/composables/arcade/use-arcade-agent.ts",
-        "packages/stage-ui/src/composables/arcade/use-dos-engine.ts",
-        "packages/stage-ui/src/stores/audio.ts",
-        "packages/stage-ui/src/stores/chat.ts",
-        "packages/stage-ui/src/types/arcade.ts"
+        "packages/stage-ui-three/src/components/ThreeScene.vue"
       ]
     },
     {

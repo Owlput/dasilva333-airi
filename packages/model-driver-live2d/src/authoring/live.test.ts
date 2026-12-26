@@ -19,6 +19,7 @@ function fakeRenderer(tag: string): Live2DInspectableRenderer & { tag: string } 
     state: () => ({ readiness: RendererMountReadinessState.MODEL_LOADED }),
     load: async () => ({ ok: true }),
     applyExpression: async () => true,
+    applySpeechMouth: () => {},
     playMotion: async () => true,
     applyProfile: async () => 'applied',
     setGaze: () => true,

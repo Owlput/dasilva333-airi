@@ -6,11 +6,13 @@
  * manager knows about it. A preview can only be driven through the renderer's own verbs.
  */
 import type { CueRejection, ResetScope } from '@proj-airi/stage-renderer-sdk'
+import type { RgbColor } from '@proj-airi/ui/color'
 
 import type { SpineRenderer, SpineRendererState } from '../renderer/interface'
 
 import { errorMessageFrom } from '@moeru/std'
 import { RendererMountReadinessState as Readiness, CueRejection as Rejection } from '@proj-airi/stage-renderer-sdk'
+import { extractRgbPalette } from '@proj-airi/ui/color'
 import { shallowRef } from 'vue'
 
 import { expressionOptions, isLoopingMotion } from '../renderer/cues'
@@ -95,4 +97,12 @@ export async function previewSpineReset(scope: ResetScope): Promise<SpinePreview
   catch (cause) {
     return failed(cause)
   }
+}
+
+/** Return RGB values from the preview's current frame; the driver owns the frame and any color choice. */
+export async function previewSpineColors(): Promise<RgbColor[]> {
+  const captured = await spinePreviewRenderer.value?.capture()
+  if (!captured)
+    return []
+  return await extractRgbPalette(new Blob([captured.data], { type: captured.mime }))
 }

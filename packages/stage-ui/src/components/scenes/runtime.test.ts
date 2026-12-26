@@ -11,4 +11,13 @@ describe('stage host runtime isolation', () => {
     expect(source).not.toContain('memory_test')
     expect(source).toMatch(/if\s*\(isElectron\.value\)\s*state\.value\s*=\s*['"]mounted['"]/)
   })
+
+  it('publishes speech frames through the multimodal SDK instead of a host mouth value', () => {
+    const source = readFileSync(new URL('./ControlStripHost.vue', import.meta.url), 'utf8')
+
+    expect(source).toContain('getSpeechAnalysisRuntime')
+    expect(source).toContain('getSpeechFrameBus')
+    expect(source).not.toContain('@proj-airi/model-driver-lipsync')
+    expect(source).not.toContain('mouthOpenSize')
+  })
 })

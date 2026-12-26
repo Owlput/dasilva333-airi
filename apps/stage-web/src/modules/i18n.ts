@@ -4,8 +4,6 @@ import en from '@proj-airi/i18n/locales/en'
 
 import { createI18n } from 'vue-i18n'
 
-import { installedDriverLocales } from '../libs/model-drivers/locales'
-
 // NOTICE: only English ships in the boot chunk. Each locale aggregates
 // base/settings/stage/onboarding/tamagotchi/docs; eagerly importing the
 // `@proj-airi/i18n/locales` aggregate pinned all 10 languages (~290 KB gzip)
@@ -70,17 +68,25 @@ export const i18n = createI18n({
   messages: bootMessages,
 })
 
-// Drivers ship locale records for their own UI (P3-D23). Bundles are already
-// namespaced and deep-merged. Re-run after every lazy locale load:
+// Plugins deliver locale records through the plugin SDK's i18n hook (P3-D23). Bundles
+// are already namespaced and deep-merged. Re-run after every lazy locale load:
 // `setLocaleMessage` replaces the tree, so a boot-time merge would be lost on
-// a later language switch. The ./locales entries are message data only.
-function mergeDriverLocales() {
-  for (const bundle of installedDriverLocales) {
-    for (const [locale, driverMessages] of Object.entries(bundle))
-      i18n.global.mergeLocaleMessage(locale, driverMessages as LocaleMessages<object>)
+// a later language switch.
+let pluginLocaleBundles: Array<Record<string, unknown>> = []
+
+export function installPluginLocales(bundles: readonly Record<string, unknown>[]): void {
+  pluginLocaleBundles = [...bundles]
+  mergePluginLocales()
+}
+
+function mergePluginLocales() {
+  for (const bundle of pluginLocaleBundles) {
+    for (const [locale, driverMessages] of Object.entries(bundle)) {
+      if (driverMessages && typeof driverMessages === 'object')
+        i18n.global.mergeLocaleMessage(locale, driverMessages as LocaleMessages<object>)
+    }
   }
 }
-mergeDriverLocales()
 
 /**
  * Resolve a raw language value (setting value or navigator locale), lazy-load its
@@ -92,7 +98,7 @@ export async function setLocale(language: string | null | undefined): Promise<vo
     const messages = (await localeLoaders[locale]()).default
     i18n.global.setLocaleMessage(locale, messages)
     // The replace just above dropped any driver records for this locale (boot only had `en`); re-merge.
-    mergeDriverLocales()
+    mergePluginLocales()
   }
   i18n.global.locale.value = locale
 }

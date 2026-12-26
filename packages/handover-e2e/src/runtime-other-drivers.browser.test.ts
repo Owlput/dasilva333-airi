@@ -19,9 +19,9 @@ import { createI18n } from 'vue-i18n'
 import live2dLocales from '../../model-driver-live2d/src/locales'
 import mmdLocales from '../../model-driver-mmd/src/locales'
 import spineLocales from '../../model-driver-spine/src/locales'
-import runtimeLive2DDriverUrl from './artifacts/live2d/runtime-live2d-driver.mjs?url'
-import runtimeMMDDriverUrl from './artifacts/mmd/runtime-mmd-driver.mjs?url'
-import runtimeSpineDriverUrl from './artifacts/spine/runtime-spine-driver.mjs?url'
+import runtimeLive2DDriverUrl from './artifacts/live2d/web.mjs?url'
+import runtimeMMDDriverUrl from './artifacts/mmd/web.mjs?url'
+import runtimeSpineDriverUrl from './artifacts/spine/web.mjs?url'
 
 import { LIVE2D_DRIVER_ID } from '../../model-driver-live2d/src/manifest'
 import { MMD_DRIVER_ID } from '../../model-driver-mmd/src/manifest'
@@ -42,7 +42,7 @@ const runtimeDrivers = [
   {
     key: 'live2d',
     driverId: LIVE2D_DRIVER_ID,
-    entrySpecifier: './runtime-live2d-driver.mjs',
+    entrySpecifier: './web.mjs',
     moduleUrl: runtimeLive2DDriverUrl,
     locales: live2dLocales,
     tagPrefix: 'airi-live2d-runtime',
@@ -53,7 +53,7 @@ const runtimeDrivers = [
   {
     key: 'spine',
     driverId: SPINE_DRIVER_ID,
-    entrySpecifier: './runtime-spine-driver.mjs',
+    entrySpecifier: './web.mjs',
     moduleUrl: runtimeSpineDriverUrl,
     locales: spineLocales,
     tagPrefix: 'airi-spine-runtime',
@@ -64,7 +64,7 @@ const runtimeDrivers = [
   {
     key: 'mmd',
     driverId: MMD_DRIVER_ID,
-    entrySpecifier: './runtime-mmd-driver.mjs',
+    entrySpecifier: './web.mjs',
     moduleUrl: runtimeMMDDriverUrl,
     locales: mmdLocales,
     tagPrefix: 'airi-mmd-runtime',

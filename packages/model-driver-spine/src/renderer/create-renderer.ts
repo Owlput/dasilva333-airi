@@ -386,6 +386,9 @@ export function createSpineRenderer(options: SpineRendererOptions): SpineRendere
         : key
       return Promise.resolve(view.emote(name, { intensity: opts?.intensity, holdMs: opts?.holdMs }))
     },
+    applySpeechMouth: (mouthOpen) => {
+      view.setSpeechMouthOpen(mouthOpen)
+    },
     playMotion: (key, repeat) => {
       const name = loadedRecord
         ? resolveMotionName(loadedRecord, key)

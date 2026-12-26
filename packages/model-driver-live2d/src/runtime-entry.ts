@@ -1,9 +1,9 @@
 /**
  * A single-file runtime form of the real Live2D driver.
  *
- * The shipped entries are TypeScript source behind the app's static loader table. This
- * entry bundles the real manager, provider, import entry, mount and panels with a
- * private Vue runtime and exposes the UI as custom elements, matching the VRM lane.
+ * This entry is the driver's web/electron-renderer target: the generic runtime builder
+ * bundles the real manager, provider, import entry, mount and panels with a private Vue
+ * runtime and exposes the UI as custom elements, matching the VRM lane.
  */
 import type { EntrypointRequest } from '@proj-airi/stage-renderer-sdk'
 import type { App, Component } from 'vue'
@@ -11,39 +11,39 @@ import type { App, Component } from 'vue'
 import { defineCustomElement } from 'vue'
 import { createI18n, I18nInjectionKey } from 'vue-i18n'
 
-import live2dLocales from '../../../model-driver-live2d/src/locales'
-import Live2DMount from '../../../model-driver-live2d/src/mount/Live2DMount.vue'
-import Live2DAppearancePanel from '../../../model-driver-live2d/src/panels/Live2DAppearancePanel.vue'
-import Live2DCapabilitiesPanel from '../../../model-driver-live2d/src/panels/Live2DCapabilitiesPanel.vue'
-import Live2DDevtoolsPanel from '../../../model-driver-live2d/src/panels/Live2DDevtoolsPanel.vue'
-import Live2DHackPanel from '../../../model-driver-live2d/src/panels/Live2DHackPanel.vue'
-import Live2DMotionPanel from '../../../model-driver-live2d/src/panels/Live2DMotionPanel.vue'
-import Live2DParametersPanel from '../../../model-driver-live2d/src/panels/Live2DParametersPanel.vue'
-import Live2DPolaroidPanel from '../../../model-driver-live2d/src/panels/Live2DPolaroidPanel.vue'
-import Live2DPreview from '../../../model-driver-live2d/src/panels/Live2DPreview.vue'
-import Live2DPromptPanel from '../../../model-driver-live2d/src/panels/Live2DPromptPanel.vue'
-import Live2DRenderPanel from '../../../model-driver-live2d/src/panels/Live2DRenderPanel.vue'
-import Live2DStudioPanel from '../../../model-driver-live2d/src/panels/Live2DStudioPanel.vue'
-import Live2DPicker from '../../../model-driver-live2d/src/picker/Live2DPicker.vue'
+import live2dLocales from './locales'
+import Live2DMount from './mount/Live2DMount.vue'
+import Live2DAppearancePanel from './panels/Live2DAppearancePanel.vue'
+import Live2DCapabilitiesPanel from './panels/Live2DCapabilitiesPanel.vue'
+import Live2DDevtoolsPanel from './panels/Live2DDevtoolsPanel.vue'
+import Live2DHackPanel from './panels/Live2DHackPanel.vue'
+import Live2DMotionPanel from './panels/Live2DMotionPanel.vue'
+import Live2DParametersPanel from './panels/Live2DParametersPanel.vue'
+import Live2DPolaroidPanel from './panels/Live2DPolaroidPanel.vue'
+import Live2DPreview from './panels/Live2DPreview.vue'
+import Live2DPromptPanel from './panels/Live2DPromptPanel.vue'
+import Live2DRenderPanel from './panels/Live2DRenderPanel.vue'
+import Live2DStudioPanel from './panels/Live2DStudioPanel.vue'
+import Live2DPicker from './picker/Live2DPicker.vue'
 
-import { createImportEntry as createLive2DImportEntry } from '../../../model-driver-live2d/src/import'
-import { createManager as createLive2DManager } from '../../../model-driver-live2d/src/manager'
-import { LIVE2D_MANIFEST } from '../../../model-driver-live2d/src/manifest'
-import { startProviderEntry as startLive2DProviderEntry } from '../../../model-driver-live2d/src/provider'
+import { createImportEntry as createLive2DImportEntry } from './import'
+import { createManager as createLive2DManager } from './manager'
+import { LIVE2D_MANIFEST } from './manifest'
+import { startProviderEntry as startLive2DProviderEntry } from './provider'
 
 import runtimeResetCss from '@unocss/reset/tailwind.css?inline'
 import runtimeUnoCss from 'virtual:uno.css?inline'
 
 export { LIVE2D_MANIFEST as manifest }
+export const locales = live2dLocales
 export const startProviderEntry = startLive2DProviderEntry
 export const createImportEntry = createLive2DImportEntry
 
 const ENTRY_SPECIFIER = import.meta.url
-const PICKER_ENTRY_SPECIFIER = new URL('./runtime-live2d-driver-picker.mjs', import.meta.url).href
-const runtimeGlobal = globalThis as typeof globalThis & { __RUNTIME_LIVE2D_SFC_CSS__?: string }
-if (!runtimeGlobal.__RUNTIME_LIVE2D_SFC_CSS__)
+const runtimeGlobal = globalThis as typeof globalThis & { __AIRI_RUNTIME_SFC_CSS__?: string }
+if (!runtimeGlobal.__AIRI_RUNTIME_SFC_CSS__)
   throw new Error('The runtime Live2D bundle is missing its compiled SFC styles')
-const runtimeStyle = `${runtimeResetCss}\n${runtimeUnoCss}\n${runtimeGlobal.__RUNTIME_LIVE2D_SFC_CSS__}`
+const runtimeStyle = `${runtimeResetCss}\n${runtimeUnoCss}\n${runtimeGlobal.__AIRI_RUNTIME_SFC_CSS__}`
   .replaceAll(':root', ':host')
 
 function configureOwnI18n(app: App): void {
@@ -123,10 +123,7 @@ export function createManager(handle: Parameters<typeof createLive2DManager>[0])
   return {
     ...manager,
     async resolveEntrypoint(request: EntrypointRequest) {
-      if (request.kind === 'picker')
-        return { ok: true as const, value: { specifier: PICKER_ENTRY_SPECIFIER } }
-
-      if (request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
+      if (request.kind === 'picker' || request.kind === 'provider' || request.kind === 'mount' || request.kind === 'panels' || request.kind === 'import')
         return { ok: true as const, value: { specifier: ENTRY_SPECIFIER } }
 
       return await manager.resolveEntrypoint(request)

@@ -56,6 +56,8 @@ export interface PluginRelayEntry {
   enabled: boolean
   serveToken: string
   importUrl: string | null
+  /** Plugin-owned translation trees carried with the same handoff. */
+  locales?: Record<string, unknown>
 }
 export const electronPluginRelayList = defineInvokeEventa<PluginRelayEntry[]>('eventa:invoke:electron:plugin-relay:list')
 export const electronPluginRelayChangedEvent = defineEventa('eventa:event:electron:plugin-relay:changed')

@@ -147,6 +147,12 @@ for (const pkg of implementationPackages) {
 }
 
 for (const pkg of packages) {
+  // End-to-end harnesses are test-only consumers outside the application/shared
+  // boundary (the source scan below skips them too). They compose the real
+  // implementation packages to exercise the contract, rather than shipping them.
+  if (pkg.dir.split('/').at(-1).endsWith('-e2e'))
+    continue
+
   for (const field of DEPENDENCY_FIELDS) {
     for (const dependency of Object.keys(pkg.manifest[field] ?? {})) {
       if (!dependency.startsWith('@proj-airi/'))

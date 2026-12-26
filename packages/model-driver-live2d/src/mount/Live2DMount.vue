@@ -76,6 +76,7 @@ const root = ref<HTMLElement>()
 const renderer = shallowRef<Live2DInspectableRenderer>()
 
 let pointerSubscription: (() => void) | undefined
+let speechSubscription: (() => void) | undefined
 /**
  * The undo for this mount's entry in the driver's own live-renderer index.
  *
@@ -175,9 +176,14 @@ onMounted(() => {
   pointerSubscription = services.pointer.subscribe(props.mountId, (event: RendererPointerEvent) => {
     renderer.value?.applyPointer(event)
   })
+  speechSubscription = services.speech?.subscribe((frame) => {
+    renderer.value?.applySpeechMouth(frame.mouthOpen, frame.viseme)
+  })
 })
 
 onUnmounted(() => {
+  speechSubscription?.()
+  speechSubscription = undefined
   pointerSubscription?.()
   pointerSubscription = undefined
   live2dSession.unregisterMount(props.mountId)

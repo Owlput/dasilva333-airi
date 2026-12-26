@@ -35,7 +35,11 @@ export function decodeServeToken(token: string): string {
  * records stay visible on the canonical instance (devtools), never in the
  * mirror — the renderer would only re-derive the same invalid verdict.
  */
-export function toRelayEntries(platform: PluginPlatform, urlFor: (token: string, relPath: string) => string = (token, relPath) => `${RELAY_SCHEME_BASE}/${token}/${relPath}`): PluginRelayEntry[] {
+export function toRelayEntries(
+  platform: PluginPlatform,
+  urlFor: (token: string, relPath: string) => string = (token, relPath) => `${RELAY_SCHEME_BASE}/${token}/${relPath}`,
+  localesByAddress: Readonly<Record<string, Record<string, unknown>>> = {},
+): PluginRelayEntry[] {
   const entries: PluginRelayEntry[] = []
   for (const record of platform.view()) {
     if (record.category === 'bridge' || record.state === 'invalid' || record.faultKind === 'terminal' || record.manifest === null || record.manifest === undefined) {
@@ -62,6 +66,7 @@ export function toRelayEntries(platform: PluginPlatform, urlFor: (token: string,
         ? urlFor(token, relPath)
         : null,
       serveToken: token,
+      ...(localesByAddress[record.address] ? { locales: localesByAddress[record.address] } : {}),
     })
     // Absolute entry points never relay: the scheme is an allowlist confined to
     // plugin roots (§5.5), and an absolute path escapes it by construction.

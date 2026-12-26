@@ -109,6 +109,8 @@ function fakeRenderer(overrides: RendererOverrides = {}): FakeRenderer {
       return overrides.expression?.(key) ?? true
     },
 
+    applySpeechMouth() {},
+
     async playMotion(key) {
       calls.push(`motion:${key}`)
       const answer = overrides.motion?.(key) ?? true

@@ -283,6 +283,7 @@ export class Live2DView {
   private settings: Live2DViewSettings = DEFAULT_VIEW_SETTINGS
   /** Parameter overrides for the model this view shows, also read per frame. */
   private overrides: Live2DParameterOverrides = {}
+  private speechMouthOpen: number | undefined
   /**
    * What this model may play on its own, and whether its motions are audible (`../motion`).
    *
@@ -567,6 +568,7 @@ export class Live2DView {
     this.uninstallPipeline = installRenderPipeline(internal, {
       settings: () => this.settings,
       overrides: () => this.overrides,
+      speechMouthOpen: () => this.speechMouthOpen,
       motionPolicy: () => this.motionPolicy,
       pointerTarget: () => this.pointerTarget(),
       driftTarget: seconds => stepSaccade(this.saccade, seconds),
@@ -649,6 +651,11 @@ export class Live2DView {
     if (this.canvas)
       this.canvas.style.visibility = visible ? 'visible' : 'hidden'
     this.setPaused(!visible)
+  }
+
+  /** Apply an observed speech frame's mouth value to the per-frame pipeline; never a cue. */
+  setSpeechMouthOpen(value: number | undefined): void {
+    this.speechMouthOpen = value
   }
 
   /**
