@@ -3810,9 +3810,6 @@ importers:
       '@proj-airi/ccc':
         specifier: workspace:^
         version: link:../ccc
-      '@proj-airi/chromatic':
-        specifier: ^2.0.1
-        version: 2.0.1
       '@proj-airi/core-character':
         specifier: workspace:^
         version: link:../core-character
@@ -4505,6 +4502,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@proj-airi/chromatic':
+        specifier: ^2.0.1
+        version: 2.0.1
       '@vueuse/core':
         specifier: 'catalog:'
         version: 15.1.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))

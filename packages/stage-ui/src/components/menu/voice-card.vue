@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { Input, TransitionVertical } from '@proj-airi/ui'
-
-import { AudioSpectrum, AudioSpectrumVisualizer } from '../gadgets'
+import { AudioSpectrum, AudioSpectrumVisualizer, Input, TransitionVertical } from '@proj-airi/ui'
 
 interface VoiceLanguage {
   name: string

@@ -19,6 +19,7 @@
     "./components/animations": "./src/components/animations/index.ts",
     "./components/data-pane": "./src/components/data-pane/index.ts",
     "./components/form": "./src/components/form/index.ts",
+    "./components/gadgets": "./src/components/gadgets/index.ts",
     "./components/layouts": "./src/components/layouts/index.ts",
     "./theme-bootstrap": "./src/theme/theme-bootstrap.ts",
     "./*": "./*"
@@ -32,6 +33,7 @@
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
+    "@proj-airi/chromatic": "^2.0.1",
     "@vueuse/core": "catalog:",
     "csstype": "^3.2.4",
     "culori": "catalog:",

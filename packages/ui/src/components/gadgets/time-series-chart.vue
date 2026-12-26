@@ -5,8 +5,7 @@ import { chromaticPaletteFrom } from '@proj-airi/chromatic'
 import { useElementBounding, useThrottleFn } from '@vueuse/core'
 import { computed, inject, ref, toRef, watch } from 'vue'
 
-import { chromaticHue as hue } from '../../constants'
-import { chromaticHueDefault as hueDefault } from '../../constants/theme'
+import { chromaticHue as hue, chromaticHueDefault as hueDefault } from '../../theme/chromatic-hue'
 
 interface Props {
   history: Readonly<number[]> // Array of values (normalized 0-1)
