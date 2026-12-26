@@ -11,7 +11,7 @@ import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
 import { bundledManifest, createPlatform, RegistryState } from '@proj-airi/plugin-sdk/plugin-host'
 import { createServedSource } from '@proj-airi/plugin-sdk/plugin-host/web'
-import { ModelDriverPanelHostSurface, RendererMountReadinessState as Readiness, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { ModelDriverEntryKind, ModelDriverPanelHostSurface, RendererMountReadinessState as Readiness, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { createInProcessHost } from '@proj-airi/stage-renderer-sdk/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -116,6 +116,13 @@ describe('runtime-loaded real VRM driver in Chromium', () => {
       const stageWindow = await host.openWindow('runtime-vrm-window')
       const entry = await stageWindow.adapter.ensureEntry(VRM_DRIVER_ID)
       expect(entry.ok, entry.ok ? '' : `${entry.error.code}: ${entry.error.message}`).toBe(true)
+
+      const panelsEntry = await stageWindow.adapter.loadEntryModule({ driverId: VRM_DRIVER_ID, kind: ModelDriverEntryKind.PANELS })
+      expect(panelsEntry.ok).toBe(true)
+      if (panelsEntry.ok) {
+        const preview = await (panelsEntry.value as { preview?: () => Promise<{ default?: unknown }> }).preview?.()
+        expect(typeof preview?.default).toBe('string')
+      }
 
       const importEntry = await stageWindow.adapter.importEntry(VRM_DRIVER_ID)
       expect(importEntry.ok).toBe(true)

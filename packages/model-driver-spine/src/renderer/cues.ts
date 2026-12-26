@@ -80,13 +80,18 @@ function resolved(kind: Exclude<CueKind, CueKind.CAPTURE>): CueOutcome {
  * One helper for the two cue kinds that carry the pair — `ExpressionCue` as `value`/`resetAfterMs`, an ACT
  * token as `intensity`/`duration` — so the two cannot drift into different defaults.
  */
-function expressionOptions(intensity: number | undefined, durationMs: number | undefined) {
+export function expressionOptions(intensity: number | undefined, durationMs: number | undefined) {
   return {
     ...(intensity === undefined
       ? {}
       : { intensity }),
     holdMs: durationMs ?? DEFAULT_EXPRESSION_HOLD_MS,
   }
+}
+
+/** Whether a motion cue asks for a loop rather than one play. */
+export function isLoopingMotion(repeat: number | undefined): boolean {
+  return repeat !== undefined && repeat !== 1
 }
 
 /**
@@ -153,7 +158,7 @@ export async function applyCueEnvelope(
       }
 
       case CueKind.MOTION: {
-        const loops = cue.repeat !== undefined && cue.repeat !== 1
+        const loops = isLoopingMotion(cue.repeat)
         const finished = await renderer.playMotion(cue.key, cue.repeat)
         if (!finished && !loops) {
           // A single play that did not report finishing is an unknown key (a replacement cannot be the case:

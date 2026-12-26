@@ -15,6 +15,7 @@ import SpineMount from '../../../model-driver-spine/src/mount/SpineMount.vue'
 import SpineAppearancePanel from '../../../model-driver-spine/src/panels/SpineAppearancePanel.vue'
 import SpineCapabilitiesPanel from '../../../model-driver-spine/src/panels/SpineCapabilitiesPanel.vue'
 import SpineMotionPanel from '../../../model-driver-spine/src/panels/SpineMotionPanel.vue'
+import SpinePreview from '../../../model-driver-spine/src/panels/SpinePreview.vue'
 import SpinePromptPanel from '../../../model-driver-spine/src/panels/SpinePromptPanel.vue'
 import SpineRenderPanel from '../../../model-driver-spine/src/panels/SpineRenderPanel.vue'
 import SpineStudioPanel from '../../../model-driver-spine/src/panels/SpineStudioPanel.vue'
@@ -92,6 +93,7 @@ const panelDefinitions = [
 ] as const
 
 export const pickerTag = defineDriverElement(SpinePicker, 'airi-spine-runtime-picker', true)
+const previewTag = defineDriverElement(SpinePreview, 'airi-spine-runtime-preview')
 
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
@@ -99,6 +101,10 @@ export function declarations() {
     label,
     component: async () => ({ default: tag }),
   }))
+}
+
+export function preview() {
+  return Promise.resolve({ default: previewTag })
 }
 
 export default mountTag

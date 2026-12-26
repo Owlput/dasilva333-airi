@@ -10,9 +10,44 @@
  * cannot be a `useI18n()` result. A key that is not under the driver's own namespace would render as itself in every
  * host that merged just this driver's bundle.
  */
-import { describe, expect, it } from 'vitest'
+import type { Live2DInspectableRenderer } from './authoring/live'
+
+import { CueRejection, RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
+import { describe, expect, it, vi } from 'vitest'
 
 import { declarations } from './panels'
+import { attachLive2DPreview, detachLive2DPreview, previewLive2DExpression, previewLive2DMotion } from './panels/preview-context'
+
+function fakePreviewRenderer(overrides: Partial<Live2DInspectableRenderer> = {}): Live2DInspectableRenderer {
+  const renderer: Live2DInspectableRenderer = {
+    state: () => ({ readiness: RendererMountReadinessState.MODEL_LOADED }),
+    load: async () => ({ ok: true }),
+    applyExpression: async () => true,
+    playMotion: async () => true,
+    applyProfile: async () => 'applied',
+    setGaze: () => true,
+    setCaption: () => {},
+    reset: async () => true,
+    capture: async () => null,
+    occupiesPoint: () => false,
+    hitTest: () => null,
+    stopAll: () => {},
+    setVisible: () => {},
+    setPaused: () => {},
+    applyPointer: () => {},
+    setPointerAt: () => {},
+    dispose: () => {},
+    onChange: () => () => {},
+    atlases: () => [],
+    replaceAtlas: async () => false,
+    drawables: () => [],
+    setDrawableHidden: () => true,
+    parts: () => [],
+    setPartHidden: () => true,
+    parameters: () => [],
+  }
+  return { ...renderer, ...overrides }
+}
 
 describe('live2d panels', () => {
   it('declares the settings panels and devtools in order', () => {
@@ -60,5 +95,35 @@ describe('live2d panels', () => {
     })
 
     expect(declarations()).toHaveLength(10)
+  })
+})
+
+describe('live2d preview controls', () => {
+  it('passes the cue wrapper\'s transient expression options to the raw renderer', async () => {
+    const applyExpression = vi.fn(async () => true)
+    const renderer = fakePreviewRenderer({ applyExpression })
+    attachLive2DPreview(renderer)
+    try {
+      expect(await previewLive2DExpression('happy')).toEqual({ ok: true })
+      expect(applyExpression).toHaveBeenCalledWith('happy', { durationMs: 2000 })
+    }
+    finally {
+      detachLive2DPreview(renderer)
+    }
+  })
+
+  it('maps a rejected raw playMotion to UNKNOWN_KEY, as the cue wrapper does', async () => {
+    const playMotion = vi.fn(async () => {
+      throw new Error('No motion `wave`')
+    })
+    const renderer = fakePreviewRenderer({ playMotion })
+    attachLive2DPreview(renderer)
+    try {
+      expect(await previewLive2DMotion('wave')).toEqual({ ok: false, reason: CueRejection.UNKNOWN_KEY })
+      expect(playMotion).toHaveBeenCalledWith('wave', undefined)
+    }
+    finally {
+      detachLive2DPreview(renderer)
+    }
   })
 })

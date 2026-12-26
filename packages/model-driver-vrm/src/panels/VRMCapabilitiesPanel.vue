@@ -2,27 +2,28 @@
 /**
  * The capability panel: what this model can do, read from the driver's own catalogue, with a one-click preview.
  *
- * A preview is a **transient** cue (`persistent: false`): the contract is explicit that a panel must not change
- * the renderer's saved state, and a preview that persisted would silently rewrite the user's appearance. The cue
- * goes out on the shared channel addressed to this driver, so it reaches whichever mount is showing the model —
- * the panel never addresses a mount, because mount identity is not part of a cue target (§9.2).
+ * A preview calls the renderer verbs the driver's own preview holds (state + direct control, P3-D36). It is
+ * transient because it never commits the driver's saved appearance. There is no cue, no host readiness prop and
+ * no manager query on this path: the preview component publishes its raw renderer through the driver-private
+ * context.
  *
  * Three groups, one per declared vocabulary: expressions, animations (clips and custom VRMAs together — the
  * MOTION cue does not care where the clip came from), and meshes, which have no cue of their own (mesh toggling
  * is profile state, edited in the appearance panel) and are therefore listed without buttons.
  */
-import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { StoredVRM } from '../storage'
+import type { VRMPreviewActionOutcome } from './preview-context'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, Input, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { promptAnimations } from '../prompt'
 import { loadPanelData } from './model-data'
+import { previewVRMExpression, previewVRMMotion, vrmPreviewState } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -32,6 +33,7 @@ const record = shallowRef<StoredVRM>()
 const custom = ref<Awaited<ReturnType<typeof loadPanelData>>['custom']>([])
 const error = ref<string>()
 const outcome = ref<string>()
+const readiness = computed(() => vrmPreviewState.value.readiness)
 
 const expressions = computed(() => record.value?.expressions ?? [])
 const animations = computed(() => record.value
@@ -65,40 +67,22 @@ async function load() {
   }
 }
 
-async function preview(cue: Cue) {
+async function preview(action: () => Promise<VRMPreviewActionOutcome>) {
   outcome.value = t('model-drivers.vrm.capabilities.sending')
-  const sent = await props.services.cues.send({
-    cues: [cue],
-    source: CueSource.USER,
-    override: true,
-    // Transient by contract: a panel never writes the renderer's saved state (RFC 0002 section 11).
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-
-  if (!sent.ok) {
-    outcome.value = t('model-drivers.vrm.capabilities.send-failed', { message: sent.error.message })
-    return
-  }
-
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    outcome.value = t('model-drivers.vrm.capabilities.settlement-failed', { message: settled.error.message })
-    return
-  }
-
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  outcome.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.vrm.capabilities.refused', { reason: refused.reason })
-    : t('model-drivers.vrm.capabilities.applied')
+  const result = await action()
+  outcome.value = result.ok
+    ? t('model-drivers.vrm.capabilities.applied')
+    : 'reason' in result
+      ? t('model-drivers.vrm.capabilities.refused', { reason: result.reason })
+      : t('model-drivers.vrm.capabilities.send-failed', { message: result.error })
 }
 
-function cueExpression(key: string) {
-  void preview({ kind: CueKind.EXPRESSION, key })
+function previewExpression(key: string) {
+  void preview(() => previewVRMExpression(key))
 }
 
-function cueMotion(key: string) {
-  void preview({ kind: CueKind.MOTION, key })
+function previewMotion(key: string) {
+  void preview(() => previewVRMMotion(key))
 }
 
 onMounted(() => {
@@ -116,7 +100,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
   >
     <template #badges>
       <StatusBadge tone="primary" icon="i-solar:info-circle-bold">
-        {{ t('model-drivers.vrm.capabilities.readiness') }} {{ props.readiness }}
+        {{ t('model-drivers.vrm.capabilities.readiness') }} {{ readiness }}
       </StatusBadge>
       <StatusBadge v-if="outcome" tone="neutral">
         {{ outcome }}
@@ -153,7 +137,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="cueExpression(expression.key)"
+            @click="previewExpression(expression.key)"
           >
             <span class="truncate">{{ expression.label }}</span>
           </Button>
@@ -178,7 +162,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="cueMotion(animation.key)"
+            @click="previewMotion(animation.key)"
           >
             <span class="truncate">{{ animation.label }}</span>
           </Button>

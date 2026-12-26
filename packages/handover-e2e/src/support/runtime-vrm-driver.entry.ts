@@ -17,6 +17,7 @@ import VRMMount from '../../../model-driver-vrm/src/mount/VRMMount.vue'
 import VRMAppearancePanel from '../../../model-driver-vrm/src/panels/VRMAppearancePanel.vue'
 import VRMCapabilitiesPanel from '../../../model-driver-vrm/src/panels/VRMCapabilitiesPanel.vue'
 import VRMMotionPanel from '../../../model-driver-vrm/src/panels/VRMMotionPanel.vue'
+import VRMPreview from '../../../model-driver-vrm/src/panels/VRMPreview.vue'
 import VRMPromptPanel from '../../../model-driver-vrm/src/panels/VRMPromptPanel.vue'
 import VRMRenderPanel from '../../../model-driver-vrm/src/panels/VRMRenderPanel.vue'
 import VRMStudioPanel from '../../../model-driver-vrm/src/panels/VRMStudioPanel.vue'
@@ -100,6 +101,7 @@ const panelDefinitions = [
 ] as const
 
 export const pickerTag = defineDriverElement(VRMPicker, 'airi-vrm-runtime-picker', true)
+const previewTag = defineDriverElement(VRMPreview, 'airi-vrm-runtime-preview')
 
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
@@ -107,6 +109,10 @@ export function declarations() {
     label,
     component: async () => ({ default: tag }),
   }))
+}
+
+export function preview() {
+  return Promise.resolve({ default: previewTag })
 }
 
 export default mountTag

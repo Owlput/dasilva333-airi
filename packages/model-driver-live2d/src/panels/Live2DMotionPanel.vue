@@ -15,19 +15,19 @@
  * The pool is shown as the model's own catalogue, not as free text: a policy that named a motion the model does not have
  * would make the renderer start nothing at all, which looks exactly like a frozen avatar.
  */
-import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { Live2DMotionPolicy } from '../motion'
 import type { StoredLive2DModel } from '../storage'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, FieldCheckbox, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { commitModelMotionPolicy, DEFAULT_MOTION_POLICY, keyOfMotion, previewModelMotionPolicy, readModelMotionPolicy } from '../motion'
 import { loadPanelData } from './model-data'
+import { previewLive2DMotion } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -179,27 +179,12 @@ function reset() {
 /** Audition one motion. Transient by contract: a panel never changes the renderer's saved state (RFC 0002 section 11). */
 async function preview(key: string) {
   notice.value = undefined
-  const cue: Cue = { kind: CueKind.MOTION, key }
-  const sent = await props.services.cues.send({
-    cues: [cue],
-    source: CueSource.USER,
-    override: true,
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-  if (!sent.ok) {
-    notice.value = t('model-drivers.live2d.motion.play-failed', { message: sent.error.message })
-    return
-  }
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    notice.value = t('model-drivers.live2d.motion.play-failed', { message: settled.error.message })
-    return
-  }
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  notice.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.live2d.motion.play-refused', { reason: refused.reason })
-    : undefined
+  const result = await previewLive2DMotion(key)
+  notice.value = result.ok
+    ? undefined
+    : 'reason' in result
+      ? t('model-drivers.live2d.motion.play-refused', { reason: result.reason })
+      : t('model-drivers.live2d.motion.play-failed', { message: result.error })
 }
 
 onMounted(() => {

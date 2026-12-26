@@ -80,7 +80,7 @@ function resolved(kind: Exclude<CueKind, CueKind.CAPTURE>): CueOutcome {
  * `intensity`/`duration` — so the two cannot drift into different defaults. A hold that names no length gets the
  * driver's transient default: an expression a caller set and forgot would otherwise stay on the face for good.
  */
-function expressionOptions(intensity: number | undefined, durationMs: number | undefined): ExpressionHoldOptions {
+export function expressionOptions(intensity: number | undefined, durationMs: number | undefined): ExpressionHoldOptions {
   return {
     ...(intensity === undefined
       ? {}

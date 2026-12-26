@@ -3,15 +3,13 @@
  * The Live2D devtools panel.
  *
  * It is declared beside the settings panels and opened by the existing `DriverPanelHost`. The model picker and
- * preview are this package's own components, so nothing here needs a host frame or the window adapter. Rows come
- * from the driver's storage; the preview registers in the driver session and receives its load cue directly.
+ * preview are this package's own components. The preview creates a raw renderer directly; no host mount, id or
+ * cue envelope is involved.
  */
 import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
-import { RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
-
-import Live2DMount from '../mount/Live2DMount.vue'
 import Live2DPicker from '../picker/Live2DPicker.vue'
+import Live2DPreview from './Live2DPreview.vue'
 
 import { useLive2DDevtoolsPreview } from './devtools-preview'
 
@@ -21,12 +19,12 @@ const {
   selected,
   rows,
   readiness,
-  mountId,
-  setMountRef,
+  setPreviewRef,
   log,
   mountError,
   onStateChange,
   onMountError,
+  onLoadFailed,
   onSelect,
 } = useLive2DDevtoolsPreview(props)
 </script>
@@ -52,17 +50,16 @@ const {
     </p>
 
     <div class="relative h-64 w-full overflow-hidden border border-neutral-200 rounded-xl bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900">
-      <Live2DMount
+      <Live2DPreview
         v-if="selected?.profileId"
-        :ref="setMountRef"
-        :mount-id="mountId"
-        :model-driver-id="props.services.modelDriverId"
-        :purpose="RendererMountPurpose.PREVIEW"
-        :surface="RendererMountSurfaceKind.PREVIEW"
-        :paused="false"
-        :visible="true"
+        :ref="setPreviewRef"
+        :model-id="selected.modelId"
+        :profile-id="selected.profileId"
+        :services="props.services"
+        :share-state="false"
         @state-change="onStateChange"
         @error="onMountError"
+        @load-failed="onLoadFailed"
       />
       <p v-else class="p-4 text-xs text-neutral-500 font-mono">
         Pick a Live2D model below to start a preview.

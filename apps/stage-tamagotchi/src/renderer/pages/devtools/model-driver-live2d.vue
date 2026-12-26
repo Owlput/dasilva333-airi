@@ -21,6 +21,7 @@ import type {
   ModelDriverAdapter,
   ModelImportCommitEntry,
   ModelSummary,
+  RendererMountReadinessState,
 } from '@proj-airi/stage-renderer-sdk'
 
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
@@ -28,7 +29,7 @@ import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
-import { HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { computed, onUnmounted, ref, shallowRef } from 'vue'
 
 import { LIVE2D_DRIVER_ID } from '../../../shared/model-driver-specifiers'
@@ -243,7 +244,6 @@ onUnmounted(() => {
           :mount-id="mountHost?.mountId"
           :surface="RendererMountSurfaceKind.PREVIEW"
           :host-surface="ModelDriverPanelHostSurface.SETTINGS"
-          :readiness="readiness ?? RendererMountReadinessState.UNMOUNTED"
         />
       </section>
 

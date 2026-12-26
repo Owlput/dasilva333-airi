@@ -26,7 +26,6 @@ import type {
   ModelDriverPanelHostSurface,
   ModelDriverPanelProps,
   PromptPublicationState,
-  RendererMountReadinessState,
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
 
@@ -45,7 +44,6 @@ const props = withDefaults(defineProps<{
   mountId?: string
   surface: RendererMountSurfaceKind
   hostSurface: ModelDriverPanelHostSurface
-  readiness: RendererMountReadinessState
   readOnly?: boolean
   /**
    * The panel to open, owned by the surface when the selector lives outside this frame.
@@ -129,7 +127,6 @@ const panelProps = computed<ModelDriverPanelProps | undefined>(() => {
       : {}),
     surface: props.surface,
     hostSurface: props.hostSurface,
-    readiness: props.readiness,
     ...(props.readOnly !== undefined
       ? { readOnly: props.readOnly }
       : {}),

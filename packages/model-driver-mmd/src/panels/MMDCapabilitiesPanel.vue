@@ -12,18 +12,19 @@
  * (opacity is profile state, edited in the appearance panel) and are therefore listed without buttons. Gaze
  * bone presence shows as a readiness line because a rig without 左目/右目 silently never looks at you.
  */
-import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { StoredMMD } from '../storage'
+import type { MMDPreviewActionOutcome } from './preview-context'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, Input, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { promptMotions, slotLabel } from '../prompt'
 import { loadPanelData } from './model-data'
+import { mmdPreviewState, previewMMDExpression, previewMMDMotion } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -33,6 +34,7 @@ const record = shallowRef<StoredMMD>()
 const custom = ref<Awaited<ReturnType<typeof loadPanelData>>['custom']>([])
 const error = ref<string>()
 const outcome = ref<string>()
+const readiness = computed(() => mmdPreviewState.value.readiness)
 
 const morphs = computed(() => record.value?.morphs ?? [])
 const motions = computed(() => record.value
@@ -68,40 +70,22 @@ async function load() {
   }
 }
 
-async function preview(cue: Cue) {
+async function preview(action: () => Promise<MMDPreviewActionOutcome>) {
   outcome.value = t('model-drivers.mmd.capabilities.sending')
-  const sent = await props.services.cues.send({
-    cues: [cue],
-    source: CueSource.USER,
-    override: true,
-    // Transient by contract: a panel never writes the renderer's saved state (RFC 0002 section 11).
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-
-  if (!sent.ok) {
-    outcome.value = t('model-drivers.mmd.capabilities.send-failed', { message: sent.error.message })
-    return
-  }
-
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    outcome.value = t('model-drivers.mmd.capabilities.settlement-failed', { message: settled.error.message })
-    return
-  }
-
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  outcome.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.mmd.capabilities.refused', { reason: refused.reason })
-    : t('model-drivers.mmd.capabilities.applied')
+  const result = await action()
+  outcome.value = result.ok
+    ? t('model-drivers.mmd.capabilities.applied')
+    : 'reason' in result
+      ? t('model-drivers.mmd.capabilities.refused', { reason: result.reason })
+      : t('model-drivers.mmd.capabilities.send-failed', { message: result.error })
 }
 
-function cueExpression(key: string) {
-  void preview({ kind: CueKind.EXPRESSION, key })
+function previewExpression(key: string) {
+  void preview(() => previewMMDExpression(key))
 }
 
-function cueMotion(key: string) {
-  void preview({ kind: CueKind.MOTION, key })
+function previewMotion(key: string) {
+  void preview(() => previewMMDMotion(key))
 }
 
 onMounted(() => {
@@ -119,7 +103,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
   >
     <template #badges>
       <StatusBadge tone="primary" icon="i-solar:info-circle-bold">
-        {{ t('model-drivers.mmd.capabilities.readiness') }} {{ props.readiness }}
+        {{ t('model-drivers.mmd.capabilities.readiness') }} {{ readiness }}
       </StatusBadge>
       <StatusBadge
         v-if="record"
@@ -163,7 +147,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="cueExpression(morph.slot ?? morph.name)"
+            @click="previewExpression(morph.slot ?? morph.name)"
           >
             <span class="truncate">{{ morph.slot ? slotLabel(morph.slot) : morph.name }}</span>
           </Button>
@@ -188,7 +172,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="cueMotion(motion.key)"
+            @click="previewMotion(motion.key)"
           >
             <span class="truncate">{{ motion.label }}</span>
           </Button>

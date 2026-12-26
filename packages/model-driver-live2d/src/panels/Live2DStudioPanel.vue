@@ -13,14 +13,15 @@
  * Previews are transient (`persistent: false`), so no audition changes the profile's saved appearance, and
  * unmounting stops a running cycle.
  */
-import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { AnnotationKind } from '../annotations'
 import type { StoredLive2DExpression, StoredLive2DModel, StoredLive2DMotion } from '../storage'
+import type { Live2DPreviewActionOutcome } from './preview-context'
 import type { StudioAnnotationFields } from './studio'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource, ResetScope } from '@proj-airi/stage-renderer-sdk'
+import { ResetScope } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -28,6 +29,7 @@ import { useI18n } from 'vue-i18n'
 import { enrichLive2DRecordFacts } from '../import-probe'
 import { expressionTokenName, motionDisplayName, motionTokenName } from '../storage'
 import { loadPanelData } from './model-data'
+import { previewLive2DExpression, previewLive2DMotion, previewLive2DReset } from './preview-context'
 import { commitStudioAnnotationEdit } from './studio'
 
 const props = defineProps<ModelDriverPanelProps>()
@@ -73,41 +75,26 @@ async function load() {
   }
 }
 
-/** One transient cue to this driver's mounts; the audition path the Capabilities panel already uses. */
-async function sendCue(cue: Cue) {
-  const sent = await props.services.cues.send({
-    cues: [cue],
-    source: CueSource.USER,
-    override: true,
-    // Transient by contract: a panel never writes the renderer's saved state (RFC 0002 section 11).
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-  if (!sent.ok) {
-    notice.value = t('model-drivers.live2d.studio.send-failed', { message: sent.error.message })
-    return
-  }
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    notice.value = t('model-drivers.live2d.studio.send-failed', { message: settled.error.message })
-    return
-  }
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  notice.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.live2d.studio.refused', { reason: refused.reason })
-    : undefined
+/** One direct preview action on the driver-owned settings renderer; it never writes saved state. */
+async function preview(action: () => Promise<Live2DPreviewActionOutcome>) {
+  const result = await action()
+  notice.value = result.ok
+    ? undefined
+    : 'reason' in result
+      ? t('model-drivers.live2d.studio.refused', { reason: result.reason })
+      : t('model-drivers.live2d.studio.send-failed', { message: result.error })
 }
 
 function auditionExpression(key: string) {
-  void sendCue({ kind: CueKind.EXPRESSION, key })
+  void preview(() => previewLive2DExpression(key))
 }
 
 function auditionMotion(key: string) {
-  void sendCue({ kind: CueKind.MOTION, key })
+  void preview(() => previewLive2DMotion(key))
 }
 
 function clearExpression() {
-  void sendCue({ kind: CueKind.RESET, scope: ResetScope.EXPRESSION })
+  void preview(() => previewLive2DReset(ResetScope.EXPRESSION))
 }
 
 function inputValue(event: Event): string {
@@ -209,7 +196,7 @@ async function cycleStep() {
   }
   const expression = list[cycleCursor % list.length]
   cycleCursor += 1
-  await sendCue({ kind: CueKind.EXPRESSION, key: expression.key })
+  await preview(() => previewLive2DExpression(expression.key))
 }
 
 function startCycling() {

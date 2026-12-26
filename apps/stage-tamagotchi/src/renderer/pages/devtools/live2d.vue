@@ -18,7 +18,7 @@
  * follow-up should ship `previewModelParameters` on a driver subpath; until then this file is the only holder.
  */
 import type { Pose } from '@proj-airi/model-driver-magic-live2d'
-import type { ContractFailure, HostServices, ModelDriverAdapter, ModelImportCommitEntry, ModelSummary } from '@proj-airi/stage-renderer-sdk'
+import type { ContractFailure, HostServices, ModelDriverAdapter, ModelImportCommitEntry, ModelSummary, RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
@@ -26,7 +26,7 @@ import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
 import { neutralPose } from '@proj-airi/model-driver-magic-live2d'
-import { HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { defaultLive2DMotionMagicDataset, live2dMotionMagicProfiles } from '@proj-airi/stage-ui/features/motions/live2d/profiles'
 import { useLive2DMotionMagic } from '@proj-airi/stage-ui/features/motions/live2d/use-live2d-motion-magic'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -459,7 +459,6 @@ onBeforeUnmount(() => {
               :mount-id="mountHost?.mountId"
               :surface="RendererMountSurfaceKind.PREVIEW"
               :host-surface="ModelDriverPanelHostSurface.SETTINGS"
-              :readiness="readiness ?? RendererMountReadinessState.UNMOUNTED"
             />
           </section>
 

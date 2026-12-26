@@ -15,6 +15,7 @@ import MMDMount from '../../../model-driver-mmd/src/mount/MMDMount.vue'
 import MMDAppearancePanel from '../../../model-driver-mmd/src/panels/MMDAppearancePanel.vue'
 import MMDCapabilitiesPanel from '../../../model-driver-mmd/src/panels/MMDCapabilitiesPanel.vue'
 import MMDMotionPanel from '../../../model-driver-mmd/src/panels/MMDMotionPanel.vue'
+import MMDPreview from '../../../model-driver-mmd/src/panels/MMDPreview.vue'
 import MMDPromptPanel from '../../../model-driver-mmd/src/panels/MMDPromptPanel.vue'
 import MMDRenderPanel from '../../../model-driver-mmd/src/panels/MMDRenderPanel.vue'
 import MMDStudioPanel from '../../../model-driver-mmd/src/panels/MMDStudioPanel.vue'
@@ -92,6 +93,7 @@ const panelDefinitions = [
 ] as const
 
 export const pickerTag = defineDriverElement(MMDPicker, 'airi-mmd-runtime-picker', true)
+const previewTag = defineDriverElement(MMDPreview, 'airi-mmd-runtime-preview')
 
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
@@ -99,6 +101,10 @@ export function declarations() {
     label,
     component: async () => ({ default: tag }),
   }))
+}
+
+export function preview() {
+  return Promise.resolve({ default: previewTag })
 }
 
 export default mountTag

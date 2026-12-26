@@ -47,6 +47,7 @@ import VRMRenderPanel from './panels/VRMRenderPanel.vue'
 import VRMStudioPanel from './panels/VRMStudioPanel.vue'
 
 import { VRM_DRIVER_ID } from './manifest'
+import { vrmPreviewState } from './panels/preview-context'
 import { publishVRMPrompt, readStoredPrompt } from './prompt'
 import { MOTION_SETTINGS_KEY, VIEW_SETTINGS_KEY } from './settings'
 import { modelProfileKey, modelRecordKey, readModelRecord, readProfile, vrmaRecordKey } from './storage'
@@ -312,10 +313,14 @@ beforeAll(async () => {
   panelProps = {
     modelId: MODEL_ID,
     profileId: PROFILE_ID,
-    readiness: RendererMountReadinessState.MODEL_LOADED,
     surface: RendererMountSurfaceKind.PREVIEW,
     hostSurface: ModelDriverPanelHostSurface.SETTINGS,
     services,
+  }
+  vrmPreviewState.value = {
+    readiness: RendererMountReadinessState.MODEL_LOADED,
+    modelId: MODEL_ID,
+    profileId: PROFILE_ID,
   }
 
   // Every static import above is transformed by now; fetch the raw sheet through a cache-busting

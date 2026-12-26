@@ -50,6 +50,7 @@ import Live2DStudioPanel from './panels/Live2DStudioPanel.vue'
 import { registerLiveRenderer } from './authoring/live'
 import { LIVE2D_DRIVER_ID } from './manifest'
 import { modelMotionKey } from './motion'
+import { live2dPreviewState } from './panels/preview-context'
 import { publishLive2DPrompt, readStoredPrompt } from './prompt'
 import { modelParametersKey, readModelParameters, VIEW_SETTINGS_KEY } from './settings'
 import { modelProfileKey, modelRecordKey, profileBodyLiveKey, readModelRecord, readProfile } from './storage'
@@ -288,10 +289,14 @@ beforeAll(async () => {
   panelProps = {
     modelId: MODEL_ID,
     profileId: PROFILE_ID,
-    readiness: RendererMountReadinessState.MODEL_LOADED,
     surface: RendererMountSurfaceKind.PREVIEW,
     hostSurface: ModelDriverPanelHostSurface.SETTINGS,
     services,
+  }
+  live2dPreviewState.value = {
+    readiness: RendererMountReadinessState.MODEL_LOADED,
+    modelId: MODEL_ID,
+    profileId: PROFILE_ID,
   }
 
   await import('virtual:uno.css')

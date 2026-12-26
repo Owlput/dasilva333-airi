@@ -171,7 +171,6 @@ export const StubPanelComponent = defineComponent({
     mountId: { type: String, required: false, default: undefined },
     surface: { type: String as PropType<RendererMountSurfaceKind>, required: true },
     hostSurface: { type: String as PropType<ModelDriverPanelHostSurface>, required: true },
-    readiness: { type: String as PropType<RendererMountReadinessState>, required: true },
     readOnly: { type: Boolean, required: false, default: false },
     services: { type: Object as PropType<HostServices>, required: true },
   },
@@ -197,7 +196,7 @@ export const StubPanelComponent = defineComponent({
       },
     }, [
       h('strong', `stub panel · ${props.hostSurface} · ${props.surface}`),
-      h('span', `model ${props.modelId} / profile ${props.profileId ?? '(none)'} · readiness ${props.readiness}`),
+      h('span', `model ${props.modelId} / profile ${props.profileId ?? '(none)'}`),
       h('span', `panel note: ${note.value}`),
       h('span', `publication: ${published.value}`),
       h('button', {

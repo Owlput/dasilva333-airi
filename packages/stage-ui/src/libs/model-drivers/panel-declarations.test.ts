@@ -3,7 +3,7 @@ import type { ModelDriverPanelDeclaration } from '@proj-airi/stage-renderer-sdk'
 import { ContractFailureCode, ModelDriverEntryKind } from '@proj-airi/stage-renderer-sdk'
 import { describe, expect, it } from 'vitest'
 
-import { loadPanelDeclarations } from './panel-declarations'
+import { loadPanelDeclarations, loadPanelPreview } from './panel-declarations'
 
 describe('loadPanelDeclarations', () => {
   it('queries the manager through the generic entry loader', async () => {
@@ -46,6 +46,41 @@ describe('loadPanelDeclarations', () => {
     expect(result).toMatchObject({
       ok: false,
       error: { code: ContractFailureCode.INVALID_ENTRYPOINT, message: expect.stringContaining('broken declarations') },
+    })
+  })
+})
+
+describe('loadPanelPreview', () => {
+  it('loads the driver-owned settings preview from the panels entry', async () => {
+    const preview = {} as never
+    let request: unknown
+    const result = await loadPanelPreview(async (input) => {
+      request = input
+      return { ok: true, value: { preview: async () => ({ default: preview }) } }
+    }, 'test.driver')
+
+    expect(request).toEqual({ driverId: 'test.driver', kind: ModelDriverEntryKind.PANELS })
+    expect(result).toEqual({ ok: true, value: preview })
+  })
+
+  it('treats a panels module without a preview as no preview', async () => {
+    const result = await loadPanelPreview(async () => ({ ok: true, value: { declarations: () => [] } }), 'test.driver')
+    expect(result).toEqual({ ok: true, value: null })
+  })
+
+  it('treats a driver with no panels entry as no preview', async () => {
+    const result = await loadPanelPreview(async () => ({ ok: true, value: null }), 'test.driver')
+    expect(result).toEqual({ ok: true, value: null })
+  })
+
+  it('reports a preview loader that throws', async () => {
+    const result = await loadPanelPreview(async () => ({
+      ok: true,
+      value: { preview: async () => { throw new Error('broken preview') } },
+    }), 'test.driver')
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: ContractFailureCode.INVALID_ENTRYPOINT, message: expect.stringContaining('broken preview') },
     })
   })
 })

@@ -45,6 +45,7 @@ import MMDRenderPanel from './panels/MMDRenderPanel.vue'
 import MMDStudioPanel from './panels/MMDStudioPanel.vue'
 
 import { MMD_DRIVER_ID } from './manifest'
+import { mmdPreviewState } from './panels/preview-context'
 import { publishMMDPrompt, readStoredPrompt } from './prompt'
 import { DEFAULT_VIEW_SETTINGS, VIEW_SETTINGS_KEY } from './settings'
 import { listMotionRecords, modelProfileKey, modelRecordKey, motionRecordKey, profileBodyLiveKey, readModelRecord, readProfile } from './storage'
@@ -264,10 +265,14 @@ beforeAll(async () => {
   panelProps = {
     modelId: MODEL_ID,
     profileId: PROFILE_ID,
-    readiness: RendererMountReadinessState.MODEL_LOADED,
     surface: RendererMountSurfaceKind.PREVIEW,
     hostSurface: ModelDriverPanelHostSurface.SETTINGS,
     services,
+  }
+  mmdPreviewState.value = {
+    readiness: RendererMountReadinessState.MODEL_LOADED,
+    modelId: MODEL_ID,
+    profileId: PROFILE_ID,
   }
 
   await import('virtual:uno.css')

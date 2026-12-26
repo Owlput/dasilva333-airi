@@ -20,6 +20,7 @@ import Live2DHackPanel from '../../../model-driver-live2d/src/panels/Live2DHackP
 import Live2DMotionPanel from '../../../model-driver-live2d/src/panels/Live2DMotionPanel.vue'
 import Live2DParametersPanel from '../../../model-driver-live2d/src/panels/Live2DParametersPanel.vue'
 import Live2DPolaroidPanel from '../../../model-driver-live2d/src/panels/Live2DPolaroidPanel.vue'
+import Live2DPreview from '../../../model-driver-live2d/src/panels/Live2DPreview.vue'
 import Live2DPromptPanel from '../../../model-driver-live2d/src/panels/Live2DPromptPanel.vue'
 import Live2DRenderPanel from '../../../model-driver-live2d/src/panels/Live2DRenderPanel.vue'
 import Live2DStudioPanel from '../../../model-driver-live2d/src/panels/Live2DStudioPanel.vue'
@@ -101,6 +102,7 @@ const panelDefinitions = [
 ] as const
 
 export const pickerTag = defineDriverElement(Live2DPicker, 'airi-live2d-runtime-picker', true)
+const previewTag = defineDriverElement(Live2DPreview, 'airi-live2d-runtime-preview')
 
 export function declarations() {
   return panelDefinitions.map(({ id, label, tag }) => ({
@@ -108,6 +110,10 @@ export function declarations() {
     label,
     component: async () => ({ default: tag }),
   }))
+}
+
+export function preview() {
+  return Promise.resolve({ default: previewTag })
 }
 
 export default mountTag

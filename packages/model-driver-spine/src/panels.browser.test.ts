@@ -28,7 +28,6 @@ import {
   HostWindowKind,
   MODEL_DRIVER_CONTRACT_VERSION,
   ModelDriverPanelHostSurface,
-  RendererMountReadinessState,
   RendererMountSurfaceKind,
 } from '@proj-airi/stage-renderer-sdk'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -287,7 +286,6 @@ beforeAll(async () => {
   panelProps = {
     modelId: MODEL_ID,
     profileId: PROFILE_ID,
-    readiness: RendererMountReadinessState.MODEL_LOADED,
     surface: RendererMountSurfaceKind.PREVIEW,
     hostSurface: ModelDriverPanelHostSurface.SETTINGS,
     services,

@@ -46,8 +46,9 @@ import { useI18n } from 'vue-i18n'
 import { readBlueprint } from '../authoring/blueprint'
 import { atlasEdits, clearAtlasEdits } from '../authoring/edits'
 import { exportPatchedArchive } from '../authoring/export'
-import { watchLiveRenderers } from '../authoring/live'
+import { liveRendererFor, watchLiveRenderers } from '../authoring/live'
 import { commitModelParameters, previewModelParameters, readModelParameters, setModelParameter } from '../settings'
+import { live2dPreviewRenderer } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -894,21 +895,28 @@ function forget(): void {
   void loadPinned()
 }
 
+function followRenderer(next: Live2DInspectableRenderer | undefined) {
+  stopFollowing?.()
+  stopFollowing = undefined
+  renderer.value = next
+  // A readiness or model change on this renderer is the only other thing that can change what the tabs answer.
+  stopFollowing = next?.onChange(() => sync())
+  sync()
+}
+
+let stopPreviewRenderer: (() => void) | undefined
+
 onMounted(() => {
-  withdrawal = watchLiveRenderers(props.surface, (next) => {
-    stopFollowing?.()
-    stopFollowing = undefined
-    renderer.value = next
-    // A readiness or model change on this renderer is the only other thing that can change what the tabs answer.
-    stopFollowing = next?.onChange(() => sync())
-    sync()
-  })
+  withdrawal = watchLiveRenderers(props.surface, next => followRenderer(live2dPreviewRenderer.value ?? next))
+  stopPreviewRenderer = watch(live2dPreviewRenderer, next => followRenderer(next ?? liveRendererFor(props.surface)))
   void loadPinned()
 })
 
 onUnmounted(() => {
   stopFollowing?.()
   stopFollowing = undefined
+  stopPreviewRenderer?.()
+  stopPreviewRenderer = undefined
   withdrawal?.()
   withdrawal = undefined
 })

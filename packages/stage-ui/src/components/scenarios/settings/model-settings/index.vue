@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import type { ContractFailure, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
+import type { ContractFailure, ModelDriverPreviewExposed, ModelPromptPublication } from '@proj-airi/stage-renderer-sdk'
 
-import { CueKind, CueSource, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { ModelDriverPanelHostSurface, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout } from '@proj-airi/ui'
 import { useMediaQuery } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import MountHost from '../../../scenes/MountHost.vue'
 import DriverModelDialog from '../model-drivers/DriverModelDialog.vue'
 import DriverPanelHost from '../model-drivers/DriverPanelHost.vue'
+import DriverPreviewHost from '../model-drivers/DriverPreviewHost.vue'
 import UnavailableModelView from '../model-drivers/UnavailableModelView.vue'
 
 import { useCardAvatarState } from '../../../../libs/model-drivers/avatar-state'
@@ -216,6 +216,7 @@ watch([
 onBeforeUnmount(() => clearSettingsSidebarContext())
 
 const previewFailure = ref<string>()
+const previewHostRef = ref<ModelDriverPreviewExposed>()
 
 function onPreviewState(state: RendererMountReadinessState) {
   if (state === RendererMountReadinessState.READY_FOR_MODEL || state === RendererMountReadinessState.MODEL_LOADED)
@@ -253,40 +254,10 @@ defineExpose({
   /**
    * One frame of whatever this page is previewing, for the theme-colour extraction beside it.
    *
-   * A bound card is captured through the driver's own `CAPTURE` cue and not by reaching into a renderer: `capture` is
-   * a cue kind precisely because a host must not hold a driver's canvas. The legacy preview it used to fall back to
-   * is detached (v24), so an unbound page simply has no frame.
+   * The preview owns its renderer, so the driver component exposes this one capture verb for the host's palette.
+   * The legacy preview it used to fall back to is detached (v24), so an unbound page simply has no frame.
    */
-  captureFrame: async () => {
-    const mount = previewMount.value
-    if (!mount)
-      return null
-
-    const sent = await mount.adapter.cues.send({
-      cues: [
-        { kind: CueKind.CAPTURE },
-      ],
-      source: CueSource.USER,
-      override: true,
-      // Addressed to this window's preview mount: another window's stage must not be the one that answers.
-      target: {
-        modelDriverId: mount.driverId,
-        surface: RendererMountSurfaceKind.PREVIEW,
-        purpose: RendererMountPurpose.PREVIEW,
-      },
-    })
-    if (!sent.ok)
-      return null
-
-    const settled = await sent.value.settled
-    if (!settled.ok)
-      return null
-
-    const captured = settled.value.results.find(result => result.status === 'resolved' && result.value.kind === CueKind.CAPTURE)
-    if (!captured || captured.status !== 'resolved' || captured.value.kind !== CueKind.CAPTURE)
-      return null
-    return new Blob([captured.value.data], { type: captured.value.mime })
-  },
+  captureFrame: async () => await previewHostRef.value?.captureFrame() ?? null,
 })
 </script>
 
@@ -324,18 +295,17 @@ defineExpose({
       </div>
 
       <!--
-        The driver's own mount, as this page's preview (`ModelSettingsLegacyPreview` detached, v24). `paused` is
-        deliberately not passed — this is the one mount that exists to be looked at while its settings are changed.
+        The driver's own preview component: it creates the raw renderer and holds its handle. This path has no
+        host mount id, registry entry or manager query.
       -->
       <div v-if="previewMount && previewRenders" class="absolute inset-0">
-        <MountHost
+        <DriverPreviewHost
           :key="`${previewMount.driverId}/${previewMount.model.modelId}/${previewMount.model.profileId}`"
+          ref="previewHostRef"
           :adapter="previewMount.adapter"
           :driver-id="previewMount.driverId"
-          :surface="RendererMountSurfaceKind.PREVIEW"
-          :purpose="RendererMountPurpose.PREVIEW"
-          :character-id="activeCardId"
-          :model="previewMount.model"
+          :model-id="previewMount.model.modelId"
+          :profile-id="previewMount.model.profileId"
           @state-change="onPreviewState"
           @load-failed="onPreviewFailure"
           @error="onPreviewError"
@@ -431,7 +401,6 @@ defineExpose({
           :profile-id="previewMount.model.profileId"
           :surface="RendererMountSurfaceKind.PREVIEW"
           :host-surface="ModelDriverPanelHostSurface.SETTINGS"
-          :readiness="RendererMountReadinessState.UNMOUNTED"
           :show-selector="!isWidescreen"
           @panels="onPanels"
         />

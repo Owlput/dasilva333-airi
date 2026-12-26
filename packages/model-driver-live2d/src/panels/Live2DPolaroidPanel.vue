@@ -2,17 +2,17 @@
 /**
  * The Live2D photo booth panel.
  *
- * It uses its own package's mount and asks that mount for a `CAPTURE` cue directly. No host mount, cue bus or
+ * It uses its own package's direct preview renderer and captures from that renderer. No host mount, cue bus or
  * adapter is involved, and the surrounding model-settings panel remains the only frame.
  */
 import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
-import { RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind } from '@proj-airi/stage-renderer-sdk'
+import { RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 import { Button } from '@proj-airi/ui'
 import { onBeforeUnmount, ref } from 'vue'
 
-import Live2DMount from '../mount/Live2DMount.vue'
 import Live2DPicker from '../picker/Live2DPicker.vue'
+import Live2DPreview from './Live2DPreview.vue'
 
 import { useLive2DDevtoolsPreview } from './devtools-preview'
 
@@ -21,12 +21,12 @@ const props = defineProps<ModelDriverPanelProps>()
 const {
   selected,
   readiness,
-  mountId,
-  setMountRef,
+  setPreviewRef,
   log,
   mountError,
   onStateChange,
   onMountError,
+  onLoadFailed,
   onSelect,
   capture,
 } = useLive2DDevtoolsPreview(props)
@@ -60,10 +60,7 @@ async function handleShot() {
     if (shotUrl.value)
       URL.revokeObjectURL(shotUrl.value)
 
-    const source = captured.data instanceof ArrayBuffer
-      ? new Uint8Array(captured.data)
-      : new Uint8Array(captured.data.buffer, captured.data.byteOffset, captured.data.byteLength)
-    const bytes = new Uint8Array(source)
+    const bytes = new Uint8Array(captured.data)
     const url = URL.createObjectURL(new Blob([bytes], { type: captured.mime }))
     shotUrl.value = url
     download(url, 'polaroid.png')
@@ -100,17 +97,16 @@ onBeforeUnmount(() => {
     </p>
 
     <div class="relative h-80 w-full overflow-hidden border-2 border-neutral-200 rounded-full bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900">
-      <Live2DMount
+      <Live2DPreview
         v-if="selected?.profileId"
-        :ref="setMountRef"
-        :mount-id="mountId"
-        :model-driver-id="props.services.modelDriverId"
-        :purpose="RendererMountPurpose.PREVIEW"
-        :surface="RendererMountSurfaceKind.PREVIEW"
-        :paused="false"
-        :visible="true"
+        :ref="setPreviewRef"
+        :model-id="selected.modelId"
+        :profile-id="selected.profileId"
+        :services="props.services"
+        :share-state="false"
         @state-change="onStateChange"
         @error="onMountError"
+        @load-failed="onLoadFailed"
       />
       <p v-else class="p-4 text-xs text-neutral-500 font-mono">
         Pick a Live2D model below to start the photo booth.

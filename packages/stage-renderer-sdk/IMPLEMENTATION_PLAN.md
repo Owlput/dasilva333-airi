@@ -1032,7 +1032,7 @@ landed with them, and the Live2D driver's own records ship inside its package (`
 for the app to merge, which discharges P2-D12 for the placed surfaces (P3-D22, P3-D23).
 `DriverPanelHost` is placed in Settings → Model for a bound character; the panels were already built and are the
 authoring surface for appearance and prompt. That placement became a **slot** on 2026-11-28 (P3-D25): the settings page
-renders `DriverPanelHost` and a `MountHost` preview for a bound card, the driver grew `parameters` and `render` panels,
+renders `DriverPanelHost` and a driver-owned `DriverPreviewHost` preview for a bound card (P3-D43), the driver grew `parameters` and `render` panels,
 and the knobs they edit moved into the driver's own storage (`settings.view`,
 `settings.model.{modelId}.parameters`) where its view honours them. Ambient motion is the one part of that page that
 did not move — it needs an AR-HMM engine and a speaking signal the host does not yet provide (speech frames, above),

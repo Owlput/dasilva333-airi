@@ -3,6 +3,7 @@ import type {
   EntrypointRequest,
   ModelDriverId,
   ModelDriverPanelDeclaration,
+  ModelDriverPreviewComponent,
 } from '@proj-airi/stage-renderer-sdk'
 import type { DriverPanelsModule } from '@proj-airi/stage-renderer-sdk/host'
 
@@ -42,5 +43,36 @@ export async function loadPanelDeclarations(
   }
   catch (error) {
     return invalidEntrypoint(`The panels module failed to resolve its declarations: ${errorMessageFrom(error) ?? (String(error))}`)
+  }
+}
+
+/**
+ * Load the driver's own settings preview component from the same panels entry.
+ *
+ * Unlike a panel declaration this is not a tab and has no label: the driver supplies only the component that
+ * creates and holds the preview renderer. `null` means the driver ships no preview.
+ */
+export async function loadPanelPreview(
+  loadEntryModule: DriverEntryLoader,
+  driverId: ModelDriverId,
+): Promise<ContractResult<ModelDriverPreviewComponent | null>> {
+  const loaded = await loadEntryModule({ driverId, kind: ModelDriverEntryKind.PANELS })
+  if (!loaded.ok)
+    return loaded
+  if (loaded.value === null)
+    return { ok: true, value: null }
+
+  const module = loaded.value as DriverPanelsModule
+  if (typeof module.preview !== 'function')
+    return { ok: true, value: null }
+
+  try {
+    const preview = await module.preview()
+    if (!preview?.default)
+      return invalidEntrypoint('The panels module preview did not resolve a component')
+    return { ok: true, value: preview.default }
+  }
+  catch (error) {
+    return invalidEntrypoint(`The panels module failed to resolve its preview: ${errorMessageFrom(error) ?? (String(error))}`)
   }
 }

@@ -20,7 +20,6 @@ import type { VRMMotionEngine } from '../settings'
 import type { StoredVRM, StoredVRMA } from '../storage'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -31,6 +30,7 @@ import { publishVRMPrompt } from '../prompt'
 import { DEFAULT_MOTION_SETTINGS, readMotionSettings, writeMotionSettings } from '../settings'
 import { listVrmaRecords, readVrmaRecord, removeVrma, writeVrmaBytes, writeVrmaRecord } from '../storage'
 import { loadPanelData } from './model-data'
+import { previewVRMMotion } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -92,28 +92,12 @@ async function load() {
 
 async function play(label: string) {
   notice.value = undefined
-  const sent = await props.services.cues.send({
-    cues: [
-      { kind: CueKind.MOTION, key: label },
-    ],
-    source: CueSource.USER,
-    override: true,
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-  if (!sent.ok) {
-    notice.value = t('model-drivers.vrm.motion.send-failed', { message: sent.error.message })
-    return
-  }
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    notice.value = t('model-drivers.vrm.motion.settlement-failed', { message: settled.error.message })
-    return
-  }
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  notice.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.vrm.motion.refused', { reason: refused.reason })
-    : t('model-drivers.vrm.motion.playing')
+  const result = await previewVRMMotion(label)
+  notice.value = result.ok
+    ? t('model-drivers.vrm.motion.playing')
+    : 'reason' in result
+      ? t('model-drivers.vrm.motion.refused', { reason: result.reason })
+      : t('model-drivers.vrm.motion.send-failed', { message: result.error })
 }
 
 /**

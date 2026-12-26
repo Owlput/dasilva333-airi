@@ -207,7 +207,7 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
 - `settings.view` and `settings.model.{modelId}.parameters` are the driver's.
 - AIRI's former keys are not read.
 - A setting the driver cannot honour is not shipped.
-- The model settings page is a slot with a preview mount.
+- The model settings page is a slot with a driver-drawn preview (P3-D43).
 - Panel labels are keys the host resolves.
 - Ambient motion has no controls until its engine runs here.
 
@@ -341,8 +341,7 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
 - Registration stays the host's. A mount id is registry-issued, `CueTarget` names no mount, and a channel's death is
   reported to the manager, so the driver still cannot own discovery or liveness — and does not need to for a renderer
   it draws itself.
-- What this does not decide: whether AIRI's model settings page keeps a host preview mount. That page still mounts one
-  (`preview/preview`), and the driver-drawn preview pane is not in the tree.
+- The settings page now uses the driver-drawn preview: see P3-D43. That page no longer has a host preview mount.
 
 ## P3-D37 — the inspector is the driver's own panel, and it edits the renderer it found by surface
 
@@ -560,3 +559,31 @@ loader table is the only importer), P3-D11 (a build incident, never a rule).
   published leaves the following visit showing a stale panel list.
 - Cost: one reactive `Map` per window, one `Map.get` per layout render, and one `watch` over four sources on the page.
   The label list is a computed in the frame (it was resolved per render anyway), so it follows a locale change.
+
+## P3-D43 — the settings preview is driver-drawn, and the host carries no readiness
+
+- The model settings page is still host chrome: selection, layout, picker and the theme palette. The viewport is
+  `DriverPreviewHost`, which loads an optional `preview` component from the driver's existing `panels` entry and passes
+  it only `modelId`, `profileId` and `services`.
+- The driver preview creates the raw renderer (`createVRMRenderer` / `createLive2DRenderer` / `createMMDRenderer` /
+  `createSpineRenderer`) against its own element and holds that handle. It calls `renderer.load(...)` directly, reads
+  `state()` / `onChange`, and disposes it on unmount. There is no mount id, session registration, host registry entry,
+  manager query, `LoadCue` or `CAPTURE` cue.
+- Sibling driver panels see the same handle through a package-private preview context (`panels/preview-context.ts`),
+  not a `ModelDriverPanelProps` field. Their preview buttons call `applyExpression`, `playMotion` and `reset` directly;
+  the context never leaves the driver package. This is a driver-local UI shared value, not another mount registration.
+- The direct preview calls use the cue wrapper's exported argument helpers (`expressionOptions`, and
+  `isLoopingMotion` where the raw motion returns `false` for a replacement). Live2D's raw expression interface names
+  the hold `durationMs`, and its `playMotion` rejects an unknown key: the preview uses that field and maps rejection
+  to `UNKNOWN_KEY`, matching `renderer/cues.ts`. Do not let a caller invent a second default or result rule.
+- `ModelDriverPanelProps.readiness` and `DriverPanelHost.readiness` are gone. The capability panel reads the preview's
+  renderer state directly, so an unmounted preview is simply the driver's `unmounted` value, never a host constant.
+- Theme colour extraction still belongs to the host. The driver preview exposes one `captureFrame()` method for that
+  palette; the host does not receive the renderer or its canvas.
+- A runtime-bundled driver owns a separate Vue runtime, so its panels entry's `preview()` may return the registered
+  custom-element tag instead of a host-realm Vue component. `ModelDriverPreviewComponent` admits that tag; Vue's
+  custom-element expose puts `captureFrame()` on the element, and `DriverPreviewHost` reaches either form the same way.
+- The preview uses the direct pointer verb (`setPointerAt`) for its own element where the driver has one. Host pointer
+  hub registration remains a property of host-addressed stage mounts, not of a panel's raw renderer.
+- Cost: the settings preview is a driver component loaded lazily from the panels module; a driver without one shows no
+  preview. No contract-less host shortcut is kept for that case.

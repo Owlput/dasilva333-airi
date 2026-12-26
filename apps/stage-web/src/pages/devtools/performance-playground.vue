@@ -290,7 +290,6 @@ onUnmounted(() => {
           :profile-id="mountModel.profileId"
           :surface="RendererMountSurfaceKind.PREVIEW"
           :host-surface="ModelDriverPanelHostSurface.SETTINGS"
-          :readiness="readiness"
         />
       </div>
 

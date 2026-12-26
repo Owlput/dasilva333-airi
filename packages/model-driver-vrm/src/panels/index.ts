@@ -48,3 +48,8 @@ export function declarations(): ModelDriverPanelDeclaration[] {
     },
   ]
 }
+
+/** The settings viewport's driver-owned preview; not a panel tab. */
+export function preview() {
+  return import('./VRMPreview.vue')
+}

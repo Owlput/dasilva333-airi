@@ -3,7 +3,7 @@
  * A build-shipped driver resolves through its table; a runtime plugin's renderer
  * entries are absolute module URLs and go through the restricted URL loader.
  */
-import type { ModelDriverPanelDeclaration } from '../contract/components'
+import type { ModelDriverPanelDeclaration, ModelDriverPreviewComponentModule } from '../contract/components'
 import type { HostServices } from '../contract/host-services'
 import type { ModelDriverEntryKind } from '../contract/registry'
 import type { ModelDriverId } from '../contract/shared'
@@ -31,10 +31,19 @@ export interface DriverProviderModule {
   startProviderEntry: (options: DriverEntryStartOptions) => DriverProviderEntry | Promise<DriverProviderEntry>
 }
 
-/** What a panels module resolves to: a lazy declaration list, or a constant one. */
+/**
+ * What a panels module resolves to: a lazy declaration list, or a constant one, optionally with the driver's
+ * settings preview loader. A preview is driver UI, not a panel tab, and is loaded only for the settings viewport.
+ */
 export type DriverPanelsModule
-  = | { declarations: () => ModelDriverPanelDeclaration[] | Promise<ModelDriverPanelDeclaration[]> }
-    | { default: ModelDriverPanelDeclaration[] }
+  = | {
+    declarations: () => ModelDriverPanelDeclaration[] | Promise<ModelDriverPanelDeclaration[]>
+    preview?: () => Promise<ModelDriverPreviewComponentModule>
+  }
+  | {
+    default: ModelDriverPanelDeclaration[]
+    preview?: () => Promise<ModelDriverPreviewComponentModule>
+  }
 
 /** One entry module, loaded on demand; its export shape is the contract's per kind. */
 export type DriverEntryModuleLoader = () => Promise<unknown>

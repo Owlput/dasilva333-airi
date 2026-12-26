@@ -21,7 +21,6 @@ import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 import type { StoredMMD, StoredMMDMotionRecord } from '../storage'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,6 +28,7 @@ import { useI18n } from 'vue-i18n'
 import { publishMMDPrompt } from '../prompt'
 import { listMotionRecords, readMotionRecord, removeMotion, writeMotionBytes, writeMotionRecord } from '../storage'
 import { loadPanelData } from './model-data'
+import { previewMMDMotion } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -59,28 +59,12 @@ async function load() {
 
 async function play(name: string) {
   notice.value = undefined
-  const sent = await props.services.cues.send({
-    cues: [
-      { kind: CueKind.MOTION, key: name },
-    ],
-    source: CueSource.USER,
-    override: true,
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-  if (!sent.ok) {
-    notice.value = t('model-drivers.mmd.motion.send-failed', { message: sent.error.message })
-    return
-  }
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    notice.value = t('model-drivers.mmd.motion.settlement-failed', { message: settled.error.message })
-    return
-  }
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  notice.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.mmd.motion.refused', { reason: refused.reason })
-    : t('model-drivers.mmd.motion.playing')
+  const result = await previewMMDMotion(name)
+  notice.value = result.ok
+    ? t('model-drivers.mmd.motion.playing')
+    : 'reason' in result
+      ? t('model-drivers.mmd.motion.refused', { reason: result.reason })
+      : t('model-drivers.mmd.motion.send-failed', { message: result.error })
 }
 
 /**

@@ -13,14 +13,14 @@
  * contract's `EFFECT` cue is not declared by any driver and neither AIRI nor the SDK may gain the interface.
  * The aura engine is the driver's to port (tracked in rosetta); until then this route benches cues, not VFX.
  */
-import type { ContractFailure, Cue, HostServices, ModelDriverAdapter, ModelImportCommitEntry, ModelSummary } from '@proj-airi/stage-renderer-sdk'
+import type { ContractFailure, Cue, HostServices, ModelDriverAdapter, ModelImportCommitEntry, ModelSummary, RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 
 import DriverPanelHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPanelHost.vue'
 import DriverPickerHost from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/DriverPickerHost.vue'
 import ModelImportPanel from '@proj-airi/stage-ui/components/scenarios/settings/model-drivers/ModelImportPanel.vue'
 import MountHost from '@proj-airi/stage-ui/components/scenes/MountHost.vue'
 
-import { CueKind, CueSource, GazeMode, HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountReadinessState, RendererMountSurfaceKind, ResetScope } from '@proj-airi/stage-renderer-sdk'
+import { CueKind, CueSource, GazeMode, HostWindowKind, ModelDriverPanelHostSurface, RendererMountPurpose, RendererMountSurfaceKind, ResetScope } from '@proj-airi/stage-renderer-sdk'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 
 import { VRM_DRIVER_ID } from '../../../shared/model-driver-specifiers'
@@ -372,7 +372,6 @@ onUnmounted(() => {
               :mount-id="mountHost?.mountId"
               :surface="RendererMountSurfaceKind.PREVIEW"
               :host-surface="ModelDriverPanelHostSurface.SETTINGS"
-              :readiness="readiness ?? RendererMountReadinessState.UNMOUNTED"
             />
           </section>
 

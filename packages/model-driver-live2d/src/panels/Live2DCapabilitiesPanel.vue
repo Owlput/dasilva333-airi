@@ -7,18 +7,19 @@
  * out on the shared channel addressed to this driver, so it reaches whichever mount is showing the model — the panel
  * never addresses a mount, because mount identity is not part of a cue target (§9.2).
  */
-import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { StoredLive2DModel } from '../storage'
+import type { Live2DPreviewActionOutcome } from './preview-context'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, Input, SettingsGroup, SettingsPanel, StatusBadge } from '@proj-airi/ui'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { motionDisplayName } from '../storage'
 import { loadPanelData } from './model-data'
+import { live2dPreviewState, previewLive2DExpression, previewLive2DMotion } from './preview-context'
 
 const props = defineProps<ModelDriverPanelProps>()
 
@@ -27,6 +28,7 @@ const { t } = useI18n()
 const record = shallowRef<StoredLive2DModel>()
 const error = ref<string>()
 const outcome = ref<string>()
+const readiness = computed(() => live2dPreviewState.value.readiness)
 
 const expressions = computed(() => record.value?.expressions ?? [])
 const motions = computed(() => record.value?.motions ?? [])
@@ -57,40 +59,22 @@ async function load() {
   }
 }
 
-async function preview(cue: Cue) {
+async function preview(action: () => Promise<Live2DPreviewActionOutcome>) {
   outcome.value = t('model-drivers.live2d.capabilities.sending')
-  const sent = await props.services.cues.send({
-    cues: [cue],
-    source: CueSource.USER,
-    override: true,
-    // Transient by contract: a panel never writes the renderer's saved state (RFC 0002 section 11).
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-
-  if (!sent.ok) {
-    outcome.value = t('model-drivers.live2d.capabilities.send-failed', { message: sent.error.message })
-    return
-  }
-
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    outcome.value = t('model-drivers.live2d.capabilities.settlement-failed', { message: settled.error.message })
-    return
-  }
-
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  outcome.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.live2d.capabilities.refused', { reason: refused.reason })
-    : t('model-drivers.live2d.capabilities.applied')
+  const result = await action()
+  outcome.value = result.ok
+    ? t('model-drivers.live2d.capabilities.applied')
+    : 'reason' in result
+      ? t('model-drivers.live2d.capabilities.refused', { reason: result.reason })
+      : t('model-drivers.live2d.capabilities.send-failed', { message: result.error })
 }
 
-function cueExpression(key: string) {
-  void preview({ kind: CueKind.EXPRESSION, key })
+function previewExpression(key: string) {
+  void preview(() => previewLive2DExpression(key))
 }
 
-function cueMotion(key: string) {
-  void preview({ kind: CueKind.MOTION, key })
+function previewMotion(key: string) {
+  void preview(() => previewLive2DMotion(key))
 }
 
 onMounted(() => {
@@ -108,7 +92,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
   >
     <template #badges>
       <StatusBadge tone="primary" icon="i-solar:info-circle-bold">
-        {{ t('model-drivers.live2d.capabilities.readiness') }} {{ props.readiness }}
+        {{ t('model-drivers.live2d.capabilities.readiness') }} {{ readiness }}
       </StatusBadge>
       <StatusBadge v-if="outcome" tone="neutral">
         {{ outcome }}
@@ -145,7 +129,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="cueExpression(expression.key)"
+            @click="previewExpression(expression.key)"
           >
             <span class="truncate">{{ expression.label }}</span>
           </Button>
@@ -170,7 +154,7 @@ watch(() => [props.modelId, props.profileId], () => void load())
             size="sm"
             variant="secondary"
             icon="i-solar:play-circle-bold-duotone"
-            @click="cueMotion(motion.key)"
+            @click="previewMotion(motion.key)"
           >
             <span class="truncate">{{ motionDisplayName(motion) }}</span>
           </Button>

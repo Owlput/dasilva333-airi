@@ -7,6 +7,7 @@ import type { HostServices } from './host-services'
 import type { CharacterId, ModelId, ModelProfileId } from './model'
 import type { ModelProbeInput, ModelProbeResult } from './provider'
 import type {
+  ContractFailure,
   ContractResult,
   MaybePromise,
   ModelDriverId,
@@ -62,12 +63,42 @@ export interface ModelDriverPanelProps {
   surface: RendererMountSurfaceKind
   /** Which host chrome the panel is rendered into. */
   hostSurface: ModelDriverPanelHostSurface
-  /** Readiness of the paired mount; `UNMOUNTED` means a panel open with no mount. */
-  readiness: RendererMountReadinessState
   /** Viewing only: the panel MUST NOT change the renderer's stored state; `persistent: false` cues are allowed. */
   readOnly?: boolean
   /** The same service container the driver receives at activation. */
   services: HostServices
+}
+
+/**
+ * The driver's own preview for the model settings page.
+ *
+ * The host supplies the selection and the container; the driver creates and holds the raw renderer. Readiness is
+ * the renderer's own state, never a host-supplied prop or a manager query.
+ */
+export interface ModelDriverPreviewProps {
+  modelId: ModelId
+  profileId?: ModelProfileId
+  services: HostServices
+}
+
+/** What a driver preview reports back to the host chrome for its existing loading/error presentation. */
+export interface ModelDriverPreviewEmits {
+  (event: 'stateChange', state: RendererMountReadinessState): void
+  (event: 'error', failure: ContractFailure): void
+  (event: 'loadFailed', message: string): void
+}
+
+/** The one host-used verb on a driver preview: theme extraction still belongs to the host. */
+export interface ModelDriverPreviewExposed {
+  captureFrame: () => Promise<Blob | null>
+}
+
+/** A driver-drawn settings preview. Unlike a panel it owns the renderer and the element it draws in. */
+export type ModelDriverPreviewComponent = Component<ModelDriverPreviewProps> | string
+
+/** What a driver preview module resolves to. */
+export interface ModelDriverPreviewComponentModule {
+  default: ModelDriverPreviewComponent
 }
 
 /** One model a user picked, in the only form AIRI accepts: ids it already holds. */

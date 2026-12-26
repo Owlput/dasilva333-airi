@@ -8,14 +8,15 @@
  * the four names an ACT token can have, auditions itself with a transient cue, and answers "how it works"
  * from what is genuinely known: which raw morph implements a slot, how long a clip was measured to run.
  */
-import type { Cue, ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
+import type { ModelDriverPanelProps } from '@proj-airi/stage-renderer-sdk'
 
 import type { AnnotationKind } from '../annotations'
 import type { StoredMMD, StoredMMDMotionRecord } from '../storage'
+import type { MMDPreviewActionOutcome } from './preview-context'
 import type { StudioAnnotationFields } from './studio'
 
 import { errorMessageFrom } from '@moeru/std'
-import { CueKind, CueSource, ResetScope } from '@proj-airi/stage-renderer-sdk'
+import { ResetScope } from '@proj-airi/stage-renderer-sdk'
 import { Button, Callout, SelectTab, SettingsGroup, SettingsPanel } from '@proj-airi/ui'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,6 +24,7 @@ import { useI18n } from 'vue-i18n'
 import { motionNote, publishedMotionName, publishedSlotName, slotNote } from '../annotations'
 import { slotLabel } from '../prompt'
 import { loadPanelData } from './model-data'
+import { previewMMDExpression, previewMMDMotion, previewMMDReset } from './preview-context'
 import { commitStudioAnnotationEdit } from './studio'
 
 const props = defineProps<ModelDriverPanelProps>()
@@ -78,41 +80,26 @@ async function load() {
   }
 }
 
-/** One transient cue to this driver's mounts; the audition path the Motion panel already uses. */
-async function sendCue(cue: Cue) {
-  const sent = await props.services.cues.send({
-    cues: [cue],
-    source: CueSource.USER,
-    override: true,
-    // Transient by contract: a panel never writes the renderer's saved state (RFC 0002 section 11).
-    persistent: false,
-    target: { modelDriverId: props.services.modelDriverId },
-  })
-  if (!sent.ok) {
-    notice.value = t('model-drivers.mmd.studio.send-failed', { message: sent.error.message })
-    return
-  }
-  const settled = await sent.value.settled
-  if (!settled.ok) {
-    notice.value = t('model-drivers.mmd.studio.send-failed', { message: settled.error.message })
-    return
-  }
-  const refused = settled.value.results.find(result => result.status === 'rejected')
-  notice.value = refused && refused.status === 'rejected'
-    ? t('model-drivers.mmd.studio.refused', { reason: refused.reason })
-    : undefined
+/** One direct preview action on the driver-owned settings renderer; it never writes saved state. */
+async function preview(action: () => Promise<MMDPreviewActionOutcome>) {
+  const result = await action()
+  notice.value = result.ok
+    ? undefined
+    : 'reason' in result
+      ? t('model-drivers.mmd.studio.refused', { reason: result.reason })
+      : t('model-drivers.mmd.studio.send-failed', { message: result.error })
 }
 
 function auditionSlot(slot: string) {
-  void sendCue({ kind: CueKind.EXPRESSION, key: slot })
+  void preview(() => previewMMDExpression(slot))
 }
 
 function auditionMotion(name: string) {
-  void sendCue({ kind: CueKind.MOTION, key: name })
+  void preview(() => previewMMDMotion(name))
 }
 
 function clearExpression() {
-  void sendCue({ kind: CueKind.RESET, scope: ResetScope.EXPRESSION })
+  void preview(() => previewMMDReset(ResetScope.EXPRESSION))
 }
 
 function inputValue(event: Event): string {
@@ -202,7 +189,7 @@ async function cycleStep() {
   }
   const slot = list[cycleCursor % list.length]
   cycleCursor += 1
-  await sendCue({ kind: CueKind.EXPRESSION, key: slot })
+  await preview(() => previewMMDExpression(slot))
 }
 
 function startCycling() {
