@@ -103,7 +103,8 @@ steps:
         relay:
           title: 24/7 Discord 云端接力
           desc: 即使电脑关机或休眠，伴侣也能在你的专属 Discord 服务器中保持清醒。
-          howItWorks: 作为无服务器 Cloudflare Worker (@proj-airi/stage-edge) 运行并处理 Discord 交互 Webhook。
+          howItWorks: 作为无服务器 Cloudflare Worker ({'@'}proj-airi/stage-edge) 运行并处理 Discord
+            交互 Webhook。
           whyItMatters: 伴侣全天候响应 Discord 消息并在边缘保存记忆，当你再次打开电脑时自动回传同步。
         sync:
           title: 多设备同步与一键恢复

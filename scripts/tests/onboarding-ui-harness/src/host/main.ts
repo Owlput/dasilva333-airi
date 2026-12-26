@@ -25,6 +25,7 @@ import { registerLayaStore } from '@proj-airi/inference-onnxruntime/laya/store'
 import { registerMossStore } from '@proj-airi/inference-onnxruntime/moss/store'
 import { registerWebLlmStore } from '@proj-airi/inference-web-llm/web-llm/store'
 import { registerWebRwkvStore } from '@proj-airi/inference-web-rwkv/web-rwkv/store'
+import { startMultimodalRuntimeHost } from '@proj-airi/multimodal-sdk/plugin-host'
 // Side effect: the local engines register into the shared table read by the catalogue.
 import '@proj-airi/provider-local'
 import { listProviders } from '@proj-airi/provider-online'
@@ -38,7 +39,13 @@ import HostApp from './HostApp.vue'
 import { captureConsole } from './harness'
 import { log } from './log'
 
+import { WEB_MULTIMODAL_RUNTIME_RECORDS } from '../../../../../apps/stage-web/src/libs/multimodal-plugin-records'
+
 captureConsole(log)
+
+// The panel's hearing and vision chapters read the runtime registries synchronously;
+// the real app loads these bundled capture providers before mounting it.
+await startMultimodalRuntimeHost({ entries: WEB_MULTIMODAL_RUNTIME_RECORDS })
 
 // Each engine ships its own cache scope and a real plugin registers it in `install`; this
 // fake host has no plugins, so it registers the same stores directly.

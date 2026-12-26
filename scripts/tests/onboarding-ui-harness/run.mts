@@ -467,9 +467,9 @@ function fail(message: string): never {
 }
 
 /**
- * The journey a `casual` draft resolves to on the web: its five modules are on, so the
- * hearing, speech, thinking, emotions, vision and memory chapters are in, and the host
- * chapter is the browser's only chance to point at a desktop.
+ * The journey a `casual` draft resolves to on the web: its modules are on, so hearing,
+ * speech, thinking, vision and memory are in, and the host chapter is the browser's only
+ * chance to point at a desktop.
  */
 const CASUAL_JOURNEY = [
   'welcome',
@@ -483,7 +483,6 @@ const CASUAL_JOURNEY = [
   'hearing',
   'speech',
   'thinking',
-  'emotions',
   'vision',
   'memory',
   'finale',
@@ -502,7 +501,6 @@ const SWISS_ARMY_JOURNEY = [
   'hearing',
   'speech',
   'thinking',
-  'emotions',
   'vision',
   'proactivity',
   'artistry',
@@ -667,14 +665,6 @@ const LEGS: Leg[] = [
     titleKey: 'onboarding.steps.thinking.title',
     async act({ page, copy }) {
       await stepForward(page, copy, 'thinking')
-    },
-  },
-  {
-    id: 'emotions',
-    titleKey: 'onboarding.steps.emotions.title',
-    async act({ page, copy }) {
-      if (!await clickButton(page, await copy.text('onboarding.shell.next')))
-        fail('emotions has no continue button')
     },
   },
   {
@@ -924,7 +914,6 @@ const PARTIAL_JOURNEY = [
   'hearing',
   'speech',
   'thinking',
-  'emotions',
   'proactivity',
   'artistry',
   'memory',
@@ -956,7 +945,6 @@ function partialDraft(brain: HarnessProvider): Partial<OnboardingV3DraftState> {
     userGender: 'female',
     companionName: 'Nova',
     personaCardId: 'aria',
-    vesselDisplayModelId: 'display-model-kept-vessel',
     pacingPreset: 'snappy',
     llmProvider: brain.id,
     llmModel: 'draft-model',
@@ -1146,7 +1134,6 @@ const LEGACY_JOURNEY = [
   'hearing',
   'speech',
   'thinking',
-  'emotions',
   'vision',
   'proactivity',
   'memory',
@@ -1204,9 +1191,13 @@ async function legacyScenario(host: Host): Promise<void> {
     check('legacy', 'a migrated draft still walks', await waitForStep(page, 'triage', 60_000), await drawnStep(page))
 
     // 3. Values the draft already had have to survive the rewrite.
-    check('legacy', 'a draft with a stored vessel mounts', await seedDraft(page, {
+    check('legacy', 'a draft with a stored vessel binding mounts', await seedDraft(page, {
       experienceArchetype: 'performer',
-      vesselDisplayModelId: 'display-model-kept-vessel',
+      vesselBinding: {
+        driverId: 'kept-driver',
+        modelId: 'kept-model',
+        profileId: 'kept-profile',
+      },
       modules: {
         hearing: true,
         speech: true,
@@ -1221,16 +1212,17 @@ async function legacyScenario(host: Host): Promise<void> {
       },
     }))
     draft = await panel.draft() as Record<string, unknown>
-    check('legacy', 'a stored vessel survives migration', draft.vesselDisplayModelId === 'display-model-kept-vessel', String(draft.vesselDisplayModelId))
+    check('legacy', 'a stored vessel binding survives migration', (draft.vesselBinding as { modelId?: string } | undefined)?.modelId === 'kept-model', JSON.stringify(draft.vesselBinding))
     check('legacy', 'the retired archetype is rewritten, not kept', draft.experienceArchetype === 'swiss-army', String(draft.experienceArchetype))
 
-    // 4. A removed built-in preset cannot survive into the new starter card.
-    check('legacy', 'a draft with a removed preset vessel mounts', await seedDraft(page, {
+    // 4. The display-model preset field was retired. A draft that still carries one must
+    // not bind a model the host no longer owns.
+    check('legacy', 'a draft with a retired display-model id mounts', await seedDraft(page, {
       experienceArchetype: 'performer',
       vesselDisplayModelId: 'preset-vrm-2',
-    }))
+    } as Partial<OnboardingV3DraftState>))
     draft = await panel.draft() as Record<string, unknown>
-    check('legacy', 'a removed preset vessel id is cleared', draft.vesselDisplayModelId === '', String(draft.vesselDisplayModelId))
+    check('legacy', 'a retired display-model id creates no avatar binding', draft.vesselBinding === undefined, String(draft.vesselBinding))
 
     const uncaught = (await panel.uncaught()).filter(line => !NETWORK_NOISE.test(line))
     check('legacy', 'no uncaught error was raised', uncaught.length === 0, uncaught.slice(0, 3).join(' | '))
