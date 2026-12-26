@@ -35,7 +35,6 @@ function handleHideStage() {
 
 const configOverlayOpen = ref(false)
 const showBackgroundLayer = ref(true)
-const showModelLayer = ref(true)
 const allDisplays = useElectronAllDisplays()
 const monitorCount = computed(() => (allDisplays.value && allDisplays.value.length > 0)
   ? allDisplays.value.length
@@ -59,7 +58,7 @@ const { activeBackgroundUrl, activeAtmosphereId } = storeToRefs(backgroundStore)
 const activeAtmosphereComponent = computed(() => resolveAtmosphereComponent(activeAtmosphereId.value))
 
 const controlStripStore = useSettingsControlStrip()
-const { stageEnabled } = storeToRefs(controlStripStore)
+const { stageEnabled, modelVisible } = storeToRefs(controlStripStore)
 
 const windowStore = useWindowStore()
 const { live2dLookAtX, live2dLookAtY } = storeToRefs(windowStore)
@@ -569,18 +568,18 @@ onBeforeUnmount(() => {
       />
 
       <!-- Standalone Graphics Model Scene Renderer -->
-      <div v-show="showModelLayer" class="absolute inset-0 z-10">
+      <div v-show="modelVisible" class="absolute inset-0 z-10">
         <RendererStage
           v-model:state="stageState"
-          :paused="!stageEnabled || !showModelLayer"
+          :paused="!stageEnabled || !modelVisible"
           :mouth-open-size="mouthOpenSize"
           :show-background="showBackgroundLayer"
-          :show-model="showModelLayer"
+          :show-model="modelVisible"
           :monitor-count="monitorCount"
           :active-monitor="activeMonitor"
           :displays="allDisplays"
           @update:show-background="(val) => showBackgroundLayer = val"
-          @update:show-model="(val) => showModelLayer = val"
+          @update:show-model="(val) => modelVisible = val"
           @apply-preset="handleApplyPreset"
           @apply-alignment="handleApplyAlignment"
           @hide-stage="handleHideStage"
@@ -735,7 +734,7 @@ onBeforeUnmount(() => {
       <StageConfigOverlay
         v-model:open="configOverlayOpen"
         v-model:show-background="showBackgroundLayer"
-        v-model:show-model="showModelLayer"
+        v-model:show-model="modelVisible"
         @apply-preset="handleApplyPreset"
         @hide-stage="handleOverlayHide"
       />

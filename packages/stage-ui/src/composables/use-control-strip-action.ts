@@ -1,3 +1,4 @@
+import { isStageTamagotchi } from '@proj-airi/stage-shared'
 import { useTheme } from '@proj-airi/ui'
 import { useBroadcastChannel } from '@vueuse/core'
 import { toast } from 'vue-sonner'
@@ -128,6 +129,22 @@ export function useControlStripAction() {
           break
         }
         controlStripStore.stageEnabled = !controlStripStore.stageEnabled
+        break
+
+      case 'actor-model-rendering':
+        if (isStageTamagotchi()) {
+          if (!controlStripStore.stageEnabled) {
+            controlStripStore.modelVisible = true
+            controlStripStore.stageEnabled = true
+          }
+          else {
+            controlStripStore.modelVisible = !controlStripStore.modelVisible
+          }
+        }
+        else {
+          controlStripStore.modelRenderingEnabled = !controlStripStore.modelRenderingEnabled
+          controlStripStore.modelVisible = true
+        }
         break
 
       case 'stage-mate':

@@ -53,6 +53,20 @@ const at = (...parts: string[]) => resolve(repo, 'packages', ...parts)
 // NOTICE: order matters — vite alias matches by prefix, so every longer key must precede
 // the package-root alias it would otherwise fall under.
 const alias = [
+  // The ControlStrip component graph reads stage-ui's app build metadata.
+  // The app's Vite config supplies these virtual modules; the test lane needs a fixture.
+  {
+    find: '~build/time',
+    replacement: at('handover-e2e', 'src', 'support', 'build-info-fixture.ts'),
+  },
+  {
+    find: '~build/git',
+    replacement: at('handover-e2e', 'src', 'support', 'build-info-fixture.ts'),
+  },
+  {
+    find: '~build/package',
+    replacement: at('handover-e2e', 'src', 'support', 'build-info-fixture.ts'),
+  },
   // The manager is the built artifact (the pilot's whole claim); everything else in the
   // driver resolves as source, exactly like the app's renderer half does after bundling.
   {
@@ -232,7 +246,7 @@ export default defineConfig({
       sharedUnoConfig(),
     ])),
   ],
-  resolve: { alias },
+  resolve: { alias, dedupe: ['vue', 'vue-router'] },
   server: {
     // The suites import workspace sources outside this package's root.
     fs: {
@@ -288,6 +302,11 @@ export default defineConfig({
       '@vueuse/core',
       'pinia',
       'vue-sonner',
+      // The ControlStrip harness pulls the stage-ui settings store graph; this CJS
+      // helper reaches the browser raw unless it is owned by the optimizer.
+      'extend',
+      'localforage',
+      'debug',
       // The VRM mount lane: three-vrm ships CJS (needs pre-bundling), the view module
       // deep-imports the GLTFLoader example, and the animation plugin rides the mount graph.
       'three',

@@ -37,7 +37,10 @@ const props = withDefaults(defineProps<{
   vrmActiveAnimation?: string
   vrmEffectiveIdleCycleEnabled?: boolean
   showBackground?: boolean
+  /** Visibility only: hides the mounted model and leaves it loaded for an instant show. */
   showModel?: boolean
+  /** Mount lifecycle: false unmounts the model and disposes the renderer's resources. */
+  modelRenderingEnabled?: boolean
   monitorCount?: number
   activeMonitor?: number
   radialMenuEnabled?: boolean
@@ -50,6 +53,7 @@ const props = withDefaults(defineProps<{
   vrmEffectiveIdleCycleEnabled: false,
   showBackground: true,
   showModel: true,
+  modelRenderingEnabled: true,
   monitorCount: 1,
   activeMonitor: 1,
   radialMenuEnabled: true,
@@ -107,6 +111,11 @@ watch(driverModelKey, () => {
     ? { modelId: binding.modelId, profileId: binding.profileId }
     : null
 }, { immediate: true })
+
+watch(() => props.modelRenderingEnabled, (enabled) => {
+  if (!enabled)
+    componentState.value = 'pending'
+})
 
 /** A mount's readiness is the stage's mounted state, whichever renderer drew the character. */
 function onDriverMountState(state: RendererMountReadinessState) {
@@ -244,22 +253,24 @@ defineExpose({
     @contextmenu="onStageContextMenu"
   >
     <!-- The driver host is the renderer (P3-D26, detached v24): the card's binding, or the §5.6 verdict. -->
-    <MountHost
-      v-if="driverAdapter && driverId && driverModel && avatar.state.value?.renders"
-      :adapter="driverAdapter"
-      :driver-id="driverId"
-      :surface="RendererMountSurfaceKind.STAGE"
-      :purpose="RendererMountPurpose.STAGE"
-      :character-id="activeCardId"
-      :model="driverModel"
-      :visible="showModel"
-      :paused="paused"
-      @state-change="onDriverMountState"
-      @error="onDriverMountFailure"
-    />
-    <div v-else-if="avatar.state.value" class="h-full w-full flex items-center justify-center">
-      <UnavailableModelView :state="avatar.state.value" @action="driverPickerOpen = true" />
-    </div>
+    <template v-if="modelRenderingEnabled">
+      <MountHost
+        v-if="driverAdapter && driverId && driverModel && avatar.state.value?.renders"
+        :adapter="driverAdapter"
+        :driver-id="driverId"
+        :surface="RendererMountSurfaceKind.STAGE"
+        :purpose="RendererMountPurpose.STAGE"
+        :character-id="activeCardId"
+        :model="driverModel"
+        :visible="showModel"
+        :paused="paused || !showModel"
+        @state-change="onDriverMountState"
+        @error="onDriverMountFailure"
+      />
+      <div v-else-if="avatar.state.value" class="h-full w-full flex items-center justify-center">
+        <UnavailableModelView :state="avatar.state.value" @action="driverPickerOpen = true" />
+      </div>
+    </template>
 
     <DriverModelDialog
       v-if="driverAdapter || driverPickerOpen"

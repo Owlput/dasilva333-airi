@@ -12,8 +12,14 @@
     // The web-host storage lane imports apps/stage-web's storage helper, whose app tsconfig resolves the SDK
     // through paths because stage-web does not list it in package.json. Mirror the lane's existing Vite aliases.
     "paths": {
+      "@proj-airi/stage-shared": ["../stage-shared/src/index.ts"],
+      "@proj-airi/stage-shared/*": ["../stage-shared/src/*"],
+      "@proj-airi/stage-ui/components/scenarios/layout/ControlStrip.vue": ["../stage-ui/src/components/scenarios/layout/ControlStrip.vue"],
       "@proj-airi/stage-renderer-sdk": ["../stage-renderer-sdk/src/index.ts"],
-      "@proj-airi/stage-renderer-sdk/host": ["../stage-renderer-sdk/src/host/index.ts"]
+      "@proj-airi/stage-renderer-sdk/host": ["../stage-renderer-sdk/src/host/index.ts"],
+      "~build/time": ["./src/support/build-info-fixture.ts"],
+      "~build/git": ["./src/support/build-info-fixture.ts"],
+      "~build/package": ["./src/support/build-info-fixture.ts"]
     },
     "resolveJsonModule": true,
     "types": [
@@ -31,6 +37,7 @@
     "skipLibCheck": true
   },
   "include": [
+    "../stage-ui/env.d.ts",
     "src/**/*.ts",
     "global-setup.ts",
     "vitest.config.ts"

@@ -60,7 +60,7 @@ const { gunslingerStance } = storeToRefs(stageModelSettings)
 console.info('[ControlStrip.vue] Setup loaded with Selfie feature support')
 const { isDark } = useTheme()
 const controlStripStore = useSettingsControlStrip()
-const { orientation, buttons, stageEnabled, stageMateEnabled, chatOpen, captionOpen, backgroundTint, stageMode, collapsed, dockedEdge, selfieIncludeBg } = storeToRefs(controlStripStore)
+const { orientation, buttons, stageEnabled, modelRenderingEnabled, modelVisible, stageMateEnabled, chatOpen, captionOpen, backgroundTint, stageMode, collapsed, dockedEdge, selfieIncludeBg } = storeToRefs(controlStripStore)
 const isHoveredHandle = ref(false)
 // NOTICE: The display-model catalog is read lazily below (avatar picker only) instead of at setup: instantiating the
 // store starts an IndexedDB catalog scan, and this window draws no stage, so the strip's boot never pays for it.
@@ -138,6 +138,14 @@ const activeButtons = computed(() => {
       return false
     return true
   })
+})
+
+const modelRenderingState = computed<'shown' | 'hidden' | 'closed'>(() => {
+  if (isStageTamagotchi())
+    return stageEnabled.value ? (modelVisible.value ? 'shown' : 'hidden') : 'closed'
+  if (!modelRenderingEnabled.value)
+    return 'closed'
+  return 'shown'
 })
 
 // Persistent dragging position, defaults to top-right layout bounds
@@ -799,6 +807,15 @@ function openPresetPopover(btnId: string) {
   }
 }
 
+function handleButtonContextMenu(btnId: string) {
+  if (btnId === 'actor-model-rendering') {
+    if (isStageTamagotchi())
+      dispatchAction('actor-model-rendering-close')
+    return
+  }
+  openPresetPopover(btnId)
+}
+
 const popoverPlacement = computed(() => {
   if (props.mode === 'mobile') {
     return dockedEdge.value === 'left'
@@ -1166,6 +1183,11 @@ function getButtonIcon(btnId: string, defaultIcon: string): string {
   if (btnId === 'actor-gunslinger') {
     return 'i-ph:crosshair-bold'
   }
+  if (btnId === 'actor-model-rendering') {
+    if (modelRenderingState.value === 'closed')
+      return 'i-solar:close-circle-bold-duotone'
+    return modelRenderingState.value === 'shown' ? 'i-ph:user' : 'i-ph:user-slash'
+  }
   if (btnId === 'viewport-cycle-modes') {
     return 'i-solar:cursor-bold-duotone'
   }
@@ -1200,6 +1222,13 @@ function getButtonIconColor(btnId: string): string {
     if (stance === 'gray')
       return 'text-cyan-400 dark:text-cyan-300'
     return 'text-neutral-500 opacity-50'
+  }
+  if (btnId === 'actor-model-rendering') {
+    if (modelRenderingState.value === 'hidden')
+      return 'text-amber-500 dark:text-amber-400'
+    return modelRenderingState.value === 'shown'
+      ? 'text-primary-500 dark:text-primary-400'
+      : 'text-neutral-500 opacity-50'
   }
   if (btnId === 'viewport-cycle-modes') {
     const mode = settingsStore.controlStripInteractionMode
@@ -1252,6 +1281,18 @@ function getButtonTitle(btnId: string, defaultLabel: string): string {
       return 'Actor Stage: Disabled (--disable-webgl-stage)'
     }
     return `Actor Stage: ${stageEnabled.value ? 'Visible (Green)' : 'Hidden (Red)'}`
+  }
+  if (btnId === 'actor-model-rendering') {
+    if (!isStageTamagotchi()) {
+      return modelRenderingState.value === 'closed'
+        ? 'Model Rendering: Closed (Red) - click to show'
+        : 'Model Rendering: Shown (Green) - click to close'
+    }
+    if (modelRenderingState.value === 'closed')
+      return 'Model Rendering: Closed (Red) - left-click to show'
+    if (modelRenderingState.value === 'hidden')
+      return 'Model Rendering: Hidden (Amber) - left-click to show, right-click to close'
+    return 'Model Rendering: Shown (Green) - left-click to hide, right-click to close'
   }
   if (btnId === 'stage-mate') {
     return `Stage Mate: ${stageMateEnabled.value ? 'Active (Green)' : 'Disabled (Red)'}`
@@ -1335,6 +1376,7 @@ function getShortLabel(btnId: string): string {
     'viewport-reset-coordinates': 'Reset',
     'actor-idle-animations': 'Anim',
     'actor-characters': 'Char',
+    'actor-model-rendering': 'Model',
     'actor-expressions': 'Expr',
     'actor-selfies': 'Self',
     'actor-macaron': 'Snack',
@@ -1455,7 +1497,7 @@ function getShortLabel(btnId: string): string {
         @mouseenter="hoveredButtonId = btn.id"
         @mouseleave="hoveredButtonId = null"
         @click="handleAction(btn.id)"
-        @contextmenu.prevent.stop="openPresetPopover(btn.id)"
+        @contextmenu.prevent.stop="handleButtonContextMenu(btn.id)"
       >
         <!-- Icon fades out on hover -->
         <span
@@ -1483,6 +1525,19 @@ function getShortLabel(btnId: string): string {
           :class="[
             'absolute right-1 top-1 h-1.5 w-1.5 rounded-full transition-colors duration-200',
             controlStripStore.stageDisabled ? 'bg-neutral-400 dark:bg-neutral-600' : stageEnabled ? 'bg-green-500' : 'bg-red-500',
+          ]"
+        />
+
+        <!-- Status dot badge for Model Rendering -->
+        <span
+          v-if="btn.id === 'actor-model-rendering'"
+          :class="[
+            'absolute right-1 top-1 h-1.5 w-1.5 rounded-full transition-colors duration-200',
+            modelRenderingState === 'shown'
+              ? 'bg-green-500'
+              : modelRenderingState === 'hidden'
+                ? 'bg-amber-500'
+                : 'bg-red-500',
           ]"
         />
 

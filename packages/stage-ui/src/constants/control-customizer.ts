@@ -282,6 +282,14 @@ export const CUSTOMIZER_CATALOG: CustomizerGroup[] = [
         defaultOnStrip: true,
       },
       {
+        id: 'actor-model-rendering',
+        label: 'Model Rendering',
+        description: 'Desktop: left-click hides/shows the loaded model; right-click closes and disposes its mount. Web: click shows or closes only.',
+        icon: 'i-ph:user',
+        type: 'toggle',
+        defaultOnStrip: true,
+      },
+      {
         id: 'actor-expressions',
         label: 'Expressions (Facial) [Deprecated]',
         description: 'DEPRECATED: Legacy 7-emoji emotion trigger. See docs/design-expression-emoji-mapping.md for roadmap.',

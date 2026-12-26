@@ -16,7 +16,7 @@ import { createDriversSdkHook } from '@proj-airi/stage-renderer-sdk/host'
 import { createInProcessHost } from '@proj-airi/stage-renderer-sdk/testing'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
-import { createApp, h, ref } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import vrmLocales from '../../model-driver-vrm/src/locales'
@@ -59,6 +59,7 @@ function visibleShadowText(root: ShadowRoot | null | undefined): string {
 
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.restoreAllMocks()
 })
 
 describe('runtime-loaded real VRM driver in Chromium', () => {
@@ -451,6 +452,16 @@ describe('runtime-loaded real VRM driver in Chromium', () => {
         name: 'runtime-vrm-driver-mounted.json',
         base64: utf8Base64(evidence),
       })
+
+      const unregisterMount = vi.spyOn(stageWindow.adapter, 'unregisterMount')
+      const removeCanvas = vi.spyOn(canvas, 'remove')
+      app.unmount()
+      app = undefined
+      await nextTick()
+
+      expect(unregisterMount, 'unmounting the stage host unregisters the driver mount').toHaveBeenCalledOnce()
+      expect(removeCanvas, 'unmounting the stage host disposes the renderer canvas').toHaveBeenCalledOnce()
+      expect(workspace.querySelector('airi-vrm-runtime-mount'), 'the driver mount is removed from the DOM').toBeNull()
     }
     finally {
       app?.unmount()

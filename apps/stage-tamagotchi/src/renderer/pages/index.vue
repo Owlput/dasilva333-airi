@@ -49,6 +49,7 @@ import {
   electronOpenSettings,
   electronStageMateSetViewportMode,
   electronStageMateToggleVisibility,
+  electronStageRelease,
   electronStageSetAlwaysOnTop,
   electronStageToggleVisibility,
   electronStartDraggingWindow,
@@ -115,6 +116,7 @@ const settingsStore = useSettings()
 const controlStripStore = useSettingsControlStrip()
 const { stageEnabled, stageMateEnabled, stageMode, captionOpen, collapsed, chatOpen } = storeToRefs(controlStripStore)
 const toggleStageVisibility = useElectronEventaInvoke(electronStageToggleVisibility)
+const releaseActorStage = useElectronEventaInvoke(electronStageRelease)
 const toggleStageMateVisibility = useElectronEventaInvoke(electronStageMateToggleVisibility)
 const setStageMateViewportMode = useElectronEventaInvoke(electronStageMateSetViewportMode)
 const liveSessionStore = useLiveSessionStore()
@@ -125,6 +127,7 @@ const { activeCard, activeCardId } = storeToRefs(cardStore)
 let lastIpcCaptionOpen: boolean | null = null
 let lastIpcStageEnabled: boolean | null = null
 let lastIpcChatOpen: boolean | null = null
+let stageReleaseInFlight = false
 
 watch(stageEnabled, (val) => {
   if (val === lastIpcStageEnabled)
@@ -769,6 +772,22 @@ function handleControlStripAction(e: Event) {
   }
   else if (action === 'actor-idle-animations') {
     cycleAnimation()
+  }
+  else if (action === 'actor-model-rendering-close') {
+    if (stageReleaseInFlight)
+      return
+    stageReleaseInFlight = true
+    // Full release destroys the Electron stage window and frees its Chromium/GPU
+    // context. Keep the local mirror in sync so the generic stage watcher does
+    // not issue a second, hide-only toggle.
+    lastIpcStageEnabled = false
+    controlStripStore.stageEnabled = false
+    controlStripStore.modelVisible = true
+    void releaseActorStage()
+      .catch((err: unknown) => console.warn('[Main Page] Stage release failed.', err))
+      .finally(() => {
+        stageReleaseInFlight = false
+      })
   }
 }
 

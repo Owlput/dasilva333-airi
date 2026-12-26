@@ -33,6 +33,12 @@ export const DEFAULT_BUTTONS: ControlStripButton[] = [
     icon: 'i-solar:users-group-rounded-outline',
   },
   {
+    id: 'actor-model-rendering',
+    enabled: true,
+    label: 'Model Rendering',
+    icon: 'i-ph:user',
+  },
+  {
     id: 'mic',
     enabled: true,
     label: 'Microphone Toggle',
@@ -156,6 +162,12 @@ export const DEFAULT_MOBILE_BUTTONS: ControlStripButton[] = [
     icon: 'i-solar:users-group-rounded-outline',
   },
   {
+    id: 'actor-model-rendering',
+    enabled: true,
+    label: 'Model Rendering',
+    icon: 'i-ph:user',
+  },
+  {
     id: 'stage-atmosphere',
     enabled: true,
     label: 'Stage Theme',
@@ -195,6 +207,8 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
   })
   const isAdvancedPositioningOpen = useLocalStorageManualReset<boolean>('settings/control-strip/advanced-positioning-open', false)
   const stageEnabled = useLocalStorageManualReset<boolean>('settings/stage-enabled', true)
+  const modelRenderingEnabled = useLocalStorageManualReset<boolean>('settings/model-rendering-enabled', true)
+  const modelVisible = useLocalStorageManualReset<boolean>('settings/model-visible', true)
   const stageDisabled = ref(false)
   const stageMateEnabled = useLocalStorageManualReset<boolean>('settings/stage-mate-enabled', false)
   const chatOpen = useLocalStorageManualReset<boolean>('settings/chat-open', false)
@@ -330,6 +344,8 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
     stageMode.reset()
     isAdvancedPositioningOpen.reset()
     stageEnabled.reset()
+    modelRenderingEnabled.reset()
+    modelVisible.reset()
     stageMateEnabled.reset()
     chatOpen.reset()
     captionOpen.reset()
@@ -345,6 +361,8 @@ export const useSettingsControlStrip = defineStore('settings-control-strip', () 
     interactionMode,
     isAdvancedPositioningOpen,
     stageEnabled,
+    modelRenderingEnabled,
+    modelVisible,
     stageDisabled,
     stageMateEnabled,
     chatOpen,

@@ -240,7 +240,7 @@ useEventListener(typeof window !== 'undefined'
 // Animation scheduling has been decoupled
 
 const controlStripStore = useSettingsControlStrip()
-const { stageMateEnabled } = storeToRefs(controlStripStore)
+const { modelRenderingEnabled, stageMateEnabled } = storeToRefs(controlStripStore)
 
 const emotionsQueue = createQueue<EmotionPayload>({
   handlers: [
@@ -1932,6 +1932,9 @@ defineExpose({
         v-model:state="state"
         :paused="paused"
         :mouth-open-size="mouthOpenSize"
+        :show-model="modelRenderingEnabled"
+        :model-rendering-enabled="modelRenderingEnabled"
+        @update:show-model="(val) => modelRenderingEnabled = val"
       />
     </div>
 
