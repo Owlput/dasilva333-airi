@@ -127,10 +127,8 @@ describe('runtime model-driver plugin loading in Chromium', () => {
             sdkKeys: ['model-drivers'],
             entrypoints: { web: 'entry.mjs', node: 'entry.mjs' },
           }),
+          module: { kind: 'url', runtime: 'web', resolveEntry: () => driverEntryUrl },
         }]
-      },
-      async importEntry(_manifest, { path }) {
-        return await import(/* @vite-ignore */ path)
       },
     })
     const platform = createPlatform({ store: null })

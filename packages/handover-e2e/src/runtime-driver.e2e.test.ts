@@ -53,7 +53,10 @@ describe('runtime model-driver plugin loading', () => {
         return [{
           path: 'https://plugins.example/airi_plugin_manifest.json',
           manifest: pluginManifest,
-          byteHandle: async () => await import(/* @vite-ignore */ moduleUrl(driverEntry)),
+          module: {
+            kind: 'namespace',
+            load: async () => await import(/* @vite-ignore */ moduleUrl(driverEntry)),
+          },
         }]
       },
     }

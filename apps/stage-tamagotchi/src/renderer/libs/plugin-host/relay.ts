@@ -24,24 +24,11 @@ export interface RelaySource extends PluginSource {
   entries: () => PluginRelayEntry[]
 }
 
-/**
- * NOTICE: `@vite-ignore` keeps bundlers from resolving the runtime URL at build
- * time; the emitted code is a native dynamic import, which is what a standard
- * privileged scheme needs — relative imports inside the plugin resolve against its
- * module URL (§5.5 rule 1). The `new Function('u', 'return import(u)')` trick cannot
- * be used: outside a native-ESM host there is no import callback for it (observed as
- * "A dynamic import callback was not specified" under vite-node).
- */
-async function runtimeImport(url: string): Promise<unknown> {
-  return await import(/* @vite-ignore */ url)
-}
-
 export function createRelaySource({ list, id = RELAY_SOURCE_ID }: {
   list: () => Promise<PluginRelayEntry[]>
   id?: string
 }): RelaySource {
   let latest: PluginRelayEntry[] = []
-  const reloads = new Map<string, number>()
 
   const base = createServedSource({
     id,
@@ -54,25 +41,16 @@ export function createRelaySource({ list, id = RELAY_SOURCE_ID }: {
         // A failed refresh keeps the last known truth: transient IPC errors must
         // not disappearance-sweep (§7.2) every mirrored record to terminal fault.
       }
-      // `path` is the served URL; byte-less records get an address-shaped marker
-      // so the registry identity still follows §4.5.
+      // The relay supplies a resolved entry URL, so the module locator repeats
+      // it after the manifest chooses the runtime entry. Byte-less records stay
+      // listed with no module material and fault on load (§5.1).
       return latest.map(entry => ({
         path: entry.importUrl ?? `relay-missing:${entry.address}`,
         manifest: entry.manifest,
+        module: entry.importUrl
+          ? { kind: 'url' as const, runtime: 'electron' as const, resolveEntry: () => entry.importUrl! }
+          : null,
       }))
-    },
-    async importEntry(_manifest, { fresh, path }) {
-      if (path.startsWith('relay-missing:')) {
-        throw new Error(`relayed record carries no served bytes (§5.1: listed, faults at load) — ${path.slice('relay-missing:'.length)}`)
-      }
-      if (!fresh) {
-        return await runtimeImport(path)
-      }
-      // §8.3 reimport: the module map keys on the FULL URL — a distinct fragment
-      // re-executes the entry (same trick the node runtime source verified).
-      const round = (reloads.get(path) ?? 0) + 1
-      reloads.set(path, round)
-      return await runtimeImport(`${path}#relay-reload-${round}`)
     },
   })
 
@@ -98,6 +76,13 @@ export async function refreshRelay(platform: PluginPlatform, source: RelaySource
     log.info('relayed plugin disappeared; terminal fault applied (§7.2)', { address })
   }
   await syncRelayEnablement(platform, source.entries(), source.id, log)
+  // A user enabling a canonical plugin (or a boot with it already enabled)
+  // makes this mirror the owner of the renderer-side hooks. Ask for whatever is
+  // now allowed and matches those hooks; no renderer plugin-id list exists.
+  const failed = await platform.ensureHookedPlugins()
+  if (failed.length > 0) {
+    log.warn('relayed hook plugins did not land', { addresses: failed })
+  }
 }
 
 async function syncRelayEnablement(platform: PluginPlatform, entries: PluginRelayEntry[], sourceId: string, log: Logger): Promise<void> {

@@ -2,8 +2,9 @@
 // obligation, named by the section it pins. Bridge items (§9) join with the
 // hub pass; the grammar lives in grammar.test.ts, runtime flavors in
 // runtimes/*/*.test.ts.
-import type { DiscoveredRaw, PluginSource } from './core'
+import type { PluginSource } from './core'
 import type { SdkHook } from './hooks'
+import type { PluginPackage } from './package'
 import type { PolicyState, PolicyStore } from './policy'
 
 import { PLUGIN_API_VERSION, PLUGIN_MANIFEST_KIND } from '@proj-airi/plugin-protocol/types'
@@ -46,7 +47,7 @@ interface MemorySource extends PluginSource {
 }
 
 /**
- * In-process source stand-in (§5.3): manifests + byte handles, no execution
+ * In-process source stand-in (§5.3): manifests + module producers, no execution
  * at discovery, probe-backed disappearance (§7.2), entry resolution errors at
  * load time — the same obligations the real runtimes implement.
  */
@@ -56,7 +57,7 @@ function createMemorySource(id: string, category: 'bundled' | 'user', plugins: M
   let imports = 0
   const removed = new Set<string>()
 
-  const discover = async (): Promise<DiscoveredRaw[]> => {
+  const discover = async (): Promise<PluginPackage[]> => {
     return plugins
       .filter(plugin => !removed.has(plugin.path))
       .map((plugin) => {
@@ -65,28 +66,31 @@ function createMemorySource(id: string, category: 'bundled' | 'user', plugins: M
         return {
           path: plugin.path,
           manifest: plugin.manifest,
-          byteHandle: async ({ fresh = false }: { fresh?: boolean } = {}) => {
-            if (!entry) {
-              // §4.1: no resolvable entrypoint => load-time failure, not invalid.
-              throw new Error(`no entrypoint declared for runtime "node" in ${plugin.path}`)
-            }
-            imports += 1
-            execs.set(plugin.path, (execs.get(plugin.path) ?? 0) + 1)
-            if (plugin.hangBytes) {
-              return await new Promise<never>(() => {})
-            }
-            if (fresh && plugin.throwOnFresh) {
-              throw new Error('reimport exploded')
-            }
-            if (fresh) {
-              namespaces.delete(plugin.path) // ESM cache bust => re-executes (§8.3)
-            }
-            if (!namespaces.has(plugin.path)) {
-              namespaces.set(plugin.path, plugin.factory?.() ?? {})
-            }
-            return namespaces.get(plugin.path)
+          module: {
+            kind: 'namespace',
+            load: async ({ fresh = false }: { fresh?: boolean } = {}) => {
+              if (!entry) {
+                // §4.1: no resolvable entrypoint => load-time failure, not invalid.
+                throw new Error(`no entrypoint declared for runtime "node" in ${plugin.path}`)
+              }
+              imports += 1
+              execs.set(plugin.path, (execs.get(plugin.path) ?? 0) + 1)
+              if (plugin.hangBytes) {
+                return await new Promise<never>(() => {})
+              }
+              if (fresh && plugin.throwOnFresh) {
+                throw new Error('reimport exploded')
+              }
+              if (fresh) {
+                namespaces.delete(plugin.path) // ESM cache bust => re-executes (§8.3)
+              }
+              if (!namespaces.has(plugin.path)) {
+                namespaces.set(plugin.path, plugin.factory?.() ?? {})
+              }
+              return namespaces.get(plugin.path)
+            },
           },
-        } satisfies DiscoveredRaw
+        } satisfies PluginPackage
       })
   }
 

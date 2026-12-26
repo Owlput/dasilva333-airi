@@ -48,16 +48,6 @@ export const WEB_BUNDLED_RECORDS: BundledPluginEntry[] = [
   },
 ]
 
-/** Bundled records are addressed by their manifest ids (§4.5). */
-export const ENGINE_ADDRESS_ID = 'ai.moeru.inference-engines'
-export const RECORD_ADDRESSES = WEB_BUNDLED_RECORDS.map(({ manifest }) => {
-  if (!manifest.id) {
-    throw new TypeError('Bundled plugin records must declare an id: a path address has no meaning here (§4.5)')
-  }
-  return manifest.id
-})
-export const CATALOGUE_ADDRESSES = RECORD_ADDRESSES.filter(address => address !== ENGINE_ADDRESS_ID)
-
 /**
  * Ask the platform for records; answers the addresses that did not land
  * (§5.4). Sequential on purpose — see the precedence law above.

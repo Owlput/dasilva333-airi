@@ -2,6 +2,7 @@
 // discovery (§5.3) and Storage-backed policy (§7.1).
 import { describe, expect, it } from 'vitest'
 
+import { createPluginModuleLoader } from '../../module-loader'
 import { createPlatform } from '../../platform'
 import { RegistryState } from '../../registry'
 import { createPluginsApiSource, createServedSource, createStoragePolicyStore } from './index'
@@ -35,11 +36,17 @@ function servedPlatform({ plugins, policy }: {
   platform.addSource(createServedSource({
     id: 'served',
     category: 'user',
-    list: async () => current.map(p => ({ path: p.path, manifest: p.manifest })),
-    importEntry: async () => {
-      loads += 1
-      return current.find(p => p.manifest.name)?.namespace ?? {}
-    },
+    list: async () => current.map(p => ({
+      path: p.path,
+      manifest: p.manifest,
+      module: {
+        kind: 'namespace' as const,
+        load: async () => {
+          loads += 1
+          return current.find(entry => entry.manifest.name)?.namespace ?? {}
+        },
+      },
+    })),
   }))
   return {
     platform,
@@ -167,9 +174,9 @@ describe('§5.5 web entry — same guarantees as the native one', () => {
             version: '1.0.0',
             sdkKeys: ['chat'],
           },
+          module: { kind: 'namespace' as const, load: async () => ({}) },
         },
       ],
-      importEntry: async () => ({}),
     }))
     await first.registerSdkHook('chat', {
       onHandoffInProcess: () => {},
@@ -198,9 +205,9 @@ describe('§5.5 web entry — same guarantees as the native one', () => {
             version: '1.0.0',
             sdkKeys: ['chat'],
           },
+          module: { kind: 'namespace' as const, load: async () => ({}) },
         },
       ],
-      importEntry: async () => ({}),
     }))
     await second.start()
     expect(second.view().find(entry => entry.address === 'g')?.state).toBe(RegistryState.Enabled)
@@ -223,12 +230,14 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
           json: async () => ({ plugins }),
         }
       },
-      importImpl: async (url) => {
+    })
+    const moduleLoader = createPluginModuleLoader({
+      importModule: async (url) => {
         imports.push(url)
         return { servedFrom: url }
       },
     })
-    return { source, imports }
+    return { source, imports, moduleLoader }
   }
 
   const manifest = (over: Record<string, unknown> = {}) => ({
@@ -240,7 +249,7 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
   })
 
   it('maps the listing to artifact URLs and loads through them', async () => {
-    const { source, imports } = apiSource([
+    const { source, imports, moduleLoader } = apiSource([
       {
         slug: 'good',
         manifest: manifest({
@@ -250,7 +259,7 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
         }),
       },
     ])
-    const platform = createPlatform({ store: null })
+    const platform = createPlatform({ store: null, moduleLoader })
     platform.addSource(source)
     const handoffs: Array<Record<string, unknown>> = []
     await platform.registerSdkHook('providers', {
@@ -274,7 +283,7 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
   })
 
   it('runtime keys resolve web-first with the default fallback, and a missing entry lists then faults (§4.1, §5.1)', async () => {
-    const { source, imports } = apiSource([
+    const { source, imports, moduleLoader } = apiSource([
       {
         slug: 'both',
         manifest: manifest({
@@ -292,7 +301,7 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
         }),
       },
     ])
-    const platform = createPlatform({ store: null })
+    const platform = createPlatform({ store: null, moduleLoader })
     platform.addSource(source)
     await platform.registerSdkHook('providers', {
       onHandoffInProcess: () => {},
@@ -307,7 +316,7 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
     const orphan = platform.view().find(record => record.address === 'a.orphan')
     expect(orphan).toBeDefined() // it lists — discovery is manifests-only
     await platform.enable('a.orphan')
-    await expect(platform.ensureLoaded('a.orphan')).rejects.toThrow(/no web entrypoint/)
+    await expect(platform.ensureLoaded('a.orphan')).rejects.toThrow(/no entrypoint declared for runtime "web"/)
   })
 
   it('a failed or non-OK refetch keeps the last snapshot; disappearance sweeps via probe (§7.2)', async () => {
@@ -339,7 +348,6 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
           json: async () => ({ plugins }),
         }
       },
-      importImpl: async () => ({}),
     })
     const platform = createPlatform({ store: null })
     platform.addSource(source)
@@ -368,7 +376,7 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
   })
 
   it('reimport busts the module cache with a fresh fragment (§8.3)', async () => {
-    const { source, imports } = apiSource([
+    const { source, imports, moduleLoader } = apiSource([
       {
         slug: 'good',
         manifest: manifest({
@@ -378,7 +386,7 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
         }),
       },
     ])
-    const platform = createPlatform({ store: null })
+    const platform = createPlatform({ store: null, moduleLoader })
     platform.addSource(source)
     await platform.registerSdkHook('providers', {
       onHandoffInProcess: () => {},
@@ -389,6 +397,6 @@ describe('plugins api source (served tree, §5.3/§4.1/§7.2)', () => {
 
     await platform.reload('ai.moeru.good', { reimport: true })
     expect(imports).toHaveLength(2)
-    expect(imports[1]).toBe('https://host.test/api/plugins/good/entry.mjs#api-reload-1')
+    expect(imports[1]).toBe('https://host.test/api/plugins/good/entry.mjs#plugin-reload-1')
   })
 })

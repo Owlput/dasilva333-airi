@@ -61,16 +61,6 @@ const RENDERER_PLUGIN_RECORDS: BundledPluginEntry[] = [
   },
 ]
 
-/** Bundled records are addressed by their manifest ids (§4.5). */
-const ENGINE_ADDRESS_ID = 'ai.moeru.inference-engines'
-const RECORD_ADDRESSES = RENDERER_PLUGIN_RECORDS.map(({ manifest }) => {
-  if (!manifest.id) {
-    throw new TypeError('Bundled plugin records must declare an id: a path address has no meaning here (§4.5)')
-  }
-  return manifest.id
-})
-const CATALOGUE_ADDRESSES = RECORD_ADDRESSES.filter(address => address !== ENGINE_ADDRESS_ID)
-
 function createConsoleLogger(): Logger {
   const line = (message: string, fields?: Record<string, unknown>) => fields
     ? `${message} ${JSON.stringify(fields)}`
@@ -82,30 +72,6 @@ function createConsoleLogger(): Logger {
     warn: (message, fields) => console.warn(`[renderer/plugin-host] ${line(message, fields)}`),
     error: (message, fields) => console.error(`[renderer/plugin-host] ${line(message, fields)}`),
   }
-}
-
-/**
- * Ask the platform for records; answers the addresses that did not land (§5.4).
- * Sequential on purpose: record order IS install precedence at the destination
- * (first-wins on the ids the provider packages overlap), and a parallel pull
- * would race module-evaluation snapshots instead.
- */
-async function ensureRecords(platform: PluginPlatform, addresses: string[]): Promise<string[]> {
-  const failed: string[] = []
-  for (const address of addresses) {
-    try {
-      // null = skipped (disabled/invalid/faulted without cache); a throw = a load
-      // that actually failed. Both answer as "did not land"; one bad record must
-      // not abort the rest of the pull.
-      if (await platform.ensureLoaded(address) === null) {
-        failed.push(address)
-      }
-    }
-    catch {
-      failed.push(address)
-    }
-  }
-  return failed
 }
 
 function attachRelayLane(platform: PluginPlatform, log: Logger): RelaySource | null {
@@ -133,7 +99,6 @@ function attachRelayLane(platform: PluginPlatform, log: Logger): RelaySource | n
 
 export async function setupRendererPluginHost(inferenceHost: InferenceHost): Promise<{
   platform: PluginPlatform
-  addresses: string[]
   loadedAtBoot: string[]
 }> {
   const log = createConsoleLogger()
@@ -151,12 +116,14 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
   // handle from real key custody: providers request it but keep their catalogue.
   const relay = attachRelayLane(platform, log)
 
-  // The stage-ui seams keep their timing contract; the install route is the platform's.
+  // The stage-ui seams keep their timing contract; the install route is the
+  // platform's. Provider records are selected by manifest SDK key, so a relayed
+  // user plugin participates without an address list knowing about it.
   registerProviderCatalogueAcquisition({
-    ensure: async () => ({ failed: await ensureRecords(platform, CATALOGUE_ADDRESSES) }),
+    ensure: async () => ({ failed: await platform.ensureSdk('providers') }),
   })
   registerEngineCatalogueAcquisition({
-    ensure: async () => ({ failed: await ensureRecords(platform, [ENGINE_ADDRESS_ID]) }),
+    ensure: async () => ({ failed: await platform.ensureSdk('providers') }),
   })
 
   const { loadedAtBoot } = await platform.start()
@@ -165,5 +132,5 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
     // and the disappearance sweep for records that arrived mid-boot (§6.2 D2).
     await refreshRelay(platform, relay, log)
   }
-  return { platform, addresses: RECORD_ADDRESSES, loadedAtBoot }
+  return { platform, loadedAtBoot }
 }

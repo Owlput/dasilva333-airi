@@ -6,7 +6,9 @@ import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import { describe, expect, it } from 'vitest'
 
 import { planDriverBoot, startupDriverIdFromCards } from './model-drivers/startup-driver'
-import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, RECORD_ADDRESSES, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
+import { WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
+
+const RECORD_ADDRESSES = WEB_BUNDLED_RECORDS.map(({ manifest }) => manifest.id!)
 
 const silent: Logger = {
   debug: () => {},
@@ -45,16 +47,10 @@ describe('web bundled records (the §6.2.3 flip, web twin of desktop P1)', () =>
       'ai.moeru.provider-online',
       'ai.moeru.inference-engines',
     ])
-    // The engine record hands off separately; the catalogue pull never ensures it.
-    expect(CATALOGUE_ADDRESSES).toEqual(['ai.moeru.provider-local', 'ai.moeru.provider-online'])
-    expect(ENGINE_ADDRESS_ID).toBe('ai.moeru.inference-engines')
+    // One SDK key selects all three: there is no catalogue-vs-engine address list.
     for (const { manifest } of WEB_BUNDLED_RECORDS) {
       expect(manifest.apiVersion).toBe('v1')
-      expect(manifest.sdkKeys).toEqual(
-        manifest.id === ENGINE_ADDRESS_ID
-          ? ['providers']
-          : ['providers', 'storage'],
-      )
+      expect(manifest.sdkKeys).toContain('providers')
     }
   })
 
@@ -76,11 +72,11 @@ describe('web bundled records (the §6.2.3 flip, web twin of desktop P1)', () =>
     })
 
     // §5.4: record order IS install precedence, and the pull is sequential.
-    expect(await ensureRecords(platform, RECORD_ADDRESSES)).toEqual([])
+    expect(await platform.ensureSdk('providers')).toEqual([])
     expect(loadedOrder).toEqual(RECORD_ADDRESSES)
 
     // Already-loaded answers without a second import (§8.2 cache).
-    expect(await ensureRecords(platform, RECORD_ADDRESSES)).toEqual([])
+    expect(await platform.ensureSdk('providers')).toEqual([])
     expect(loadedOrder.length).toBe(3)
   })
 
@@ -93,16 +89,16 @@ describe('web bundled records (the §6.2.3 flip, web twin of desktop P1)', () =>
     })
     platform.addSource(createBundledSource('bundled', stubbedRecords(loadedOrder)))
     await platform.discover()
-    await ensureRecords(platform, RECORD_ADDRESSES)
+    await platform.ensureSdk('providers')
 
     await platform.disable('ai.moeru.provider-online')
     // Persisted (§7.1): the web lane is its own canonical store.
     expect(storage.map.size).toBeGreaterThan(0)
     expect(storage.getItem('airi:plugins:v1')).toContain('ai.moeru.provider-online')
 
-    // ensureLoaded answers null for the disabled record (§5.4 "did not land"),
-    // the other pulls proceed, and no new module bytes load.
-    expect(await ensureRecords(platform, RECORD_ADDRESSES)).toEqual(['ai.moeru.provider-online'])
+    // The disabled record is no longer selected; the other pulls proceed, and
+    // no new module bytes load.
+    expect(await platform.ensureSdk('providers')).toEqual([])
     expect(loadedOrder.length).toBe(3)
   })
 })

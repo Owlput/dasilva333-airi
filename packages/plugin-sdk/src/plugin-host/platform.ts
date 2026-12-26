@@ -1,11 +1,12 @@
 import type { BridgeConn } from './bridge'
 import type { PluginSource } from './core'
 import type { PluginDependencyValues, SdkHook } from './hooks'
+import type { PluginModuleLoader } from './module-loader'
 import type { PolicyStore } from './policy'
 import type { Logger, RegistryEvent, RegistryRecord, RegistryStateType, SdkStatusType } from './registry'
 
 import { createBridgeHub } from './bridge'
-import { createPluginHost } from './core'
+import { createPluginHost, sdkKeysOf } from './core'
 import { createHookStore } from './hooks'
 import { createPolicy } from './policy'
 import { createRegistry, FaultKind, noopLogger, RegistryState, SdkStatus } from './registry'
@@ -23,11 +24,12 @@ export interface CreatePlatformOptions {
   log?: Logger
   /** §5.2 platform byte-acquisition guard; 0 disables the timer. */
   byteTimeoutMs?: number
+  moduleLoader?: PluginModuleLoader
   /** Host values available for injection by manifest-declared dependency names. */
   dependencies?: PluginDependencyValues
 }
 
-export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs = 0, dependencies = {} }: CreatePlatformOptions = {}) {
+export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs = 0, moduleLoader, dependencies = {} }: CreatePlatformOptions = {}) {
   const registry = createRegistry({ log })
   const policy = createPolicy({ store })
   const hooks = createHookStore({ registry, log, dependencies })
@@ -37,6 +39,7 @@ export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs =
     hooks,
     log,
     byteTimeoutMs,
+    moduleLoader,
   })
   const bridge = createBridgeHub({ registry, policy, hooks, log })
 
@@ -103,6 +106,7 @@ export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs =
     sdkStatuses: Record<string, SdkStatusType>
     manifest: RegistryRecord['manifest']
     path: string | null
+    entryUrl: string | null
   }> {
     return registry.view().map(entry => ({
       recordKey: entry.recordKey,
@@ -115,11 +119,61 @@ export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs =
       sdkStatuses: Object.fromEntries(Object.entries(entry.sdkStatuses).map(([key, value]) => [key, value.status])) as Record<string, SdkStatusType>,
       manifest: entry.manifest,
       path: entry.path,
+      entryUrl: entry.entryUrl,
     }))
   }
 
   function transitions(address: string | null = null): Array<RegistryEvent> {
     return registry.history.filter(event => event.type === 'transition' && (address === null || event.address === address))
+  }
+
+  /**
+   * Addresses of every currently loadable in-process record declaring an SDK
+   * key. Discovery, manifest vocabulary and policy are the only inputs: callers
+   * never supply a driver/provider/source identity list.
+   */
+  function sdkAddresses(sdkKey: string): string[] {
+    return view()
+      .filter(record => record.category !== 'bridge'
+        && record.state !== RegistryState.Invalid
+        && policy.isAllowed(record.address, record.category)
+        && sdkKeysOf(record).includes(sdkKey))
+      .map(record => record.address)
+  }
+
+  /**
+   * Ensure every currently loadable record for an SDK key. Sequential so record
+   * order keeps its install-precedence meaning; one failed record does not stop
+   * the rest. Returns the addresses that did not land.
+   */
+  async function ensureSdk(sdkKey: string): Promise<string[]> {
+    const failed: string[] = []
+    for (const address of sdkAddresses(sdkKey)) {
+      try {
+        if (await host.ensureLoaded(address) === null) {
+          failed.push(address)
+        }
+      }
+      catch {
+        failed.push(address)
+      }
+    }
+    return failed
+  }
+
+  /**
+   * Ensure every allowed record whose manifest names at least one SDK hook this
+   * platform already registered. SDK vocabulary comes from the hooks and the
+   * manifest, so newly enabled runtime plugins join without an app address list.
+   */
+  async function ensureHookedPlugins(): Promise<string[]> {
+    const failed = new Set<string>()
+    for (const key of hooks.keys()) {
+      for (const address of await ensureSdk(key)) {
+        failed.add(address)
+      }
+    }
+    return [...failed]
   }
 
   /**
@@ -193,6 +247,9 @@ export function createPlatform({ store = null, log = noopLogger, byteTimeoutMs =
     load: (address: string, opts?: { override?: boolean, fresh?: boolean, reason?: string | null }) => host.load(address, opts),
     reload,
     ensureLoaded: (address: string) => host.ensureLoaded(address),
+    sdkAddresses,
+    ensureSdk,
+    ensureHookedPlugins,
     enable,
     disable,
     setBootPreference: (address: string) => policy.setBoot(address, true),

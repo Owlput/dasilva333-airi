@@ -137,11 +137,12 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     await mainPlatform.enable('com.example.echo')
     await refreshRelay(platform, source, quietLog)
 
-    // First-sight on the relay side is an ordinary new record; ask → bytes → hand-off.
-    await platform.ensureLoaded('com.example.echo')
+    // The explicit canonical enablement reaches the renderer, whose provider hook
+    // asks for the allowed record through the manifest-keyed auto-load pass.
     const relayed = platform.view().find(r => r.address === 'com.example.echo')
     expect(relayed?.state).toBe('loaded')
     expect(relayed?.sdkStatuses.providers).toBe(SdkStatus.HandedOff)
+    await expect(platform.ensureLoaded('com.example.echo')).resolves.toBeDefined()
 
     // The credential-form definition survives the wire intact.
     const defs = registry.providers()
@@ -230,8 +231,8 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
     await platform.start()
     await refreshRelay(platform, source, quietLog)
 
-    await expect(platform.ensureLoaded('com.example.echo')).rejects.toThrow()
     expect(platform.view().find(r => r.address === 'com.example.echo')?.state).toBe('faulted')
+    await expect(platform.ensureLoaded('com.example.echo')).resolves.toBeNull()
     expect(registry.providers()).toEqual([])
   })
 
@@ -250,8 +251,8 @@ describe('relay chain over real disk and real imports (plan E2E-2, §10.3)', () 
 
     const entry = source.entries()[0]
     expect(entry.importUrl).toBeNull()
-    expect(platform.view().find(r => r.address === 'com.example.echo')?.state).toBe('enabled')
-    await expect(platform.ensureLoaded('com.example.echo')).rejects.toThrow(/no served bytes/)
+    expect(platform.view().find(r => r.address === 'com.example.echo')?.state).toBe('faulted')
+    await expect(platform.ensureLoaded('com.example.echo')).resolves.toBeNull()
     expect(registry.providers()).toEqual([])
   })
 })

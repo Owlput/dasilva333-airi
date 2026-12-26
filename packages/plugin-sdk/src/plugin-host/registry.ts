@@ -1,5 +1,7 @@
 import type { ManifestV1 } from '@proj-airi/plugin-protocol/types'
 
+import type { PluginPackageModule } from './package'
+
 /**
  * §5.6 — The registry. One registry of all plugins, both categories, with one
  * published state model. SDK listings are views over this registry, never
@@ -78,7 +80,10 @@ export interface RegistryRecord {
   sourceId: string
   path: string | null
   manifest: ManifestV1 | Record<string, unknown> | null
-  byteHandle: ((options?: { fresh?: boolean }) => Promise<unknown>) | null
+  /** Module locator material; the host's module loader owns execution (§5.1). */
+  module: PluginPackageModule | null
+  /** Resolved URL of the manifest's runtime entrypoint; null for bundled namespaces. */
+  entryUrl: string | null
   validation: { status: 'ok' | 'invalid', reasons: string[] }
   state: RegistryStateType
   faultKind: FaultKindType | null

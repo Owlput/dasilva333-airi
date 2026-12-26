@@ -235,7 +235,8 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
         sourceId: 'hub',
         path: null,
         manifest,
-        byteHandle: null,
+        module: null,
+        entryUrl: null,
         validation,
         state: State.Invalid,
         faultKind: null,
@@ -286,7 +287,8 @@ export function createBridgeHub({ registry, policy, hooks, log = noopLogger }: C
         sourceId: 'hub',
         path: null,
         manifest,
-        byteHandle: null, // bridges have no module bytes (§5.4)
+        module: null,
+        entryUrl: null, // bridges have no module bytes (§5.4)
         validation: { status: 'ok', reasons: [] },
         state: State.Discovered,
         faultKind: null,

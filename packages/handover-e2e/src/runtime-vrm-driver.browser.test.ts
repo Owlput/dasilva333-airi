@@ -76,10 +76,8 @@ describe('runtime-loaded real VRM driver in Chromium', () => {
             sdkKeys: ['model-drivers'],
             entrypoints: { node: 'runtime-vrm-driver.mjs', web: 'runtime-vrm-driver.mjs' },
           }),
+          module: { kind: 'url', runtime: 'web', resolveEntry: () => runtimeVrmDriverModuleUrl },
         }]
-      },
-      async importEntry(_manifest, { path }) {
-        return await import(/* @vite-ignore */ path)
       },
     })
     const platform = createPlatform({ store: null })

@@ -27,13 +27,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 
 // The production table — not a copy: same file, same record order, same addresses,
-// same `ensureRecords` loop the app's catalogue seams call.
-import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, RECORD_ADDRESSES, WEB_BUNDLED_RECORDS } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
+// same manifest-keyed `ensureSdk` call the app's catalogue seams make.
+import { WEB_BUNDLED_RECORDS } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
 import { captureState } from './support/capture'
 
 const STORE_KEY = 'airi:handover-e2e:providers-bundled:v1'
 const LOCAL_ADDRESS = 'ai.moeru.provider-local'
 const ONLINE_ADDRESS = 'ai.moeru.provider-online'
+const RECORD_ADDRESSES = WEB_BUNDLED_RECORDS.map(({ manifest }) => manifest.id!)
+const ENGINE_ADDRESS_ID = 'ai.moeru.inference-engines'
 
 /** The definition shape read through the registry: ids are the contract, the rest is the vendor's. */
 interface RealDefinition {
@@ -126,8 +128,8 @@ describe('the production bundled table on the real platform', () => {
     expect(getProviderPluginService('embeddingSearchWorker')).toBeUndefined()
   })
 
-  it('ensureRecords hands off the real modules: 80+ definitions, both owners, engines live', async () => {
-    const failed = await ensureRecords(platform, RECORD_ADDRESSES as string[])
+  it('ensureSdk hands off the real modules: 80+ definitions, both owners, engines live', async () => {
+    const failed = await platform.ensureSdk('providers')
     expect(failed).toEqual([])
 
     for (const address of RECORD_ADDRESSES) {
@@ -271,8 +273,9 @@ describe('the production bundled table on the real platform', () => {
     expect(second.registry.providers()).toEqual([])
 
     // `ensureRecords` answers the disabled record as failed, not as a throw (§5.4).
-    const failed = await ensureRecords(second.platform, CATALOGUE_ADDRESSES as string[])
-    expect(failed).toEqual([ONLINE_ADDRESS])
+    expect(second.platform.sdkAddresses('providers')).not.toContain(ONLINE_ADDRESS)
+    const failed = await second.platform.ensureSdk('providers')
+    expect(failed).toEqual([])
     expect(second.registry.providers().map(definition => definition.id)).toContain('kokoro-local')
 
     await second.platform.enable(ONLINE_ADDRESS)
@@ -319,7 +322,7 @@ describe('the production bundled table on the real platform', () => {
         columns: [
           'record',
           'state at boot',
-          'after ensureRecords',
+          'after ensureSdk',
           'groq owner',
         ],
         rows: [

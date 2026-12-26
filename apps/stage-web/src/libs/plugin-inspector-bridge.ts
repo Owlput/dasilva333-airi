@@ -87,10 +87,15 @@ export function attachPluginInspectorBridge(
     async setEnabled(payload) {
       // §7.1 enablement by address; collided/invalid addresses throw and the
       // store surfaces the reason (§4.5) exactly as the desktop lane does.
-      if (payload.enabled)
+      if (payload.enabled) {
         await platform.enable(payload.address)
-      else
+        // Enabling is permission; this explicit UI action also asks the host to
+        // load it for every SDK hook this window owns (runtime plugins included).
+        await platform.ensureHookedPlugins()
+      }
+      else {
         await platform.disable(payload.address)
+      }
       return toRegistrySnapshot(ctx)
     },
 

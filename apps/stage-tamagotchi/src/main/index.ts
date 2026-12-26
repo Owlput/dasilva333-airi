@@ -534,10 +534,7 @@ app.whenReady().then(async () => {
       // §5.4 — bundled records are `enabled` but un-loaded until asked, and the ask
       // must land BEFORE the one-shot table is composed. `ensureLoaded` is idempotent
       // and policy-respecting: a user-disabled driver contributes nothing and returns null.
-      for (const record of platform.view()) {
-        if ((record.manifest as { sdkKeys?: string[] } | null)?.sdkKeys?.includes('model-drivers'))
-          await platform.ensureLoaded(record.address)
-      }
+      await platform.ensureSdk('model-drivers')
       const service = createModelDriverHostService({
         context,
         logger: createConsoleLogger(),

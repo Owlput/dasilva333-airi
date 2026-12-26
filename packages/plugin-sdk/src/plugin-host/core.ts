@@ -1,12 +1,15 @@
 import type { ManifestV1, PluginRuntime } from '@proj-airi/plugin-protocol/types'
 
 import type { PluginDependencyValues } from './hooks'
+import type { PluginModuleLoader } from './module-loader'
+import type { PluginPackage, PluginPackageModule } from './package'
 import type { Logger, PluginCategory, RegistryRecord, RegistryStateType } from './registry'
 
 import { manifestV1Schema, PLUGIN_API_VERSION } from '@proj-airi/plugin-protocol/types'
 import { safeParse } from 'valibot'
 
 import { createHookStore } from './hooks'
+import { createPluginModuleLoader } from './module-loader'
 import { createPolicy } from './policy'
 import { createRegistry, FaultKind as Fault, noopLogger, RegistryState as State } from './registry'
 
@@ -17,23 +20,15 @@ import { createRegistry, FaultKind as Fault, noopLogger, RegistryState as State 
  * handed to every registered SDK hook its manifest declares; the core stores
  * and routes, never interprets (§3).
  *
- * Platform-agnostic core: no `node:` imports (§5.5). Byte handles come from
- * the sources; import mechanics are the source's decision (§5.1).
+ * Platform-agnostic core: no `node:` imports (§5.5). A source only locates
+ * packages; the shared module loader owns import mechanics (§5.1).
  */
-
-export interface DiscoveredRaw {
-  /** Source path of the manifest file, or null where none exists (bridges). */
-  path: string | null
-  /** Raw manifest data — validation happens in the host, not the source. */
-  manifest: unknown
-  /** §5.1 byte handle: invoked only when policy permits; `{ fresh }` busts caches (§8.3). */
-  byteHandle?: ((options?: { fresh?: boolean }) => Promise<unknown>) | null
-}
 
 export interface PluginSource {
   id: string
   category: PluginCategory
-  discover: () => Promise<DiscoveredRaw[]>
+  /** Enumerate package candidates only: no manifest validation, entry selection or imports. */
+  discover: () => Promise<PluginPackage[]>
   /** §7.2 — disappearance probe, called by the host (not by discovery). */
   probe?: (record: RegistryRecord) => Promise<boolean>
 }
@@ -49,11 +44,13 @@ export interface CreateHostOptions {
   policy?: ReturnType<typeof createPolicy>
   hooks?: ReturnType<typeof createHookStore>
   log?: Logger
+  /** §5.1 — executes whatever a package's module locator names; injectable for tests. */
+  moduleLoader?: PluginModuleLoader
   /** Host values available for injection by manifest-declared dependency names. */
   dependencies?: PluginDependencyValues
   /**
    * §5.2 / §7.5 — the platform's byte-acquisition guard around the record's
-   * byte handle. Exceeding it faults the record (distinct from an SDK-declared
+   * module locator. Exceeding it faults the record (distinct from an SDK-declared
    * hook guard, which is per-SDK status only).
    */
   byteTimeoutMs?: number
@@ -64,6 +61,7 @@ export function createPluginHost({
   policy = createPolicy(),
   hooks: providedHooks,
   log = noopLogger,
+  moduleLoader = createPluginModuleLoader(),
   byteTimeoutMs = 0,
   dependencies,
 }: CreateHostOptions = {}) {
@@ -89,7 +87,7 @@ export function createPluginHost({
    * here (§5.2, §6 declaration law — discovery never executes plugin code).
    */
   async function discover(): Promise<Array<RegistryRecord>> {
-    const collected: Array<{ source: PluginSource, raw: DiscoveredRaw }> = []
+    const collected: Array<{ source: PluginSource, raw: PluginPackage }> = []
     for (const source of sources) {
       const rawRecords = await source.discover()
       for (const raw of rawRecords) {
@@ -103,7 +101,23 @@ export function createPluginHost({
     return registry.view()
   }
 
-  function registerRecord(source: PluginSource, raw: DiscoveredRaw): RegistryRecord {
+  function resolveEntryUrl(manifest: unknown, module: PluginPackageModule | null): string | null {
+    if (!module || module.kind !== 'url' || validateManifestGrammar(manifest).status !== 'ok') {
+      return null
+    }
+    const entrypoint = resolveEntrypointPath(manifest, module.runtime)
+    if (!entrypoint) {
+      return null
+    }
+    try {
+      return module.resolveEntry(entrypoint)
+    }
+    catch {
+      return null
+    }
+  }
+
+  function registerRecord(source: PluginSource, raw: PluginPackage): RegistryRecord {
     const validation = validateManifestGrammar(raw.manifest)
     const manifest = raw.manifest as Record<string, unknown> | null
     const id = typeof manifest?.id === 'string' && manifest.id.length > 0
@@ -128,7 +142,8 @@ export function createPluginHost({
         existing.address = address
         existing.manifest = (raw.manifest as ManifestV1 | null) ?? existing.manifest
         existing.validation = validation
-        existing.byteHandle = raw.byteHandle ?? existing.byteHandle
+        existing.module = raw.module ?? existing.module
+        existing.entryUrl = resolveEntryUrl(existing.manifest, existing.module)
         if (repaired) {
           applyInitialState(existing, validation)
         }
@@ -148,13 +163,15 @@ export function createPluginHost({
       sourceId: source.id,
       path: raw.path ?? null,
       manifest: (raw.manifest as ManifestV1 | null) ?? null,
-      byteHandle: raw.byteHandle ?? null,
+      module: raw.module ?? null,
+      entryUrl: null,
       validation,
       state: State.Discovered,
       faultKind: null,
       sdkStatuses: {},
       updatedAt: Date.now(),
     })
+    record.entryUrl = resolveEntryUrl(record.manifest, record.module)
     // §4.5 — the `known` stamp happens after collision detection
     // (markAddressCollisions): a quarantined address gets NO policy entry at
     // all, not even the seen-before marker.
@@ -266,13 +283,14 @@ export function createPluginHost({
     }
 
     try {
-      // §2 goal 1 / §5.2 — error containment: the byte handle is guarded and
+      // §2 goal 1 / §5.2 — error containment: the module load is guarded and
       // timed; a hanging acquisition faults THIS record (§7.5), never the host.
-      const handle = entry.byteHandle
-      if (!handle) {
-        throw new TypeError(`record "${address}" carries no byte handle (§5.1)`)
-      }
-      const namespace = await withTimeout(handle({ fresh }), byteTimeoutMs, `byte acquisition timed out after ${byteTimeoutMs}ms (§5.2)`)
+      const namespace = await withTimeout(moduleLoader.load({
+        module: entry.module,
+        entryUrl: entry.entryUrl,
+        path: entry.path,
+        fresh,
+      }), byteTimeoutMs, `byte acquisition timed out after ${byteTimeoutMs}ms (§5.2)`)
       cachedNamespaces.set(entry.recordKey, namespace)
 
       // §5.2 — hand-off to EVERY registered hook the manifest declares.
@@ -575,7 +593,7 @@ export function createPluginHost({
 export type PluginHost = ReturnType<typeof createPluginHost>
 
 /** §4.1: the declared SDK keys of a record — empty when the manifest is unreadable. */
-export function sdkKeysOf(record: RegistryRecord | null | undefined): string[] {
+export function sdkKeysOf(record: { manifest?: unknown } | null | undefined): string[] {
   const keys = record?.manifest ? (record.manifest as { sdkKeys?: unknown }).sdkKeys : undefined
   return Array.isArray(keys)
     ? keys.filter((key): key is string => typeof key === 'string')
@@ -584,6 +602,7 @@ export function sdkKeysOf(record: RegistryRecord | null | undefined): string[] {
 
 export { createHookStore } from './hooks'
 export type { DisableInfo, HandoffInfo, SdkHook } from './hooks'
+export type { PluginPackage, PluginPackageModule } from './package'
 export { createPolicy } from './policy'
 export type { CreatePolicyOptions, PolicyState, PolicyStore } from './policy'
 export { createRegistry, FaultKind, RegistryState, SdkStatus } from './registry'
@@ -631,10 +650,10 @@ export function resolveEntrypointPath(manifest: unknown, runtime: PluginRuntime)
   return null
 }
 
-/** §5.1 bundled category: the app enumerates its compiled-in plugins; `load` is the byte handle. */
+/** §5.1 bundled category: the app enumerates its compiled-in plugins. */
 export interface BundledPluginEntry {
   manifest: ManifestV1
-  /** Byte handle: the app owns import mechanics; the platform only ever calls this. */
+  /** Namespace producer: the app owns import mechanics; the platform only ever calls this. */
   load: () => Promise<unknown>
 }
 
@@ -650,13 +669,13 @@ export function createBundledSource(id: string, entries: BundledPluginEntry[]): 
   return {
     id,
     category: 'bundled',
-    async discover(): Promise<DiscoveredRaw[]> {
+    async discover(): Promise<PluginPackage[]> {
       return entries.map(({ manifest, load }) => ({
         // Bundled records have no manifest file: the synthetic path only seeds the record
         // key, and first-party manifests carry an id, so the ADDRESS is that id (§4.5).
         path: `bundled/${manifest.id ?? manifest.name}`,
         manifest,
-        byteHandle: async () => load(),
+        module: { kind: 'namespace', load: async () => await load() },
       }))
     },
     // Bundled plugins ship with the app and cannot disappear: no probe (§7.2).

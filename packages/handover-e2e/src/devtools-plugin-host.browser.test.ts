@@ -28,7 +28,7 @@ import { commands, page } from 'vitest/browser'
 
 import PluginHostPage from '../../../packages/stage-pages/src/pages/devtools/plugin-host.vue'
 
-import { CATALOGUE_ADDRESSES, ensureRecords, WEB_BUNDLED_RECORDS } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
+import { WEB_BUNDLED_RECORDS } from '../../../apps/stage-web/src/libs/plugin-bundled-records'
 // The two production files, imported as files — not reimplemented.
 import { attachPluginInspectorBridge } from '../../../apps/stage-web/src/libs/plugin-inspector-bridge'
 import { FIXTURE_ADDRESSES } from './support/fixtures'
@@ -138,7 +138,7 @@ beforeAll(async () => {
   // A state MIXTURE worth photographing: loaded bundled records, a loaded served plugin,
   // an enabled-then-faulted stall, a refused MIME, grammar-invalid and collided listings,
   // a plain disabled sibling.
-  await ensureRecords(platform, CATALOGUE_ADDRESSES as string[])
+  await platform.ensureSdk('providers')
   await platform.enable(EXTENDED_ADDRESS)
   await platform.ensureLoaded(EXTENDED_ADDRESS)
   await platform.enable(FIXTURE_ADDRESSES.extra)

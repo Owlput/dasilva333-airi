@@ -36,7 +36,7 @@ import { registerEngineCatalogueAcquisition } from '@proj-airi/stage-ui/libs/inf
 
 import { createRuntimeDriverPluginSource } from './model-drivers/runtime-driver-plugins'
 import { planDriverBoot } from './model-drivers/startup-driver'
-import { CATALOGUE_ADDRESSES, ENGINE_ADDRESS_ID, ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
+import { ensureRecords, WEB_BUNDLED_RECORDS } from './plugin-bundled-records'
 
 /**
  * Persisted-key inventory: docs/data-catalog.md.
@@ -118,19 +118,20 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
   const drivers = createDriversSdkHook(log, {
     resolveEntrypointSpecifier: ({ driverId, specifier }) => {
       const record = platform.view().find(entry => entry.address === driverId)
-      return record?.path ? resolveRuntimeDriverModuleSpecifier(record.path, specifier) : undefined
+      return record?.entryUrl ? resolveRuntimeDriverModuleSpecifier(record.entryUrl, specifier) : undefined
     },
   })
   await platform.registerSdkHook('model-drivers', drivers.hook)
   platform.addSource(createPluginsApiSource({ listUrl }))
 
   // The stage-ui seams keep their timing contract; the install route is the
-  // platform's (web mirror of desktop's setup; the glob loaders are gone).
+  // platform's. SDK keys + manifests are the selection: a served provider the
+  // user enabled is loaded by the same rule as a bundled one.
   registerProviderCatalogueAcquisition({
-    ensure: async () => ({ failed: await ensureRecords(platform, CATALOGUE_ADDRESSES) }),
+    ensure: async () => ({ failed: await platform.ensureSdk('providers') }),
   })
   registerEngineCatalogueAcquisition({
-    ensure: async () => ({ failed: await ensureRecords(platform, [ENGINE_ADDRESS_ID]) }),
+    ensure: async () => ({ failed: await platform.ensureSdk('providers') }),
   })
 
   // `hydrate()` caches, so the start pass below re-uses this read; the capture
@@ -143,7 +144,7 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
   }
   // Pull the active card's driver to hand-off (§7.1) before the host starts. The rest wait for the background
   // pass, so a slow unrelated driver bundle cannot hold the first frame; sequential order is retained in each pass.
-  const bootPlan = planDriverBoot(driverPlugins.entries().map(entry => entry.address), options.startupDriverId)
+  const bootPlan = planDriverBoot(platform.sdkAddresses('model-drivers'), options.startupDriverId)
   const failedDrivers = await ensureRecords(platform, bootPlan.startup)
   if (failedDrivers.length > 0)
     log.warn('driver records did not land', { addresses: failedDrivers })

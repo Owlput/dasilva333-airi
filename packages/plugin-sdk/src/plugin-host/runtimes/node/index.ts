@@ -1,6 +1,7 @@
 import type { PluginRuntime } from '@proj-airi/plugin-protocol/types'
 
-import type { DiscoveredRaw, PluginSource } from '../../core'
+import type { PluginSource } from '../../core'
+import type { PluginPackage, PluginPackageModule } from '../../package'
 import type { PolicyState, PolicyStore } from '../../policy'
 import type { RegistryRecord } from '../../registry'
 
@@ -9,13 +10,11 @@ import { pathToFileURL } from 'node:url'
 
 import { PLUGIN_MANIFEST_FILENAME } from '@proj-airi/plugin-protocol/types'
 
-import { resolveEntrypointPath } from '../../core'
-
 /**
  * §5.3 / §8.1 — native-side sources and stores. This is the RUNTIME layer
  * (§5.5): the only files allowed to touch `node:` APIs. A source discovers
- * records — manifests and byte handles, NO execution (§5.1). Entry import is
- * a lazy handle: bytes load only when the host, gated by policy, invokes it.
+ * records — manifests and module locators, NO execution (§5.1). Entry import
+ * is a lazy host step: bytes load only when the host, gated by policy, asks.
  */
 
 async function nodeFs() {
@@ -39,9 +38,9 @@ export function createDirectorySource({ id, dir, category, runtime = 'node' }: {
     id,
     category,
 
-    async discover(): Promise<DiscoveredRaw[]> {
+    async discover(): Promise<PluginPackage[]> {
       const fs = await nodeFs()
-      const records: DiscoveredRaw[] = []
+      const records: PluginPackage[] = []
       let entries
       try {
         entries = await fs.readdir(dir, { withFileTypes: true })
@@ -75,7 +74,7 @@ export function createDirectorySource({ id, dir, category, runtime = 'node' }: {
         records.push({
           path: manifestPath,
           manifest: raw.value,
-          byteHandle: createByteHandle(manifestPath, raw.value, runtime),
+          module: createNodePackageModule(manifestPath, runtime),
         })
       }
       return records
@@ -111,34 +110,18 @@ async function readManifest(fs: typeof import('node:fs/promises'), path: string)
 }
 
 /**
- * §5.1 byte handle: the source decides import mechanics (§5.2/§8.3 — only the
- * source knows them). `fresh` busts the ESM module cache so the entry
- * re-executes (§8.3 reimport): the module map keys on the FULL URL, so a
- * distinct fragment makes the same file a new module — empirically verified
- * on Windows (the trial's proving ground).
+ * Filesystem locations only: the host has already chosen the runtime's entry.
+ * Absolute entrypoints are preserved; the rest resolve beside the manifest
+ * (§4.1). Importing and reload-cache busting are the shared module loader's job.
  */
-export function createByteHandle(manifestPath: string, manifest: unknown, runtime: PluginRuntime) {
-  let reloads = 0
-  return async ({ fresh = false }: { fresh?: boolean } = {}): Promise<unknown> => {
-    const entry = resolveEntrypointPath(manifest, runtime)
-    if (!entry) {
-      throw new Error(`no entrypoint declared for runtime "${runtime}" in ${manifestPath}`)
-    }
-    // §4.1 — paths resolve relative to the manifest location; absolute entry
-    // points are preserved.
-    const target = isAbsolute(entry)
-      ? entry
-      : resolve(join(manifestPath, '..'), entry)
-    let href = pathToFileURL(target).href
-    if (fresh) {
-      reloads += 1
-      href += `#reload-${reloads}`
-    }
-    return await import(href)
+export function createNodePackageModule(manifestPath: string, runtime: PluginRuntime): PluginPackageModule {
+  const packageDir = dirname(manifestPath)
+  return {
+    kind: 'url',
+    runtime,
+    resolveEntry: entry => pathToFileURL(isAbsolute(entry) ? entry : resolve(packageDir, entry)).href,
   }
 }
-
-/** §4.1 entrypoint selection lives with the grammar (`../../core`), not with byte mechanics. */
 
 /** §7.1 — persisted-enablement store (alongside application configs). */
 export function createFilePolicyStore(path: string): PolicyStore {

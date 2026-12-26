@@ -248,10 +248,15 @@ export async function setupPluginHost(params: SetupPluginHostParams): Promise<Pl
   defineInvokeHandler(context, electronPluginSetEnabled, async (payload) => {
     // §7.1 enablement by ADDRESS; §4.5 collided/invalid addresses throw and
     // the renderer surfaces the reason.
-    if (payload.enabled)
+    if (payload.enabled) {
       await platform.enable(payload.address)
-    else
+      // This explicit settings action also loads records for the hooks this
+      // process owns. Provider-only plugins stay for the renderer mirror.
+      await platform.ensureHookedPlugins()
+    }
+    else {
       await platform.disable(payload.address)
+    }
 
     pushRelay()
     return toRegistrySnapshot()

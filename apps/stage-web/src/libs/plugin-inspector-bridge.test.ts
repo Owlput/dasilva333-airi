@@ -63,6 +63,13 @@ function fakePlatform(overrides: Partial<PluginPlatform> = {}) {
         ? { ...record, state: 'disabled' as const }
         : record)
     },
+    ensureHookedPlugins: async () => {
+      calls.push('ensureHookedPlugins')
+      records = records.map(record => record.state === 'enabled'
+        ? { ...record, state: 'loaded' as const }
+        : record)
+      return []
+    },
     load: async (address: string) => {
       calls.push(`load:${address}`)
       if (address === 'boom')
@@ -143,7 +150,8 @@ describe('web plugin inspector bridge (rosetta §16)', () => {
     const { store, calls } = attach()
     await store.setEnabled({ address: 'g', enabled: true })
     expect(calls).toContain('enable:g')
-    expect(store.registry!.plugins.find(record => record.address === 'g')!.state).toBe('enabled')
+    expect(calls).toContain('ensureHookedPlugins')
+    expect(store.registry!.plugins.find(record => record.address === 'g')!.state).toBe('loaded')
   })
 
   it('loadEnabled skips bridge and invalid records and survives one failing load', async () => {
