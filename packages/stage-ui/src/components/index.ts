@@ -1,6 +1,5 @@
 export * from './auth'
 export * from './gadgets'
-export * from './graphics'
 export * from './layouts'
 export * from './markdown'
 export * from './menu'

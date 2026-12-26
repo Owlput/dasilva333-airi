@@ -7,7 +7,6 @@ import {
   ErrorContainer,
   RadioCardManySelect,
   RadioCardSimple,
-  TestDummyMarker,
   VoiceCardManySelect,
 } from '@proj-airi/stage-ui/components'
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
@@ -18,6 +17,7 @@ import {
   FieldInput,
   FieldRange,
   Skeleton,
+  TestDummyMarker,
   Textarea,
 } from '@proj-airi/ui'
 import { generateSpeech } from '@xsai/generate-speech'

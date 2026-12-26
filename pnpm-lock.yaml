@@ -4123,9 +4123,6 @@ importers:
       '@vitejs/plugin-vue':
         specifier: ^6.1.1
         version: 6.1.1(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
-      clustr:
-        specifier: ^1.0.2
-        version: 1.0.2
       histoire:
         specifier: 'catalog:'
         version: 1.0.0-beta.1(@noble/hashes@2.0.1)(@types/node@26.6.12)(esbuild@0.28.2)(less@4.9.1(supports-color@10.2.2))(supports-color@10.2.2)(terser@5.51.4)(tsx@4.23.16)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.6.1)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(yaml@2.9.1)
@@ -4508,6 +4505,12 @@ importers:
       '@vueuse/core':
         specifier: 'catalog:'
         version: 15.1.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      animejs:
+        specifier: ^5.0.1
+        version: 5.0.1(@types/three@0.187.0)(three@0.187.0)
+      clustr:
+        specifier: ^1.0.2
+        version: 1.0.2
       csstype:
         specifier: ^3.2.4
         version: 3.2.4
@@ -4560,6 +4563,9 @@ importers:
       '@iconify-json/solar':
         specifier: ^1.2.18
         version: 1.2.18
+      '@moeru/std':
+        specifier: 'catalog:'
+        version: 0.1.0-beta.17
       '@proj-airi/font-cjkfonts-allseto':
         specifier: workspace:^
         version: link:../font-cjkfonts-allseto

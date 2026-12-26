@@ -182,7 +182,6 @@
     "@types/unist": "catalog:",
     "@unocss/reset": "^66.14.0",
     "@vitejs/plugin-vue": "^6.1.1",
-    "clustr": "^1.0.2",
     "histoire": "catalog:",
     "is-network-error": "catalog:",
     "unocss": "^66.14.0",

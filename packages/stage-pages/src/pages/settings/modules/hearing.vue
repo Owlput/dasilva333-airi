@@ -11,7 +11,7 @@ import {
   electronSetMicToggleHotkey,
 
 } from '@proj-airi/stage-shared/shortcuts'
-import { Alert, ErrorContainer, RadioCardManySelect, RadioCardSimple, TestDummyMarker } from '@proj-airi/stage-ui/components'
+import { Alert, ErrorContainer, RadioCardManySelect, RadioCardSimple } from '@proj-airi/stage-ui/components'
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
 import { useVAD } from '@proj-airi/stage-ui/stores/ai/models/vad'
 import { useAudioContext } from '@proj-airi/stage-ui/stores/audio'
@@ -20,7 +20,7 @@ import { useProvidersStore } from '@proj-airi/stage-ui/stores/providers'
 import { getProviderDefinition } from '@proj-airi/stage-ui/stores/providers/catalog'
 import { providerDefaultModel } from '@proj-airi/stage-ui/stores/providers/derived'
 import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
-import { Button, FieldCheckbox, FieldInput, FieldRange, FieldSelect, LevelMeter, ThresholdMeter, TimeSeriesChart } from '@proj-airi/ui'
+import { Button, FieldCheckbox, FieldInput, FieldRange, FieldSelect, LevelMeter, TestDummyMarker, ThresholdMeter, TimeSeriesChart } from '@proj-airi/ui'
 import { until } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
