@@ -2,7 +2,21 @@
 
 A stylized UI component library built with [Reka UI](https://reka-ui.com/) and [UnoCSS](https://unocss.dev/).
 
-To preview the components, refer to the [`stage-ui`](../stage-ui) package for instructions for running the Histoire UI storyboard.
+## Histoire (UI storyboard)
+
+https://histoire.dev/
+
+```shell
+pnpm -F @proj-airi/ui run story:dev
+```
+
+Component stories live beside their components under `src/components`.
+Stories for stage-specific compositions remain in [`stage-ui`](../stage-ui).
+
+### Project structure
+
+1. If a story is bound to a specific component, it can be placed beside the component in the `src` folder. e.g., `MyComponent.story.vue`
+2. If a story is not bound to a specific component, then it should be placed in the `stories` folder. e.g., `MyStory.story.vue`
 
 ## Get started
 

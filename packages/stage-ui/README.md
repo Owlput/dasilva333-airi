@@ -2,6 +2,8 @@
 
 Shared core for stage
 
+Stories for `@proj-airi/ui` primitives live in [`packages/ui`](../ui). This package's Histoire instance covers stage-ui components and design-system documentation.
+
 ## Histoire (UI storyboard)
 
 https://histoire.dev/

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DataType, Globals } from 'csstype'
 
-import { ColorPicker } from '@proj-airi/ui'
+import { ColorPicker } from '../form/color-picker'
 
 const props = withDefaults(defineProps<{
   label?: string
