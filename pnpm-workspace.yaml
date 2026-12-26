@@ -177,6 +177,7 @@ catalog:
   '@proj-airi/unplugin-fetch': ^0.2.6
   '@types/audioworklet': ^0.0.103
   '@types/compression': ^1.8.1
+  '@types/culori': ^4.0.1
   '@types/d3-force': ^3.0.10
   '@types/d3-selection': ^3.0.14
   '@types/d3-zoom': ^3.0.9
@@ -206,6 +207,7 @@ catalog:
   capacitor-native-settings: ^8.2.0
   compression: ^1.8.2
   crossws: ^0.4.17
+  culori: ^4.0.2
   d3-force: ^3.0.1
   d3-selection: ^3.0.1
   d3-zoom: ^3.0.1

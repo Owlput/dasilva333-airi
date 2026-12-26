@@ -9,12 +9,10 @@ import { useLiveSessionStore } from '@proj-airi/stage-ui/stores/modules/live-ses
 import { useSystemOneStore } from '@proj-airi/stage-ui/stores/modules/system-one'
 import { useSettings, useSettingsAudioDevice, useSettingsControlStrip, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { useSettingsControlsIsland } from '@proj-airi/stage-ui/stores/settings/controls-island'
-import { useTheme } from '@proj-airi/ui'
+import { ColorPicker, useTheme } from '@proj-airi/ui'
 import { useBroadcastChannel } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-
-import ColorPicker from '../../../../../packages/stage-ui/src/components/data-pane/color-picker.vue'
 
 import { chatSessionsRepo } from '../../../../../packages/stage-ui/src/database/repos/chat-sessions.repo'
 import { electronCustomizerToggleVisibility, electronResetWindowPositions } from '../../shared/eventa'

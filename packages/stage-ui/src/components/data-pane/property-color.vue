@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DataType, Globals } from 'csstype'
 
-import ColorPicker from './color-picker.vue'
+import { ColorPicker } from '@proj-airi/ui'
 
 const props = withDefaults(defineProps<{
   label?: string

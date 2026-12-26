@@ -264,6 +264,9 @@ catalogs:
     '@types/compression':
       specifier: ^1.8.1
       version: 1.8.1
+    '@types/culori':
+      specifier: ^4.0.1
+      version: 4.0.1
     '@types/d3-force':
       specifier: ^3.0.10
       version: 3.0.10
@@ -351,6 +354,9 @@ catalogs:
     crossws:
       specifier: ^0.4.17
       version: 0.4.17
+    culori:
+      specifier: ^4.0.2
+      version: 4.0.2
     d3-force:
       specifier: ^3.0.1
       version: 3.0.1
@@ -4505,6 +4511,9 @@ importers:
       '@vueuse/core':
         specifier: 'catalog:'
         version: 15.1.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      culori:
+        specifier: 'catalog:'
+        version: 4.0.2
       reka-ui:
         specifier: ^2.12.0
         version: 2.12.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
@@ -4515,6 +4524,9 @@ importers:
       '@iconify-json/solar':
         specifier: ^1.2.18
         version: 1.2.18
+      '@types/culori':
+        specifier: 'catalog:'
+        version: 4.0.1
       '@typescript/typescript6':
         specifier: 'catalog:'
         version: 6.0.2
