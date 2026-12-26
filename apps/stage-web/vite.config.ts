@@ -1,6 +1,6 @@
 import type { Server } from 'node:http'
 
-import type { Plugin } from 'vite'
+import type { Connect, Plugin } from 'vite'
 
 import process, { cwd, env } from 'node:process'
 
@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path'
 import VueI18n from '@intlify/unplugin-vue-i18n/vite'
 import ts6 from '@typescript/typescript6'
 import Vue from '@vitejs/plugin-vue'
+import compression from 'compression'
 import Unocss from 'unocss/vite'
 import Info from 'unplugin-info/vite'
 import VueRouter from 'unplugin-vue-router/vite'
@@ -223,6 +224,22 @@ function InferencePrecacheBarrier(excludedFileNames: string[]): Plugin {
 function workboxPatternFor(fileNames: string[]) {
   const escaped = fileNames.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
   return new RegExp(`/(?:${escaped.join('|')})$`)
+}
+
+/**
+ * Vite does not compress dev responses; without this the first load sends the raw module graph.
+ * Dev-only: production keeps its host/CDN compression.
+ */
+function devCompressionPlugin(): Plugin {
+  return {
+    name: 'airi-dev-compression',
+    apply: 'serve',
+    configureServer(server) {
+      // @types/compression describes an Express request; Vite passes Connect's Node request at runtime.
+      // eslint-disable-next-line slop/no-chained-type-assertions -- there is no shared middleware type.
+      server.middlewares.use(compression({ threshold: 1024 }) as unknown as Connect.NextHandleFunction)
+    },
+  }
 }
 
 /**
@@ -512,6 +529,7 @@ export default defineConfig({
   },
 
   plugins: [
+    devCompressionPlugin(),
     themeBootstrapPlugin(),
     Info(),
 
