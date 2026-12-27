@@ -1,7 +1,6 @@
 export * from './audio/manager'
 export * from './character/expression-noise-gate'
 export * from './color-from-element'
-export * from './native-ai'
 export * from './pacing'
 export * from './providers'
 export * from './zod'

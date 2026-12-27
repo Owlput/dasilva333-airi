@@ -2,6 +2,7 @@ import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { configureAppleCoreAIBridge } from './bridge'
+import { resetAppleCoreAIProvider } from './engine'
 import { DEFAULT_APPLE_CORE_AI_MODEL, providerAppleCoreAI } from './index'
 
 const mockT = (key: string) => key
@@ -31,13 +32,16 @@ function stubBridge() {
 
 beforeEach(() => {
   configureAppleCoreAIBridge(null)
+  resetAppleCoreAIProvider()
 })
 
 describe('providerAppleCoreAI', () => {
   it('declares the on-device Core AI catalogue entry', () => {
     expect(providerAppleCoreAI.id).toBe('apple-core-ai')
+    expect(providerAppleCoreAI.engine).toBe('apple-core-ai')
     expect(providerAppleCoreAI.tasks).toEqual(['text-generation'])
     expect(providerAppleCoreAI.requiresCredentials).toBe(false)
+    expect(providerAppleCoreAI.provides).toBeUndefined()
     expect(providerAppleCoreAI.business?.({ t: mockT })).toMatchObject({
       pricing: 'free',
       deployment: 'local',

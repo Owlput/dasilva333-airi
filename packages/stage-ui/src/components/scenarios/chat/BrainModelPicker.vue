@@ -1,18 +1,14 @@
 <script setup lang="ts">
 import type { ModelInfo } from '../../../stores/providers'
 
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useLocalStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, onMounted, ref, watch } from 'vue'
-import { toast } from 'vue-sonner'
 
-import { NativeAI } from '../../../libs/native-ai'
 import { useAiriCardStore } from '../../../stores/modules/airi-card'
 import { useConsciousnessStore } from '../../../stores/modules/consciousness'
 import { useProvidersStore } from '../../../stores/providers'
-import { providerProvides } from '../../../stores/providers/derived'
 
 const props = withDefaults(defineProps<Props>(), {
   title: 'Model & Provider',
@@ -249,36 +245,7 @@ function handleSelectFavorite(fav: FavoriteModel) {
       })
     }
   }
-
-  // A provider that fetches its own weights gets its checkpoint warmed as soon as it is
-  // chosen, so the first reply does not wait on a download.
-  if (providerProvides(fav.provider, PROVIDER_SERVICES.nativeModelDownload) && fav.model && NativeAI.isNative()) {
-    NativeAI.isModelCached(fav.model).then((cached) => {
-      if (!cached) {
-        toast.info(`Preparing on-device ${fav.model.split('/').pop() || 'Core AI'} in background...`, {
-          duration: 5000,
-        })
-        NativeAI.downloadModel({ modelId: fav.model, repo: fav.model }).then(() => {
-          toast.success(`${fav.model.split('/').pop() || 'Core AI'} model ready!`)
-        }).catch((err) => {
-          console.warn('[BrainModelPicker] Background download error:', err)
-        })
-      }
-    })
-  }
 }
-
-// Proactively check current selection
-watch([currentProvider, currentModel], async ([provider, model]) => {
-  if (providerProvides(provider, PROVIDER_SERVICES.nativeModelDownload) && model && NativeAI.isNative()) {
-    const cached = await NativeAI.isModelCached(model)
-    if (!cached) {
-      NativeAI.downloadModel({ modelId: model, repo: model }).catch((err) => {
-        console.warn('[BrainModelPicker] Background download error:', err)
-      })
-    }
-  }
-}, { immediate: true })
 
 const activeModelDisplay = computed(() => {
   const matched = favorites.value.find(

@@ -3780,9 +3780,6 @@ importers:
 
   packages/stage-ui:
     dependencies:
-      '@capacitor/core':
-        specifier: 'catalog:'
-        version: 9.2.0
       '@date-fns/utc':
         specifier: ^2.1.1
         version: 2.1.1
@@ -5034,6 +5031,9 @@ importers:
 
   plugins/provider-local:
     dependencies:
+      '@capacitor/core':
+        specifier: 'catalog:'
+        version: 9.2.0
       '@moeru/std':
         specifier: 'catalog:'
         version: 0.1.0-beta.17

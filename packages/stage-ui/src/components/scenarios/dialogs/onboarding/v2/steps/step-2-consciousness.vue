@@ -4,11 +4,9 @@ import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ProviderMetadata } from '../../../../../../stores/providers'
 
-import { Capacitor } from '@capacitor/core'
 import { errorMessageFrom } from '@moeru/std'
-import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
-import { isApplePlatform, isStageTamagotchi, isStageWeb } from '@proj-airi/stage-shared'
+import { DEFAULT_PROVIDER_PROFILE_ID, getProviderManifest } from '@proj-airi/inference-sdk/provider-contract'
+import { isApplePlatform, isStageCapacitor } from '@proj-airi/stage-shared'
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 import { Button } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
@@ -18,10 +16,8 @@ import { toast } from 'vue-sonner'
 import CompanionBubble from '../components/companion-bubble.vue'
 import ProviderPickerGrid from '../components/provider-picker-grid.vue'
 
-import { NativeAI } from '../../../../../../libs/native-ai'
 import { useProvidersStore } from '../../../../../../stores/providers'
 import { getProviderDefinition } from '../../../../../../stores/providers/catalog'
-import { providerDeclaring, providerProvides } from '../../../../../../stores/providers/derived'
 import { BrainModelPicker } from '../../../../chat'
 import { useOnboardingV2Draft } from '../draft-store'
 import { onboardingV2GateKey } from '../gate'
@@ -48,11 +44,10 @@ const selectedLlmModel = ref<string>(draft.state.consciousness.model || '')
 
 const { allChatProvidersMetadata, configuredChatProvidersMetadata } = storeToRefs(providersStore)
 
-// Platform detection: iOS/iPadOS runs exclusively via Apple Core AI (Neural Engine / CoreML).
-// WebLLM is restricted to Desktop Electron (Tamagotchi) or Desktop Web (non-Apple).
-const isIOSNative = computed(() => isApplePlatform() || NativeAI.isNative())
-const isAndroidNative = computed(() => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android')
-const isWebLlmPlatform = computed(() => (isStageTamagotchi() || (isStageWeb() && !isApplePlatform())) && !isAndroidNative.value)
+// Platform copy only: which devices run the on-device engine is decided by the
+// provider definitions and their engine manifests.
+const isIOSNative = computed(() => isApplePlatform())
+const isAndroidNative = computed(() => isStageCapacitor() && !isApplePlatform())
 
 // Cloud model list is id-keyed and queries live providerRuntimeState.
 const providerModels = computed(() => {
@@ -72,12 +67,6 @@ function declaredModels(providerId: string) {
   return getProviderDefinition(providerId)?.taskModels?.consciousness ?? []
 }
 
-/** A provider whose weights the platform bridge downloads and holds itself. */
-const nativeDownloadProviderId = computed(() => providerDeclaring(PROVIDER_SERVICES.nativeModelDownload))
-const isNativeDownloadSelected = computed(() =>
-  providerProvides(selectedProviderId.value, PROVIDER_SERVICES.nativeModelDownload),
-)
-
 /** The provider on screen, for the labels beside the download controls. */
 const localProviderLabel = computed(() => {
   const metadata = providersStore.getProviderMetadata(selectedProviderId.value)
@@ -90,108 +79,31 @@ const localModels = computed(() => declaredModels(selectedProviderId.value))
 /** A provider that runs on a resident engine, which the app loads itself. */
 const isEngineSelected = computed(() => Boolean(getProviderDefinition(selectedProviderId.value)?.engine))
 
-onMounted(async () => {
-  // Nothing is selected here: the tabs show what is available and the user picks.
-  if (isIOSNative.value) {
-    await checkCoreAiResident()
-  }
-  else if (isWebLlmPlatform.value) {
-    const caps = await detectWebGPU().catch(() => null)
-    webgpuSupported.value = caps ? caps.supported : false
-    fp16Supported.value = caps ? caps.fp16Supported : false
-    await checkModelResident()
-  }
+/** The selected engine's manifest decides whether that engine needs WebGPU. */
+const selectedEngineRequiresWebgpu = computed(() => {
+  const engineId = getProviderDefinition(selectedProviderId.value)?.engine
+  return engineId ? getProviderManifest(engineId)?.requirements.webgpu === true : false
 })
+const localEngineReady = computed(() => !selectedEngineRequiresWebgpu.value || webgpuSupported.value)
 
-// --- Apple Core AI (iOS Native) State ---
-type CoreAiDownloadState = 'idle' | 'downloading' | 'ready' | 'error'
-const coreAiState = ref<CoreAiDownloadState>('idle')
-const coreAiProgress = ref(0)
-const coreAiSpeedMBs = ref(0)
-const coreAiStatusText = ref('')
-const coreAiErrorMessage = ref('')
-
-async function checkCoreAiResident() {
-  if (!isIOSNative.value)
-    return
-  const providerId = selectedProviderId.value
-  if (!providerId || !isNativeDownloadSelected.value) {
-    coreAiState.value = 'idle'
-    coreAiProgress.value = 0
-    return
-  }
-  try {
-    const isCached = await NativeAI.isModelCached(declaredModels(providerId)[0]?.id || '')
-    if (isCached) {
-      coreAiState.value = 'ready'
-      coreAiProgress.value = 100
-    }
-    else {
-      coreAiState.value = 'idle'
-      coreAiProgress.value = 0
-    }
-  }
-  catch {
-    coreAiState.value = 'idle'
-  }
-}
+onMounted(async () => {
+  // An on-device engine may need WebGPU. Probe it generically; the selected
+  // provider's manifest decides whether that support is required.
+  const caps = await detectWebGPU().catch(() => null)
+  webgpuSupported.value = caps ? caps.supported : false
+  fp16Supported.value = caps ? caps.fp16Supported : false
+  await checkModelResident()
+})
 
 function selectLocalModel(providerId: string, modelId: string) {
   selectedProviderId.value = providerId
   selectedLlmModel.value = modelId
   selectedModelId.value = modelId
   recordDraft()
-  if (isNativeDownloadSelected.value)
-    void checkCoreAiResident()
-  else
-    void checkModelResident()
+  void checkModelResident()
 }
 
-async function startCoreAiDownload() {
-  const providerId = selectedProviderId.value
-  const modelId = providerId
-    ? (declaredModels(providerId)[0]?.id || '')
-    : ''
-  if (!providerId || !modelId)
-    return
-
-  coreAiState.value = 'downloading'
-  coreAiProgress.value = 0
-  coreAiStatusText.value = 'Preparing the on-device model…'
-  coreAiErrorMessage.value = ''
-  try {
-    await NativeAI.downloadModel(
-      {
-        modelId,
-        repo: modelId,
-      },
-      (p) => {
-        coreAiProgress.value = p.percentage || 0
-        coreAiSpeedMBs.value = p.speedMBs || 0
-        if (p.percentage >= 99 && !p.isCompleted) {
-          coreAiStatusText.value = 'Compiling the model for this device (takes ~60–90s on first run)…'
-        }
-        else {
-          coreAiStatusText.value = p.speedMBs
-            ? `Downloading model weights (${p.speedMBs.toFixed(1)} MB/s)…`
-            : 'Downloading & compiling on-device model…'
-        }
-        if (p.isCompleted) {
-          coreAiState.value = 'ready'
-          coreAiProgress.value = 100
-          toast.success('On-device model ready!')
-        }
-      },
-    )
-  }
-  catch (err: unknown) {
-    coreAiState.value = 'error'
-    coreAiErrorMessage.value = errorMessageFrom(err) ?? String(err)
-    toast.error(`Model download failed: ${coreAiErrorMessage.value}`)
-  }
-}
-
-// --- On-device engine download (Desktop/Web) ---
+// --- On-device engine download ---
 type DownloadState = 'idle' | 'downloading' | 'ready' | 'error'
 const downloadState = ref<DownloadState>('idle')
 const downloadProgress = ref(0)
@@ -276,13 +188,9 @@ async function startEngineDownload() {
 }
 
 // --- The download controls every on-device provider shares ---
-const activeDownloadState = computed(() => isNativeDownloadSelected.value ? coreAiState.value : downloadState.value)
 
+/** Start the selected engine's model download. */
 async function startDownload() {
-  if (isNativeDownloadSelected.value) {
-    await startCoreAiDownload()
-    return
-  }
   await startEngineDownload()
 }
 
@@ -294,7 +202,7 @@ const showBaseUrl = ref(false)
 const isSavingConfig = ref(false)
 
 const selectedChatProvider = computed<ProviderMetadata | null>(() => {
-  if (isEngineSelected.value || isNativeDownloadSelected.value)
+  if (isEngineSelected.value)
     return null
   return allChatProvidersMetadata.value.find(p => p.id === selectedProviderId.value) || null
 })
@@ -351,17 +259,10 @@ function onSelectProvider(provider: ProviderMetadata) {
   baseUrlInput.value = storedBaseUrl || (typeof defaultOpts.baseUrl === 'string' ? defaultOpts.baseUrl : '')
   recordDraft()
 
-  // A provider the app loads itself starts its download; a bridged one asks the platform.
+  // A provider the app loads itself starts its download.
   if (isEngineSelected.value) {
-    if (downloadState.value === 'idle' && webgpuSupported.value)
+    if (downloadState.value === 'idle' && localEngineReady.value)
       void startEngineDownload()
-    return
-  }
-
-  if (isNativeDownloadSelected.value) {
-    selectLocalModel(provider.id, declaredModels(provider.id)[0]?.id || '')
-    if (coreAiState.value === 'idle')
-      void startCoreAiDownload()
     return
   }
 
@@ -506,9 +407,6 @@ watch(selectedModelId, (val) => {
 // --- Verification gate (draft source of truth) ---
 const verified = computed(() => {
   // An on-device provider is ready once its weights are; a remote one once the probe passes.
-  if (isNativeDownloadSelected.value) {
-    return activeDownloadState.value === 'ready'
-  }
   if (isEngineSelected.value) {
     return downloadState.value === 'ready'
   }
@@ -592,123 +490,9 @@ watch(verified, (v) => {
       />
     </div>
 
-    <!-- On-device model the platform bridge holds (iOS Native) -->
-    <div
-      v-if="isIOSNative && nativeDownloadProviderId"
-      :class="['p-4 rounded-xl', 'bg-white/40 dark:bg-neutral-900/40', 'border border-neutral-200/60 dark:border-neutral-800/80', 'backdrop-blur-md', 'flex flex-col gap-3']"
-    >
-      <div class="flex items-center gap-2">
-        <div class="i-solar:cpu-bolt-bold-duotone h-4 w-4 text-primary-500" />
-        <span class="text-xs text-neutral-500 font-bold tracking-wider uppercase dark:text-neutral-400">{{ providersStore.getProviderMetadata(nativeDownloadProviderId)?.localizedName || providersStore.getProviderMetadata(nativeDownloadProviderId)?.name }}</span>
-        <span class="ml-auto rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-600 font-bold dark:text-emerald-400">ACCELERATED · 100% OFFLINE</span>
-      </div>
-
-      <div class="grid grid-cols-1 gap-2">
-        <button
-          :class="[
-            'relative flex items-center gap-3 border-2 rounded-xl p-3.5 text-left transition-all duration-300',
-            isNativeDownloadSelected
-              ? 'border-primary-500 bg-primary-500/5 shadow-lg shadow-primary-500/10 dark:border-primary-400'
-              : 'border-neutral-200/60 bg-white/40 dark:border-neutral-800/80 dark:bg-neutral-900/40 hover:border-primary-500/50',
-          ]"
-          @click="selectLocalModel(nativeDownloadProviderId, declaredModels(nativeDownloadProviderId)[0]?.id || '')"
-        >
-          <div
-            class="h-10 w-10 flex flex-shrink-0 items-center justify-center rounded-xl"
-            :class="[isNativeDownloadSelected ? 'bg-primary-500/15' : 'bg-neutral-100 dark:bg-neutral-800']"
-          >
-            <div class="i-solar:cpu-bolt-bold-duotone h-6 w-6" :class="isNativeDownloadSelected ? 'text-primary-500' : 'text-neutral-500'" />
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm text-neutral-800 font-bold dark:text-neutral-100">{{ declaredModels(nativeDownloadProviderId)[0]?.name }}</span>
-              <span class="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-600 font-bold dark:text-amber-400">
-                ⭐ RECOMMENDED ON-DEVICE
-              </span>
-            </div>
-            <p class="mt-0.5 truncate text-xs text-neutral-500 dark:text-neutral-400">
-              {{ declaredModels(nativeDownloadProviderId)[0]?.description }}
-            </p>
-          </div>
-        </button>
-      </div>
-
-      <!-- On-device model download & action controls -->
-      <div v-if="isNativeDownloadSelected" class="flex flex-col gap-2.5 border border-neutral-200/60 rounded-xl bg-white/40 p-3.5 backdrop-blur-md dark:border-neutral-800/80 dark:bg-neutral-900/40">
-        <div class="flex items-center justify-between gap-3">
-          <div class="min-w-0 flex-1 flex-col">
-            <span class="truncate text-xs text-neutral-800 font-semibold dark:text-neutral-200">
-              Selected: {{ localProviderLabel }}
-            </span>
-            <span class="text-[11px] text-neutral-500 dark:text-neutral-400">
-              {{ coreAiState === 'ready' ? 'Model is compiled and ready to think on Apple Neural Engine.' : (coreAiState === 'downloading' ? 'Downloading CoreML weight bundle and compiling on device…' : 'Click to download and compile model on Apple Neural Engine.') }}
-            </span>
-          </div>
-
-          <!-- Action buttons -->
-          <div class="flex flex-shrink-0 items-center gap-2">
-            <Button
-              v-if="coreAiState === 'idle'"
-              variant="primary"
-              class="h-[34px] flex items-center gap-1.5 px-3.5 text-xs font-medium"
-              @click="startCoreAiDownload"
-            >
-              <div class="i-solar:cloud-download-bold-duotone text-base" />
-              <span>Download & Compile</span>
-            </Button>
-
-            <div
-              v-else-if="coreAiState === 'ready'"
-              class="flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-600 font-bold dark:text-emerald-400"
-            >
-              <div class="i-solar:check-circle-bold-duotone text-base" />
-              <span>Active & Ready</span>
-            </div>
-
-            <Button
-              v-else-if="coreAiState === 'error'"
-              variant="primary"
-              class="h-[34px] flex items-center gap-1.5 px-3.5 text-xs font-medium"
-              @click="startCoreAiDownload"
-            >
-              <div class="i-solar:restart-bold-duotone text-base" />
-              <span>Retry Download</span>
-            </Button>
-          </div>
-        </div>
-
-        <!-- Download progress bar -->
-        <div v-if="coreAiState === 'downloading'" class="flex flex-col gap-1.5 pt-1">
-          <div class="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
-            <span class="truncate">{{ coreAiStatusText }}</span>
-            <span class="font-bold font-mono">{{ Math.floor(coreAiProgress) }}%</span>
-          </div>
-          <div class="h-2 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
-            <div class="h-full rounded-full from-primary-500 to-indigo-500 bg-gradient-to-r transition-all duration-150" :style="{ width: `${coreAiProgress}%` }" />
-          </div>
-        </div>
-
-        <!-- Error message -->
-        <div v-if="coreAiState === 'error' && coreAiErrorMessage" class="break-all text-[11px] text-red-600/80 dark:text-red-400/80">
-          {{ coreAiErrorMessage }}
-        </div>
-
-        <!-- Initial Warmup & Compilation Disclaimer Banner -->
-        <div class="flex items-start gap-2.5 border border-amber-500/20 rounded-lg bg-amber-500/10 p-3 text-xs text-amber-900 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200">
-          <div class="i-solar:hourglass-line-bold-duotone mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
-          <div class="min-w-0 flex-1 space-y-0.5">
-            <span class="font-bold">First-Launch On-Device Warmup Notice</span>
-            <p class="text-[11px] text-amber-800/90 leading-relaxed dark:text-amber-300/90">
-              When starting the companion for the first time, Apple Neural Engine takes <strong>~60–90 seconds</strong> to compile model graphs and warm up memory buffers. Please be patient while it initializes — all subsequent chat replies run near-instantaneously (~45+ tok/s)!
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- WebGPU warning when local engine unavailable (Desktop/Web only) -->
     <div
-      v-if="isWebLlmPlatform && !webgpuSupported"
+      v-if="isEngineSelected && selectedEngineRequiresWebgpu && !webgpuSupported"
       class="flex flex-shrink-0 items-start gap-2 border border-amber-300/60 rounded-xl bg-amber-50/80 p-3 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-300"
     >
       <div class="i-solar:danger-triangle-bold-duotone mt-0.5 h-4 w-4 flex-shrink-0" />
@@ -717,17 +501,17 @@ watch(verified, (v) => {
 
     <!-- WebGPU FP32 Universal notice when shader-f16 is missing (Desktop/Web only) -->
     <div
-      v-else-if="isWebLlmPlatform && webgpuSupported && !fp16Supported"
+      v-else-if="isEngineSelected && selectedEngineRequiresWebgpu && webgpuSupported && !fp16Supported"
       class="flex flex-shrink-0 items-start gap-2 border border-blue-400/40 rounded-xl bg-blue-50/80 p-3 text-xs text-blue-900 dark:border-blue-700/60 dark:bg-blue-900/20 dark:text-blue-200"
     >
       <div class="i-solar:info-circle-bold-duotone mt-0.5 h-4 w-4 flex-shrink-0 text-blue-500" />
       <span>Legacy GPU / 32-bit WebGPU mode active (no <code>shader-f16</code> support). Showing universal FP32 models compatible with your hardware.</span>
     </div>
 
-    <!-- WebLLM Local Engine (Desktop / Web only) -->
+    <!-- On-device engine -->
     <div
-      v-if="isWebLlmPlatform"
-      :class="['p-4 rounded-xl', 'bg-white/40 dark:bg-neutral-900/40', 'border border-neutral-200/60 dark:border-neutral-800/80', 'backdrop-blur-md', 'flex flex-col gap-3', !webgpuSupported ? 'opacity-60' : '']"
+      v-if="isEngineSelected"
+      :class="['p-4 rounded-xl', 'bg-white/40 dark:bg-neutral-900/40', 'border border-neutral-200/60 dark:border-neutral-800/80', 'backdrop-blur-md', 'flex flex-col gap-3', !localEngineReady ? 'opacity-60' : '']"
     >
       <div class="flex items-center gap-2">
         <div class="i-solar:cpu-bolt-bold-duotone h-4 w-4 text-primary-500" />
@@ -739,13 +523,13 @@ watch(verified, (v) => {
         <button
           v-for="model in localModels"
           :key="model.id"
-          :disabled="!webgpuSupported"
+          :disabled="!localEngineReady"
           :class="[
             'relative flex items-center gap-3 border-2 rounded-xl p-3.5 text-left transition-all duration-300',
             isEngineSelected && selectedLlmModel === model.id
               ? 'border-primary-500 bg-primary-500/5 shadow-lg shadow-primary-500/10 dark:border-primary-400'
               : 'border-neutral-200/60 bg-white/40 dark:border-neutral-800/80 dark:bg-neutral-900/40 hover:border-primary-500/50',
-            !webgpuSupported ? 'cursor-not-allowed' : '',
+            !localEngineReady ? 'cursor-not-allowed' : '',
           ]"
           @click="selectLocalModel(selectedProviderId, model.id)"
         >
@@ -772,7 +556,7 @@ watch(verified, (v) => {
               Selected: {{ localProviderLabel }}
             </span>
             <span class="text-[11px] text-neutral-500 dark:text-neutral-400">
-              {{ downloadState === 'ready' ? 'Model is downloaded and ready to think.' : (downloadState === 'downloading' ? 'Downloading model shards into browser cache…' : 'Click to download and activate this model locally on WebGPU.') }}
+              {{ downloadState === 'ready' ? 'Model is downloaded and ready to think.' : (downloadState === 'downloading' ? 'Downloading model shards into browser cache…' : 'Click to download and activate this model locally.') }}
             </span>
           </div>
 
@@ -782,7 +566,7 @@ watch(verified, (v) => {
               v-if="downloadState === 'idle'"
               variant="primary"
               class="h-[34px] flex items-center gap-1.5 px-3.5 text-xs font-medium"
-              :disabled="!webgpuSupported"
+              :disabled="!localEngineReady"
               @click="startDownload"
             >
               <div class="i-solar:cloud-download-bold-duotone text-base" />

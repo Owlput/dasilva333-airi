@@ -66,7 +66,6 @@
     "test:run": "vitest run"
   },
   "dependencies": {
-    "@capacitor/core": "catalog:",
     "@date-fns/utc": "^2.1.1",
     "@formkit/auto-animate": "^0.11.0",
     "@moeru/eventa": "catalog:",

@@ -2,15 +2,15 @@ import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
 
 import type { ModelInfo } from '../../types'
-import type { AppleCoreAITokenStreamEvent } from './bridge'
 
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
+import { DEFAULT_PROVIDER_PROFILE_ID } from '@proj-airi/inference-sdk/provider-contract'
 
 import { defineProvider } from '../registry'
 import { openAIChatChunk, openAIChatCompletion, SSE_DONE } from '../web-rwkv/format'
-import { getAppleCoreAIBridge, requireAppleCoreAIBridge } from './bridge'
+import { getAppleCoreAIBridge } from './bridge'
+import { DEFAULT_APPLE_CORE_AI_MODEL, getAppleCoreAIProvider } from './engine'
 
-export const DEFAULT_APPLE_CORE_AI_MODEL = 'okayuji/Gemma-4-E2B-it-coreml-speculative'
+export { DEFAULT_APPLE_CORE_AI_MODEL }
 
 export interface AppleCoreAIConfig {
   model?: string
@@ -87,9 +87,8 @@ function buildGemmaPrompt(messages: Array<{ role: string, content: unknown }>): 
 }
 
 /**
- * Apple Silicon Core AI / CoreML chat provider. Runs on iOS/iPadOS/macOS through the
- * native Swift Capacitor plugin (`NativeAI`) on the ANE/Metal GPU. Throws a message
- * naming `configureAppleCoreAIBridge` when the host has not installed the bridge.
+ * Apple Core AI / CoreML chat provider. Runs on iOS/iPadOS through the
+ * native Swift Capacitor plugin via the local Apple Core AI engine.
  */
 export function createAppleCoreAIChatProvider(config: AppleCoreAIConfig = {}): ChatProvider {
   const defaultModelId = config.model || DEFAULT_APPLE_CORE_AI_MODEL
@@ -107,66 +106,40 @@ export function createAppleCoreAIChatProvider(config: AppleCoreAIConfig = {}): C
         const id = `chatcmpl-coreai-${Date.now()}`
         const created = Math.floor(Date.now() / 1000)
         const encoder = new TextEncoder()
-        const bridge = requireAppleCoreAIBridge()
-
-        // 1. Ensure model is downloaded, compiled, and loaded into RAM
-        await bridge.ensureModelReady({
-          modelId,
-          computeUnits: config.computeUnits || 'all',
-        })
-
-        // 2. Format chat messages into prompt
+        const engine = getAppleCoreAIProvider()
         const formattedPrompt = buildGemmaPrompt(body.messages || [])
         const maxTokens = body.max_tokens || 512
-        const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        const request = {
+          prompt: formattedPrompt,
+          model: modelId,
+          maxTokens,
+          temperature: body.temperature,
+          topP: body.top_p,
+          computeUnits: config.computeUnits,
+        }
 
         if (body.stream) {
           const stream = new ReadableStream<Uint8Array>({
             async start(controller) {
-              let streamHandle: { stop: () => Promise<void> } | null = null
-
-              // Send initial role delta
-              controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { role: 'assistant' }, null)))
-
-              // Handle abort signal
-              const onAbort = async () => {
-                if (streamHandle) {
-                  await streamHandle.stop().catch(() => {})
-                }
-              }
-
-              if (init?.signal) {
-                init.signal.addEventListener('abort', onAbort, { once: true })
-              }
-
               try {
-                streamHandle = await bridge.generateStream(
-                  {
-                    requestId,
-                    modelId,
-                    prompt: formattedPrompt,
-                    maxTokens,
-                  },
-                  (event: AppleCoreAITokenStreamEvent) => {
-                    if (event.token) {
-                      controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { content: event.token }, null)))
-                    }
+                controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { role: 'assistant' }, null)))
 
-                    if (event.isFinished) {
-                      controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, {}, event.finishReason || 'stop')))
-                      controller.enqueue(encoder.encode(SSE_DONE))
-                      controller.close()
-                    }
-                  },
-                )
+                for await (const item of engine.invoke(request, {
+                  profileId: DEFAULT_PROVIDER_PROFILE_ID,
+                  signal: init?.signal ?? undefined,
+                })) {
+                  if (item.done) {
+                    controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, {}, 'stop')))
+                    controller.enqueue(encoder.encode(SSE_DONE))
+                    controller.close()
+                  }
+                  else if (item.value) {
+                    controller.enqueue(encoder.encode(openAIChatChunk(id, created, modelId, { content: item.value }, null)))
+                  }
+                }
               }
               catch (error) {
                 controller.error(error)
-              }
-              finally {
-                if (init?.signal) {
-                  init.signal.removeEventListener('abort', onAbort)
-                }
               }
             },
           })
@@ -179,35 +152,26 @@ export function createAppleCoreAIChatProvider(config: AppleCoreAIConfig = {}): C
             },
           })
         }
-        else {
-          // Non-streaming fallback
-          return new Promise<Response>((resolve, reject) => {
-            let fullText = ''
-            let tokenCount = 0
 
-            bridge.generateStream(
-              {
-                requestId,
-                modelId,
-                prompt: formattedPrompt,
-                maxTokens,
-              },
-              (event: AppleCoreAITokenStreamEvent) => {
-                if (event.token) {
-                  fullText += event.token
-                  tokenCount += 1
-                }
-                if (event.isFinished) {
-                  const responseBody = openAIChatCompletion(id, created, modelId, fullText, 10, tokenCount)
-                  resolve(new Response(responseBody, {
-                    status: 200,
-                    headers: { 'Content-Type': 'application/json' },
-                  }))
-                }
-              },
-            ).catch(reject)
-          })
+        let fullText = ''
+        let tokenCount = 0
+        for await (const item of engine.invoke(request, {
+          profileId: DEFAULT_PROVIDER_PROFILE_ID,
+          signal: init?.signal ?? undefined,
+        })) {
+          if (item.done) {
+            fullText = item.value
+          }
+          else if (item.value) {
+            fullText += item.value
+            tokenCount += 1
+          }
         }
+
+        return new Response(openAIChatCompletion(id, created, modelId, fullText, 10, tokenCount), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
       },
     }),
   }
@@ -222,13 +186,13 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
   tasks: ['text-generation'],
   icon: 'i-solar:cpu-bolt-bold-duotone',
   requiresCredentials: false,
-  // Only the host can answer this: the bridge is the app's Capacitor plugin.
+  // provider-local installs the bridge from NativeAI on an Apple-native target;
+  // every other platform stays unavailable.
   isAvailableBy: () => getAppleCoreAIBridge()?.isNative() ?? false,
 
   fields: appleCoreAIFields,
 
-  /** Downloaded by the platform bridge; selecting a model prefetches it. */
-  provides: [PROVIDER_SERVICES.nativeModelDownload],
+  engine: 'apple-core-ai',
 
   // The weights are not on the device until the user picks a model, so this provider
   // reads unconfigured before that.
@@ -236,6 +200,16 @@ export const providerAppleCoreAI = defineProvider<AppleCoreAIConfig>({
 
   /** CoreML assets, held by the platform rather than a browser cache. */
   cache: { store: 'native' },
+
+  taskModels: {
+    consciousness: [
+      {
+        id: DEFAULT_APPLE_CORE_AI_MODEL,
+        name: 'Gemma 4 E2B IT (Speculative CoreML)',
+        description: 'High-speed speculative instruction dialogue on Apple Neural Engine (~45+ tok/s).',
+      },
+    ],
+  },
 
   createProvider(config) {
     return createAppleCoreAIChatProvider(config)

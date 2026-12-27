@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor/core": "catalog:",
     "@moeru/std": "catalog:",
     "@proj-airi/inference-kokoro": "workspace:^",
     "@proj-airi/inference-needle": "workspace:^",

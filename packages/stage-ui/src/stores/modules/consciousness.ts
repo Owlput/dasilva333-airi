@@ -1,14 +1,11 @@
-import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { refManualReset } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, watch } from 'vue'
 
 import { pullProviderCatalogueIfRegistered } from '../../libs/inference/catalogue'
-import { NativeAI } from '../../libs/native-ai'
 import { useOnboardingStore } from '../onboarding'
 import { useProvidersStore } from '../providers'
-import { providerProvides } from '../providers/derived'
 
 export const useConsciousnessStore = defineStore('consciousness', () => {
   const providersStore = useProvidersStore()
@@ -92,19 +89,6 @@ export const useConsciousnessStore = defineStore('consciousness', () => {
       await loadModelsForProvider(newProvider)
     }
   })
-
-  // Proactively download on-device Apple Core AI models when selected
-  watch([activeProvider, activeModel], async ([provider, model]) => {
-    if (providerProvides(provider, PROVIDER_SERVICES.nativeModelDownload) && model && NativeAI.isNative()) {
-      const isCached = await NativeAI.isModelCached(model)
-      if (!isCached) {
-        console.info(`[Consciousness] Starting proactive background download for on-device model: ${model}`)
-        NativeAI.downloadModel({ modelId: model, repo: model }).catch((err) => {
-          console.warn('[Consciousness] Proactive Core AI background download failed:', err)
-        })
-      }
-    }
-  }, { immediate: true })
 
   // Self-healing: Reset active provider if it no longer exists
   watch(activeProvider, () => {

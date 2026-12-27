@@ -34,6 +34,7 @@ import { getVADProvider, VAD_PROVIDER_MANIFEST } from '@proj-airi/vad/client'
 
 import { getMossProvider } from './audio/moss'
 import { getPocketTtsProvider } from './audio/pocket'
+import { registerAppleCoreAI } from './providers/apple-core-ai/registration'
 import { getVisionProvider } from './providers/blip-local'
 
 // Background removal exports a factory, not a getter; this module holds the one
@@ -114,6 +115,10 @@ export const LOCAL_ENGINE_REGISTRATIONS: ReadonlyArray<ProviderRegistration> = [
 /** Register every local engine with the SDK directory, and the cache scope each one owns. Idempotent. */
 export function registerLocalEngines(): void {
   registerProviders(LOCAL_ENGINE_REGISTRATIONS)
+  // Apple Core AI is not a universal engine: its registration, bridge, native
+  // cache adapter and cache store all appear only on an Apple-native target.
+  registerAppleCoreAI()
+
   // An engine with its own cache scope registers it here; the app reads the registry and
   // never names a scope.
   registerLayaStore()

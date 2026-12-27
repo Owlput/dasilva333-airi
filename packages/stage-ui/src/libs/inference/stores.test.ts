@@ -55,7 +55,6 @@ afterEach(() => {
 describe('registered stores', () => {
   it('registers the scopes this host owns', () => {
     expect(getModelStore('transformers')?.id).toBe('transformers')
-    expect(getModelStore('native')?.id).toBe('native')
   })
 
   it('leaves an engine scope to the engine that registers it', () => {
@@ -66,8 +65,6 @@ describe('registered stores', () => {
 
   it('answers only for the model ids each store owns', () => {
     expect(getModelStore('transformers')?.owns('Xenova/whisper-small')).toBe(true)
-    expect(getModelStore('native')?.owns('coreml-gemma')).toBe(true)
-    expect(getModelStore('transformers')?.owns('coreml-gemma')).toBe(false)
     expect(getModelStore('transformers')?.owns('https://huggingface.co/x/y.onnx')).toBe(false)
   })
 
