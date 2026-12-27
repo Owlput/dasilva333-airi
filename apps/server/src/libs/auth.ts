@@ -1,13 +1,16 @@
 import type { Database } from './db'
 import type { Env } from './env'
 
+import { PLATFORM_ACCESS_AUDIENCE, PLATFORM_ACCESS_SCOPE } from '@proj-airi/server-shared/types'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { bearer } from 'better-auth/plugins'
+import { bearer, deviceAuthorization, jwt } from 'better-auth/plugins'
 
 import * as authSchema from '../schemas/accounts'
 
 export function createAuth(db: Database, env: Env) {
+  const platformId = 'ai.moeru.airi'
+
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: 'pg',
@@ -18,6 +21,18 @@ export function createAuth(db: Database, env: Env) {
 
     plugins: [
       bearer(),
+      jwt({
+        jwt: {
+          issuer: env.API_SERVER_URL,
+          audience: PLATFORM_ACCESS_AUDIENCE,
+          expirationTime: '15m',
+          definePayload: () => ({
+            platformId,
+            scope: PLATFORM_ACCESS_SCOPE,
+          }),
+        },
+      }),
+      deviceAuthorization(),
     ],
 
     emailAndPassword: {

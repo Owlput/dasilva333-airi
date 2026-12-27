@@ -22,7 +22,8 @@
     "./inspector/PlatformInspector.vue": "./src/inspector/PlatformInspector.vue",
     "./transport": "./src/transport.ts",
     "./transport/broadcast-channel": "./src/transport/broadcast-channel.ts",
-    "./transport/message-port": "./src/transport/message-port.ts"
+    "./transport/message-port": "./src/transport/message-port.ts",
+    "./transport/websocket": "./src/transport/websocket.ts"
   },
   "scripts": {
     "pretest:e2e": "pnpm -F @proj-airi/plugin-protocol build && pnpm -F @proj-airi/server-shared build && pnpm -F @proj-airi/plugin-sdk build && pnpm -F @proj-airi/server-sdk build && pnpm -F @proj-airi/server-runtime build",
@@ -32,8 +33,10 @@
   },
   "dependencies": {
     "@moeru/std": "catalog:",
+    "@proj-airi/server-shared": "workspace:^",
     "@proj-airi/ui": "workspace:^",
     "pinia": "catalog:",
+    "superjson": "catalog:",
     "vue": "catalog:",
     "vue-sonner": "catalog:"
   },
@@ -44,7 +47,9 @@
     "@proj-airi/server-sdk": "workspace:^",
     "@proj-airi/storage-sdk": "workspace:^",
     "@proj-airi/worker-sdk": "workspace:^",
+    "@types/ws": "catalog:",
     "vitest": "catalog:vitest",
-    "vue-tsc": "^3.4.1"
+    "vue-tsc": "^3.4.1",
+    "ws": "catalog:"
   }
 }

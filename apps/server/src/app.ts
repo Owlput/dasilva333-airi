@@ -4,11 +4,13 @@ import process from 'node:process'
 
 import { initLogger, LoggerFormat, LoggerLevel, useLogger } from '@guiiai/logg'
 import { serve } from '@hono/node-server'
+import { createPlatformRelayServer, createRemotePlatformTokenVerifier } from '@proj-airi/server-runtime/platform'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { logger as honoLogger } from 'hono/logger'
 import { createLoggLogger, injeca } from 'injeca'
+import { WebSocketServer } from 'ws'
 
 import { createAuth } from './libs/auth'
 import { createDrizzle, migrateDatabase } from './libs/db'
@@ -19,6 +21,7 @@ import { otelMiddleware } from './middlewares/otel'
 import { createCharacterRoutes } from './routes/characters'
 import { createChatRoutes } from './routes/chats'
 import { createGoogleDriveRoutes } from './routes/gdrive'
+import { createPlatformWebSocketRoute } from './routes/platform'
 import { createPluginRoutes } from './routes/plugins'
 import { createProviderRoutes } from './routes/providers'
 import { createCharacterService } from './services/characters'
@@ -46,9 +49,10 @@ interface AppDeps {
   gdriveService: GoogleDriveService
   pluginService: PluginService
   otel: OtelMetrics | null
+  platformRelay: ReturnType<typeof createPlatformRelayServer>
 }
 
-function buildApp({ auth, characterService, chatService, providerService, gdriveService, pluginService, otel }: AppDeps) {
+function buildApp({ auth, characterService, chatService, providerService, gdriveService, pluginService, otel, platformRelay }: AppDeps) {
   const logger = useLogger('app').useGlobalConfig()
 
   const app = new Hono<HonoEnv>()
@@ -122,6 +126,12 @@ function buildApp({ auth, characterService, chatService, providerService, gdrive
      * Static plugin tree for the web lane's disk plugins (handover P5).
      */
     .route('/api/plugins', createPluginRoutes(pluginService))
+
+    /**
+     * Authenticated platform relay. The dedicated server routes frames and owns
+     * socket presence; the desktop master owns platform membership.
+     */
+    .get('/api/platform/ws', createPlatformWebSocketRoute(platformRelay))
 }
 
 export type AppType = ReturnType<typeof buildApp>
@@ -188,6 +198,21 @@ async function createApp() {
     build: ({ dependsOn }) => createPluginService(dependsOn.env.PLUGINS_ROOT),
   })
 
+  const platformRelay = injeca.provide('services:platform-relay', {
+    dependsOn: { env: parsedEnv },
+    build: ({ dependsOn, on }) => {
+      const relay = createPlatformRelayServer({
+        verifyToken: createRemotePlatformTokenVerifier({
+          issuer: dependsOn.env.API_SERVER_URL,
+          jwksUrl: new URL('/api/auth/jwks', dependsOn.env.API_SERVER_URL),
+          platformId: 'ai.moeru.airi',
+        }),
+      })
+      on('stop', () => relay.close())
+      return relay
+    },
+  })
+
   await injeca.start()
   const resolved = await injeca.resolve({
     auth,
@@ -197,6 +222,7 @@ async function createApp() {
     gdriveService,
     pluginService,
     otel,
+    platformRelay,
   })
   const app = buildApp({
     auth: resolved.auth,
@@ -206,6 +232,7 @@ async function createApp() {
     gdriveService: resolved.gdriveService,
     pluginService: resolved.pluginService,
     otel: resolved.otel,
+    platformRelay: resolved.platformRelay,
   })
 
   logger.withFields({ port: 3000 }).log('Server started')
@@ -213,8 +240,12 @@ async function createApp() {
   return app
 }
 
+const websocketServer = new WebSocketServer({ noServer: true })
+
 // eslint-disable-next-line antfu/no-top-level-await
-serve(await createApp())
+serve(await createApp(), {
+  websocket: { server: websocketServer },
+})
 
 function handleError(error: unknown, type: string) {
   useLogger().withError(error).error(type)

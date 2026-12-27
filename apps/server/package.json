@@ -31,17 +31,22 @@
     "@opentelemetry/sdk-trace": "^3.1.2",
     "@opentelemetry/semantic-conventions": "^1.45.0",
     "@proj-airi/drizzle-orm-browser-migrator": "^0.1.6",
+    "@proj-airi/platform": "workspace:^",
     "@proj-airi/plugin-protocol": "workspace:*",
+    "@proj-airi/server-runtime": "workspace:^",
     "@proj-airi/server-schema": "workspace:*",
+    "@proj-airi/server-shared": "workspace:*",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "drizzle-valibot": "catalog:",
     "hono": "catalog:",
     "injeca": "catalog:",
     "tsx": "^4.23.16",
-    "valibot": "catalog:"
+    "valibot": "catalog:",
+    "ws": "catalog:"
   },
   "devDependencies": {
+    "@types/ws": "catalog:",
     "auth": "~1.7.30",
     "drizzle-kit": "^0.31.11"
   }
