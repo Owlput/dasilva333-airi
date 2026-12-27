@@ -14,6 +14,10 @@
     "url": "https://github.com/moeru-ai/airi.git",
     "directory": "packages/ui"
   },
+  "sideEffects": [
+    "**/*.css",
+    "src/index.ts"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./components/animations": "./src/components/animations/index.ts",
@@ -22,6 +26,7 @@
     "./components/gadgets": "./src/components/gadgets/index.ts",
     "./components/graphics": "./src/components/graphics/index.ts",
     "./components/layouts": "./src/components/layouts/index.ts",
+    "./components/markdown": "./src/components/markdown/index.ts",
     "./components/physics": "./src/components/physics/index.ts",
     "./components/widgets": "./src/components/widgets/index.ts",
     "./theme-bootstrap": "./src/theme/theme-bootstrap.ts",
@@ -32,17 +37,28 @@
     "story:build": "histoire build",
     "story:build-base": "histoire build --base /ui",
     "story:preview": "histoire preview",
+    "test": "vitest run --config vitest.config.ts",
     "test:browser": "vitest run --config vitest.browser.config.ts",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {
     "@proj-airi/chromatic": "^2.0.1",
+    "@shikijs/rehype": "^4.6.1",
     "@vueuse/core": "catalog:",
     "animejs": "^5.0.1",
     "clustr": "^1.0.2",
     "csstype": "^3.2.4",
     "culori": "catalog:",
+    "dompurify": "^3.5.1",
+    "rehype-katex": "^7.0.1",
+    "rehype-stringify": "catalog:",
     "reka-ui": "^2.12.0",
+    "remark-breaks": "catalog:",
+    "remark-math": "^6.0.0",
+    "remark-parse": "catalog:",
+    "remark-rehype": "catalog:",
+    "shiki": "^4.6.1",
+    "unified": "catalog:",
     "vue": "catalog:"
   },
   "devDependencies": {
@@ -64,6 +80,8 @@
     "@proj-airi/font-xiaolai": "workspace:^",
     "@proj-airi/unocss-preset-chromatic": "^2.0.1",
     "@types/culori": "catalog:",
+    "@types/hast": "catalog:",
+    "@types/unist": "catalog:",
     "@typescript/typescript6": "catalog:",
     "@unocss/reset": "^66.14.0",
     "@vitejs/plugin-vue": "^6.1.1",

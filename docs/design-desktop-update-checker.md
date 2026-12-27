@@ -7,7 +7,7 @@
 - [`docs/data-catalog.md`](./data-catalog.md) — Storage keys and `localStorage` namespace inventory.
 - [`packages/stage-pages/src/pages/settings/index.vue`](../packages/stage-pages/src/pages/settings/index.vue) — Settings Hub host surface.
 - [`packages/stage-ui/src/composables/use-build-info.ts`](../packages/stage-ui/src/composables/use-build-info.ts) — Source for currently installed application version.
-- [`packages/stage-ui/src/components/markdown/`](../packages/stage-ui/src/components/markdown/) — Native `<MarkdownRenderer />` component.
+- [`packages/ui/src/components/markdown/`](../packages/ui/src/components/markdown/) — Generic `<MarkdownRenderer />`; AIRI actor, background-image, external-link, and spoken-highlight behavior stays in [`packages/stage-ui/src/components/markdown/`](../packages/stage-ui/src/components/markdown/markdown-renderer.vue).
 - [`apps/stage-tamagotchi/electron-builder.config.ts`](../apps/stage-tamagotchi/electron-builder.config.ts) — Electron publish target and repository metadata (`dasilva333/airi`).
 - [`scripts/release/publish-win.js`](../scripts/release/publish-win.js) & [`scripts/release/publish-mac.js`](../scripts/release/publish-mac.js) — Desktop release scripts and GitHub tag publishing flow.
 

@@ -18,4 +18,18 @@ export default defineConfig({
       ],
     },
   },
+  optimizeDeps: {
+    include: [
+      '@shikijs/rehype',
+      'dompurify',
+      'rehype-katex',
+      'rehype-stringify',
+      'remark-breaks',
+      'remark-math',
+      'remark-parse',
+      'remark-rehype',
+      'shiki',
+      'unified',
+    ],
+  },
 })

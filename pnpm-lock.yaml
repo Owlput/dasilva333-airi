@@ -3864,9 +3864,6 @@ importers:
       '@proj-airi/vad':
         specifier: workspace:^
         version: link:../vad
-      '@shikijs/rehype':
-        specifier: ^4.6.1
-        version: 4.6.1
       '@vueuse/core':
         specifier: 'catalog:'
         version: 15.1.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
@@ -3924,9 +3921,6 @@ importers:
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
-      dompurify:
-        specifier: ^3.5.1
-        version: 3.5.1
       es-toolkit:
         specifier: 'catalog:'
         version: 1.43.0
@@ -3957,9 +3951,6 @@ importers:
       pinia:
         specifier: 'catalog:'
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@7.0.2)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
-      rehype-katex:
-        specifier: ^7.0.1
-        version: 7.0.1
       rehype-parse:
         specifier: ^9.0.1
         version: 9.0.1
@@ -3969,21 +3960,6 @@ importers:
       reka-ui:
         specifier: ^2.12.0
         version: 2.12.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
-      remark-breaks:
-        specifier: 'catalog:'
-        version: 4.0.0
-      remark-math:
-        specifier: ^6.0.0
-        version: 6.0.0(supports-color@10.2.2)
-      remark-parse:
-        specifier: 'catalog:'
-        version: 11.0.0(supports-color@10.2.2)
-      remark-rehype:
-        specifier: 'catalog:'
-        version: 11.1.2
-      shiki:
-        specifier: ^4.6.1
-        version: 4.6.1
       three:
         specifier: 'catalog:'
         version: 0.187.0
@@ -4499,6 +4475,9 @@ importers:
       '@proj-airi/chromatic':
         specifier: ^2.0.1
         version: 2.0.1
+      '@shikijs/rehype':
+        specifier: ^4.6.1
+        version: 4.6.1
       '@vueuse/core':
         specifier: 'catalog:'
         version: 15.1.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
@@ -4514,9 +4493,36 @@ importers:
       culori:
         specifier: 'catalog:'
         version: 4.0.2
+      dompurify:
+        specifier: ^3.5.1
+        version: 3.5.1
+      rehype-katex:
+        specifier: ^7.0.1
+        version: 7.0.1
+      rehype-stringify:
+        specifier: 'catalog:'
+        version: 10.0.1
       reka-ui:
         specifier: ^2.12.0
         version: 2.12.0(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      remark-breaks:
+        specifier: 'catalog:'
+        version: 4.0.0
+      remark-math:
+        specifier: ^6.0.0
+        version: 6.0.0(supports-color@10.2.2)
+      remark-parse:
+        specifier: 'catalog:'
+        version: 11.0.0(supports-color@10.2.2)
+      remark-rehype:
+        specifier: 'catalog:'
+        version: 11.1.2
+      shiki:
+        specifier: ^4.6.1
+        version: 4.6.1
+      unified:
+        specifier: 'catalog:'
+        version: 11.0.5
       vue:
         specifier: 'catalog:'
         version: 3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2)
@@ -4575,6 +4581,12 @@ importers:
       '@types/culori':
         specifier: 'catalog:'
         version: 4.0.1
+      '@types/hast':
+        specifier: 'catalog:'
+        version: 3.0.5
+      '@types/unist':
+        specifier: 'catalog:'
+        version: 3.0.3
       '@typescript/typescript6':
         specifier: 'catalog:'
         version: 6.0.2
@@ -29240,7 +29252,7 @@ snapshots:
       hast-util-from-html-isomorphic: 2.0.0
       hast-util-to-text: 4.0.2
       katex: 0.16.27
-      unist-util-visit-parents: 6.0.2
+      unist-util-visit-parents: 6.1.0
       vfile: 6.0.3
 
   rehype-parse@9.0.1:

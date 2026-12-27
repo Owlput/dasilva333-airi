@@ -67,6 +67,16 @@ import { Button } from '@proj-airi/ui'
 </template>
 ```
 
+### Markdown
+
+Markdown rendering uses an explicit subpath entry so the main UI barrel stays tree-shakeable for consumers that do not render Markdown:
+
+```ts
+import { MarkdownRenderer } from '@proj-airi/ui/components/markdown'
+```
+
+The package's `sideEffects` declaration keeps stylesheets and the root fallback entry while still allowing unused components to be removed. `pnpm -F @proj-airi/ui test` runs the build-level tree-shaking checks.
+
 ## Components
 
 * [Animations](src/components/Animations)

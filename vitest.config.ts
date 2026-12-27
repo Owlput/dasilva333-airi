@@ -7,6 +7,7 @@ export default defineConfig({
       'apps/stage-tamagotchi',
       'apps/stage-edge',
       'packages/stage-ui',
+      'packages/ui',
       'packages/stage-pages',
       'packages/stage-shared',
       'packages/plugin-sdk',

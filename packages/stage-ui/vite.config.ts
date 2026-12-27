@@ -36,12 +36,6 @@ export default defineConfig({
   },
   optimizeDeps: {
     include: [
-      // <MarkdownRenderer /> will be problematic in Histoire without these
-      '@shikijs/rehype',
-      'rehype-stringify',
-      'remark-math',
-      'remark-parse',
-      'unified',
       // Histoire dependencies (Copied from Histoire's vite.ts)
       'flexsearch',
       'shiki',
