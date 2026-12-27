@@ -1,23 +1,14 @@
-import type { AudioDeviceController, AudioRecorderController } from '@proj-airi/multimodal-sdk'
+import type { AudioRecorderController } from '@proj-airi/multimodal-sdk'
 
 import { registerAudioCaptureRuntime } from '@proj-airi/multimodal-sdk'
 import { describe, expect, it, vi } from 'vitest'
 
-import { useAudioDevice } from './audio-device'
 import { useAudioRecorder } from './audio-recorder'
 
-describe('audio input availability fallback', () => {
-  it('returns inert device and recorder controllers when the runtime is not loaded', async () => {
-    const device = useAudioDevice(true)
-    expect(device.available).toBe(false)
-    expect(device.audioInputs.value).toEqual([])
-    expect(device.audioOutputs.value).toEqual([])
-    expect(device.stream.value).toBeUndefined()
-    await expect(device.askPermission()).resolves.toBeUndefined()
-    await expect(device.startStream()).resolves.toBeUndefined()
-    expect(() => device.stopStream()).not.toThrow()
+describe('audio recorder availability fallback', () => {
+  it('returns an inert recorder controller when the runtime is not loaded', async () => {
+    const recorder = useAudioRecorder(undefined)
 
-    const recorder = useAudioRecorder(device.stream)
     expect(recorder.recording.value).toBeUndefined()
     expect(recorder.isRecording.value).toBe(false)
     await expect(recorder.startRecord()).resolves.toBeUndefined()
@@ -27,19 +18,20 @@ describe('audio input availability fallback', () => {
   })
 
   it('still delegates to the registered capture runtime', () => {
-    const device = { available: true } as AudioDeviceController
     const recorder = {} as AudioRecorderController
     const runtime = {
-      useAudioDevice: vi.fn(() => device),
+      sourcesAndSinks: {
+        list: vi.fn(),
+        requestAccess: vi.fn(),
+        openSource: vi.fn(),
+        watch: vi.fn(),
+      },
       useAudioRecorder: vi.fn(() => recorder),
     }
     const withdraw = registerAudioCaptureRuntime(runtime)
 
     try {
-      expect(useAudioDevice(true)).toBe(device)
-      expect(useAudioDevice(true).available).toBe(true)
-      expect(useAudioRecorder(device.stream)).toBe(recorder)
-      expect(runtime.useAudioDevice).toHaveBeenCalledWith(true)
+      expect(useAudioRecorder(undefined)).toBe(recorder)
     }
     finally {
       withdraw()

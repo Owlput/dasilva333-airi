@@ -11,7 +11,7 @@ import {
 } from './runtime'
 
 /** Bumped when the multimodal runtime plugin contract changes incompatibly. */
-export const MULTIMODAL_RUNTIME_PLUGIN_API = 2
+export const MULTIMODAL_RUNTIME_PLUGIN_API = 3
 
 /** The SDK key the plugin host hands runtime contribution modules to. */
 export const MULTIMODAL_SDK_KEY = 'multimodal'

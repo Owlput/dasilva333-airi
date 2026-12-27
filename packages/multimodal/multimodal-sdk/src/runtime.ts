@@ -3,6 +3,7 @@ import type { createContext } from '@moeru/eventa/adapters/electron/renderer'
 import type { BrowserWindow, DesktopCapturerSource, SourcesOptions, systemPreferences } from 'electron'
 import type { MaybeRefOrGetter, Ref, ShallowRef } from 'vue'
 
+import type { AudioSourceSinkRuntime } from './audio-source-sink'
 import type { MediaHost } from './host'
 import type { SourceConnection, SourceRequirement } from './source'
 import type { SpeechAnalysisFrame } from './speech'
@@ -66,22 +67,6 @@ export interface AudioRecorderOptions {
   maxDurationMs?: number
 }
 
-export interface AudioDeviceController {
-  /** Whether this controller is backed by a capture runtime and can supply audio input. */
-  available: boolean
-  audioInputs: Readonly<Ref<MediaDeviceInfo[]>>
-  audioOutputs: Readonly<Ref<MediaDeviceInfo[]>>
-  selectedAudioInput: Ref<string>
-  selectedAudioInputLabel: Readonly<Ref<string>>
-  selectedAudioOutput: Ref<string>
-  selectedAudioOutputLabel: Readonly<Ref<string>>
-  stream: ShallowRef<MediaStream | undefined>
-  deviceConstraints: Readonly<Ref<MediaStreamConstraints>>
-  askPermission: () => Promise<void>
-  startStream: () => Promise<MediaStream | undefined>
-  stopStream: () => void
-}
-
 export interface AudioRecorderController {
   startRecord: () => Promise<void>
   stopRecord: () => Promise<Blob | undefined>
@@ -93,7 +78,7 @@ export interface AudioRecorderController {
 
 /** Device-selection and recording hooks implemented outside the SDK. */
 export interface AudioCaptureRuntime {
-  useAudioDevice: (requestPermission?: boolean) => AudioDeviceController
+  sourcesAndSinks: AudioSourceSinkRuntime
   useAudioRecorder: (media: MaybeRefOrGetter<MediaStream | undefined>, options?: AudioRecorderOptions) => AudioRecorderController
 }
 

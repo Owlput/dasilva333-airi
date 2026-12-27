@@ -11,6 +11,7 @@ The SDK owns:
 - graph validation and run lifecycle: streams and results, bounded pressure, overflow reporting, failure and stopping
 - runtime references, immutable asset registration and per-run source bindings
 - runtime ports and the thin public helper facades that connect applications to registered input/capture implementations
+- the framework-neutral audio source/sink manager: inventory, selection, access state, active input lifecycle and output routing
 - the observation-only speech-frame vocabulary, validation and latest-wins window bus, plus the runtime port for converting live audio into frames
 
 The SDK does not own capture, decoding, resampling, resizing, transcription, delivery encoding, or a catalogue of transformation nodes. Those belong in separate packages beside their graph nodes. Graph assembly and expressiveness are deliberately not central here: a graph is the small declaration the runtime needs to connect offered nodes and name outputs.
@@ -55,9 +56,23 @@ Applications depend on this SDK, not on capture implementation packages. `openLi
 
 The SDK owns the port types (`BrowserCaptureRuntime`, `AudioCaptureRuntime`, `ImageFileSourceRuntime`, `ElectronScreenCaptureMainRuntime`, `ElectronScreenCaptureRendererRuntime`, `MultimodalInputRuntime`, `SpeechAnalysisRuntime`) and the `register*Runtime` / `get*Runtime` registry functions in `src/runtime.ts`. Each `register*Runtime` returns a withdrawal that restores the previous registration. Concrete implementations implement these ports and depend only on the SDK. The input helpers (`openLiveMediaStream`, `screenCaptureSource`, `appMediaStreamSource`, `addChatImageAttachmentSource`) are implemented by the separate `@proj-airi/multimodal-input` runtime package; the SDK exports matching facade functions that delegate to the registered input runtime.
 
+### Audio sources and sinks
+
+`getAudioSourcesAndSinks()` is the one framework-neutral manager for audio sources (microphone inputs) and sinks (output devices). It owns the inventory snapshot, selected IDs, access state, active `MediaStream`, default-source policy and sink routing. `refresh()`, `requestAccess()`, `selectSource()`, `selectSink()`, `start()`, `stop()` and `bindSink(target)` are its behavior; `getSnapshot()` and `subscribe()` project that state to a UI layer without requiring Vue in this package. [`@proj-airi/stage-shared`](../../stage-shared) holds the Vue view.
+
+```ts
+const audio = getAudioSourcesAndSinks()
+await audio.refresh()
+audio.selectSource(sourceId)
+await audio.start()
+const unbind = audio.bindSink(audioContext)
+```
+
+An `AudioCaptureRuntime` implementation supplies only `AudioSourceSinkRuntime` operations: enumerate, request access, open a source and watch for device changes. A `bindSink` target receives the selected output and every later selection change. With no audio runtime registered, the manager reports `available: false` with empty lists and its operations are inert; callers observe that behavior rather than checking provider registration.
+
 `SpeechAnalysisFrame` (`at`, `rms`, optional `mouthOpen`/`viseme`) is observation traffic, never a cue. Frames are latest-wins with no ack, queue or replay: `createSpeechFrameBus()` owns the local fan-out, optional `BroadcastChannel` transport and the single Stage-Mate sidecar hop, and `getSpeechFrameBus()` returns the one bus for a renderer window. `SpeechAnalysisRuntime.create()` is implemented by the audio-capture provider; it owns the analyzer and returns a session with `connectSource`, `subscribe` and a `close()` that emits the final silent frame. Host services expose only the read-only `subscribe` side to drivers.
 
-Implementation packages export a default `MultimodalRuntimePlugin` authored with `defineMultimodalRuntimePlugin()`; `install(registrar)` registers its port through the host-supplied `MultimodalRuntimeRegistrar` and returns the withdrawal. Each package has one target manifest. Applications register multimodal on their process's existing plugin platform with `registerMultimodalRuntimeSdkHook(platform)`, then call `ensureMultimodalRuntimePlugins(platform, { target })` to load the matching records. Emitted runtime plugins are self-contained bundles with their own SDK copy, so they must use the host registrar, not import the registry functions into that copy. `MULTIMODAL_RUNTIME_PLUGIN_API` is 2; the old zero-argument install is refused. There is no second multimodal platform or entry-list bootstrap. Applications never import an implementation package from feature code. Tests can use the same platform seam or call `register*Runtime` explicitly.
+Implementation packages export a default `MultimodalRuntimePlugin` authored with `defineMultimodalRuntimePlugin()`; `install(registrar)` registers its port through the host-supplied `MultimodalRuntimeRegistrar` and returns the withdrawal. Each package has one target manifest. Applications register multimodal on their process's existing plugin platform with `registerMultimodalRuntimeSdkHook(platform)`, then call `ensureMultimodalRuntimePlugins(platform, { target })` to load the matching records. Emitted runtime plugins are self-contained bundles with their own SDK copy, so they must use the host registrar, not import the registry functions into that copy. `MULTIMODAL_RUNTIME_PLUGIN_API` is 3; the old zero-argument install and the old controller-style audio provider are refused. There is no second multimodal platform or entry-list bootstrap. Applications never import an implementation package from feature code. Tests can use the same platform seam or call `register*Runtime` explicitly.
 
 ## A graph run
 

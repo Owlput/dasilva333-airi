@@ -1,29 +1,37 @@
+import type { AudioSource } from '@proj-airi/multimodal-sdk'
+
+import { useAudioSourcesAndSinks } from '@proj-airi/stage-shared'
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 
-import { useAudioContext, useAudioDevice } from '../audio'
+function toMediaDeviceInfo(source: AudioSource, kind: MediaDeviceKind): MediaDeviceInfo {
+  return {
+    deviceId: source.id,
+    groupId: '',
+    kind,
+    label: source.label,
+    toJSON: () => ({}),
+  }
+}
 
 export const useSettingsAudioDevice = defineStore('settings-audio-devices', () => {
   const {
-    available: audioAvailable,
-    audioInputs,
-    audioOutputs,
-    deviceConstraints,
-    selectedAudioInput: selectedAudioInputNonPersist,
-    selectedAudioInputLabel,
-    selectedAudioOutput: selectedAudioOutputNonPersist,
-    selectedAudioOutputLabel,
-    startStream,
-    stopStream,
+    available,
+    sources,
+    sinks,
+    selectedSourceId,
+    selectedSourceLabel,
+    selectedSinkId,
+    selectedSinkLabel,
     stream,
-    askPermission,
-  } = useAudioDevice()
-  const available = ref(audioAvailable)
+    start,
+    stop,
+    requestAccess,
+    bindSink,
+  } = useAudioSourcesAndSinks()
 
-  const audioContextStore = useAudioContext()
-
-  const selectedAudioInputPersist = useLocalStorageManualReset<string>('settings/audio/input', selectedAudioInputNonPersist.value)
+  const selectedAudioInputPersist = useLocalStorageManualReset<string>('settings/audio/input', '')
   const selectedAudioInputEnabledPersist = useLocalStorageManualReset<boolean>('settings/audio/input/enabled', false)
   const enabled = computed<boolean>({
     get: () => available.value && selectedAudioInputEnabledPersist.value,
@@ -33,7 +41,7 @@ export const useSettingsAudioDevice = defineStore('settings-audio-devices', () =
     },
   })
 
-  const selectedAudioOutputPersist = useLocalStorageManualReset<string>('settings/audio/output', selectedAudioOutputNonPersist.value)
+  const selectedAudioOutputPersist = useLocalStorageManualReset<string>('settings/audio/output', '')
 
   let stopPendingAudioInput = false
 
@@ -41,92 +49,73 @@ export const useSettingsAudioDevice = defineStore('settings-audio-devices', () =
     if (!available.value)
       return
     stopPendingAudioInput = false
-    await startStream()
-    if (stopPendingAudioInput) {
-      stopStream()
-    }
+    await start()
+    if (stopPendingAudioInput)
+      stop()
   }
 
   function handleStopStream() {
     stopPendingAudioInput = true
-    stopStream()
+    stop()
   }
 
   watch(selectedAudioInputPersist, (newValue) => {
-    selectedAudioInputNonPersist.value = newValue
+    if (newValue !== selectedSourceId.value)
+      selectedSourceId.value = newValue
+  }, { immediate: true })
+
+  watch(selectedSourceId, (newValue) => {
+    if (newValue !== selectedAudioInputPersist.value)
+      selectedAudioInputPersist.value = newValue
   })
 
   watch(selectedAudioInputEnabledPersist, (val) => {
-    if (val) {
+    if (val)
       void handleStartStream()
-    }
-    else {
+    else
       handleStopStream()
-    }
   })
 
-  async function applyOutputSink(sinkId: string) {
-    await audioContextStore.setSinkId(sinkId)
-  }
-
   watch(selectedAudioOutputPersist, (newValue) => {
-    selectedAudioOutputNonPersist.value = newValue
-    void applyOutputSink(newValue)
+    if (newValue !== selectedSinkId.value)
+      selectedSinkId.value = newValue
   }, { immediate: true })
 
-  watch(() => audioContextStore.audioContext, () => {
-    void applyOutputSink(selectedAudioOutputPersist.value)
+  watch(selectedSinkId, (newValue) => {
+    if (newValue !== selectedAudioOutputPersist.value)
+      selectedAudioOutputPersist.value = newValue
   })
 
   onMounted(() => {
-    const hasSelectedInput = selectedAudioInputPersist.value
-      && audioInputs.value.some(device => device.deviceId === selectedAudioInputPersist.value)
-
-    if (hasSelectedInput) {
-      selectedAudioInputNonPersist.value = selectedAudioInputPersist.value
-    }
-
-    if (selectedAudioInputEnabledPersist.value) {
+    if (selectedAudioInputEnabledPersist.value)
       void handleStartStream()
-    }
-    if (selectedAudioInputNonPersist.value && !selectedAudioInputEnabledPersist.value) {
-      selectedAudioInputPersist.value = selectedAudioInputNonPersist.value
-    }
-
-    if (selectedAudioOutputNonPersist.value && !selectedAudioOutputPersist.value) {
-      selectedAudioOutputPersist.value = selectedAudioOutputNonPersist.value
-    }
-    void applyOutputSink(selectedAudioOutputPersist.value)
   })
 
   function resetState() {
-    selectedAudioInputPersist.value = ''
-    selectedAudioInputNonPersist.value = ''
     selectedAudioInputEnabledPersist.value = false
-    handleStopStream()
+    stopPendingAudioInput = true
+    stop()
 
+    selectedAudioInputPersist.value = ''
     selectedAudioOutputPersist.value = ''
-    selectedAudioOutputNonPersist.value = ''
-    void applyOutputSink('')
   }
 
   return {
     available,
-    audioInputs,
-    audioOutputs,
-    deviceConstraints,
+    audioInputs: computed(() => sources.value.map(source => toMediaDeviceInfo(source, 'audioinput'))),
+    audioOutputs: computed(() => sinks.value.map(sink => toMediaDeviceInfo(sink, 'audiooutput'))),
     selectedAudioInput: selectedAudioInputPersist,
-    selectedAudioInputLabel,
+    selectedAudioInputLabel: selectedSourceLabel,
     selectedAudioOutput: selectedAudioOutputPersist,
-    selectedAudioOutputLabel,
+    selectedAudioOutputLabel: selectedSinkLabel,
     enabled,
 
     stream,
 
-    askPermission,
+    askPermission: requestAccess,
     startStream: handleStartStream,
     stopStream: handleStopStream,
-    applyOutputSink,
+    bindSink,
     resetState,
   }
 })

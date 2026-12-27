@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { useAudioRecorder } from '@proj-airi/inference-sdk/audio'
-import { useAudioDevice } from '@proj-airi/stage-ui/stores/audio'
+import { useAudioSourcesAndSinks } from '@proj-airi/stage-shared'
 import { until, useObjectUrl } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
-const { audioInputs, selectedAudioInput, startStream, stopStream, stream } = useAudioDevice()
+const {
+  sources: audioInputs,
+  selectedSourceId: selectedAudioInput,
+  start: startStream,
+  stop: stopStream,
+  stream,
+} = useAudioSourcesAndSinks()
 const { startRecord, stopRecord } = useAudioRecorder(stream)
 
 const recorded = ref<Blob[]>([])
@@ -37,7 +43,7 @@ function handleCancel() {
         <option value="">
           Select
         </option>
-        <option v-for="(item, index) of audioInputs" :key="index" :value="item.deviceId">
+        <option v-for="(item, index) of audioInputs" :key="index" :value="item.id">
           {{ item.label }}
         </option>
       </select>

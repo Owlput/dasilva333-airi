@@ -9,7 +9,12 @@ describe('multimodal capture runtime', () => {
 
   it('returns the provider registered by a runtime plugin', () => {
     const runtime = {
-      useAudioDevice: vi.fn(),
+      sourcesAndSinks: {
+        list: vi.fn(),
+        requestAccess: vi.fn(),
+        openSource: vi.fn(),
+        watch: vi.fn(),
+      },
       useAudioRecorder: vi.fn(),
     }
     const withdraw = registerAudioCaptureRuntime(runtime)

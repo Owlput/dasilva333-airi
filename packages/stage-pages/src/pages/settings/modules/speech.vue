@@ -74,6 +74,23 @@ const audioUrl = ref('')
 const audioPlayer = ref<HTMLAudioElement | null>(null)
 const errorMessage = ref('')
 const activeTab = ref<'global' | 'studio'>('global')
+let unbindAudioSink: (() => void) | undefined
+
+type AudioElementWithSink = HTMLAudioElement & { setSinkId?: (sinkId: string) => Promise<void> }
+
+function setAudioPlayerSink(player: HTMLAudioElement, sinkId: string): Promise<void> {
+  const target = player as AudioElementWithSink
+  if (typeof target.setSinkId !== 'function')
+    return Promise.resolve()
+  return target.setSinkId(sinkId)
+}
+
+watch(audioPlayer, (player) => {
+  unbindAudioSink?.()
+  unbindAudioSink = player
+    ? settingsAudioDevice.bindSink({ setSinkId: sinkId => setAudioPlayerSink(player, sinkId) })
+    : undefined
+}, { flush: 'post' })
 
 const audioOutputOptions = computed(() => {
   const options = [
@@ -233,14 +250,6 @@ async function generateTestSpeech() {
     setTimeout(async () => {
       if (audioPlayer.value) {
         const player = audioPlayer.value
-        if (selectedAudioOutput.value && 'setSinkId' in HTMLMediaElement.prototype && typeof player.setSinkId === 'function') {
-          try {
-            await player.setSinkId(selectedAudioOutput.value)
-          }
-          catch (err) {
-            console.warn('[speech.vue] Failed to set sinkId on audioPlayer:', err)
-          }
-        }
         player.play()
       }
     }, 100)
@@ -268,20 +277,9 @@ function stopTestAudio() {
   }
 }
 
-watch(selectedAudioOutput, async (newSinkId) => {
-  const player = audioPlayer.value
-  if (player && 'setSinkId' in HTMLMediaElement.prototype && typeof player.setSinkId === 'function') {
-    try {
-      await player.setSinkId(newSinkId || '')
-    }
-    catch (err) {
-      console.warn('[speech.vue] Failed to update sinkId on audioPlayer:', err)
-    }
-  }
-})
-
 // Clean up when component is unmounted
 onUnmounted(() => {
+  unbindAudioSink?.()
   if (audioUrl.value) {
     URL.revokeObjectURL(audioUrl.value)
   }

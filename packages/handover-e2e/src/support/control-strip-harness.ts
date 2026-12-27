@@ -5,7 +5,7 @@ import ControlStrip from '@proj-airi/stage-ui/components/scenarios/layout/Contro
 import { registerAudioCaptureRuntime } from '@proj-airi/multimodal-sdk'
 import { getDefaultControlStripButtons, useSettingsControlStrip } from '@proj-airi/stage-ui/stores/settings/control-strip'
 import { createPinia, setActivePinia } from 'pinia'
-import { computed, createApp, h, nextTick, ref, shallowRef } from 'vue'
+import { createApp, h, nextTick, ref, shallowRef } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -41,20 +41,14 @@ export function captureControlStripActions(): ControlStripActionCapture {
  */
 export async function mountControlStrip(options: { mode?: 'desktop' | 'mobile' } = {}): Promise<ControlStripHarness> {
   const unregisterAudioRuntime = registerAudioCaptureRuntime({
-    useAudioDevice: () => ({
-      available: true,
-      audioInputs: computed<MediaDeviceInfo[]>(() => []),
-      audioOutputs: computed<MediaDeviceInfo[]>(() => []),
-      deviceConstraints: computed<MediaStreamConstraints>(() => ({})),
-      selectedAudioInput: ref(''),
-      selectedAudioInputLabel: computed(() => 'Default Input'),
-      selectedAudioOutput: ref(''),
-      selectedAudioOutputLabel: computed(() => 'Default Output'),
-      stream: shallowRef<MediaStream>(),
-      askPermission: async () => {},
-      startStream: async () => undefined,
-      stopStream: () => {},
-    }),
+    sourcesAndSinks: {
+      list: async () => ({ sources: [], sinks: [] }),
+      requestAccess: async () => {},
+      openSource: async () => {
+        throw new Error('Audio sources are not available in the control-strip harness.')
+      },
+      watch: () => () => {},
+    },
     useAudioRecorder: () => ({
       startRecord: async () => {},
       stopRecord: async () => undefined,

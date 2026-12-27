@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { errorMessageFrom } from '@moeru/std'
+import { useAudioSourcesAndSinks } from '@proj-airi/stage-shared'
 import { Button, FieldRange, FieldSelect, LevelMeter, ThresholdMeter } from '@proj-airi/ui'
 import { until } from '@vueuse/core'
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useAudioAnalyzer, useAudioDevice, useAudioRecorder } from '../audio'
+import { useAudioAnalyzer, useAudioRecorder } from '../audio'
 
 interface TranscriptionResult {
   mode?: string
@@ -27,7 +28,13 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { audioInputs, selectedAudioInput, stream, stopStream, startStream } = useAudioDevice(true)
+const {
+  sources: audioInputs,
+  selectedSourceId: selectedAudioInput,
+  stream,
+  stop: stopStream,
+  start: startStream,
+} = useAudioSourcesAndSinks({ requestAccess: true })
 const { volumeLevel, stopAnalyzer, startAnalyzer } = useAudioAnalyzer()
 const { startRecord, stopRecord, onStopRecord } = useAudioRecorder(stream)
 
@@ -55,12 +62,6 @@ const transcriptions = ref<string[]>([])
 watch(selectedAudioInput, async () => {
   if (isMonitoring.value) {
     await setupAudioMonitoring()
-  }
-})
-
-watch(audioInputs, () => {
-  if (!selectedAudioInput.value && audioInputs.value.length > 0) {
-    selectedAudioInput.value = audioInputs.value.find(input => input.deviceId === 'default')?.deviceId || audioInputs.value[0].deviceId
   }
 })
 
@@ -93,17 +94,13 @@ async function stopAudioMonitoring() {
     cancelAnimationFrame(animationFrame.value)
     animationFrame.value = undefined
   }
-  if (stream.value) {
-    stream.value.getTracks().forEach(track => track.stop())
-    stream.value = undefined
-  }
   if (audioContext.value) {
     await audioContext.value.close()
     audioContext.value = undefined
   }
 
   await stopRecord()
-  await stopStream()
+  stopStream()
   await stopAnalyzer()
 
   dataArray.value = undefined
@@ -220,8 +217,8 @@ onUnmounted(() => {
         label="Audio Input Device"
         description="Select the audio input device for your hearing module."
         :options="audioInputs.map(input => ({
-          label: input.label || input.deviceId,
-          value: input.deviceId,
+          label: input.label || input.id,
+          value: input.id,
         }))"
         placeholder="Select an audio input device"
         layout="vertical"

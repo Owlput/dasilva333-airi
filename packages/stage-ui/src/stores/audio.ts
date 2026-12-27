@@ -1,12 +1,10 @@
+import type { AudioSinkTarget } from '@proj-airi/multimodal-sdk'
+
+import { getAudioSourcesAndSinks } from '@proj-airi/multimodal-sdk'
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
+import { getCurrentScope, onScopeDispose, ref, shallowRef } from 'vue'
 
 import { enableIOSPlayback } from '../utils/ios-audio-unmute'
-
-// The audio-capture hooks are application-facing wrappers around the runtime
-// provider. Keep one implementation so every caller sees the same unavailable
-// (empty/no-op) behavior when the optional capture plugin is not loaded.
-export { useAudioDevice } from '@proj-airi/inference-sdk/audio'
 
 function calculateVolumeWithLinearNormalize(analyser: AnalyserNode) {
   const dataBuffer = new Uint8Array(analyser.frequencyBinCount)
@@ -73,35 +71,34 @@ function calculateVolume(analyser: AnalyserNode, mode: 'linear' | 'minmax' = 'li
 
 export const useAudioContext = defineStore('audio-context', () => {
   const audioContext = shallowRef<AudioContext>(new AudioContext())
+  const audioSourcesAndSinks = getAudioSourcesAndSinks()
 
-  async function setSinkId(sinkId: string) {
-    if (!audioContext.value)
-      return
-    if ('setSinkId' in audioContext.value && typeof (audioContext.value as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> }).setSinkId === 'function') {
-      try {
-        await (audioContext.value as AudioContext & { setSinkId: (sinkId: string) => Promise<void> }).setSinkId(sinkId || '')
-      }
-      catch (error) {
-        console.warn('[AudioContext] Failed to set sinkId:', error)
-      }
-    }
+  const sinkTarget: AudioSinkTarget = {
+    setSinkId: (sinkId) => {
+      const context = audioContext.value as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> }
+      if (typeof context.setSinkId !== 'function')
+        return Promise.resolve()
+      return context.setSinkId(sinkId || '')
+    },
   }
 
-  // Restore saved output sink if present in localStorage
+  // Restore the saved output before binding so a page without the settings
+  // store still starts with the user's selected sink.
   if (typeof localStorage !== 'undefined') {
     try {
       const savedSink = localStorage.getItem('settings/audio/output')
-      if (savedSink) {
-        const parsed = JSON.parse(savedSink)
-        if (typeof parsed === 'string' && parsed) {
-          void setSinkId(parsed)
-        }
-      }
+      const parsed = savedSink ? JSON.parse(savedSink) : undefined
+      if (typeof parsed === 'string' && parsed)
+        audioSourcesAndSinks.selectSink(parsed)
     }
     catch {
-      // Ignore JSON parse errors or localStorage access errors
+      // Ignore JSON parse errors or localStorage access errors.
     }
   }
+
+  const unbindSink = audioSourcesAndSinks.bindSink(sinkTarget)
+  if (getCurrentScope())
+    onScopeDispose(unbindSink)
 
   // iOS silent mode workaround: must run from a user gesture.
   // Register a one-time listener so the first interaction unlocks playback.
@@ -118,7 +115,6 @@ export const useAudioContext = defineStore('audio-context', () => {
   return {
     audioContext,
     calculateVolume,
-    setSinkId,
   }
 })
 

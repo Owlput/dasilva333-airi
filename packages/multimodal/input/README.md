@@ -34,23 +34,24 @@ The existing bytes become the original `File`; the image-file adapter probes its
 
 ### Hearing and the audio input stream
 
-`useAudioDevice` is the application interface whose implementation is supplied by the SDK audio runtime provider. It owns permission, device selection and the current `MediaStream`; its microphone acquisition calls `openLiveMediaStream`. `appMediaStreamSource` asks that service to open a stream for a run and gives it a way to detach or stop it when the run ends:
+`getAudioSourcesAndSinks()` is the SDK-owned manager for audio sources and sinks. It owns access state, source/sink selection, the current `MediaStream` and output routing; the audio adapter's `openSource` calls `openLiveMediaStream`. `appMediaStreamSource` asks that manager to open a stream for a run and gives it a way to detach or stop it when the run ends:
 
 ```ts
-import { appMediaStreamSource } from '@proj-airi/multimodal-sdk'
+import { appMediaStreamSource, getAudioSourcesAndSinks } from '@proj-airi/multimodal-sdk'
 
+const audio = getAudioSourcesAndSinks()
 const microphone = appMediaStreamSource({
   id: 'microphone:selected',
   label: 'Selected microphone',
   mediaKind: 'audio',
   async acquire() {
-    await audioDevice.startStream()
-    const stream = audioDevice.stream.value
+    await audio.start()
+    const stream = audio.getSnapshot().stream
     if (!stream)
       throw new Error('No microphone stream was started.')
     return stream
   },
-  release: () => audioDevice.stopStream(),
+  release: () => audio.stop(),
 })
 ```
 
