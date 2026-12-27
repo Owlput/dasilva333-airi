@@ -143,7 +143,7 @@ result*
 outputs/
 
 # MediaPipe task assets
-packages/model-driver-mediapipe/tasks/assets/*
+plugins/mediapipe-perception/tasks/assets/*
 
 # Plugins
 plugins/local

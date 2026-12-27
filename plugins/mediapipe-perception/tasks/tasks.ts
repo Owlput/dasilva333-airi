@@ -9,5 +9,3 @@ export const visionTaskAssets: VisionTaskAssets = {
   hands: new URL('./assets/hand_landmarker.task', import.meta.url).href,
   face: new URL('./assets/face_landmarker.task', import.meta.url).href,
 }
-
-export const visionTaskWasmRoot = new URL('./assets/wasm', import.meta.url).href

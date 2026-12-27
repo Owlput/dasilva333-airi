@@ -2,6 +2,7 @@ import type { GraphRunOptions } from './graph'
 import type { AvailableSource, SourceConnection, SourceRequirement, SourceSession } from './source'
 import type {
   AudioMediaAsset,
+  GraphNodeDescriptor,
   GraphNodeDefinition,
   GraphPort,
   GraphSpec,
@@ -12,8 +13,10 @@ import type {
 } from './types'
 
 import { createGraphRun, defineNode, GraphNodeRegistry } from './graph'
+import { listMultimodalGraphNodes } from './graph-nodes'
 import { availableSourceOf, filterAvailableSources, sourceDeclarationOf, sourceSatisfies } from './source'
 import { MultimodalError } from './types'
+import { createVideoSamplerNode } from './video-sampler'
 
 const DEFAULT_HOST_ID = 'multimodal-host'
 
@@ -168,6 +171,11 @@ export class MediaHost {
     ]
   }
 
+  /** A registered live source, as opposed to a retained asset. */
+  getSource(id: string): SourceConnection | undefined {
+    return this.registeredSources.get(id)
+  }
+
   sourcesFor(requirement: SourceRequirement): readonly AvailableSource[] {
     return filterAvailableSources(this.availableSources(), requirement)
   }
@@ -183,18 +191,48 @@ export class MediaHost {
     return this
   }
 
+  removeSource(id: string): boolean {
+    return this.registeredSources.delete(id)
+  }
+
   registerNode<TConfig>(definition: GraphNodeDefinition<TConfig>): this {
     this.nodes.register(definition)
     return this
   }
 
-  startGraph(spec: GraphSpec, options: StartGraphOptions = {}): ReturnType<typeof createGraphRun> {
+  /**
+   * Build and validate a run without starting it. A virtual source uses this
+   * so capture begins when its consumer opens the sink, not at configuration.
+   */
+  prepareGraph(spec: GraphSpec, options: StartGraphOptions = {}): ReturnType<typeof createGraphRun> {
     const boundSpec = this.bindSourceInputs(spec, options.sources)
-    const run = createGraphRun(this.nextId('run'), boundSpec, this.nodes, {
+    return createGraphRun(this.nextId('run'), boundSpec, this.nodes, {
       capacity: options.capacity ?? this.capacity,
     })
+  }
+
+  startGraph(spec: GraphSpec, options: StartGraphOptions = {}): ReturnType<typeof createGraphRun> {
+    const run = this.prepareGraph(spec, options)
     void run.start()
     return run
+  }
+
+  /**
+   * Serializable ports of definitions that opted into remote enumeration.
+   * Definitions carrying closures are deliberately absent.
+   */
+  listGraphNodeDescriptors(): GraphNodeDescriptor[] {
+    return this.nodes.list().flatMap((definition) => {
+      if (!definition.describe)
+        return []
+      const ports = definition.describe()
+      return [{
+        type: definition.type,
+        version: definition.version,
+        inputs: ports.inputs,
+        outputs: ports.outputs,
+      }]
+    })
   }
 
   private bindSourceInputs(spec: GraphSpec, bindings?: Readonly<Record<string, string | SourceConnection>>): GraphSpec {
@@ -259,6 +297,15 @@ export class MediaHost {
     this.nodes.register(defineNode({
       type: 'source.input',
       version: 1,
+      describe: () => ({
+        inputs: [],
+        outputs: [{
+          name: 'out',
+          kind: 'source',
+          mode: 'either',
+          delivery: 'stream',
+        }],
+      }),
       ports(config: BoundSourceConfig): { inputs: GraphPort[], outputs: GraphPort[] } {
         if ('assetId' in config) {
           const asset = host.getAsset(config.assetId)
@@ -340,6 +387,11 @@ export class MediaHost {
         }
       },
     }))
+
+    this.nodes.register(createVideoSamplerNode())
+
+    for (const definition of listMultimodalGraphNodes())
+      this.nodes.register(definition)
   }
 }
 

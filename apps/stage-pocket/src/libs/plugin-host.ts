@@ -1,6 +1,7 @@
 import type { Logger, PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 
+import { createInferenceProviderSdkHook, INFERENCE_PROVIDER_SDK_KEY } from '@proj-airi/inference-sdk/inference-provider-plugin'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createMultimodalRuntimeSdkHook, MULTIMODAL_SDK_KEY } from '@proj-airi/multimodal-sdk'
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
@@ -29,6 +30,7 @@ export async function startPocketPluginHost(inferenceHost: InferenceHost): Promi
   platform.addSource(createBundledRuntimePluginSource())
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
   await platform.registerSdkHook(MULTIMODAL_SDK_KEY, createMultimodalRuntimeSdkHook())
+  await platform.registerSdkHook(INFERENCE_PROVIDER_SDK_KEY, createInferenceProviderSdkHook())
 
   registerProviderCatalogueAcquisition({
     ensure: async () => ({ failed: await platform.ensureSdk('providers') }),

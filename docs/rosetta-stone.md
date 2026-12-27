@@ -377,7 +377,9 @@ Microphone → VadDetector → AudioBuffer → STTProvider inference → text �
 | **Text-to-Motion design** | [`design-text-to-motion.md`](./design-text-to-motion.md) (supercedes `proposal-text-to-vrma-system.md`) |
 | **Audio pipelines (transcribe)** | `packages/audio-pipelines-transcribe/` — audio transcription pipeline implementations |
 | **Audio pipelines (general)** | `packages/pipelines-audio/` — general audio pipeline utilities |
-| **Model drivers** | `packages/model-driver-lipsync/` (lipsync) \| `packages/model-driver-mediapipe/` (face/body tracking) |
+| **Model drivers** | `packages/model-driver-lipsync/` (lipsync) |
+| **MediaPipe perception plugin** | `plugins/mediapipe-perception/` — multimodal video sink and inference-SDK `pose` provider |
+| **Remote MediaPipe inference** | `packages/multimodal/multimodal-sdk/src/graph-host.ts` (`MultimodalGraphHost` behind the one `multimodal` platform SDK entry; catalog → configure → virtual-video source) and `video-sampler.ts` (graph-owned, default 10 FPS, latest frame); `packages/inference-sdk/src/inference-source-runs.ts` (generic `runFromSource`) and `inference-remote.ts` (provider IDs, start/poll/stop, latest-wins PoseFrame mailbox). `apps/stage-web/src/libs/platform-host.ts` registers both SDKs and injects the platform remote environment; `packages/stage-pages/src/pages/devtools/model-driver-mediapipe.vue` is the host/preview split. Provider placement is the provider ID (`remote-inference:<instance>/<id>`); source IDs are resolved only by their owning multimodal SDK. No pose bus and no local provider fallback |
 
 ---
 
@@ -627,7 +629,7 @@ Cross-window communication relies on named `BroadcastChannel` instances. This is
 | `packages/i18n` | Central translations (YAML managed via `scripts/yaml-manager.js`) |
 | `packages/audio-pipelines-transcribe/` | Audio transcription pipelines |
 | `packages/model-driver-lipsync/` | Lipsync driver for model expressions |
-| `packages/model-driver-mediapipe/` | MediaPipe driver for face/body tracking |
+| `plugins/mediapipe-perception/` | Runtime plugin: MediaPipe video sink and single `pose` output (not an RFC-0002 driver); the remote path uses the same `mediapipe-pose` provider as a generic `image → pose` source-backed inference variant, with the graph sampler owning the 10 FPS clock |
 | `packages/plugin-protocol/` | Canonical plugin grammar: `airi_plugin_manifest.json` schema + announce shape (§4.1 of `docs/design-plugin-architecture.md`) — types only, no execution |
 | `packages/plugin-sdk/` | The plugin platform core (§5): registry/policy/hooks/host/bridge-hub (§9: announce, late-join, delivery gating, §9.3 backoff) plus runtime entries — `./plugin-host` (agnostic), `./plugin-host/node`, `./plugin-host/web`, `./types` |
 | `apps/stage-tamagotchi/src/renderer/libs/plugin-host/` | The paired renderer platform instance (handover P1/P2/P3): `index.ts` boots the platform over `createBundledSource` (P4 moved the bundled vocabulary into plugin-sdk core — there is no app-local `bundled.ts` anymore); `relay.ts` mirrors canonical disk records through the same platform (serve-source, enablement copy, staleness-retaining list) |

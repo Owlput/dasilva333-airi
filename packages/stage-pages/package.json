@@ -29,6 +29,8 @@
     "@proj-airi/electron-vueuse": "workspace:*",
     "@proj-airi/i18n": "workspace:*",
     "@proj-airi/inference-sdk": "workspace:*",
+    "@proj-airi/mediapipe-perception": "workspace:*",
+    "@proj-airi/multimodal-sdk": "workspace:*",
     "@proj-airi/platform": "workspace:^",
     "@proj-airi/server": "workspace:*",
     "@proj-airi/server-sdk": "workspace:*",

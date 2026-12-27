@@ -23,6 +23,7 @@ import type { Logger, PluginPlatform, PluginSource } from '@proj-airi/plugin-sdk
 import type { DriversSdkHookHandle } from '@proj-airi/stage-renderer-sdk/host'
 import type { InferenceHost } from '@proj-airi/stage-ui/libs/inference'
 
+import { createInferenceProviderSdkHook, INFERENCE_PROVIDER_SDK_KEY } from '@proj-airi/inference-sdk/inference-provider-plugin'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { ensureMultimodalRuntimePlugins, registerMultimodalRuntimeSdkHook } from '@proj-airi/multimodal-sdk/plugin-host'
 import { createI18nSdkHook, createPlatform, I18N_SDK_KEY } from '@proj-airi/plugin-sdk/plugin-host'
@@ -118,6 +119,7 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
     platform.addSource(source)
   await registerMultimodalRuntimeSdkHook(platform)
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
+  await platform.registerSdkHook(INFERENCE_PROVIDER_SDK_KEY, createInferenceProviderSdkHook())
   const i18nHook = createI18nSdkHook({
     onChange: () => installPluginLocales(i18nHook.localeBundles()),
   })
@@ -145,7 +147,12 @@ export async function startServedPluginHost(inferenceHost: InferenceHost, option
   const knownAtBoot = new Set((await platform.policy.hydrate()).known)
 
   const boot = await platform.start()
-  await ensureMultimodalRuntimePlugins(platform, { target: 'web' })
+  await ensureMultimodalRuntimePlugins(platform, {
+    target: 'web',
+    // MediaPipe is a capture host capability, not a capability every preview tab
+    // should load. It is loaded on demand for a local run or a host surface.
+    skip: record => Array.isArray(record.manifest?.sdkKeys) && record.manifest.sdkKeys.includes('inference'),
+  })
   installPluginLocales(i18nHook.localeBundles())
   if (boot.loadedAtBoot.length > 0) {
     log.info('served plugins loaded at boot', { addresses: boot.loadedAtBoot })

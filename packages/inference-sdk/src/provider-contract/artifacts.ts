@@ -5,8 +5,8 @@
  * seam for each of them, so a result's type follows from the modality that
  * produced it rather than from the provider that produced it.
  *
- * Three are structural and live here — audio samples, a motion clip and a
- * normalized signal sample. The rest are native (`string`, `ImageData`,
+ * Four are structural and live here — audio samples, a motion clip, a normalized
+ * signal sample and a pose frame. The rest are native (`string`, `ImageData`,
  * `Float32Array`), `label` is the canonical floor a decider refines, and `video`
  * is uninhabited because no provider writes it yet.
  */
@@ -53,6 +53,51 @@ export interface SignalSample {
   value: UnitInterval
 }
 
+/** One landmark produced by a pose, hand or face tracker. */
+export interface PoseLandmark {
+  /** Normalized image-space position for `landmarks2d`, metric position for `worldLandmarks`. */
+  x: number
+  y: number
+  z: number
+  visibility?: number
+  presence?: number
+}
+
+/** One tracked body skeleton in a single frame. */
+export interface PoseObservation {
+  landmarks2d?: PoseLandmark[]
+  worldLandmarks?: PoseLandmark[]
+}
+
+/** One tracked hand in a single frame. */
+export interface PoseHandObservation {
+  handedness: 'Left' | 'Right'
+  landmarks2d: PoseLandmark[]
+  score?: number
+}
+
+/** One tracked face in a single frame. */
+export interface PoseFaceObservation {
+  hasFace?: boolean
+  landmarks2d?: PoseLandmark[]
+}
+
+/**
+ * One sampled frame's landmarks.
+ *
+ * `t` is the source-frame timestamp in milliseconds, not the time inference
+ * finished. A missing part means that part was not requested or was not
+ * detected; a tracker never substitutes an empty zeroed skeleton.
+ */
+export interface PoseFrame {
+  t: number
+  width: number
+  height: number
+  pose?: PoseObservation
+  hands?: PoseHandObservation[]
+  face?: PoseFaceObservation
+}
+
 /** The value each modality produces. */
 export interface ModalityValue {
   text: string
@@ -60,6 +105,7 @@ export interface ModalityValue {
   image: ImageData
   /** No provider writes video: uninhabited, so the map stays total. */
   video: never
+  pose: PoseFrame
   vector: Float32Array
   motion: MotionClip
   /**

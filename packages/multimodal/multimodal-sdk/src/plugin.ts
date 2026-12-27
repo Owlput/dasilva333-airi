@@ -1,5 +1,7 @@
 import type { AudioCaptureRuntime, BrowserCaptureRuntime, ElectronScreenCaptureMainRuntime, ElectronScreenCaptureRendererRuntime, ImageFileSourceRuntime, MultimodalInputRuntime, SpeechAnalysisRuntime } from './runtime'
+import type { GraphNodeDefinition } from './types'
 
+import { registerMultimodalGraphNodes } from './graph-nodes'
 import {
   registerAudioCaptureRuntime,
   registerBrowserCaptureRuntime,
@@ -30,6 +32,11 @@ export interface MultimodalRuntimeRegistrar {
   registerElectronScreenCaptureRendererRuntime: (runtime: ElectronScreenCaptureRendererRuntime) => () => void
   registerMultimodalInputRuntime: (runtime: MultimodalInputRuntime) => () => void
   registerSpeechAnalysisRuntime: (runtime: SpeechAnalysisRuntime) => () => void
+  /**
+   * Contribute graph nodes that process multimodal inputs, such as a sink.
+   * New `MediaHost` instances mount them; existing hosts keep their snapshot.
+   */
+  registerGraphNodes: (definitions: readonly GraphNodeDefinition<never>[]) => () => void
 }
 
 export interface MultimodalRuntimePlugin {
@@ -68,6 +75,11 @@ export function isMultimodalRuntimePlugin(value: unknown): value is MultimodalRu
 }
 
 function pluginOf(module: unknown): MultimodalRuntimePlugin | undefined {
+  if (typeof module === 'object' && module !== null) {
+    const named = (module as { multimodalPlugin?: unknown }).multimodalPlugin
+    if (isMultimodalRuntimePlugin(named))
+      return named
+  }
   if (isMultimodalRuntimePlugin(module))
     return module
   if (typeof module === 'object' && module !== null) {
@@ -104,6 +116,7 @@ export function createMultimodalRuntimeSdkHook(): MultimodalRuntimeSdkHook {
     registerElectronScreenCaptureRendererRuntime,
     registerMultimodalInputRuntime,
     registerSpeechAnalysisRuntime,
+    registerGraphNodes: registerMultimodalGraphNodes,
   }
 
   function withdraw(address: string): void {

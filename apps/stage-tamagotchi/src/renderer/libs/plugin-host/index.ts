@@ -16,6 +16,7 @@ import type { RelaySource } from './relay'
 
 import { defineInvoke } from '@moeru/eventa'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
+import { createInferenceProviderSdkHook, INFERENCE_PROVIDER_SDK_KEY } from '@proj-airi/inference-sdk/inference-provider-plugin'
 import { createProvidersSdkHook } from '@proj-airi/inference-sdk/provider-sdk-hook'
 import { createMultimodalRuntimeSdkHook, MULTIMODAL_SDK_KEY } from '@proj-airi/multimodal-sdk'
 import { ensureMultimodalRuntimePlugins } from '@proj-airi/multimodal-sdk/plugin-host'
@@ -87,6 +88,7 @@ export async function setupRendererPluginHost(inferenceHost: InferenceHost): Pro
 
   await platform.registerSdkHook('providers', createProvidersSdkHook(inferenceHost, log))
   await platform.registerSdkHook(MULTIMODAL_SDK_KEY, createMultimodalRuntimeSdkHook())
+  await platform.registerSdkHook(INFERENCE_PROVIDER_SDK_KEY, createInferenceProviderSdkHook())
   // `storage` is deliberately unregistered until the host can issue a secure
   // handle from real key custody: providers request it but keep their catalogue.
   const relay = attachRelayLane(platform, log)

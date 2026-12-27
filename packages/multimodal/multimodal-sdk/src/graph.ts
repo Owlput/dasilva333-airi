@@ -217,6 +217,7 @@ export class GraphNodeRegistry {
       version: definition.version,
       ports: config => definition.ports(config as TConfig),
       create: config => definition.create(config as TConfig),
+      ...(definition.describe ? { describe: () => definition.describe!() } : {}),
     }
     const versions = this.definitions.get(definition.type) ?? []
     if (versions.some(existing => existing.version === definition.version))

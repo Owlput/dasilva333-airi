@@ -2,7 +2,7 @@
 // Chain proved: served platform (bundled driver records) -> model-drivers hook -> service ->
 // loopback -> adapter -> live2d manager -> import through the real ModelImportPanel -> DURABLE
 // rows after reload. Run: pnpm -F @proj-airi/handover-e2e exec node ../../scratch/web-host-smoke.mjs
-/* eslint-disable antfu/no-top-level-await -- one-shot linear smoke driver, repo precedent: packages/model-driver-mediapipe/tasks/prepare-tasks.ts */
+/* eslint-disable antfu/no-top-level-await -- one-shot linear smoke driver, repo precedent: plugins/mediapipe-perception/tasks/prepare-tasks.ts */
 /* eslint-disable no-console -- CLI result output by design, repo precedent: scripts/audit-provider-agnostic.mjs */
 /* eslint-disable unicorn/prefer-dom-node-text-content -- innerText() here is the playwright Locator API, not a DOM node property */
 import process from 'node:process'

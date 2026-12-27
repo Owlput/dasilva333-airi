@@ -237,11 +237,27 @@ export interface GraphNode {
   run: (context: NodeContext, inputs: Readonly<Record<string, AsyncIterable<unknown>>>) => Promise<void>
 }
 
+/**
+ * Serializable metadata for a graph node a remote caller may select.
+ * Implementations stay behind in the instance that registered the definition.
+ */
+export interface GraphNodeDescriptor {
+  type: string
+  version: number
+  inputs: readonly GraphPort[]
+  outputs: readonly GraphPort[]
+}
+
 export interface GraphNodeDefinition<TConfig = unknown> {
   type: string
   version: number
   ports: (config: TConfig) => NodePorts
   create: (config: TConfig) => GraphNode
+  /**
+   * Static port metadata for remote catalogs. A definition without this stays
+   * local: callers cannot build a remote configuration from incomplete ports.
+   */
+  describe?: () => NodePorts
 }
 
 export type RunState = 'preparing' | 'running' | 'finishing' | 'ended'

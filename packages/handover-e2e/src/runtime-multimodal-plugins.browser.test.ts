@@ -9,7 +9,7 @@
 
 import type { PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 
-import { getAudioCaptureRuntime, getBrowserCaptureRuntime, getImageFileSourceRuntime, getMultimodalInputRuntime, getSpeechAnalysisRuntime } from '@proj-airi/multimodal-sdk'
+import { getAudioCaptureRuntime, getBrowserCaptureRuntime, getImageFileSourceRuntime, getMultimodalInputRuntime, getSpeechAnalysisRuntime, listMultimodalGraphNodes } from '@proj-airi/multimodal-sdk'
 import { ensureMultimodalRuntimePlugins, registerMultimodalRuntimeSdkHook } from '@proj-airi/multimodal-sdk/plugin-host'
 import { createPlatform, SdkStatus } from '@proj-airi/plugin-sdk/plugin-host'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createBundledRuntimePluginSource } from '../../../apps/stage-web/src/libs/runtime-plugin-source'
 
 const ADDRESSES = [
+  'ai.moeru.mediapipe-perception',
   'ai.moeru.multimodal-audio-capture',
   'ai.moeru.multimodal-input',
   'ai.moeru.multimodal-source-browser-capture',
@@ -40,7 +41,7 @@ afterAll(async () => {
 })
 
 describe('the emitted multimodal runtime plugins on the real plugin platform', () => {
-  it('discovers the four bundled records by manifest before any module bytes run', () => {
+  it('discovers the five bundled records by manifest before any module bytes run', () => {
     expect(platform.sdkAddresses('multimodal').sort()).toEqual(ADDRESSES)
 
     for (const address of ADDRESSES) {
@@ -55,6 +56,7 @@ describe('the emitted multimodal runtime plugins on the real plugin platform', (
     expect(() => getImageFileSourceRuntime()).toThrow('Image file source runtime is not registered')
     expect(() => getMultimodalInputRuntime()).toThrow('Multimodal input runtime is not registered')
     expect(() => getSpeechAnalysisRuntime()).toThrow('Speech analysis runtime is not registered')
+    expect(listMultimodalGraphNodes().some(node => node.type === 'mediapipe.perception')).toBe(false)
   })
 
   it('hands off the self-contained bundles into this app’s SDK registry and withdraws them on disable', async () => {
@@ -70,6 +72,7 @@ describe('the emitted multimodal runtime plugins on the real plugin platform', (
     expect(getImageFileSourceRuntime()).toBeDefined()
     expect(getMultimodalInputRuntime()).toBeDefined()
     expect(getSpeechAnalysisRuntime()).toBeDefined()
+    expect(listMultimodalGraphNodes().some(node => node.type === 'mediapipe.perception')).toBe(true)
 
     for (const address of ADDRESSES)
       await platform.disable(address)
@@ -79,6 +82,7 @@ describe('the emitted multimodal runtime plugins on the real plugin platform', (
     expect(() => getImageFileSourceRuntime()).toThrow('Image file source runtime is not registered')
     expect(() => getMultimodalInputRuntime()).toThrow('Multimodal input runtime is not registered')
     expect(() => getSpeechAnalysisRuntime()).toThrow('Speech analysis runtime is not registered')
+    expect(listMultimodalGraphNodes().some(node => node.type === 'mediapipe.perception')).toBe(false)
   })
 
   it('emits worker and audio assets relative to each runtime bundle rather than the app root', async () => {

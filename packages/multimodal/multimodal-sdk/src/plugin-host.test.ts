@@ -6,7 +6,11 @@ import { bundledManifest, createPlatform } from '@proj-airi/plugin-sdk/plugin-ho
 import { describe, expect, it } from 'vitest'
 
 import { defineMultimodalRuntimePlugin } from './plugin'
-import { ensureMultimodalRuntimePlugins, registerMultimodalRuntimeSdkHook } from './plugin-host'
+import {
+  ensureMultimodalRuntimePlugin,
+  ensureMultimodalRuntimePlugins,
+  registerMultimodalRuntimeSdkHook,
+} from './plugin-host'
 import { getImageFileSourceRuntime } from './runtime'
 
 const ADDRESS = 'ai.moeru.test-multimodal-runtime'
@@ -171,6 +175,31 @@ describe('multimodal runtime plugin host', () => {
       expect(getImageFileSourceRuntime()).toBe(runtime)
       expect(otherTargetLoads).toBe(0)
       expect(platform.view().find(record => record.address === ADDRESS)?.sdkStatuses.multimodal).toBe('handed-off')
+    }
+    finally {
+      await platform.disable(ADDRESS).catch(() => {})
+    }
+  })
+
+  it('leaves a deferred record unloaded until it is explicitly selected', async () => {
+    const runtime = fakeImageRuntime()
+    const plugin = defineMultimodalRuntimePlugin({
+      id: 'test.multimodal-deferred',
+      install: registrar => registrar.registerImageFileSourceRuntime(runtime),
+    })
+    const platform = createPlatform({ store: null })
+    await registerMultimodalRuntimeSdkHook(platform)
+    platform.addSource(sourceWithPlugin(plugin))
+    await platform.start()
+
+    try {
+      await ensureMultimodalRuntimePlugins(platform, {
+        skip: record => record.address === ADDRESS,
+      })
+      expect(() => getImageFileSourceRuntime()).toThrow('Image file source runtime is not registered')
+
+      await ensureMultimodalRuntimePlugin(record => record.address === ADDRESS)
+      expect(getImageFileSourceRuntime()).toBe(runtime)
     }
     finally {
       await platform.disable(ADDRESS).catch(() => {})

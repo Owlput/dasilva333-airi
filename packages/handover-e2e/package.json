@@ -26,6 +26,7 @@
     "test:runtime-other-drivers": "node scripts/build-runtime-plugins.mjs --out-dir src/artifacts --targets web --only live2d,spine,mmd && vitest run --config vitest.config.ts src/runtime-other-drivers.browser.test.ts",
     "test:driver-discovery": "pnpm -F @proj-airi/stage-web run build:runtime-plugins && vitest run --config vitest.config.ts src/driver-discovery.browser.test.ts",
     "test:runtime-multimodal": "pnpm -F @proj-airi/stage-web run build:runtime-plugins && vitest run --config vitest.config.ts src/runtime-multimodal-plugins.browser.test.ts",
+    "test:runtime-mediapipe": "pnpm -F @proj-airi/stage-web run build:runtime-plugins && vitest run --config vitest.config.ts src/runtime-mediapipe-perception.browser.test.ts",
     "test": "vitest run",
     "test:platform": "vitest run --config vitest.platform.config.ts",
     "typecheck": "vue-tsc --noEmit"

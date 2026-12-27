@@ -24,7 +24,7 @@
  * | ---------- | ---------------------------------------------------------------------- |
  * | `convert`  | kokoro, pocket-tts, moss (text→audio); whisper (audio→text);           |
  * |            | blip (image→text); embeddings (text→vector); background-removal        |
- * |            | (image→image)                                                          |
+ * |            | (image→image); mediapipe (image→pose)                                   |
  * | `generate` | web-llm, web-rwkv (text→text); moondream (image+text→text);            |
  * |            | flowmdm (text→motion); needle (prompt→filler sentence)                 |
  * | `decide`   | laya (decide/act); attention-guard (one frame → BASELINE | IGNORE |   |
@@ -58,12 +58,17 @@ export type ProviderKind = 'convert' | 'generate' | 'decide' | 'measure'
  * that consumes a message sequence declares `reads: ['chat']`, one that answers
  * with a turn declares `writes: 'chat'`. The concrete types live in `../chat`;
  * this taxonomy only names the axis.
+ *
+ * `pose` is one frame of tracked landmarks: body, hands and face. It is not
+ * `motion` (FlowMDM's generated motion feature clip) and not `label` (a
+ * bounded decision); a tracker preserves what it observed in the frame.
  */
 export type Modality
   = | 'text'
     | 'audio'
     | 'image'
     | 'video'
+    | 'pose'
     | 'vector'
     | 'motion'
     | 'label'

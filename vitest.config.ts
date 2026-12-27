@@ -19,6 +19,7 @@ export default defineConfig({
       'packages/server-runtime',
       'packages/channel-core',
       'plugins/live2d-runtime',
+      'plugins/mediapipe-perception',
       'packages/i18n',
       'packages/stage-renderer-sdk',
     ],

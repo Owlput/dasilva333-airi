@@ -1,8 +1,9 @@
 {
-  "name": "@proj-airi/model-driver-mediapipe",
+  "name": "@proj-airi/mediapipe-perception",
   "type": "module",
   "private": true,
-  "description": "MediaPipe motion capture workshop (experimental) for Project AIRI",
+  "version": "0.1.0",
+  "description": "MediaPipe pose sink for the multimodal SDK and its inference provider",
   "author": {
     "name": "Moeru AI Project AIRI Team",
     "email": "airi@moeru.ai",
@@ -12,13 +13,17 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/moeru-ai/airi.git",
-    "directory": "packages/model-driver-mediapipe"
+    "directory": "plugins/mediapipe-perception"
   },
   "exports": {
     ".": "./src/index.ts",
+    "./overlay": "./src/utils/overlay.ts",
+    "./plugin": "./src/plugin.ts",
+    "./provider": "./src/provider/client.ts",
     "./types": "./src/types.ts"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "postinstall": "tsx ./tasks/prepare-tasks.ts"
   },
@@ -26,12 +31,17 @@
     "@mediapipe/tasks-vision": "^1.4.0",
     "@moeru/std": "catalog:",
     "@pixiv/three-vrm": "^3.6.1",
+    "@proj-airi/inference-sdk": "workspace:^",
+    "@proj-airi/multimodal-sdk": "workspace:^",
+    "@proj-airi/worker-sdk": "workspace:^",
     "es-toolkit": "catalog:",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
     "ofetch": "catalog:",
-    "tsx": "catalog:"
+    "tsx": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:vitest"
   }
 }

@@ -1,4 +1,7 @@
-import type { FaceState, HandState, Landmark2D, PerceptionState, PoseState } from '../types'
+import type { NormalizedLandmark } from '@mediapipe/tasks-vision'
+import type { PoseFrame } from '@proj-airi/inference-sdk/provider-contract'
+
+import type { FaceState, HandState, Landmark2D, PoseState } from '../types'
 
 import { DrawingUtils, HandLandmarker, PoseLandmarker } from '@mediapipe/tasks-vision'
 
@@ -23,13 +26,23 @@ const OVERLAY_STYLES = {
 
 const paletteFor = (index: number) => OVERLAY_PALETTE[index % OVERLAY_PALETTE.length]
 
+function toNormalized(landmarks: Landmark2D[]): NormalizedLandmark[] {
+  return landmarks.map(landmark => ({
+    x: landmark.x,
+    y: landmark.y,
+    z: landmark.z,
+    visibility: landmark.visibility ?? 1,
+    presence: landmark.presence,
+  }))
+}
+
 function drawFace(drawing: DrawingUtils, face: FaceState) {
   if (!face.landmarks2d?.length)
     return
 
   // Face has 468 points; keep them small to reduce clutter.
   const colors = paletteFor(3)
-  drawing.drawLandmarks(face.landmarks2d as Landmark2D[], {
+  drawing.drawLandmarks(toNormalized(face.landmarks2d), {
     color: colors.point,
     radius: OVERLAY_STYLES.facePointRadius,
     lineWidth: OVERLAY_STYLES.pointLineWidth,
@@ -41,11 +54,11 @@ function drawPose(drawing: DrawingUtils, pose: PoseState) {
     return
 
   const colors = paletteFor(0)
-  drawing.drawConnectors(pose.landmarks2d as Landmark2D[], POSE_CONNECTIONS.map(({ start, end }) => ({ start, end })), {
+  drawing.drawConnectors(toNormalized(pose.landmarks2d), POSE_CONNECTIONS.map(({ start, end }) => ({ start, end })), {
     color: colors.connector,
     lineWidth: OVERLAY_STYLES.connectorLineWidth,
   })
-  drawing.drawLandmarks(pose.landmarks2d as Landmark2D[], {
+  drawing.drawLandmarks(toNormalized(pose.landmarks2d), {
     color: colors.point,
     radius: OVERLAY_STYLES.pointRadius,
     lineWidth: OVERLAY_STYLES.pointLineWidth,
@@ -58,11 +71,11 @@ function drawHands(drawing: DrawingUtils, hands: HandState[]) {
       ? 1
       : 2
     const colors = paletteFor(handIndex)
-    drawing.drawConnectors(hand.landmarks2d as Landmark2D[], HAND_CONNECTIONS.map(({ start, end }) => ({ start, end })), {
+    drawing.drawConnectors(toNormalized(hand.landmarks2d), HAND_CONNECTIONS.map(({ start, end }) => ({ start, end })), {
       color: colors.connector,
       lineWidth: OVERLAY_STYLES.connectorLineWidth,
     })
-    drawing.drawLandmarks(hand.landmarks2d as Landmark2D[], {
+    drawing.drawLandmarks(toNormalized(hand.landmarks2d), {
       color: colors.point,
       radius: OVERLAY_STYLES.pointRadius,
       lineWidth: OVERLAY_STYLES.pointLineWidth,
@@ -72,7 +85,7 @@ function drawHands(drawing: DrawingUtils, hands: HandState[]) {
 
 export function drawOverlay(
   ctx: CanvasRenderingContext2D,
-  state: PerceptionState,
+  state: PoseFrame,
   enabled?: Partial<Record<'pose' | 'hands' | 'face', boolean>>,
 ) {
   const { width, height } = ctx.canvas

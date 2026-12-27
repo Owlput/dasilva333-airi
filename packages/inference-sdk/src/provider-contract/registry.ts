@@ -127,6 +127,18 @@ export function registerProviders(registrationsToAdd: ReadonlyArray<ProviderRegi
     registerProvider(registration)
 }
 
+/**
+ * Remove one registration, optionally only while it is still the registration a
+ * caller installed. A plugin host passes the object it registered so disabling
+ * an older owner cannot remove a newer replacement with the same id.
+ */
+export function unregisterProvider(id: string, registration?: ProviderRegistration): boolean {
+  const current = registrations.get(id)
+  if (!current || (registration !== undefined && current !== registration))
+    return false
+  return registrations.delete(id)
+}
+
 /** Every registered provider, in registration order. */
 export function listProviderManifests(): InferenceProviderManifest[] {
   return [

@@ -79,4 +79,18 @@ describe('multimodal runtime SDK hook', () => {
       },
     }, { address: 'test.old' })).toThrow('was authored against multimodal runtime plugin api')
   })
+
+  it('accepts the named contribution used by a multi-SDK plugin', () => {
+    const hook = createMultimodalRuntimeSdkHook()
+    const runtime = fakeImageRuntime()
+    const plugin = defineMultimodalRuntimePlugin({
+      id: 'test.named',
+      install: registrar => registrar.registerImageFileSourceRuntime(runtime),
+    })
+
+    hook.onHandoffInProcess({ multimodalPlugin: plugin }, { address: 'test.named' })
+
+    expect(getImageFileSourceRuntime()).toBe(runtime)
+    hook.onDisable({ address: 'test.named' })
+  })
 })

@@ -1,5 +1,6 @@
 import { defineInvoke } from '@moeru/eventa'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
+import { createInferenceProviderSdkHook, INFERENCE_PROVIDER_SDK_KEY } from '@proj-airi/inference-sdk/inference-provider-plugin'
 import { createMultimodalRuntimeSdkHook, MULTIMODAL_SDK_KEY } from '@proj-airi/multimodal-sdk'
 import { ensureMultimodalRuntimePlugins } from '@proj-airi/multimodal-sdk/plugin-host'
 import { createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
@@ -27,6 +28,7 @@ export async function startRendererMultimodalHost(): Promise<void> {
   // platform is the multimodal-capable canonical platform for the window.
   const platform = createPlatform({ store: null })
   await platform.registerSdkHook(MULTIMODAL_SDK_KEY, createMultimodalRuntimeSdkHook())
+  await platform.registerSdkHook(INFERENCE_PROVIDER_SDK_KEY, createInferenceProviderSdkHook())
   platform.addSource(source)
   await platform.start()
   await ensureMultimodalRuntimePlugins(platform, { target: 'electron-renderer' })

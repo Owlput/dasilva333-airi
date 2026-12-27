@@ -14,7 +14,8 @@ import type { MocapBackend, MocapConfig, MocapJob, PerceptionPartial, VisionTask
 
 import { Semaphore } from 'es-toolkit'
 
-import { visionTaskAssets, visionTaskWasmRoot } from '../../tasks/tasks'
+import { visionTaskAssets } from '../../tasks/tasks'
+import { visionTaskWasmFileset } from '../../tasks/vision-assets'
 
 export function createMediaPipeBackend(): MocapBackend {
   const semaphore = new Semaphore(1)
@@ -34,8 +35,7 @@ export function createMediaPipeBackend(): MocapBackend {
       tasksVision = await import('@mediapipe/tasks-vision')
 
     if (!vision) {
-      const { FilesetResolver } = tasksVision
-      vision = await FilesetResolver.forVisionTasks(visionTaskWasmRoot)
+      vision = visionTaskWasmFileset
     }
   }
 
@@ -152,9 +152,19 @@ export function createMediaPipeBackend(): MocapBackend {
     }
   }
 
+  function close() {
+    poseLandmarker?.close()
+    handLandmarker?.close()
+    faceLandmarker?.close()
+    poseLandmarker = undefined
+    handLandmarker = undefined
+    faceLandmarker = undefined
+  }
+
   return {
     init,
     isBusy,
     run,
+    close,
   }
 }

@@ -25,6 +25,9 @@ export * from './gpu-resource-coordinator'
 export * from './gpu-worker-host'
 export * from './hardware'
 export * from './inference-api'
+export * from './inference-remote'
+export * from './inference-provider-plugin'
+export * from './inference-source-runs'
 // `protocol` and `contract` both spell a `LoadModelRequest` (the legacy
 // postMessage shape and the Eventa wire shape). The wire shape wins; the
 // legacy one is reachable from the `./protocol` entry for the worker-side

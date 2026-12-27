@@ -1873,9 +1873,6 @@ importers:
       '@proj-airi/inference-sdk':
         specifier: workspace:^
         version: link:../../packages/inference-sdk
-      '@proj-airi/model-driver-mediapipe':
-        specifier: workspace:^
-        version: link:../../packages/model-driver-mediapipe
       '@proj-airi/multimodal-sdk':
         specifier: workspace:^
         version: link:../../packages/multimodal/multimodal-sdk
@@ -2915,34 +2912,6 @@ importers:
         specifier: 'catalog:'
         version: 1.43.0
 
-  packages/model-driver-mediapipe:
-    dependencies:
-      '@mediapipe/tasks-vision':
-        specifier: ^1.4.0
-        version: 1.4.0
-      '@moeru/std':
-        specifier: 'catalog:'
-        version: 0.1.0-beta.17
-      '@pixiv/three-vrm':
-        specifier: ^3.6.1
-        version: 3.6.1(three@0.187.0)
-      es-toolkit:
-        specifier: 'catalog:'
-        version: 1.43.0
-      three:
-        specifier: ^0.187.0
-        version: 0.187.0
-    devDependencies:
-      '@types/three':
-        specifier: ^0.187.0
-        version: 0.187.0
-      ofetch:
-        specifier: 'catalog:'
-        version: 1.5.1
-      tsx:
-        specifier: 'catalog:'
-        version: 4.23.16
-
   packages/model-driver-mmd:
     dependencies:
       '@moeru/std':
@@ -3603,6 +3572,12 @@ importers:
       '@proj-airi/inference-sdk':
         specifier: workspace:*
         version: link:../inference-sdk
+      '@proj-airi/mediapipe-perception':
+        specifier: workspace:*
+        version: link:../../plugins/mediapipe-perception
+      '@proj-airi/multimodal-sdk':
+        specifier: workspace:*
+        version: link:../multimodal/multimodal-sdk
       '@proj-airi/platform':
         specifier: workspace:^
         version: link:../platform
@@ -5064,6 +5039,49 @@ importers:
 
   plugins/live2d-runtime:
     devDependencies:
+      vitest:
+        specifier: catalog:vitest
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+
+  plugins/mediapipe-perception:
+    dependencies:
+      '@mediapipe/tasks-vision':
+        specifier: ^1.4.0
+        version: 1.4.0
+      '@moeru/std':
+        specifier: 'catalog:'
+        version: 0.1.0-beta.17
+      '@pixiv/three-vrm':
+        specifier: ^3.6.1
+        version: 3.6.1(three@0.187.0)
+      '@proj-airi/inference-sdk':
+        specifier: workspace:^
+        version: link:../../packages/inference-sdk
+      '@proj-airi/multimodal-sdk':
+        specifier: workspace:^
+        version: link:../../packages/multimodal/multimodal-sdk
+      '@proj-airi/worker-sdk':
+        specifier: workspace:^
+        version: link:../../packages/worker-sdk
+      es-toolkit:
+        specifier: 'catalog:'
+        version: 1.43.0
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+      ofetch:
+        specifier: 'catalog:'
+        version: 1.5.1
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.16
+      vite:
+        specifier: ~8.4.4
+        version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1)
       vitest:
         specifier: catalog:vitest
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@27.4.0(@noble/hashes@2.5.0)(supports-color@10.2.2))(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))

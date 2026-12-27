@@ -1,3 +1,4 @@
+export * from './active-instance'
 export * from './discovery'
 export * from './in-memory'
 export type { PlatformErrorCode, PlatformInstanceOptions } from './instance'

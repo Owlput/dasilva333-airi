@@ -1,11 +1,17 @@
 import type { PlatformInstance, PlatformInstanceRole, SdkDefinition } from '@proj-airi/platform'
 
 import { createInferenceSdkDefinition } from '@proj-airi/inference-sdk/inference-api'
+import { createPlatformInferenceRemoteEnvironment } from '@proj-airi/inference-sdk/inference-remote'
+import { createInferenceSourceResolverFromHost } from '@proj-airi/inference-sdk/inference-source-runs'
+import { createMultimodalSdkDefinition } from '@proj-airi/multimodal-sdk'
 import {
   createBroadcastChannelPlatformTransport,
   createPlatformInstance,
   findPlatformMasterCandidates,
+  setActivePlatformInstance,
 } from '@proj-airi/platform'
+
+import { createWebMultimodalHost } from './multimodal-service'
 
 /**
  * The web app is one runtime scope, so its single platform instance is also its explicit
@@ -37,14 +43,23 @@ export function startWebPlatformHost(options: WebPlatformHostOptions = {}): Prom
     // A master cannot join a platform that already has one. Only a tab that sees
     // no master becomes one; every other tab joins the discovered master as a slave.
     const role: PlatformInstanceRole = candidates.length === 0 ? 'master' : 'slave'
-    const instance = createPlatformInstance({
+    const multimodalHost = createWebMultimodalHost(instanceId)
+    let instance: PlatformInstance | undefined
+    const remote = createPlatformInferenceRemoteEnvironment(() => instance)
+    const inference = createInferenceSdkDefinition({
+      remote,
+      sourceResolver: createInferenceSourceResolverFromHost(multimodalHost.host),
+    })
+    const multimodal = createMultimodalSdkDefinition(multimodalHost)
+    instance = createPlatformInstance({
       platformId: PLATFORM_ID,
       instanceId,
       role,
-      sdks: [createInferenceSdkDefinition(), ...(options.sdks ?? [])],
+      sdks: [inference, multimodal, ...(options.sdks ?? [])],
       transport,
     })
     await instance.start()
+    const releaseActive = setActivePlatformInstance(instance)
 
     if (typeof window !== 'undefined') {
       const stopOnPageHide = (event: PageTransitionEvent) => {
@@ -53,7 +68,7 @@ export function startWebPlatformHost(options: WebPlatformHostOptions = {}): Prom
         window.removeEventListener('pagehide', stopOnPageHide)
         void instance.stop().catch((error) => {
           console.warn('[platform] web instance did not stop cleanly:', error)
-        })
+        }).finally(releaseActive)
       }
       window.addEventListener('pagehide', stopOnPageHide)
     }

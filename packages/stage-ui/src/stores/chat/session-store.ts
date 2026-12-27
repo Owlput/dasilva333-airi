@@ -30,6 +30,7 @@ import { useSettingsGeneral } from '../settings'
 import { useSettingsRemoteHost } from '../settings/remote-host'
 import { CHAT_STREAM_CHANNEL_NAME } from './constants'
 import { updateRecentTopics } from './recent-topics'
+import { normalizeChatSessionsIndex } from './session-index'
 import { mergeLoadedSessionMessages } from './session-message-merge'
 
 declare global {
@@ -399,10 +400,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
 
   async function loadIndexForUser(currentUserId: string) {
     const stored = await chatSessionsRepo.getIndex(currentUserId)
-    index.value = stored ?? {
-      userId: currentUserId,
-      characters: {},
-    }
+    index.value = normalizeChatSessionsIndex(stored, currentUserId)
     await reconstructIndexFromIndexedDB(currentUserId)
   }
 
