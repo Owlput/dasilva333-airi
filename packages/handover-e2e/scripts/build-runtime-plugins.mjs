@@ -144,6 +144,10 @@ async function buildManifest(manifestPath, manifest) {
     const result = await build({
       configFile: false,
       root: repoRoot,
+      // Every bundle is imported by URL from its own `/runtime-plugins/<name>/` directory.
+      // The default `/` base turns Vite's worker/WAV URLs into `/assets/...`, which the app
+      // resolves against its own root (index.html) instead of this plugin's assets/.
+      base: './',
       logLevel: 'warn',
       define: isNode ? undefined : { 'process.env.NODE_ENV': JSON.stringify('production') },
       plugins: hasUi

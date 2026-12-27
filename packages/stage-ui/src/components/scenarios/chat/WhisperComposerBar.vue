@@ -97,6 +97,7 @@ function openHFTokenPage() {
 }
 
 const {
+  audioAvailable,
   messageInput,
   attachments,
   isComposing,
@@ -224,6 +225,8 @@ function handleChooseOption(choice: { title: string, message: string }, isPlayba
 }
 
 async function handleVoiceClick() {
+  if (!audioAvailable.value)
+    return
   if (isListening.value) {
     await stopListening()
     emit('voiceToggle', false)
@@ -377,6 +380,8 @@ defineExpose({
         <InputMic
           v-if="showVoice"
           :listening="isListening"
+          :disabled="!audioAvailable"
+          :start-label="audioAvailable ? 'Voice Input' : 'Voice input unavailable'"
           @click="handleVoiceClick"
         />
 

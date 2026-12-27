@@ -1,11 +1,12 @@
 import { useLocalStorageManualReset } from '@proj-airi/stage-shared/composables'
 import { defineStore } from 'pinia'
-import { onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import { useAudioContext, useAudioDevice } from '../audio'
 
 export const useSettingsAudioDevice = defineStore('settings-audio-devices', () => {
   const {
+    available: audioAvailable,
     audioInputs,
     audioOutputs,
     deviceConstraints,
@@ -18,17 +19,27 @@ export const useSettingsAudioDevice = defineStore('settings-audio-devices', () =
     stream,
     askPermission,
   } = useAudioDevice()
+  const available = ref(audioAvailable)
 
   const audioContextStore = useAudioContext()
 
   const selectedAudioInputPersist = useLocalStorageManualReset<string>('settings/audio/input', selectedAudioInputNonPersist.value)
   const selectedAudioInputEnabledPersist = useLocalStorageManualReset<boolean>('settings/audio/input/enabled', false)
+  const enabled = computed<boolean>({
+    get: () => available.value && selectedAudioInputEnabledPersist.value,
+    set: (value) => {
+      if (available.value)
+        selectedAudioInputEnabledPersist.value = value
+    },
+  })
 
   const selectedAudioOutputPersist = useLocalStorageManualReset<string>('settings/audio/output', selectedAudioOutputNonPersist.value)
 
   let stopPendingAudioInput = false
 
   async function handleStartStream() {
+    if (!available.value)
+      return
     stopPendingAudioInput = false
     await startStream()
     if (stopPendingAudioInput) {
@@ -100,6 +111,7 @@ export const useSettingsAudioDevice = defineStore('settings-audio-devices', () =
   }
 
   return {
+    available,
     audioInputs,
     audioOutputs,
     deviceConstraints,
@@ -107,7 +119,7 @@ export const useSettingsAudioDevice = defineStore('settings-audio-devices', () =
     selectedAudioInputLabel,
     selectedAudioOutput: selectedAudioOutputPersist,
     selectedAudioOutputLabel,
-    enabled: selectedAudioInputEnabledPersist,
+    enabled,
 
     stream,
 

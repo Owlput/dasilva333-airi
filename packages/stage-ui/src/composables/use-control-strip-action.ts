@@ -160,6 +160,10 @@ export function useControlStripAction() {
         break
 
       case 'mic':
+        if (!settingsAudioDeviceStore.available) {
+          toast.info('Voice input is unavailable.')
+          break
+        }
         settingsAudioDeviceStore.enabled = !settingsAudioDeviceStore.enabled
         break
 

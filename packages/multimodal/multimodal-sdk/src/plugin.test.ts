@@ -3,7 +3,7 @@ import type { ImageFileSourceRuntime } from './runtime'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createMultimodalRuntimeSdkHook, defineMultimodalRuntimePlugin, MULTIMODAL_RUNTIME_PLUGIN_API } from './plugin'
-import { getImageFileSourceRuntime, registerImageFileSourceRuntime } from './runtime'
+import { getImageFileSourceRuntime } from './runtime'
 
 function fakeImageRuntime(): ImageFileSourceRuntime {
   return {
@@ -20,7 +20,7 @@ describe('multimodal runtime SDK hook', () => {
     const runtime = fakeImageRuntime()
     const plugin = defineMultimodalRuntimePlugin({
       id: 'test.image',
-      install: () => registerImageFileSourceRuntime(runtime),
+      install: registrar => registrar.registerImageFileSourceRuntime(runtime),
     })
 
     hook.onHandoffInProcess({ default: plugin }, { address: 'test.image' })
@@ -37,8 +37,8 @@ describe('multimodal runtime SDK hook', () => {
     const firstWithdrawal = vi.fn()
     const firstPlugin = defineMultimodalRuntimePlugin({
       id: 'test.image-first',
-      install: () => {
-        const withdraw = registerImageFileSourceRuntime(first)
+      install: (registrar) => {
+        const withdraw = registrar.registerImageFileSourceRuntime(first)
         return () => {
           withdraw()
           firstWithdrawal()
@@ -47,7 +47,7 @@ describe('multimodal runtime SDK hook', () => {
     })
     const secondPlugin = defineMultimodalRuntimePlugin({
       id: 'test.image-second',
-      install: () => registerImageFileSourceRuntime(second),
+      install: registrar => registrar.registerImageFileSourceRuntime(second),
     })
 
     hook.onHandoffInProcess({ default: firstPlugin }, { address: 'test.image' })
@@ -71,5 +71,12 @@ describe('multimodal runtime SDK hook', () => {
         install: () => () => {},
       },
     }, { address: 'test.future' })).toThrow('was authored against multimodal runtime plugin api')
+    expect(() => hook.onHandoffInProcess({
+      default: {
+        apiVersion: MULTIMODAL_RUNTIME_PLUGIN_API - 1,
+        id: 'test.old',
+        install: () => () => {},
+      },
+    }, { address: 'test.old' })).toThrow('was authored against multimodal runtime plugin api')
   })
 })

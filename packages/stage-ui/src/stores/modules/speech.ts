@@ -27,6 +27,39 @@ export function toSignedPercent(value: number): string {
   return '0%'
 }
 
+/**
+ * A stored voice id must remain usable before its provider catalogue is fetched.
+ * The picker loads voices lazily, but synthesis (including after a reload) only
+ * receives this store's resolved VoiceInfo and skips when it is missing. Keep a
+ * placeholder for a provider whose list we have not loaded yet; a loaded list
+ * that does not contain the id still means the choice is invalid.
+ */
+export function resolveSpeechVoice(
+  provider: string,
+  voiceId: string,
+  voices: VoiceInfo[] | undefined,
+  acceptsUnlisted: boolean,
+): VoiceInfo | undefined {
+  if (!voiceId)
+    return undefined
+
+  const listed = voices?.find(voice => voice.id === voiceId)
+  if (listed)
+    return listed
+  if (!provider || (!acceptsUnlisted && voices !== undefined))
+    return undefined
+
+  return {
+    id: voiceId,
+    name: voiceId,
+    description: voiceId,
+    previewURL: '',
+    languages: [{ code: 'en', title: 'English' }],
+    provider,
+    gender: 'neutral',
+  }
+}
+
 export const useSpeechStore = defineStore('speech', () => {
   const providersStore = useProvidersStore()
   const onboardingStore = useOnboardingStore()
@@ -201,32 +234,16 @@ export const useSpeechStore = defineStore('speech', () => {
 
   const updateActiveVoice = () => {
     const voiceId = activeSpeechVoiceId.value
-    const voices = availableVoices.value
-    if (voiceId) {
-      const foundVoice = voices[activeSpeechProvider.value]?.find(voice => voice.id === voiceId)
-      // A vendor that accepts an id it does not list still has a usable voice; the typed
-      // id is the whole description there is.
-      const acceptsUnlisted = providersStore.getProviderMetadata(activeSpeechProvider.value)?.capabilities.acceptsUnlistedVoiceIds === true
-      if (foundVoice) {
-        activeSpeechVoice.value = foundVoice
-      }
-      else if (acceptsUnlisted) {
-        activeSpeechVoice.value = {
-          id: voiceId,
-          name: voiceId,
-          description: voiceId,
-          previewURL: '',
-          languages: [
-            { code: 'en', title: 'English' },
-          ],
-          provider: activeSpeechProvider.value,
-          gender: 'neutral',
-        }
-      }
-      else if (!activeSpeechVoice.value) {
-        activeSpeechVoice.value = undefined
-      }
-    }
+    // A vendor that accepts an id it does not list still has a usable voice; the typed
+    // id is the whole description there is. A provider whose list is not loaded yet
+    // likewise keeps the stored choice usable without forcing a vendor request.
+    const acceptsUnlisted = providersStore.getProviderMetadata(activeSpeechProvider.value)?.capabilities.acceptsUnlistedVoiceIds === true
+    activeSpeechVoice.value = resolveSpeechVoice(
+      activeSpeechProvider.value,
+      voiceId,
+      availableVoices.value[activeSpeechProvider.value],
+      acceptsUnlisted,
+    )
   }
 
   watch(activeSpeechVoiceId, updateActiveVoice, { immediate: true })

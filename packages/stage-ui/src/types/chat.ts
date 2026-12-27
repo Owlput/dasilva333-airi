@@ -1,5 +1,5 @@
 import type { ContextUpdate, MetadataEventSource, WebSocketEventInputs } from '@proj-airi/server-sdk'
-import type { AssistantMessage, CommonContentPart, CompletionToolCall, Message, SystemMessage, ToolMessage, UserMessage } from '@xsai/shared-chat'
+import type { AssistantMessage, CommonContentPart, CompletionToolCall, Message, SystemMessage, ToolExecuteResult, ToolMessage, UserMessage } from '@xsai/shared-chat'
 
 export interface ChatSlicesText {
   type: 'text'
@@ -12,14 +12,14 @@ export interface ChatSlicesToolCall {
   type: 'tool-call'
   toolCall: CompletionToolCall
   state?: 'executing' | 'done' | 'error'
-  result?: string | CommonContentPart[]
+  result?: ToolExecuteResult
   bridged?: boolean
 }
 
 export interface ChatSlicesToolCallResult {
   type: 'tool-call-result'
   id: string
-  result?: string | CommonContentPart[]
+  result?: ToolExecuteResult
 }
 
 export interface ChatSlicesSticker {
@@ -33,7 +33,7 @@ export interface ChatAssistantMessage extends AssistantMessage {
   slices: ChatSlices[]
   tool_results: {
     id: string
-    result?: string | CommonContentPart[]
+    result?: ToolExecuteResult
   }[]
   id?: string
   createdAt?: number

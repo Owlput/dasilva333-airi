@@ -42,6 +42,7 @@ export function captureControlStripActions(): ControlStripActionCapture {
 export async function mountControlStrip(options: { mode?: 'desktop' | 'mobile' } = {}): Promise<ControlStripHarness> {
   const unregisterAudioRuntime = registerAudioCaptureRuntime({
     useAudioDevice: () => ({
+      available: true,
       audioInputs: computed<MediaDeviceInfo[]>(() => []),
       audioOutputs: computed<MediaDeviceInfo[]>(() => []),
       deviceConstraints: computed<MediaStreamConstraints>(() => ({})),

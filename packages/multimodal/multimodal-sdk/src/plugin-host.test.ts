@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import { defineMultimodalRuntimePlugin } from './plugin'
 import { ensureMultimodalRuntimePlugins, registerMultimodalRuntimeSdkHook } from './plugin-host'
-import { getImageFileSourceRuntime, registerImageFileSourceRuntime } from './runtime'
+import { getImageFileSourceRuntime } from './runtime'
 
 const ADDRESS = 'ai.moeru.test-multimodal-runtime'
 
@@ -50,7 +50,7 @@ describe('multimodal runtime plugin host', () => {
     const runtime = fakeImageRuntime()
     const plugin = defineMultimodalRuntimePlugin({
       id: 'test.multimodal',
-      install: () => registerImageFileSourceRuntime(runtime),
+      install: registrar => registrar.registerImageFileSourceRuntime(runtime),
     })
 
     const platform = await platformWith(sourceWithPlugin(plugin))
@@ -86,7 +86,7 @@ describe('multimodal runtime plugin host', () => {
     let unrelatedLoads = 0
     const plugin = defineMultimodalRuntimePlugin({
       id: 'test.multimodal-from-source',
-      install: () => registerImageFileSourceRuntime(runtime),
+      install: registrar => registrar.registerImageFileSourceRuntime(runtime),
     })
     const source: PluginSource = {
       id: 'test-multimodal-source',
@@ -135,7 +135,7 @@ describe('multimodal runtime plugin host', () => {
     let otherTargetLoads = 0
     const plugin = defineMultimodalRuntimePlugin({
       id: 'test.multimodal-target',
-      install: () => registerImageFileSourceRuntime(runtime),
+      install: registrar => registrar.registerImageFileSourceRuntime(runtime),
     })
     const source: PluginSource = {
       id: 'targeted-multimodal-source',

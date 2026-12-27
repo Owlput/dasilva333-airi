@@ -1,7 +1,8 @@
-import { registerAudioCaptureRuntime } from '@proj-airi/multimodal-sdk'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, nextTick, ref, shallowRef } from 'vue'
+
+import * as multimodalSdk from '@proj-airi/multimodal-sdk'
 
 import { useSettingsAudioDevice } from './audio-device'
 
@@ -62,11 +63,12 @@ vi.mock('../audio', async () => {
   }
 })
 
-registerAudioCaptureRuntime({
+multimodalSdk.registerAudioCaptureRuntime({
   useAudioDevice: () => {
     const selectedAudioInput = ref('')
     const selectedAudioOutput = ref('')
     return {
+      available: true,
       audioInputs: computed(() => mockAudioInputs.value as MediaDeviceInfo[]),
       audioOutputs: computed(() => mockAudioOutputs.value as MediaDeviceInfo[]),
       selectedAudioInput,
@@ -122,5 +124,26 @@ describe('useSettingsAudioDevice', () => {
     await nextTick()
     expect(store.selectedAudioOutput).toBe('')
     expect(mockSetSinkId).toHaveBeenCalledWith('')
+  })
+
+  it('stays inert and leaves voice input disabled when audio input is unavailable', async () => {
+    const getRuntime = vi.spyOn(multimodalSdk, 'getAudioCaptureRuntime').mockImplementation(() => {
+      throw new Error('Audio capture runtime is not registered')
+    })
+    try {
+      const store = useSettingsAudioDevice()
+
+      expect(store.available).toBe(false)
+      expect(store.audioInputs).toEqual([])
+      expect(store.stream).toBeUndefined()
+      await expect(store.startStream()).resolves.toBeUndefined()
+      await expect(store.askPermission()).resolves.toBeUndefined()
+
+      store.enabled = true
+      expect(store.enabled).toBe(false)
+    }
+    finally {
+      getRuntime.mockRestore()
+    }
   })
 })

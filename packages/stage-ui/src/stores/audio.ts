@@ -1,8 +1,12 @@
-import { getAudioCaptureRuntime } from '@proj-airi/multimodal-sdk'
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 
 import { enableIOSPlayback } from '../utils/ios-audio-unmute'
+
+// The audio-capture hooks are application-facing wrappers around the runtime
+// provider. Keep one implementation so every caller sees the same unavailable
+// (empty/no-op) behavior when the optional capture plugin is not loaded.
+export { useAudioDevice } from '@proj-airi/inference-sdk/audio'
 
 function calculateVolumeWithLinearNormalize(analyser: AnalyserNode) {
   const dataBuffer = new Uint8Array(analyser.frequencyBinCount)
@@ -117,14 +121,6 @@ export const useAudioContext = defineStore('audio-context', () => {
     setSinkId,
   }
 })
-
-/**
- * Application-facing audio input interface. Device selection and the SDK
- * capture run are supplied by the runtime loader's audio capture provider.
- */
-export function useAudioDevice(requestPermission = false) {
-  return getAudioCaptureRuntime().useAudioDevice(requestPermission)
-}
 
 export const useSpeakingStore = defineStore('character-speaking', () => {
   const nowSpeaking = ref(false)

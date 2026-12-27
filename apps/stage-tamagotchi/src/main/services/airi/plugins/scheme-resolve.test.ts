@@ -28,6 +28,7 @@ beforeEach(async () => {
   await mkdir(pluginRoot, { recursive: true })
   await writeFile(join(pluginRoot, 'entry.mjs'), 'export default 1\n')
   await writeFile(join(pluginRoot, 'chunk.js'), 'export const a = 2\n')
+  await writeFile(join(pluginRoot, 'ort.wasm'), new Uint8Array([0, 97, 115, 109]))
   await writeFile(join(pluginRoot, 'entry.ts'), 'export const a: number = 2\n')
   await writeFile(join(pluginRoot, 'page.html'), '<script src="evil.js"></script>\n')
   roots = new Map([
@@ -63,6 +64,13 @@ describe('scheme resolver allowlist (§5.5)', () => {
     // The URL parser collapses `sub/../` before the resolver ever sees it; the
     // surviving path is still inside the root.
     expect(chunk.ok).toBe(true)
+  })
+
+  it('serves the wasm module assets that plugin workers load relative to import.meta.url', async () => {
+    const res = await resolvePluginRequest(url(`${TOKEN}/ort.wasm`), () => roots)
+    expect(res.ok).toBe(true)
+    if (res.ok)
+      expect(res.mime).toBe('application/wasm')
   })
 
   it('refuses traversal in every encoding: literal, %2e%2e%2f, and %5c', async () => {

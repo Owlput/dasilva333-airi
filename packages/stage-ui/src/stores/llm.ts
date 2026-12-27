@@ -1,5 +1,5 @@
 import type { ChatProvider } from '@xsai-ext/providers/utils'
-import type { CommonContentPart, CompletionToolCall, Message, TextContentPart, Tool, ToolCall } from '@xsai/shared-chat'
+import type { CommonContentPart, CompletionToolCall, Message, TextContentPart, Tool, ToolCall, ToolExecuteResult, Event as XsaiStreamEvent } from '@xsai/shared-chat'
 
 import { sanitizeTools } from '@proj-airi/inference-sdk'
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
@@ -10,6 +10,7 @@ import { streamText } from '@xsai/stream-text'
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 
+import { adaptXsaiStreamEvent } from './llm-stream-events'
 import { useAiriCardStore } from './modules/airi-card'
 import { providerProvides } from './providers/derived'
 import { useSettingsChat } from './settings/chat'
@@ -19,7 +20,7 @@ export type StreamEvent
     | { type: 'reasoning-delta', text: string }
     | { type: 'finish', finishReason?: string }
     | ({ type: 'tool-call' } & CompletionToolCall)
-    | { type: 'tool-result', toolCallId: string, result?: string | CommonContentPart[] }
+    | { type: 'tool-result', toolCallId: string, result?: ToolExecuteResult }
     | { type: 'usage', usage: number | object | null | undefined }
     | { type: 'error', error: unknown }
 
@@ -429,8 +430,11 @@ async function streamFrom(model: string, chatProvider: ChatProvider, messages: M
     }
 
     const onEvent = async (event: unknown) => {
-      const streamEvent = event as StreamEvent
       try {
+        const streamEvent = adaptXsaiStreamEvent(event as XsaiStreamEvent)
+        if (!streamEvent)
+          return
+
         await options?.onStreamEvent?.(streamEvent)
         if (streamEvent?.type === 'finish') {
           // Without `waitForTools`, resolve on the first finish event. With it, settle via
@@ -678,7 +682,7 @@ export const useLLM = defineStore('llm', () => {
     })
   }
 
-  async function discoverToolsCompatibility(_model: string, _chatProvider: ChatProvider, _: Message[], _options?: Omit<StreamOptions, 'supportsTools'>) {
+  async function discoverToolsCompatibility(_model: string, _chatProvider: ChatProvider, _messages: Message[], _options?: Omit<StreamOptions, 'supportsTools'>) {
     // No-op: tool usage is controlled by user settings and card configuration.
     return Promise.resolve()
   }

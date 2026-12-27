@@ -18,6 +18,7 @@ export const PLUGIN_SCHEME_HOST = 'local'
 const MODULE_MIME: Record<string, string> = {
   '.js': 'text/javascript',
   '.mjs': 'text/javascript',
+  '.wasm': 'application/wasm',
 }
 
 export type SchemeResolution

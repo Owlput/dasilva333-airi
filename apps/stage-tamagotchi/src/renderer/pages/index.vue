@@ -877,6 +877,10 @@ onMounted(async () => {
         return
       }
 
+      if (!settingsAudioDeviceStore.available) {
+        toast.info('Voice input is unavailable.')
+        return
+      }
       settingsAudioDeviceStore.enabled = !settingsAudioDeviceStore.enabled
     })
     window.electron.ipcRenderer.on('chat-window-state', (_, isOpen: boolean) => {

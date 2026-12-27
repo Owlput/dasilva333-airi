@@ -1,19 +1,46 @@
 import type { AudioCaptureRuntime, BrowserCaptureRuntime, ElectronScreenCaptureMainRuntime, ElectronScreenCaptureRendererRuntime, ImageFileSourceRuntime, MultimodalInputRuntime, SpeechAnalysisRuntime } from './runtime'
 
+import {
+  registerAudioCaptureRuntime,
+  registerBrowserCaptureRuntime,
+  registerElectronScreenCaptureMainRuntime,
+  registerElectronScreenCaptureRendererRuntime,
+  registerImageFileSourceRuntime,
+  registerMultimodalInputRuntime,
+  registerSpeechAnalysisRuntime,
+} from './runtime'
+
 /** Bumped when the multimodal runtime plugin contract changes incompatibly. */
-export const MULTIMODAL_RUNTIME_PLUGIN_API = 1
+export const MULTIMODAL_RUNTIME_PLUGIN_API = 2
 
 /** The SDK key the plugin host hands runtime contribution modules to. */
 export const MULTIMODAL_SDK_KEY = 'multimodal'
+
+/**
+ * The host-owned registration interface a runtime plugin is handed at install.
+ * The host and its exposed SDK share one module instance; a self-contained
+ * plugin bundle has its own. The plugin must therefore register through this
+ * object instead of calling the bundled registry functions directly.
+ */
+export interface MultimodalRuntimeRegistrar {
+  registerBrowserCaptureRuntime: (runtime: BrowserCaptureRuntime) => () => void
+  registerAudioCaptureRuntime: (runtime: AudioCaptureRuntime) => () => void
+  registerImageFileSourceRuntime: (runtime: ImageFileSourceRuntime) => () => void
+  registerElectronScreenCaptureMainRuntime: (runtime: ElectronScreenCaptureMainRuntime) => () => void
+  registerElectronScreenCaptureRendererRuntime: (runtime: ElectronScreenCaptureRendererRuntime) => () => void
+  registerMultimodalInputRuntime: (runtime: MultimodalInputRuntime) => () => void
+  registerSpeechAnalysisRuntime: (runtime: SpeechAnalysisRuntime) => () => void
+}
 
 export interface MultimodalRuntimePlugin {
   apiVersion: number
   id: string
   /**
-   * Register the runtime contribution and return its withdrawal. The plugin
-   * host calls this on hand-off and calls the withdrawal on disable/reload.
+   * Register the runtime contribution through the host-supplied registrar and
+   * return its withdrawal. The plugin host calls this on hand-off and calls
+   * the withdrawal on disable/reload.
    */
-  install: () => () => void
+  install: (registrar: MultimodalRuntimeRegistrar) => () => void
 }
 
 export type MultimodalRuntimeContribution
@@ -69,6 +96,15 @@ export interface MultimodalRuntimeSdkHook {
  */
 export function createMultimodalRuntimeSdkHook(): MultimodalRuntimeSdkHook {
   const installed = new Map<string, () => void>()
+  const registrar: MultimodalRuntimeRegistrar = {
+    registerBrowserCaptureRuntime,
+    registerAudioCaptureRuntime,
+    registerImageFileSourceRuntime,
+    registerElectronScreenCaptureMainRuntime,
+    registerElectronScreenCaptureRendererRuntime,
+    registerMultimodalInputRuntime,
+    registerSpeechAnalysisRuntime,
+  }
 
   function withdraw(address: string): void {
     const dispose = installed.get(address)
@@ -92,7 +128,7 @@ export function createMultimodalRuntimeSdkHook(): MultimodalRuntimeSdkHook {
       }
 
       withdraw(info.address)
-      const dispose = plugin.install()
+      const dispose = plugin.install(registrar)
       if (typeof dispose !== 'function')
         throw new TypeError(`"${info.address}" did not return a runtime withdrawal from install()`)
 

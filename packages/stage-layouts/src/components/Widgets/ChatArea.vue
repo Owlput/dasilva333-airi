@@ -39,7 +39,7 @@ const { activeProvider, activeModel } = storeToRefs(useConsciousnessStore())
 const { themeColorsHueDynamic } = storeToRefs(useSettings())
 const settingsChat = useSettingsChat()
 const settingsAudioDevice = useSettingsAudioDevice()
-const { enabled: isAudioInputEnabled, stream: audioStream } = storeToRefs(settingsAudioDevice)
+const { available: audioAvailable, enabled: isAudioInputEnabled, stream: audioStream } = storeToRefs(settingsAudioDevice)
 
 const chatSession = useChatSessionStore()
 const airiCardStore = useAiriCardStore()
@@ -85,6 +85,10 @@ const {
 })
 
 async function handleVoiceClick() {
+  if (!audioAvailable.value) {
+    toast.info('Voice input is unavailable.')
+    return
+  }
   if (!audioStream.value && !isAudioInputEnabled.value) {
     try {
       await settingsAudioDevice.askPermission()
@@ -254,6 +258,8 @@ const contextPercentage = computed(() => {
       <!-- [🎤] Voice / STT Mic Button -->
       <InputMic
         :listening="isAudioInputEnabled"
+        :disabled="!audioAvailable"
+        :start-label="audioAvailable ? 'Voice Input' : 'Voice input unavailable'"
         variant="outlined"
         size="md"
         @click="handleVoiceClick"

@@ -1,7 +1,7 @@
 import type { Nan0Observation, Nan0PreparedTurn } from '@proj-airi/nan0-runtime'
 import type { WebSocketEventInputs } from '@proj-airi/server-sdk'
 import type { ChatProvider } from '@xsai-ext/providers/utils'
-import type { CommonContentPart, Message, Tool, ToolCall, ToolMessage } from '@xsai/shared-chat'
+import type { CommonContentPart, Message, Tool, ToolCall, ToolExecuteResult, ToolMessage } from '@xsai/shared-chat'
 
 import type { ChatAssistantMessage, ChatHistoryItem, ChatSlices, ChatSlicesToolCall, ChatStreamEvent, ChatStreamEventContext } from '../types/chat'
 import type { PacingMetrics } from '../types/pacing'
@@ -1231,7 +1231,7 @@ export const useChatOrchestratorStore = defineStore('chat-orchestrator', () => {
         content: string
         rawContent?: string
         tool_calls?: ToolCall[]
-        tool_results: Array<{ id: string, result?: string | CommonContentPart[] }>
+        tool_results: Array<{ id: string, result?: ToolExecuteResult }>
       }> = []
 
       while (bridgedSteps < 5) {

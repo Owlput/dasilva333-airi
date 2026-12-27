@@ -12,9 +12,12 @@ describe('multimodal capture runtime', () => {
       useAudioDevice: vi.fn(),
       useAudioRecorder: vi.fn(),
     }
-    registerAudioCaptureRuntime(runtime)
+    const withdraw = registerAudioCaptureRuntime(runtime)
 
     expect(getAudioCaptureRuntime()).toBe(runtime)
+
+    withdraw()
+    expect(() => getAudioCaptureRuntime()).toThrow('Audio capture runtime is not registered')
   })
 
   it('requires an input helper runtime provider', () => {

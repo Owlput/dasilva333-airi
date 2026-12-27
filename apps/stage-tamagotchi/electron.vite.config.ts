@@ -90,6 +90,10 @@ export default defineConfig({
         // external (and absent) just falls back to the unaccelerated path.
         external: [
           'electron',
+          'koffi',
+          '@discordjs/voice',
+          /^@discordjs\/voice\//,
+          'electron-click-drag-plugin',
           'zlib-sync',
           'bufferutil',
           'utf-8-validate',
@@ -131,6 +135,7 @@ export default defineConfig({
   preload: {
     build: {
       rollupOptions: {
+        external: ['electron'],
         output: {
           format: 'cjs',
           entryFileNames: '[name].cjs',

@@ -37,6 +37,8 @@ import {
 } from '@proj-airi/inference-sdk/contract'
 import { serializeWorkerError } from '@proj-airi/inference-sdk/protocol'
 
+import { mergeSystemMessagesForWebLlm } from './messages'
+
 const { context } = createContext()
 
 async function getMlc() {
@@ -218,13 +220,14 @@ defineStreamInvokeHandler(context, webLlmGenerateEvent, toStreamHandler<WebLlmGe
 
   const signal = options?.abortController?.signal
 
-  const mappedMessages = payload.messages.map(m => ({ role: m.role as never, content: m.content }))
-  console.info('[web-llm:worker] stream generate starting', { modelId: payload.modelId, messagesCount: payload.messages.length, messages: mappedMessages })
+  const messages = mergeSystemMessagesForWebLlm(payload.messages)
+    .map(m => ({ role: m.role as never, content: m.content }))
+  console.info('[web-llm:worker] stream generate starting', { modelId: payload.modelId, messagesCount: messages.length, messages })
 
   try {
     const stream = await provider.chat.completions.create({
       model: payload.modelId,
-      messages: payload.messages.map(m => ({ role: m.role as never, content: m.content })),
+      messages,
       stream: true,
       ...(payload.temperature != null
         ? { temperature: payload.temperature }

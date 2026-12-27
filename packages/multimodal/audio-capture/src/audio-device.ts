@@ -166,6 +166,7 @@ export function useAudioDevice(requestPermission: boolean = false): AudioDeviceC
     void askPermission().catch(error => console.error('Error ensuring permissions:', error))
 
   return {
+    available: true,
     audioInputs,
     audioOutputs,
     selectedAudioInput,

@@ -67,6 +67,8 @@ export interface AudioRecorderOptions {
 }
 
 export interface AudioDeviceController {
+  /** Whether this controller is backed by a capture runtime and can supply audio input. */
+  available: boolean
   audioInputs: Readonly<Ref<MediaDeviceInfo[]>>
   audioOutputs: Readonly<Ref<MediaDeviceInfo[]>>
   selectedAudioInput: Ref<string>

@@ -19,6 +19,7 @@ import App from './App.vue'
 
 import { startRendererPlatformHost } from './libs/platform-host'
 import { setupRendererPluginHost } from './libs/plugin-host'
+import { installAiriPluginWorkerAdapter } from './libs/plugin-host/runtime-worker'
 import { i18n } from './modules/i18n'
 
 import '@unocss/reset/tailwind.css'
@@ -44,6 +45,8 @@ import '@fontsource/sniglet'
 // Handover plan P1: first-party provider plugins are records on the renderer's
 // plugin platform. Setup discovers them lazily; module bytes load only when a
 // surface asks for the catalogue or an engine.
+installAiriPluginWorkerAdapter()
+
 const inferenceHost = createInferenceHost()
 
 const pinia = createPinia()

@@ -48,7 +48,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
   const { messages, activeSessionId } = storeToRefs(chatSession)
   const { ingest, stopCurrentGeneration } = chatOrchestrator
   const { sending } = storeToRefs(chatOrchestrator)
-  const { stream, enabled } = storeToRefs(settingsAudioDevice)
+  const { available: audioAvailable, stream, enabled } = storeToRefs(settingsAudioDevice)
 
   // Transcription/Hearing
   const hearingStore = useHearingStore()
@@ -263,6 +263,10 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
   // Listening Loop
   async function startListening() {
     autoSendDispatched = false
+    if (!audioAvailable.value) {
+      isListening.value = false
+      return
+    }
     try {
       // Handing the microphone to a provider needs the catalogue that declares the
       // recogniser, and the first listen is a good moment to pull it.
@@ -417,6 +421,7 @@ export function useChatComposer(options: ChatComposerOptions = {}) {
   })
 
   return {
+    audioAvailable,
     messageInput,
     attachments,
     isComposing,

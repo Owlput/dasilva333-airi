@@ -1,4 +1,4 @@
-import { defineMultimodalRuntimePlugin, registerElectronScreenCaptureMainRuntime } from '@proj-airi/multimodal-sdk'
+import { defineMultimodalRuntimePlugin } from '@proj-airi/multimodal-sdk'
 
 import {
   captureElectronScreenSnapshot,
@@ -11,7 +11,7 @@ import {
 
 export default defineMultimodalRuntimePlugin({
   id: 'multimodal-electron-screen-capture',
-  install: () => registerElectronScreenCaptureMainRuntime({
+  install: registrar => registrar.registerElectronScreenCaptureMainRuntime({
     initScreenCaptureForMain,
     initScreenCaptureForWindow,
     captureElectronScreenSnapshot,

@@ -72,21 +72,20 @@ describe('multimodal speech analysis runtime', () => {
     const { audioContext, analyser } = createAudioContextWithAnalyser(0.2)
     const runtime = createSpeechAnalysisRuntime()
     const session = await runtime.create({ audioContext })
-    const source = {
-      connect: vi.fn(),
-      disconnect: vi.fn(),
-    } as never
+    const connect = vi.fn()
+    const disconnect = vi.fn()
+    const source = { connect, disconnect } as never
     const frames: SpeechAnalysisFrame[] = []
     session.subscribe(frame => frames.push(frame))
 
     session.connectSource(source)
-    expect(vi.mocked(source.connect)).toHaveBeenCalledWith(node)
-    expect(vi.mocked(source.connect)).toHaveBeenCalledWith(analyser)
+    expect(connect).toHaveBeenCalledWith(node)
+    expect(connect).toHaveBeenCalledWith(analyser)
 
     await session.close()
     expect(frames.at(-1)).toMatchObject({ rms: 0, mouthOpen: 0 })
-    expect(vi.mocked(source.disconnect)).toHaveBeenCalledWith(node)
-    expect(vi.mocked(source.disconnect)).toHaveBeenCalledWith(analyser)
+    expect(disconnect).toHaveBeenCalledWith(node)
+    expect(disconnect).toHaveBeenCalledWith(analyser)
     expect(analyser.disconnect).toHaveBeenCalled()
     expect(node.disconnect).toHaveBeenCalled()
 
