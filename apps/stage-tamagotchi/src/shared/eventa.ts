@@ -17,6 +17,9 @@ export const electronOpenDevtoolsWindow = defineInvokeEventa<void, { route?: str
 export interface ElectronPlatformRegistration {
   instanceId: string
   masterInstanceId: string
+  transport: 'eventa' | 'websocket'
+  /** Present only when the desktop app runs against the shared WebSocket room. */
+  serverUrl?: string
 }
 export const electronPlatformRegister = defineInvokeEventa<ElectronPlatformRegistration>('eventa:invoke:electron:platform:register')
 export const electronPlatformWireRequest = defineInvokeEventa<PlatformWireReply, { targetInstanceId: string, request: PlatformWireRequest }>('eventa:invoke:electron:platform:wire-request')

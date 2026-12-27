@@ -1,8 +1,12 @@
+import type { AddressInfo } from 'node:net'
+
+import { createServer } from 'node:http'
+
 import { PLATFORM_ACCESS_AUDIENCE, PLATFORM_ACCESS_SCOPE } from '@proj-airi/server-shared/types'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { createPlatformTokenVerifier } from './verifier'
+import { createPlatformTokenVerifier, createRemotePlatformTokenVerifier } from './verifier'
 
 const issuer = 'https://auth.example.test'
 const platformId = 'ai.moeru.airi'
@@ -80,5 +84,34 @@ describe('platform token verifier', () => {
     await expect(verify(await signToken({ platformId: 'another-platform' }))).resolves.toEqual({ ok: false, code: 'wrong-platform' })
     await expect(verify(await signToken({ scope: 'something.else' }))).resolves.toEqual({ ok: false, code: 'wrong-scope' })
     await expect(verify(await signToken({ subject: '' }))).resolves.toEqual({ ok: false, code: 'invalid' })
+  })
+
+  it('verifies through a remote JWKS endpoint', async () => {
+    const jwk = await exportJWK(publicKey)
+    const server = createServer((_, response) => {
+      response.setHeader('content-type', 'application/json')
+      response.end(JSON.stringify({ keys: [{ ...jwk, kid: 'test-key', alg: 'EdDSA' }] }))
+    })
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve())
+    })
+    try {
+      const { port } = server.address() as AddressInfo
+      const remoteVerify = createRemotePlatformTokenVerifier({
+        issuer,
+        platformId,
+        jwksUrl: `http://127.0.0.1:${port}/api/auth/jwks`,
+        now: () => nowMs,
+      })
+      await expect(remoteVerify(await signToken())).resolves.toMatchObject({
+        ok: true,
+        principal: { userId: 'user-1', platformId },
+      })
+    }
+    finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve())
+      })
+    }
   })
 })

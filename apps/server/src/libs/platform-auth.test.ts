@@ -16,6 +16,9 @@ const env: Env = {
   AUTH_GOOGLE_CLIENT_SECRET: 'test-google-secret',
   AUTH_GITHUB_CLIENT_ID: 'test-github-client',
   AUTH_GITHUB_CLIENT_SECRET: 'test-github-secret',
+  OTEL_SERVICE_NAMESPACE: 'airi',
+  OTEL_SERVICE_NAME: 'server',
+  OTEL_TRACES_SAMPLING_RATIO: '1.0',
 }
 const email = 'platform-token-test@example.test'
 const password = 'correct-horse-battery'

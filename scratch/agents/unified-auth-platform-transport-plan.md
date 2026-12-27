@@ -1,6 +1,7 @@
 # Unified auth and cross-device platform transport plan
 
-Status: proposed design, not implemented.
+Status: first implementation slice landed and under validation (auth, relay, WebSocket
+transport, opt-in web/desktop wiring); deferred items are listed below.
 Date: 2026-12-27.
 Branch: `experiment/explicit-platform`.
 Related plans:
@@ -41,6 +42,63 @@ Selected first-slice authority (2026-12-27):
 - Platform requests carry an end-to-end `messageId` from the first WebSocket
   transport onward. Retries and WebRTC upgrades reuse that id, and one duplicate
   suppression layer sits above both transports.
+
+## Implementation checkpoint (2026-12-27)
+
+Implemented in the first checkpoint (`669d6da3b`) and the following validated
+worktree slice:
+
+- Better Auth in `apps/server/src/libs/auth.ts` enables the official `jwt` plugin
+  (15-minute `airi-platform` audience, `platform.connect` scope, platform id
+  claim) and `device-authorization`. The generated migration adds `jwks` and
+  `device_code`. The existing `/api/auth/token` endpoint is the platform-token
+  exchange (cookie or Better Auth bearer); `/api/auth/jwks` is the key source.
+- `packages/server-runtime/src/platform/verifier.ts` is the single verifier
+  (local or remote JWKS), and `relay.ts` is the authenticated room router. The
+  relay has no platform instance and no master role.
+- `apps/server/src/routes/platform.ts` mounts `/api/platform/ws` on the existing
+  Hono server. The dedicated server only authenticates sockets, owns presence,
+  and routes frames. Failed target sends return typed `unavailable` and remove
+  the failed peer instead of silently losing a request.
+- `packages/platform/src/transport/websocket.ts` is the browser/Node-compatible
+  transport. It waits for `welcome` and uses heartbeat/bounded-backoff reconnect
+  with a fresh token. The inbound cache/coalescing lives separately in
+  `packages/platform/src/transport/request-deduplicator.ts`, one instance per
+  authenticated platform instance, so a future DataChannel transport can share
+  it; the key is sender instanceId + messageId and the instance lifetime is the
+  authenticated room boundary. A pending request is retried with its original
+  id after the local socket or its target reconnects; the cache is bounded by
+  retention and entry limits and survives connection changes.
+- `packages/platform/src/shared-room.ts` exports the deployment-base URL helpers,
+  cookie/bearer token exchange, device authorization/polling helpers, and
+  `startSharedPlatformPeer` for explicit-master slave composition.
+- `apps/stage-web/src/libs/platform-host.ts` is opt-in shared mode via
+  `VITE_PLATFORM_MASTER_INSTANCE_ID` with `VITE_SERVER_URL` as the issuer/relay
+  base. A shared web tab is always a slave and never probes for or elects a
+  master. Without the variable it keeps BroadcastChannel and the old discovery.
+- `apps/stage-tamagotchi/src/main/services/platform/index.ts` is opt-in shared
+  mode via both `AIRI_PLATFORM_SERVER_URL` and
+  `AIRI_PLATFORM_MASTER_INSTANCE_ID`. Main becomes the WebSocket master; no
+  Eventa broker runs in shared mode. `electronPlatformRegister` returns
+  `transport: 'websocket'` plus server URL and master id, and each renderer
+  starts an explicitly addressed slave with its own generated id. Without the
+  variables desktop keeps the Eventa master/slave wiring.
+- Headless hosts compose `startSharedPlatformPeer` with a Better Auth session
+  obtained through `requestPlatformDeviceAuthorization` →
+  `pollPlatformDeviceToken` → `fetchPlatformAccessToken({ sessionToken })`.
+  The first headless proof is a real WebSocket integration test with a desktop
+  master and a headless slave completing enumerate, grant, and exchange.
+
+Still deferred: the browser/desktop device-approval UI, OS credential/keychain
+storage, desktop sign-in-before-start orchestration beyond the existing login UI,
+a real Electron or browser launch smoke, and all WebRTC DataChannel work. Invalid
+or partial desktop shared-mode variables are reported with an error and leave
+the local Eventa path in use; they do not silently pretend to be a shared room.
+
+Validation for this slice: platform 10 suites / 52 tests; server-runtime 3 suites /
+24 tests; apps/server 7 suites / 43 tests (run with `--maxWorkers=2` to avoid
+pre-existing parallel PGlite hook timeouts); typecheck for platform, stage-web,
+and stage-tamagotchi (both targets).
 
 ## Outcome
 
@@ -498,7 +556,10 @@ The client should:
 - use the shared verifier only through the server; it does not validate its own
   authorization locally;
 - authenticate, wait for `welcome`, then consider itself ready;
-- reject in-flight requests on disconnect instead of hanging until a timeout;
+- keep an in-flight request across a transient local socket or target loss and
+  replay it with the original id only after the endpoint is ready again; an
+  explicit transport close resolves it `unavailable` and the caller deadline
+  bounds a request that cannot be retried;
 - reconnect on a bounded backoff and reacquire a fresh access token;
 - replay an unacknowledged request only through the shared message-id router and
   only with its original `messageId`. Reconnect alone is not permission to resend

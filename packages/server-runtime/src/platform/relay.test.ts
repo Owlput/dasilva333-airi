@@ -252,6 +252,33 @@ describe('platform relay', () => {
     })
   })
 
+  it('returns unavailable when forwarding to a peer throws and removes the failed peer', async () => {
+    const master = socket()
+    const web = socket()
+    const masterConnection = await join(master, tokenFor('user-1'), 'desktop-master')
+    await join(web, tokenFor('user-1'), 'web-1')
+    const originalSend = web.socket.send
+    web.socket.send = () => {
+      throw new Error('The socket is closing.')
+    }
+
+    masterConnection.receive(request('m-failed-send', 'web-1'))
+    expect(master.sent).toContainEqual({
+      protocol: PLATFORM_RELAY_PROTOCOL,
+      type: 'error',
+      code: 'unavailable',
+      message: 'Platform peer "web-1" disconnected before it could receive the request.',
+      messageId: 'm-failed-send',
+    })
+    expect(master.sent).toContainEqual({
+      protocol: PLATFORM_RELAY_PROTOCOL,
+      type: 'peers',
+      peers: [],
+    })
+    expect(web.closes.at(-1)).toEqual({ code: 1011, reason: 'send-failed' })
+    web.socket.send = originalSend
+  })
+
   it('answers ping and expires silently dead peers through sweep', async () => {
     const master = socket()
     const masterConnection = await join(master, tokenFor('user-1'), 'desktop-master')

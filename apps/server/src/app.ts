@@ -243,7 +243,10 @@ async function createApp() {
 const websocketServer = new WebSocketServer({ noServer: true })
 
 // eslint-disable-next-line antfu/no-top-level-await
-serve(await createApp(), {
+const app = await createApp()
+
+serve({
+  fetch: app.fetch,
   websocket: { server: websocketServer },
 })
 

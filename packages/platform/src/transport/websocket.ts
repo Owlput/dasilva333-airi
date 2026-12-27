@@ -12,19 +12,20 @@ import type {
   PlatformWireReply,
   PlatformWireRequest,
 } from '../transport'
+import type { PlatformRequestDeduplicator } from './request-deduplicator'
 
 import superjson from 'superjson'
 
 import { errorMessageFrom } from '@moeru/std'
 import { PLATFORM_RELAY_PROTOCOL } from '@proj-airi/server-shared/types'
 
+import { createPlatformRequestDeduplicator } from './request-deduplicator'
+
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const DEFAULT_CONNECT_TIMEOUT_MS = 10_000
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000
 const DEFAULT_RECONNECT_DELAY_MS = 500
 const DEFAULT_MAX_RECONNECT_DELAY_MS = 15_000
-const DEFAULT_DEDUPE_RETENTION_MS = 5 * 60_000
-const DEFAULT_DEDUPE_MAX_ENTRIES = 4_096
 
 export interface WebSocketPlatformTransportOptions {
   readonly url: string | URL
@@ -39,6 +40,8 @@ export interface WebSocketPlatformTransportOptions {
   readonly dedupeRetentionMs?: number
   readonly dedupeMaxEntries?: number
   readonly now?: () => number
+  /** Share one instance across every transport bound to the same platform instance. */
+  readonly requestDeduplicator?: PlatformRequestDeduplicator
   readonly createSocket?: (url: string) => WebSocket
   readonly createMessageId?: () => string
 }
@@ -50,13 +53,6 @@ interface PendingRequest {
   readonly resolve: (reply: PlatformWireReply) => void
   readonly timer: ReturnType<typeof setTimeout>
   sentOn: WebSocket | null
-}
-
-interface DedupeEntry {
-  state: 'running' | 'done'
-  promise: Promise<PlatformWireReply>
-  reply?: PlatformWireReply
-  expiresAt?: number
 }
 
 interface ConnectionAttempt {
@@ -178,14 +174,16 @@ export function createWebSocketPlatformTransport(options: WebSocketPlatformTrans
   const heartbeatIntervalMs = positiveFinite(options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS, 'heartbeatIntervalMs')
   const reconnectDelayMs = positiveFinite(options.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS, 'reconnectDelayMs')
   const maxReconnectDelayMs = positiveFinite(options.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS, 'maxReconnectDelayMs')
-  const dedupeRetentionMs = positiveFinite(options.dedupeRetentionMs ?? DEFAULT_DEDUPE_RETENTION_MS, 'dedupeRetentionMs')
-  const dedupeMaxEntries = positiveFinite(options.dedupeMaxEntries ?? DEFAULT_DEDUPE_MAX_ENTRIES, 'dedupeMaxEntries')
   const now = options.now ?? Date.now
   const createSocket = options.createSocket ?? ((target: string) => new globalThis.WebSocket(target))
   const createMessageId = options.createMessageId ?? (() => globalThis.crypto.randomUUID())
+  const requestDeduplicator = options.requestDeduplicator ?? createPlatformRequestDeduplicator({
+    dedupeRetentionMs: options.dedupeRetentionMs,
+    dedupeMaxEntries: options.dedupeMaxEntries,
+    now,
+  })
 
   const pending = new Map<string, PendingRequest>()
-  const dedupe = new Map<string, DedupeEntry>()
   const peers = new Set<string>()
   let handler: PlatformWireHandler | null = null
   let listening = false
@@ -253,37 +251,11 @@ export function createWebSocketPlatformTransport(options: WebSocketPlatformTrans
     })
   }
 
-  function trimDedupe(): void {
-    if (dedupe.size <= dedupeMaxEntries)
-      return
-    for (const [key, entry] of dedupe) {
-      if (dedupe.size <= dedupeMaxEntries)
-        break
-      if (entry.state === 'done')
-        dedupe.delete(key)
-    }
-  }
-
   function handleIncomingRequest(frame: PlatformRelayRoutedRequestFrame): void {
     if (!handler) {
       sendReplyFrame(frame.from, frame.messageId, failure('unavailable', 'No platform transport listener is registered.'))
       return
     }
-    const key = `${frame.from}\0${frame.messageId}`
-    const existing = dedupe.get(key)
-    if (existing) {
-      if (existing.state === 'running') {
-        void existing.promise.then(reply => sendReplyFrame(frame.from, frame.messageId, reply))
-        return
-      }
-      if (existing.reply && existing.expiresAt && existing.expiresAt > now()) {
-        sendReplyFrame(frame.from, frame.messageId, existing.reply)
-        return
-      }
-      sendReplyFrame(frame.from, frame.messageId, failure('unknown', 'This message id has expired; the request was not executed again.'))
-      return
-    }
-
     let request: PlatformWireRequest
     try {
       request = superjson.parse<PlatformWireRequest>(frame.payload)
@@ -293,25 +265,8 @@ export function createWebSocketPlatformTransport(options: WebSocketPlatformTrans
       return
     }
 
-    const entry: DedupeEntry = {
-      state: 'running',
-      promise: Promise.resolve(failure('unknown', 'The platform request did not settle.')),
-    }
-    entry.promise = (async () => {
-      try {
-        return await handler!(frame.from, request)
-      }
-      catch (error) {
-        return failure('unknown', errorMessage(error))
-      }
-    })()
-    dedupe.set(key, entry)
-    void entry.promise.then((reply) => {
-      entry.state = 'done'
-      entry.reply = reply
-      entry.expiresAt = now() + dedupeRetentionMs
+    void requestDeduplicator.execute(handler, frame.from, frame.messageId, request).then((reply) => {
       sendReplyFrame(frame.from, frame.messageId, reply)
-      trimDedupe()
     })
   }
 
@@ -390,12 +345,23 @@ export function createWebSocketPlatformTransport(options: WebSocketPlatformTrans
     }
 
     switch (frame.type) {
-      case 'peers':
+      case 'peers': {
+        const previousPeers = new Set(peers)
         peers.clear()
         for (const peer of frame.peers)
           peers.add(peer)
+        for (const request of pending.values()) {
+          // A request sent to a target that just left can be retried on the
+          // same socket once that target reconnects, still with its original id.
+          if (request.sentOn === ws
+            && previousPeers.has(request.targetInstanceId)
+            && !peers.has(request.targetInstanceId)) {
+            request.sentOn = null
+          }
+        }
         replayPending()
         break
+      }
       case 'request':
         if (frame.to === options.instanceId)
           handleIncomingRequest(frame)
@@ -551,7 +517,8 @@ export function createWebSocketPlatformTransport(options: WebSocketPlatformTrans
           request.resolve(failure('unavailable', 'The platform transport was closed before a reply arrived.'))
           pending.delete(messageId)
         }
-        dedupe.clear()
+        if (!options.requestDeduplicator)
+          requestDeduplicator.clear()
       },
     }), (error) => {
       listening = false

@@ -140,14 +140,15 @@ function parseClientFrame(raw: string): PlatformRelayClientFrame | null {
   }
 }
 
-function sendFrame(connection: Connection, frame: PlatformRelayServerFrame): void {
+function sendFrame(connection: Connection, frame: PlatformRelayServerFrame): boolean {
   if (connection.closed)
-    return
+    return false
   try {
     connection.socket.send(JSON.stringify(frame))
+    return true
   }
   catch {
-    // The socket's close event owns cleanup. A failed send has no recovery path here.
+    return false
   }
 }
 
@@ -345,7 +346,15 @@ export function createPlatformRelayServer(options: PlatformRelayServerOptions): 
           messageId: frame.messageId,
           payload: frame.payload,
         }
-    sendFrame(target, routed)
+    if (!sendFrame(target, routed)) {
+      removeConnection(target)
+      try {
+        target.socket.close(1011, 'send-failed')
+      }
+      catch {}
+      if (frame.type === 'request')
+        sendError(connection, 'unavailable', `Platform peer "${frame.to}" disconnected before it could receive the request.`, frame.messageId)
+    }
   }
 
   function receive(connection: Connection, data: unknown): void {

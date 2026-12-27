@@ -10,7 +10,7 @@ import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
 import { errorMessageFrom } from '@moeru/std'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import { createInferenceSdkDefinition } from '@proj-airi/inference-sdk/inference-api'
-import { createPlatformInstance } from '@proj-airi/platform'
+import { createPlatformInstance, createPlatformTokenProvider, startSharedPlatformPeer } from '@proj-airi/platform'
 
 import {
   electronPlatformIncoming,
@@ -61,49 +61,64 @@ async function startRendererPlatformHostOnce(options: RendererPlatformHostOption
   if (!context)
     return null
 
-  let incomingHandler: PlatformWireHandler | null = null
-  defineInvokeHandler(context, electronPlatformIncoming, async (payload): Promise<PlatformWireReply> => {
-    if (!incomingHandler)
-      return { outcome: 'unavailable', reason: 'The renderer platform transport is not listening.' }
-    try {
-      return await incomingHandler(payload.fromInstanceId, payload.request)
-    }
-    catch (error) {
-      return wireFailure(error)
-    }
-  })
-
   const register = defineInvoke(context, electronPlatformRegister)
-  const requestWire = defineInvoke(context, electronPlatformWireRequest)
-  const listPeers = defineInvoke(context, electronPlatformListPeers)
   const registration = await register()
+  const sdks = [createInferenceSdkDefinition(), ...(options.sdks ?? [])]
+  let instance: PlatformInstance
 
-  const instance = createPlatformInstance({
-    platformId: AIRI_PLATFORM_ID,
-    instanceId: registration.instanceId,
-    role: 'slave',
-    masterInstanceId: registration.masterInstanceId,
-    sdks: [createInferenceSdkDefinition(), ...(options.sdks ?? [])],
-    transport: {
-      async listen(handler) {
-        incomingHandler = handler
-        return {
-          close: async () => {
-            if (incomingHandler === handler)
-              incomingHandler = null
-          },
-        }
+  if (registration.transport === 'websocket') {
+    if (!registration.serverUrl)
+      throw new Error('The shared desktop platform registration had no server URL.')
+    const peer = await startSharedPlatformPeer({
+      serverUrl: registration.serverUrl,
+      platformId: AIRI_PLATFORM_ID,
+      masterInstanceId: registration.masterInstanceId,
+      instanceId: registration.instanceId,
+      getToken: createPlatformTokenProvider({ serverUrl: registration.serverUrl }),
+      sdks,
+    })
+    instance = peer.instance
+  }
+  else {
+    let incomingHandler: PlatformWireHandler | null = null
+    defineInvokeHandler(context, electronPlatformIncoming, async (payload): Promise<PlatformWireReply> => {
+      if (!incomingHandler)
+        return { outcome: 'unavailable', reason: 'The renderer platform transport is not listening.' }
+      try {
+        return await incomingHandler(payload.fromInstanceId, payload.request)
+      }
+      catch (error) {
+        return wireFailure(error)
+      }
+    })
+    const requestWire = defineInvoke(context, electronPlatformWireRequest)
+    const listPeers = defineInvoke(context, electronPlatformListPeers)
+    instance = createPlatformInstance({
+      platformId: AIRI_PLATFORM_ID,
+      instanceId: registration.instanceId,
+      role: 'slave',
+      masterInstanceId: registration.masterInstanceId,
+      sdks,
+      transport: {
+        async listen(handler) {
+          incomingHandler = handler
+          return {
+            close: async () => {
+              if (incomingHandler === handler)
+                incomingHandler = null
+            },
+          }
+        },
+        request(targetInstanceId, request: PlatformWireRequest) {
+          return requestWire({ targetInstanceId, request })
+        },
+        listPeerIds() {
+          return listPeers()
+        },
       },
-      request(targetInstanceId, request: PlatformWireRequest) {
-        return requestWire({ targetInstanceId, request })
-      },
-      listPeerIds() {
-        return listPeers()
-      },
-    },
-  })
-
-  await instance.start()
+    })
+    await instance.start()
+  }
 
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', () => {

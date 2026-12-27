@@ -122,7 +122,9 @@ async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 
 }
 
 async function listen(tracked: TrackedTransport, handler: PlatformWireHandler): Promise<void> {
-  (tracked as { listener?: PlatformTransportListener }).listener = await tracked.transport.listen(handler)
+  const listener = await tracked.transport.listen(handler)
+  ;(tracked as { listener?: PlatformTransportListener }).listener = listener
+  cleanups.push(() => listener.close())
 }
 
 let relay: RelayHarness
@@ -264,5 +266,44 @@ describe('webSocket platform transport', () => {
     await caller.listener!.close()
     await expect(pending).resolves.toMatchObject({ outcome: 'unavailable' })
     release()
+  })
+
+  it('replays a pending request when its target reconnects on the same socket', async () => {
+    const target = createTrackedTransport(relay.url, 'target')
+    const caller = createTrackedTransport(relay.url, 'caller')
+    let calls = 0
+    let release!: () => void
+    let started!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const handlerStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    await listen(target, async () => {
+      calls += 1
+      started()
+      await gate
+      return { outcome: 'message', message: encoder.encode('target reconnected') }
+    })
+    await listen(caller, async () => ({ outcome: 'communicationWithdrawn' }))
+
+    const pending = caller.transport.request('target', {
+      type: 'exchange',
+      grantId: 'grant-1',
+      message: encoder.encode('same request'),
+    })
+    await handlerStarted
+    target.sockets.at(-1)!.close(4000, 'target-reconnect')
+
+    await waitFor(() => caller.sent.length >= 2, 1_000)
+    expect(caller.sent[0]!.messageId).toBe(caller.sent[1]!.messageId)
+    release()
+    await expect(pending).resolves.toEqual({
+      outcome: 'message',
+      message: encoder.encode('target reconnected'),
+    })
+    expect(calls).toBe(1)
+    await waitFor(async () => (await caller.transport.listPeerIds()).includes('target'), 1_000)
   })
 })

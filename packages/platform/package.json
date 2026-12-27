@@ -20,6 +20,7 @@
     "./in-memory": "./src/in-memory.ts",
     "./inspector": "./src/inspector/index.ts",
     "./inspector/PlatformInspector.vue": "./src/inspector/PlatformInspector.vue",
+    "./shared-room": "./src/shared-room.ts",
     "./transport": "./src/transport.ts",
     "./transport/broadcast-channel": "./src/transport/broadcast-channel.ts",
     "./transport/message-port": "./src/transport/message-port.ts",
