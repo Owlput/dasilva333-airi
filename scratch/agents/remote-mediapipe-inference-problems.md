@@ -159,3 +159,54 @@ Add entries here as each problem is resolved.
   workshop page therefore needs matching `multimodal` SDK/active-platform
   wiring before the remote path works in those shells. The existing local
   plugin/runtime tests are unaffected.
+
+## Resolved during manual validation: a non-host tab can be chosen as host
+
+The preview enumerated every remote tab with a multimodal SDK and picked the
+first as the host. Every stage-web tab exposes that SDK (the main app tab
+included), but only a tab that loaded MediaPipe advertises a pose provider.
+With the main app tab open before the workshop tabs, default selection landed
+on it and Start reported `No pose provider is available for the selected
+remote placement.` although the real host tab was present and loaded.
+
+`refreshRemoteHosts` now intersects the remote multimodal instances with the
+remote instances reported by the same `pose` provider query used at Start. The
+selector therefore only offers tabs that can actually run the graph, and the
+default follows that filtered list. The real three-tab probe now shows only
+the MediaPipe host and reaches `Status: running` with the remote provider id.
+`remote-multimodal.test.ts` pins the filtering rule, and the web remote E2E
+adds a multimodal/inference bystander tab that never loads MediaPipe and
+asserts it is absent from the mounted workshop selector.
+
+## Resolved during manual validation: late host load is not announced
+
+With the preview tab already open, a host that loaded MediaPipe afterwards did
+not appear in the preview's filtered host list until the user clicked Refresh
+or Start. The platform membership was complete (two instances, one master and
+one slave); provider registration inside the host's inference SDK is not a
+platform membership change, so there was no event to push to the preview.
+
+The workshop now refreshes its provider-backed host list when the preview tab
+becomes visible or focused and no run is active. Returning from the host tab
+discovers the late-loaded provider without a manual Refresh. A real
+preview-before-host browser probe confirmed the list stayed empty before the
+focus event, then populated with only the host instance and reached
+`Status: running`. Start already calls the same discovery when its host choice
+is empty, and the on-page text now tells the user to return to the tab or click
+Refresh after the host runtime shows loaded.
+
+## Resolved: closing the consumer leaves the host capturing
+
+Closing the preview tab while a remote run was active left the host camera
+live indefinitely. Grant withdrawal invalidates platform communication but
+does not notify the host inference service; the host-run loop therefore kept
+the virtual source open and the camera track active. A real two-tab probe
+showed 1 live host track before close and still 1 at 4s and 8s afterward.
+
+The host-side remote inference service now gives every remote run a 15-second
+lease, renewed by each poll. A run with no poll for the lease window is stopped
+by the host, which releases its source and camera. A poll before expiry keeps
+the run alive. Disposing the inference SDK clears any remaining lease timers;
+local runs never receive a lease. After the change, the same probe showed the
+host camera ending 15.34 seconds after the preview tab closed, with no host
+action.

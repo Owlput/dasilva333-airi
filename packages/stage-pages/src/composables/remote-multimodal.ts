@@ -1,5 +1,6 @@
-import type { PlatformInstance } from '@proj-airi/platform'
+import type { ProviderListing } from '@proj-airi/inference-sdk/inference-source-runs'
 import type { MultimodalGraphClient } from '@proj-airi/multimodal-sdk'
+import type { PlatformInstance } from '@proj-airi/platform'
 
 import { createMultimodalGraphClient, MULTIMODAL_SDK_IDENTITY } from '@proj-airi/multimodal-sdk'
 
@@ -20,6 +21,23 @@ export async function listRemoteMultimodalInstances(platform: PlatformInstance):
       && sdk.state === 'Active'
       && sdk.platformInstanceId !== platform.instanceId)
     .map(sdk => sdk.platformInstanceId))]
+}
+
+/**
+ * Every app tab has a multimodal host, but only a tab that loaded a pose
+ * provider can run the workshop. Keep only enumerated instances that
+ * advertise one of the queried remote providers, in enumeration order.
+ */
+export function filterRemoteHostsWithProviders(
+  instances: readonly string[],
+  providers: readonly Pick<ProviderListing, 'placement' | 'instanceId'>[],
+): string[] {
+  const hosts = new Set<string>()
+  for (const provider of providers) {
+    if (provider.placement === 'remote' && provider.instanceId)
+      hosts.add(provider.instanceId)
+  }
+  return instances.filter(instanceId => hosts.has(instanceId))
 }
 
 export async function connectRemoteMultimodalGraph(

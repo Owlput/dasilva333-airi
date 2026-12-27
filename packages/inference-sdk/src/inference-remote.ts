@@ -1,6 +1,5 @@
 import type { PlatformInstance } from '@proj-airi/platform'
 
-import type { ContractFailure, InferenceProviderManifest, ProviderQuery } from './provider-contract'
 import type {
   InferenceRunPoll,
   InferenceSourceRunRequest,
@@ -8,15 +7,17 @@ import type {
   ProviderListing,
   SourceBackedInferenceRun,
 } from './inference-source-runs'
+import type { ContractFailure, InferenceProviderManifest, ProviderQuery } from './provider-contract'
 
 import {
-  InferenceContractError,
   findProviderManifests,
+  InferenceContractError,
   toContractFailure,
 } from './provider-contract'
 
 export const INFERENCE_REMOTE_PROTOCOL = 'airi-inference-remote/v1'
 const INFERENCE_SDK_IDENTITY = 'inference'
+export const DEFAULT_REMOTE_RUN_LEASE_MS = 15_000
 
 /** A reusable, caller-scoped byte exchange with one remote inference SDK. */
 export interface InferenceRemoteConnection {
@@ -190,7 +191,7 @@ export async function startRemoteSourceRun(
   return {
     runId,
     stop,
-    async *[Symbol.asyncIterator]() {
+    async* [Symbol.asyncIterator]() {
       try {
         let afterSequence = 0
         while (true) {
@@ -285,11 +286,56 @@ function decodeRemoteRequest(bytes: Uint8Array): RemoteRequest {
 
 export interface InferenceRemoteService {
   receive: (bytes: Uint8Array) => Promise<Uint8Array>
+  /** Release lease timers without stopping the run service's own disposal. */
+  dispose: () => void
+}
+
+export interface InferenceRemoteServiceOptions {
+  /**
+   * A remote run is abandoned when the consumer stops polling for this long.
+   * Polls renew the lease. Keep this comfortably above one long-poll and
+   * background-tab timer throttling.
+   */
+  readonly leaseMs?: number
 }
 
 /** The inference SDK owns this byte protocol; the platform only carries it. */
-export function createInferenceRemoteService(runService: InferenceSourceRunService): InferenceRemoteService {
+export function createInferenceRemoteService(
+  runService: InferenceSourceRunService,
+  options: InferenceRemoteServiceOptions = {},
+): InferenceRemoteService {
+  const leaseMs = options.leaseMs ?? DEFAULT_REMOTE_RUN_LEASE_MS
+  if (!Number.isFinite(leaseMs) || leaseMs <= 0)
+    throw new RangeError('A remote inference run lease must be a positive finite duration.')
+
+  const leases = new Map<string, ReturnType<typeof setTimeout>>()
+
+  function clearLease(runId: string): void {
+    const timer = leases.get(runId)
+    if (timer !== undefined)
+      clearTimeout(timer)
+    leases.delete(runId)
+  }
+
+  function renewLease(runId: string): void {
+    clearLease(runId)
+    const timer = setTimeout(() => {
+      if (leases.get(runId) !== timer)
+        return
+      leases.delete(runId)
+      const handle = runService.getRun(runId)
+      if (handle)
+        void handle.stop().catch(() => {})
+    }, leaseMs)
+    leases.set(runId, timer)
+  }
+
   return {
+    dispose() {
+      for (const timer of leases.values())
+        clearTimeout(timer)
+      leases.clear()
+    },
     async receive(bytes) {
       let id = ''
       try {
@@ -306,15 +352,21 @@ export function createInferenceRemoteService(runService: InferenceSourceRunServi
             sourceId: request.sourceId,
             ...(request.profileId === undefined ? {} : { profileId: request.profileId }),
           })
+          renewLease(handle.runId)
           return encodeJson(success(id, { runId: handle.runId }))
         }
         const handle = runService.getRun(request.runId)
         if (!handle)
           throw new Error(`Unknown inference run: ${request.runId}.`)
         if (request.op === 'poll') {
+          renewLease(request.runId)
           const timeoutMs = Math.max(0, Math.min(request.timeoutMs ?? 1_000, 2_000))
-          return encodeJson(success(id, await handle.poll(request.afterSequence, timeoutMs)))
+          const result = await handle.poll(request.afterSequence, timeoutMs)
+          if (result.kind === 'ended')
+            clearLease(request.runId)
+          return encodeJson(success(id, result))
         }
+        clearLease(request.runId)
         await handle.stop()
         return encodeJson(success(id))
       }

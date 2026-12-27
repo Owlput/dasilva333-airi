@@ -15,9 +15,12 @@ import { INFERENCE_SDK_IDENTITY } from '@proj-airi/inference-sdk/inference-api'
 import { VIDEO_SAMPLER_NODE_TYPE, VIRTUAL_VIDEO_SINK_ID } from '@proj-airi/multimodal-sdk'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { commands } from 'vitest/browser'
+import { createApp } from 'vue'
 
-import { connectRemoteMultimodalGraph } from '../../stage-pages/src/composables/remote-multimodal'
+import MediaPipeWorkshop from '../../stage-pages/src/pages/devtools/model-driver-mediapipe.vue'
+
 import { startWebPlatformHost } from '../../../apps/stage-web/src/libs/platform-host'
+import { connectRemoteMultimodalGraph, listRemoteMultimodalInstances } from '../../stage-pages/src/composables/remote-multimodal'
 
 interface RemoteHostSnapshot {
   status: 'idle' | 'starting' | 'ready' | 'failed' | 'stopped'
@@ -95,9 +98,12 @@ afterAll(() => {
 describe('remote MediaPipe inference through the platform', () => {
   it('configures capture on another tab, receives poses through the local inference SDK, and releases it', async () => {
     let tabId: number | undefined
+    let bystanderTabId: number | undefined
     let previewPlatform: Awaited<ReturnType<typeof startWebPlatformHost>> | undefined
     let withdrawMultimodalGrant: (() => Promise<void>) | undefined
     let stopRemoteRun: (() => Promise<void>) | undefined
+    let workshopApp: ReturnType<typeof createApp> | undefined
+    let workshopMount: HTMLDivElement | undefined
     const previewCamera = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
       .mockRejectedValue(new Error('the preview tab must not request a camera'))
     resetProviderRegistry()
@@ -137,6 +143,36 @@ describe('remote MediaPipe inference through the platform', () => {
 
       previewPlatform = await startWebPlatformHost()
       expect(hasProvider('mediapipe-pose')).toBe(false)
+
+      bystanderTabId = await commands.openBrowserTab('/src/support/platform-only-tab.html')
+      let bystanderInstanceId = ''
+      await vi.waitFor(async () => {
+        const value = await commands.evaluateBrowserTab({
+          tabId: bystanderTabId!,
+          expression: 'window.__platformOnly?.instanceId',
+        })
+        expect(typeof value).toBe('string')
+        bystanderInstanceId = value as string
+      }, { timeout: 30_000, interval: 100 })
+      const remoteInstances = await listRemoteMultimodalInstances(previewPlatform)
+      expect(remoteInstances).toEqual(expect.arrayContaining([readyHost.instanceId, bystanderInstanceId]))
+
+      // The main app tab is a multimodal host too. The workshop must not offer
+      // it as a capture host when it has not loaded a pose provider.
+      workshopMount = document.createElement('div')
+      document.body.append(workshopMount)
+      workshopApp = createApp(MediaPipeWorkshop)
+      workshopApp.mount(workshopMount)
+      await vi.waitFor(() => {
+        const hostSelect = workshopMount?.querySelector('select')
+        expect(hostSelect?.value).toBe(readyHost.instanceId)
+        expect([...hostSelect?.options ?? []].map(option => option.value)).toEqual([readyHost.instanceId])
+      }, { timeout: 30_000, interval: 100 })
+      workshopApp.unmount()
+      workshopApp = undefined
+      workshopMount.remove()
+      workshopMount = undefined
+
       const inference = previewPlatform.lookupSdk<InferenceApi>(INFERENCE_SDK_IDENTITY)
       if (!inference)
         throw new Error('The preview inference SDK is not available.')
@@ -212,6 +248,17 @@ describe('remote MediaPipe inference through the platform', () => {
       await stopRemoteRun?.().catch(() => {})
       await withdrawMultimodalGrant?.().catch(() => {})
       previewCamera.mockRestore()
+      workshopApp?.unmount()
+      workshopApp = undefined
+      workshopMount?.remove()
+      workshopMount = undefined
+      if (bystanderTabId !== undefined) {
+        await commands.evaluateBrowserTab({
+          tabId: bystanderTabId,
+          expression: 'window.__platformOnly?.stop()',
+        }).catch(() => {})
+        await commands.closeBrowserTab(bystanderTabId)
+      }
       if (tabId !== undefined) {
         await commands.evaluateBrowserTab({
           tabId,

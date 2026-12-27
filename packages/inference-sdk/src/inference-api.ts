@@ -1,6 +1,5 @@
 import type { SdkDefinition } from '@proj-airi/platform'
 
-import type { InferenceProvider, Modality, ModalityValue, ProviderQuery } from './provider-contract'
 import type { InferenceRemoteEnvironment } from './inference-remote'
 import type {
   InferenceSourceResolver,
@@ -8,8 +7,8 @@ import type {
   ProviderListing,
   SourceBackedInferenceRun,
 } from './inference-source-runs'
+import type { InferenceProvider, Modality, ModalityValue, ProviderQuery } from './provider-contract'
 
-import { findProviders } from './provider-contract'
 import {
   createInferenceRemoteService,
   listPlacedProviders,
@@ -17,9 +16,10 @@ import {
   startRemoteSourceRun,
 } from './inference-remote'
 import {
-  InferenceSourceRunService,
   createLocalSourceRun,
+  InferenceSourceRunService,
 } from './inference-source-runs'
+import { findProviders } from './provider-contract'
 
 /**
  * The capability-query surface a host hands to a consumer. Consumers name
@@ -88,6 +88,7 @@ export function createInferenceSdkDefinition(options: InferenceApiOptions = {}):
         api: createInferenceApi(options, runs),
         receive: service.receive,
         async stop() {
+          service.dispose()
           await runs.dispose()
         },
       }

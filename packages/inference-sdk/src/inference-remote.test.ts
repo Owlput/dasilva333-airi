@@ -3,12 +3,13 @@ import type { PoseFrame } from './provider-contract'
 import type { ConvertManifest } from './provider-contract/manifest'
 import type { InferenceProvider } from './provider-contract/stream'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createInferenceApi } from './inference-api'
 import {
   createInferenceRemoteService,
   createRemoteProviderId,
+  INFERENCE_REMOTE_PROTOCOL,
   parseRemoteProviderId,
 } from './inference-remote'
 import { InferenceSourceRunService } from './inference-source-runs'
@@ -33,7 +34,7 @@ const manifest: ConvertManifest = {
 function makeProvider(): InferenceProvider<'pose', unknown, PoseFrame> {
   return {
     manifest,
-    async *invoke(input) {
+    async* invoke(input) {
       yield {
         value: { t: (input as { timestamp: number }).timestamp, width: 4, height: 3 },
         done: false,
@@ -135,5 +136,72 @@ describe('remote inference by provider id', () => {
 
     await iterator.return?.()
     expect(withdrawals).toBeGreaterThanOrEqual(2)
+  })
+
+  it('stops a remote run when polling stops and renews the lease on a poll', async () => {
+    vi.useFakeTimers()
+    let closed = 0
+    let waiting: ((value: IteratorResult<VideoInferenceFrame>) => void) | undefined
+    const source = {
+      values: {
+        [Symbol.asyncIterator]() {
+          return {
+            next() {
+              return new Promise<IteratorResult<VideoInferenceFrame>>(resolve => (waiting = resolve))
+            },
+          }
+        },
+      },
+      close: async () => {
+        closed += 1
+        const resolve = waiting
+        waiting = undefined
+        resolve?.({ value: undefined, done: true })
+      },
+    }
+    const runService = new InferenceSourceRunService({
+      openSource: async () => source,
+    })
+    const remoteService = createInferenceRemoteService(runService, { leaseMs: 40 })
+    let requestId = 0
+    const call = async (request: Record<string, unknown>) => {
+      const reply = await remoteService.receive(new TextEncoder().encode(JSON.stringify({
+        protocol: INFERENCE_REMOTE_PROTOCOL,
+        id: `lease-${++requestId}`,
+        ...request,
+      })))
+      return JSON.parse(new TextDecoder().decode(reply)) as {
+        ok: boolean
+        value?: { kind?: string, runId?: string }
+      }
+    }
+
+    try {
+      const start = await call({
+        op: 'start',
+        providerId: manifest.id,
+        sourceId: 'remote-lease-source',
+      })
+      expect(start.ok).toBe(true)
+      const runId = start.value?.runId
+      expect(runId).toBeTruthy()
+      expect(closed).toBe(0)
+
+      await vi.advanceTimersByTimeAsync(30)
+      expect(closed).toBe(0)
+      const poll = await call({ op: 'poll', runId, afterSequence: 0, timeoutMs: 0 })
+      expect(poll.value?.kind).toBe('timeout')
+      expect(closed).toBe(0)
+
+      await vi.advanceTimersByTimeAsync(30)
+      expect(closed).toBe(0)
+      await vi.advanceTimersByTimeAsync(20)
+      expect(closed).toBeGreaterThan(0)
+      expect(runService.getRun(runId!)).toBeUndefined()
+    }
+    finally {
+      remoteService.dispose()
+      vi.useRealTimers()
+    }
   })
 })

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { InferenceApi } from '@proj-airi/inference-sdk/inference-api'
-import type { PoseFrame } from '@proj-airi/inference-sdk/provider-contract'
 import type {
   ProviderListing,
   SourceBackedInferenceRun,
 } from '@proj-airi/inference-sdk/inference-source-runs'
+import type { PoseFrame } from '@proj-airi/inference-sdk/provider-contract'
 import type { VrmPoseTargets } from '@proj-airi/mediapipe-perception'
 import type {
   AvailableSource,
@@ -36,7 +36,11 @@ import { getActivePlatformInstance } from '@proj-airi/platform'
 import { Checkbox } from '@proj-airi/ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
-import { connectRemoteMultimodalGraph, listRemoteMultimodalInstances } from '../../composables/remote-multimodal'
+import {
+  connectRemoteMultimodalGraph,
+  filterRemoteHostsWithProviders,
+  listRemoteMultimodalInstances,
+} from '../../composables/remote-multimodal'
 
 type Surface = 'preview' | 'host'
 type Placement = 'local' | 'remote'
@@ -368,8 +372,16 @@ function resetDiscovery() {
 async function refreshRemoteHosts() {
   remoteHostError.value = ''
   try {
-    const { platform } = requirePlatform()
-    remoteHosts.value = await listRemoteMultimodalInstances(platform)
+    const { platform, inference } = requirePlatform()
+    const [instances, providers] = await Promise.all([
+      listRemoteMultimodalInstances(platform),
+      inference.listProviders({
+        kind: 'convert',
+        reads: ['image'],
+        writes: 'pose',
+      }),
+    ])
+    remoteHosts.value = filterRemoteHostsWithProviders(instances, providers)
     if (!remoteHosts.value.includes(selectedHost.value))
       selectedHost.value = remoteHosts.value[0] ?? ''
   }
@@ -377,6 +389,16 @@ async function refreshRemoteHosts() {
     remoteHosts.value = []
     remoteHostError.value = errorMessageFrom(error) ?? String(error)
   }
+}
+
+function refreshRemoteHostsWhenVisible() {
+  if (surface.value !== 'preview' || placement.value !== 'remote')
+    return
+  if (document.visibilityState !== 'visible')
+    return
+  if (phase.value === 'starting' || phase.value === 'running')
+    return
+  void refreshRemoteHosts()
 }
 
 async function ensureHostRuntime() {
@@ -537,10 +559,14 @@ onMounted(() => {
     errorMessage.value = errorMessageFrom(error) ?? String(error)
     return
   }
+  window.addEventListener('focus', refreshRemoteHostsWhenVisible)
+  document.addEventListener('visibilitychange', refreshRemoteHostsWhenVisible)
   void refreshRemoteHosts()
 })
 
 onUnmounted(() => {
+  window.removeEventListener('focus', refreshRemoteHostsWhenVisible)
+  document.removeEventListener('visibilitychange', refreshRemoteHostsWhenVisible)
   void stop()
 })
 </script>
@@ -607,7 +633,7 @@ onUnmounted(() => {
         Load MediaPipe host runtime
       </button>
       <div :class="['text-xs', 'text-neutral-500']">
-        In the other tab, choose Preview / control → Remote, select this platform instance, then start. Keep this tab open.
+        In the other tab, choose Preview / control → Remote. Return to that tab or click Refresh after this runtime shows loaded. Keep this tab open.
       </div>
     </div>
 
@@ -661,7 +687,9 @@ onUnmounted(() => {
             :disabled="phase === 'starting' || phase === 'running'"
             :class="['rounded-lg', 'border', 'border-neutral-300/60', 'bg-white', 'px-2', 'py-1', 'text-sm', 'dark:bg-neutral-900/60', 'dark:border-neutral-700/60']"
           >
-            <option v-if="remoteHosts.length === 0" value="">No remote host</option>
+            <option v-if="remoteHosts.length === 0" value="">
+              No remote host
+            </option>
             <option v-for="host in remoteHosts" :key="host" :value="host">
               {{ host }}
             </option>
@@ -678,7 +706,7 @@ onUnmounted(() => {
             {{ remoteHostError }}
           </div>
           <div v-else-if="remoteHosts.length === 0" :class="['text-xs', 'text-neutral-500']">
-            Set another tab to Capture / inference host first.
+            Set another tab to Capture / inference host and wait for MediaPipe loaded, then Refresh.
           </div>
         </div>
         <div v-else :class="['text-xs', 'text-neutral-500']">
