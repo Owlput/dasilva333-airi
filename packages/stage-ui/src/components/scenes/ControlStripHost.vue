@@ -33,6 +33,11 @@ import { llmInferenceEndToken } from '../../constants'
 import { EmotionThinkMotionName } from '../../constants/emotions'
 import { readCardBinding } from '../../libs/model-drivers/binding'
 import { useModelDriverHost } from '../../libs/model-drivers/host'
+import {
+  connectPlaybackAudioSource,
+  PLAYBACK_SPEECH_ANALYSIS_OPTIONS,
+  registerPlaybackAudioHost,
+} from '../../libs/playback-audio-host'
 import { getSpeechBusContext, speechSegmentPlaybackEvent } from '../../services/speech/bus'
 import { useAudioContext } from '../../stores/audio'
 import { useChatOrchestratorStore } from '../../stores/chat'
@@ -174,6 +179,7 @@ const audioAnalyser = ref<AnalyserNode>()
 const nowSpeaking = ref(false)
 const speechAnalysisSession = ref<SpeechAnalysisSession>()
 let unsubscribeSpeechFrames: (() => void) | undefined
+let unregisterPlaybackAudioHost: (() => void) | undefined
 
 // Broadcast speaking state to other windows (e.g., actor.vue).
 interface SpeakingState {
@@ -716,6 +722,7 @@ async function playFunction(item: Parameters<Parameters<typeof createPlaybackMan
   // Explicitly ensure lip-sync setup is called if not already started
   await setupSpeechAnalysis()
   speechAnalysisSession.value?.connectSource(source)
+  connectPlaybackAudioSource(source)
 
   return new Promise<void>((resolve) => {
     let settled = false
@@ -1579,11 +1586,7 @@ async function setupSpeechAnalysis() {
   try {
     const session = await getSpeechAnalysisRuntime().create({
       audioContext,
-      options: {
-        mouthUpdateIntervalMs: 50,
-        mouthLerpWindowMs: 50,
-        frameIntervalMs: 33,
-      },
+      options: PLAYBACK_SPEECH_ANALYSIS_OPTIONS,
     })
     speechAnalysisSession.value = session
     unsubscribeSpeechFrames = session.subscribe((frame) => {
@@ -1860,6 +1863,11 @@ if (typeof window !== 'undefined') {
 }
 
 onMounted(() => {
+  unregisterPlaybackAudioHost = registerPlaybackAudioHost({
+    audioContext,
+    currentSources: () => currentAudioSource.value ? [currentAudioSource.value] : [],
+  })
+
   // The Electron control strip renders its model in a separate actor window.
   if (isElectron.value)
     state.value = 'mounted'
@@ -1874,6 +1882,8 @@ function readRenderTargetRegionAtClientPoint(_clientX: number, _clientY: number,
 }
 
 onUnmounted(() => {
+  unregisterPlaybackAudioHost?.()
+  unregisterPlaybackAudioHost = undefined
   const session = speechAnalysisSession.value
   speechAnalysisSession.value = undefined
   if (session)

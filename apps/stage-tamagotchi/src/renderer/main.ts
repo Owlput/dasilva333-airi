@@ -17,6 +17,7 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
+import { createRendererAudioHostSdkDefinition } from './libs/audio-host/definition'
 import { startRendererPlatformHost } from './libs/platform-host'
 import { setupRendererPluginHost } from './libs/plugin-host'
 import { installAiriPluginWorkerAdapter } from './libs/plugin-host/runtime-worker'
@@ -50,6 +51,10 @@ installAiriPluginWorkerAdapter()
 const inferenceHost = createInferenceHost()
 
 const pinia = createPinia()
+// Only the control-strip route owns playback audio. Other renderer windows can be
+// consumers, but must not advertise a playback host they cannot serve.
+const initialHash = typeof window === 'undefined' ? '' : window.location.hash
+const isPlaybackHostWindow = initialHash === '' || initialHash === '#' || initialHash === '#/'
 
 const router = createRouter({
   history: createWebHashHistory(),
@@ -77,7 +82,9 @@ const app = createApp(App)
 
 Promise.all([
   setupRendererPluginHost(inferenceHost),
-  startRendererPlatformHost()
+  startRendererPlatformHost({
+    sdks: isPlaybackHostWindow ? [createRendererAudioHostSdkDefinition()] : [],
+  })
     .then((instance) => {
       if (instance)
         usePlatformInspectorStore(pinia).setBridge(createLocalPlatformInspectorBridge(instance))

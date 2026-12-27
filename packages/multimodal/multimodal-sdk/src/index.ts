@@ -1,3 +1,4 @@
+export * from './audio-host'
 export * from './audio-source-sink'
 export * from './graph'
 export * from './host'

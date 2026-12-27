@@ -3,6 +3,7 @@ import type {
   PlatformWireHandler,
   PlatformWireReply,
   PlatformWireRequest,
+  SdkDefinition,
 } from '@proj-airi/platform'
 
 import { defineInvoke, defineInvokeHandler } from '@moeru/eventa'
@@ -33,11 +34,16 @@ function wireFailure(error: unknown): PlatformWireReply {
  */
 let starting: Promise<PlatformInstance | null> | undefined
 
-export function startRendererPlatformHost(): Promise<PlatformInstance | null> {
-  return starting ??= startRendererPlatformHostOnce()
+export interface RendererPlatformHostOptions {
+  /** App-owned SDK definitions registered beside the renderer's inference SDK. */
+  readonly sdks?: readonly SdkDefinition[]
 }
 
-async function startRendererPlatformHostOnce(): Promise<PlatformInstance | null> {
+export function startRendererPlatformHost(options: RendererPlatformHostOptions = {}): Promise<PlatformInstance | null> {
+  return starting ??= startRendererPlatformHostOnce(options)
+}
+
+async function startRendererPlatformHostOnce(options: RendererPlatformHostOptions): Promise<PlatformInstance | null> {
   const context = getElectronEventaContext()
   if (!context)
     return null
@@ -64,7 +70,7 @@ async function startRendererPlatformHostOnce(): Promise<PlatformInstance | null>
     instanceId: registration.instanceId,
     role: 'slave',
     masterInstanceId: registration.masterInstanceId,
-    sdks: [createInferenceSdkDefinition()],
+    sdks: [createInferenceSdkDefinition(), ...(options.sdks ?? [])],
     transport: {
       async listen(handler) {
         incomingHandler = handler
