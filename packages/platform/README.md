@@ -151,6 +151,16 @@ success. It is exported from the package root and from
 `@proj-airi/platform/transport/message-port`. The suite wires same-thread
 `MessageChannel` endpoints; it does not spawn worker threads.
 
+`createBroadcastChannelPlatformTransport({ platformId, instanceId })` is the browser-tab
+transport. Same-origin documents share `airi:platform:v1:<platformId>`; requests and replies
+are addressed by instance id and cloned by `BroadcastChannel`. `listPeerIds()` broadcasts a
+probe and returns the currently listening endpoints that answer before the discovery window
+ends. A missing reply after `requestTimeoutMs` (5 s by default) settles as `unknown`, not
+success. It is exported from the package root and from
+`@proj-airi/platform/transport/broadcast-channel`. `BroadcastChannel` exposes no sender
+identity, so `from` is a cooperative logical endpoint id, not authentication: all
+same-origin tabs remain one browser authority.
+
 ## SDK package e2e
 
 `pnpm -F @proj-airi/platform test:e2e` runs the opt-in
@@ -219,11 +229,15 @@ the adapters above are test-local.
 Application startup now hosts the platform: desktop main starts the explicit `main` master and
 each renderer window joins as a `renderer-<webContents id>` slave. Its Eventa transport is
 scoped by the sending webContents at the main boundary; the wire protocol is unchanged.
-The web app starts one `web-main` master per document. Desktop and web attach the in-process
-inspector bridge from `@proj-airi/platform/inspector`, and `/devtools/platform` renders
-`src/inspector/PlatformInspector.vue` through a thin app route wrapper. The subpath owns the
-inspector's Pinia/Vue/UI dependencies so the package root stays framework-free. Main's master
-SDKs are not operable from the renderer inspector; no production SDK definitions are registered yet.
+Each web document uses the same-origin BroadcastChannel transport and a unique `web-<id>`
+instance. It probes for a platform master and joins one as a slave; a tab becomes the master
+only when the probe finds none. Discovery assumes honest peers and does not use a lock or
+election. The master is discovered through the transport, not configured by a URL. Desktop and web attach
+the in-process inspector bridge from `@proj-airi/platform/inspector`, and `/devtools/platform`
+renders `src/inspector/PlatformInspector.vue` through a thin app route wrapper. The subpath
+owns the inspector's Pinia/Vue/UI dependencies so the package root stays framework-free.
+Main's master SDKs are not operable from the renderer inspector; no production SDK definitions
+are registered yet.
 
 The inspector UI is exercised in a real Chromium page by
 `packages/handover-e2e/src/devtools-platform-inspector.browser.test.ts` (mount the shipped

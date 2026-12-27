@@ -28,6 +28,8 @@ import type {
 
 import { errorMessageFrom } from '@moeru/std'
 
+import { findPlatformMasterCandidates } from './discovery'
+
 export type PlatformErrorCode
   = | 'invalid-options'
     | 'duplicate-sdk-identity'
@@ -301,38 +303,8 @@ export function createPlatformInstance(options: PlatformInstanceOptions): Platfo
     if (role !== 'slave' || !transport)
       return null
 
-    let peerIds: readonly string[]
-    try {
-      peerIds = await transport.listPeerIds()
-    }
-    catch {
-      return null
-    }
-
-    const candidates = new Set<string>()
-    for (const peerId of peerIds) {
-      if (peerId === instanceId)
-        continue
-      let reply: PlatformWireReply
-      try {
-        reply = await transport.request(peerId, { type: 'localEnumeration' })
-      }
-      catch {
-        continue
-      }
-      if (reply.outcome !== 'enumerated'
-        || reply.enumeration.reportingInstanceId !== peerId
-        || reply.enumeration.platformId !== platformId) {
-        continue
-      }
-      const peer = reply.enumeration.members.find(member => member.instanceId === peerId)
-      if (peer?.roles.includes('master'))
-        candidates.add(peerId)
-    }
-
-    return candidates.size === 1
-      ? [...candidates][0] ?? null
-      : null
+    const candidates = await findPlatformMasterCandidates({ transport, platformId, instanceId })
+    return candidates.length === 1 ? candidates[0]! : null
   }
 
   async function joinMaster(): Promise<boolean> {

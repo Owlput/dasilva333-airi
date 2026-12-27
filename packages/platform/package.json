@@ -21,6 +21,7 @@
     "./inspector": "./src/inspector/index.ts",
     "./inspector/PlatformInspector.vue": "./src/inspector/PlatformInspector.vue",
     "./transport": "./src/transport.ts",
+    "./transport/broadcast-channel": "./src/transport/broadcast-channel.ts",
     "./transport/message-port": "./src/transport/message-port.ts"
   },
   "scripts": {
