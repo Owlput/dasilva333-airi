@@ -33,9 +33,66 @@ export const saveArtifact = defineBrowserCommand(async (_ctx: BrowserCommandCont
   return path
 })
 
+/**
+ * Same-origin tabs are a separate JavaScript realm from Vitest's test page. These
+ * commands keep the Playwright pages on the Node side and expose only plain data to
+ * the browser test: enough to open a tab, click in it (AudioContext needs a trusted
+ * gesture), evaluate a probe, and close it.
+ */
+const openedTabs = new Map<number, Awaited<ReturnType<BrowserCommandContext['context']['newPage']>>>()
+let nextTabId = 1
+
+function browserTab(tabId: number) {
+  const tab = openedTabs.get(tabId)
+  if (!tab)
+    throw new Error(`No handover browser tab is open with id ${tabId}.`)
+  return tab
+}
+
+export const openBrowserTab = defineBrowserCommand(async (context: BrowserCommandContext, path: string): Promise<number> => {
+  const tab = await context.context.newPage()
+  const tabId = nextTabId++
+  openedTabs.set(tabId, tab)
+  try {
+    await tab.goto(new URL(path, context.page.url()).href)
+    await tab.bringToFront()
+  }
+  catch (error) {
+    openedTabs.delete(tabId)
+    await tab.close().catch(() => {})
+    throw error
+  }
+  return tabId
+})
+
+export const clickBrowserTab = defineBrowserCommand(async (_context: BrowserCommandContext, { tabId, selector }: { tabId: number, selector: string }) => {
+  const tab = browserTab(tabId)
+  await tab.locator(selector).click()
+  return tab.url()
+})
+
+export const evaluateBrowserTab = defineBrowserCommand(async (_context: BrowserCommandContext, { tabId, expression }: { tabId: number, expression: string }) => {
+  return await browserTab(tabId).evaluate(expression)
+})
+
+export const focusTestPage = defineBrowserCommand(async (context: BrowserCommandContext) => {
+  await context.page.bringToFront()
+})
+
+export const closeBrowserTab = defineBrowserCommand(async (_context: BrowserCommandContext, tabId: number) => {
+  const tab = openedTabs.get(tabId)
+  openedTabs.delete(tabId)
+  await tab?.close().catch(() => {})
+})
+
 declare module 'vitest/browser' {
   interface BrowserCommands {
     getFixtures: () => Promise<{ baseUrl: string }>
     saveArtifact: (payload: { name: string, base64: string }) => Promise<string>
+    openBrowserTab: (path: string) => Promise<number>
+    clickBrowserTab: (payload: { tabId: number, selector: string }) => Promise<string>
+    evaluateBrowserTab: (payload: { tabId: number, expression: string }) => Promise<unknown>
+    focusTestPage: () => Promise<void>
+    closeBrowserTab: (tabId: number) => Promise<void>
   }
 }

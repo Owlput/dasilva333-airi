@@ -2451,6 +2451,9 @@ importers:
       '@proj-airi/model-driver-vrm':
         specifier: workspace:^
         version: link:../model-driver-vrm
+      '@proj-airi/multimodal-audio-capture':
+        specifier: workspace:^
+        version: link:../multimodal/audio-capture
       '@proj-airi/multimodal-sdk':
         specifier: workspace:^
         version: link:../multimodal/multimodal-sdk

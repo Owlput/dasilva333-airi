@@ -21,6 +21,7 @@
  * manager modules are too.
  */
 
+import type { SpeechAnalysisFrame } from '@proj-airi/multimodal-sdk'
 import type { PluginPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import type { DriverLoaderTable, ModelDriverAdapter, RendererMountReadinessState } from '@proj-airi/stage-renderer-sdk'
 import type { InProcessHost, InProcessWindow } from '@proj-airi/stage-renderer-sdk/testing'
@@ -34,6 +35,12 @@ import {
   LIVE2D_MOUNT_SPECIFIER,
   LIVE2D_PROVIDER_SPECIFIER,
 } from '@proj-airi/model-driver-live2d'
+import {
+  AUDIO_HOST_SDK_IDENTITY,
+  audioHostDeclarationSupports,
+  createAudioHostClient,
+  getSpeechFrameBus,
+} from '@proj-airi/multimodal-sdk'
 import { createBundledSource, createPlatform } from '@proj-airi/plugin-sdk/plugin-host'
 import { createStoragePolicyStore } from '@proj-airi/plugin-sdk/plugin-host/web'
 import {
@@ -55,6 +62,8 @@ import { createI18n } from 'vue-i18n'
 // The manifest the SHIP carries — not a test re-typing of it. Grammar validation below
 // reads the same bytes §8.2 promises the pilot would publish.
 import live2dPluginManifest from '../../model-driver-live2d/airi_plugin_manifest.json'
+
+import { startDiscoveredWebPlatform } from './support/web-platform-tab'
 
 const STORE_KEY = 'airi:handover-e2e:live2d:v1'
 
@@ -482,4 +491,169 @@ describe('the platform mirrors into the registry and back', () => {
     // proves persistence reproduced the render, not the first mount's luck.
     await page.screenshot({ path: 'artifacts/live2d-remount.png' })
   })
+})
+
+interface AudioHostTabSnapshot {
+  status: 'idle' | 'starting' | 'running' | 'failed' | 'stopped'
+  error: string | null
+  instanceId: string | null
+  role: string | null
+  masterInstanceId: string | null
+  audioContextState: AudioContextState | null
+  clipDurationSeconds: number | null
+}
+
+async function waitForRunningAudioHostTab(tabId: number): Promise<AudioHostTabSnapshot> {
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    const snapshot = await commands.evaluateBrowserTab({
+      tabId,
+      expression: 'window.__live2dAudioHostTab?.snapshot()',
+    }) as AudioHostTabSnapshot | undefined
+    if (snapshot?.status === 'failed')
+      throw new Error(`The audio-host tab failed to start: ${snapshot.error ?? 'no error was recorded'}`)
+    if (snapshot?.status === 'running')
+      return snapshot
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  throw new Error('The audio-host tab did not become ready within 30 seconds.')
+}
+
+describe('a playback audio host in another tab drives the Live2D window through the SDK speech port', () => {
+  it('discovers the slave, pulls derived frames over the platform grant, and delivers them via HostServices.speech', async () => {
+    const webPlatform = await startDiscoveredWebPlatform([])
+    expect(webPlatform.role).toBe('master')
+
+    let tabId: number | undefined
+    let client: ReturnType<typeof createAudioHostClient> | undefined
+    let releaseSession: (() => Promise<void>) | undefined
+    let withdrawGrant: (() => Promise<unknown>) | undefined
+    let stopFrames: (() => void) | undefined
+    let stopEnd: (() => void) | undefined
+    let stopDriverSpeech: (() => void) | undefined
+
+    try {
+      tabId = await commands.openBrowserTab('/src/support/live2d-audio-host-tab.html')
+      await vi.waitFor(async () => {
+        expect(await commands.evaluateBrowserTab({
+          tabId: tabId!,
+          expression: 'Boolean(window.__live2dAudioHostTab)',
+        })).toBe(true)
+      }, { timeout: 30_000, interval: 100 })
+
+      // A trusted click in the second tab unlocks its AudioContext and runs the real
+      // analyzer over its local playback graph.
+      await commands.clickBrowserTab({ tabId, selector: '#start-live2d-audio-host' })
+      const audioHostTab = await waitForRunningAudioHostTab(tabId)
+      expect(audioHostTab.role).toBe('slave')
+      expect(audioHostTab.masterInstanceId).toBe(webPlatform.instanceId)
+      expect(audioHostTab.audioContextState).toBe('running')
+      expect(audioHostTab.clipDurationSeconds ?? 0).toBeGreaterThan(0.5)
+
+      // The model tab must be foreground again for its requestAnimationFrame pipeline
+      // to keep drawing while the audio host continues in the background tab.
+      await commands.focusTestPage()
+
+      const audioHostRequest = {
+        sourceClass: 'playback',
+        analysisKind: 'speech',
+      } as const
+      await vi.waitFor(async () => {
+        const enumeration = await webPlatform.enumerate()
+        expect(enumeration.sdks.some(entry =>
+          entry.identity === AUDIO_HOST_SDK_IDENTITY
+          && entry.platformInstanceId === audioHostTab.instanceId
+          && entry.state === 'Active'
+          && audioHostDeclarationSupports(entry.declaration, audioHostRequest),
+        )).toBe(true)
+      }, { timeout: 10_000, interval: 100 })
+
+      const enumeration = await webPlatform.enumerate()
+      const hostEntry = enumeration.sdks.find(entry =>
+        entry.identity === AUDIO_HOST_SDK_IDENTITY
+        && entry.platformInstanceId === audioHostTab.instanceId
+        && entry.state === 'Active'
+        && audioHostDeclarationSupports(entry.declaration, audioHostRequest),
+      )
+      expect(hostEntry).toBeDefined()
+      if (!hostEntry)
+        throw new Error('The audio host did not appear in the platform enumeration.')
+      expect(enumeration.members.find(member => member.instanceId === audioHostTab.instanceId)).toMatchObject({
+        reachability: 'reachable',
+        roles: ['slave'],
+      })
+
+      const communication = await webPlatform.requestCommunication({
+        platformInstanceId: hostEntry.platformInstanceId,
+        sdkIdentity: hostEntry.identity,
+      })
+      expect(communication.outcome).toBe('granted')
+      if (communication.outcome !== 'granted')
+        throw new Error(`The platform did not grant audio-host communication: ${communication.reason}`)
+      withdrawGrant = () => communication.grant.withdraw()
+
+      client = createAudioHostClient({
+        exchange: bytes => communication.grant.exchange(bytes),
+      })
+      const requested = await client.request(audioHostRequest)
+      expect(requested.outcome).toBe('accepted')
+      if (requested.outcome !== 'accepted')
+        throw new Error(`The audio host did not accept the request: ${requested.reason}`)
+
+      const session = requested.session
+      releaseSession = session.release
+
+      // The Live2D window's own SDK service container: this is the read-only
+      // HostServices.speech port the mount subscribes to. No driver internals.
+      const driverSpeech = stageWindow.adapter.servicesFor(LIVE2D_DRIVER_ID)?.speech
+      expect(driverSpeech).toBeDefined()
+      if (!driverSpeech)
+        throw new Error('The Live2D driver window has no HostServices.speech port.')
+      const driverFrames: SpeechAnalysisFrame[] = []
+      stopDriverSpeech = driverSpeech.subscribe(frame => driverFrames.push(frame))
+
+      const frames: SpeechAnalysisFrame[] = []
+      const endReasons: string[] = []
+      stopEnd = session.subscribeEnd(reason => endReasons.push(reason))
+      stopFrames = session.subscribeFrames((frame) => {
+        frames.push(frame)
+        // The same public window bus the Live2D mount's HostServices.speech subscribes
+        // to; the frame itself came from the other tab's granted audio-host session.
+        getSpeechFrameBus().publish(frame)
+      })
+
+      await vi.waitFor(() => {
+        expect(frames.length).toBeGreaterThan(20)
+        expect(Math.max(...frames.map(frame => frame.rms))).toBeGreaterThan(0.005)
+        expect(Math.max(...frames.map(frame => frame.mouthOpen ?? 0))).toBeGreaterThan(0.02)
+      }, { timeout: 20_000, interval: 100 })
+
+      expect(driverFrames).toEqual(frames)
+      expect(Math.max(...driverFrames.map(frame => frame.mouthOpen ?? 0))).toBeGreaterThan(0.02)
+
+      await page.screenshot({ path: 'artifacts/live2d-speech-audio-host.png' })
+
+      stopFrames()
+      stopFrames = undefined
+      await releaseSession()
+      releaseSession = undefined
+      expect(endReasons).toEqual(['released'])
+    }
+    finally {
+      stopFrames?.()
+      stopEnd?.()
+      stopDriverSpeech?.()
+      await releaseSession?.()
+      await client?.dispose()
+      await withdrawGrant?.()
+      if (tabId !== undefined) {
+        await commands.evaluateBrowserTab({
+          tabId,
+          expression: 'window.__live2dAudioHostTab?.stop()',
+        }).catch(() => {})
+        await commands.closeBrowserTab(tabId)
+      }
+      await webPlatform.stop()
+    }
+  }, 60_000)
 })

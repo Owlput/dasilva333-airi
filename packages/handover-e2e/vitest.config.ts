@@ -38,7 +38,15 @@ import { registerTS } from 'vue/compiler-sfc'
 // The apps' exact look: every app config merges THIS function's output (stage-web wraps it
 // with web fonts; the wrapper never runs here, so no network at config load).
 import { sharedUnoConfig } from '../../uno.config'
-import { getFixtures, saveArtifact } from './src/support/commands'
+import {
+  clickBrowserTab,
+  closeBrowserTab,
+  evaluateBrowserTab,
+  focusTestPage,
+  getFixtures,
+  openBrowserTab,
+  saveArtifact,
+} from './src/support/commands'
 
 // NOTICE: same TS7 gap the app vite configs carry — TypeScript 7 no longer ships the
 // JS compiler API compiler-sfc needs for imported-type resolution, so register the
@@ -88,6 +96,10 @@ const alias = [
   {
     find: '@proj-airi/inference-sdk',
     replacement: at('inference-sdk', 'src'),
+  },
+  {
+    find: '@proj-airi/multimodal-audio-capture',
+    replacement: at('multimodal', 'audio-capture', 'src'),
   },
   {
     find: '@proj-airi/platform',
@@ -170,6 +182,7 @@ const workspaceIds = [
   '@proj-airi/inference-web-rwkv',
   '@proj-airi/model-driver-live2d',
   '@proj-airi/model-driver-vrm',
+  '@proj-airi/multimodal-audio-capture',
   '@proj-airi/platform',
   '@proj-airi/plugin-protocol',
   '@proj-airi/plugin-sdk',
@@ -358,7 +371,7 @@ export default defineConfig({
       instances: [
         { browser: 'chromium' },
       ],
-      commands: { getFixtures, saveArtifact },
+      commands: { getFixtures, saveArtifact, openBrowserTab, clickBrowserTab, evaluateBrowserTab, focusTestPage, closeBrowserTab },
     },
   },
 })
