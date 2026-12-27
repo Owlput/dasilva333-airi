@@ -4590,6 +4590,9 @@ importers:
       '@vue-macros/volar':
         specifier: 3.0.0-beta.8
         version: 3.0.0-beta.8(typescript@5.9.3)(vue-tsc@3.4.1(patch_hash=91704c3e28328ccf5794d8c37525385331d3c424fa9aa8f4cc8a88f7440e92df)(typescript@7.0.2))(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
+      '@vueuse/motion':
+        specifier: ^3.0.3
+        version: 3.0.3(magicast@0.5.5)(vue@3.5.47(patch_hash=b6bee6a83a922d33dbeb45fef5c97399616ea9aa470a4b1f29f53d53c08b8fe7)(typescript@7.0.2))
       histoire:
         specifier: 'catalog:'
         version: 1.0.0-beta.1(@noble/hashes@2.5.0)(@types/node@26.6.12)(esbuild@0.28.2)(less@4.9.1(supports-color@10.2.2))(supports-color@10.2.2)(terser@5.51.4)(tsx@4.23.16)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@10.2.2))(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))(yaml@2.9.1)

@@ -4,6 +4,7 @@ import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { defineSetupVue3 } from '@histoire/plugin-vue'
 import { useTheme } from '@proj-airi/ui'
 import { useMutationObserver } from '@vueuse/core'
+import { MotionPlugin } from '@vueuse/motion'
 
 import ThemeColorsHueControl from './components/ThemeColorsHueControl.vue'
 
@@ -35,6 +36,9 @@ export const setupVue3 = defineSetupVue3(({ app }) => {
 
   // UI components using `v-auto-animate` rely on the host app registering it.
   app.use(autoAnimatePlugin as Plugin)
+
+  // UI components using `v-motion` rely on the host app registering it.
+  app.use(MotionPlugin)
 
   app.component('ThemeColorsHueControl', ThemeColorsHueControl)
 })

@@ -1,7 +1,6 @@
 <script setup lang="ts">
+import { Steppers } from '@proj-airi/ui'
 import { ref } from 'vue'
-
-import Steppers from './steppers.vue' // Import the new component
 
 interface Step {
   id: number

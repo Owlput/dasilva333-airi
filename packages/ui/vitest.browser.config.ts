@@ -70,6 +70,7 @@ export default defineConfig({
     noDiscovery: true,
     include: [
       '@vueuse/core',
+      '@vueuse/motion',
       'reka-ui',
       'vue',
     ],

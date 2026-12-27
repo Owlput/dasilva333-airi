@@ -30,6 +30,7 @@ npm i @proj-airi/ui -D
 ```
 
 This library requires `unocss` with Attributify Mode and a style reset.
+Some components also rely on Vue directives registered by the host: for example, `Steppers` uses `v-motion` and needs `app.use(MotionPlugin)` from `@vueuse/motion`.
 
 First, install `unocss` if you haven't already:
 
