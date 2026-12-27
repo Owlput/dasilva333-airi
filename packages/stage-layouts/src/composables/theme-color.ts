@@ -20,16 +20,23 @@ const toSrgb = converter('rgb')
 
 export function themeColorFromPropertyOf(colorFromClass: string, property: string): () => Promise<string> {
   return async () => {
-    const fetchUntilWidgetMounted = withRetry(() => {
-      const widgets = document.querySelector(colorFromClass) as HTMLDivElement | undefined
-      if (!widgets)
-        throw new Error('Widgets element not found')
+    try {
+      const fetchUntilWidgetMounted = withRetry(() => {
+        const widgets = document.querySelector(colorFromClass) as HTMLDivElement | undefined
+        if (!widgets)
+          throw new Error('Widgets element not found')
 
-      return widgets
-    }, { retry: 10, retryDelay: 1000 })
+        return widgets
+      }, { retry: 10, retryDelay: 1000 })
 
-    const widgets = await fetchUntilWidgetMounted()
-    return window.getComputedStyle(widgets).getPropertyValue(property)
+      const widgets = await fetchUntilWidgetMounted()
+      return window.getComputedStyle(widgets).getPropertyValue(property)
+    }
+    catch {
+      // Theme color is optional. stage-web's default mobile background never mounts
+      // the wave selector, so skip the update instead of rejecting the caller's hook.
+      return ''
+    }
   }
 }
 

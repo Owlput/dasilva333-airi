@@ -8,6 +8,7 @@ export default defineConfig({
       'apps/stage-edge',
       'packages/stage-ui',
       'packages/ui',
+      'packages/stage-layouts',
       'packages/stage-pages',
       'packages/stage-shared',
       'packages/plugin-sdk',
