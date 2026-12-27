@@ -58,6 +58,34 @@ describe('providers converters', () => {
     expect(metadata.capabilities.supportsPitch).toBe(true)
   })
 
+  it('exposes a provider-declared speech capability probe through metadata', async () => {
+    const getSpeechCapabilities = vi.fn(async () => ({
+      supportsExpressionTags: true,
+      expressionTags: [{ tag: '[whisper]', category: 'style' }],
+    }))
+    const definition = {
+      id: 'speech-provider',
+      tasks: ['text-to-speech'],
+      name: 'Speech Provider',
+      nameLocalize: ({ t }: { t: (input: string) => string }) => t('name.key'),
+      description: 'test',
+      descriptionLocalize: ({ t }: { t: (input: string) => string }) => t('description.key'),
+      fields: {
+        apiKey: { control: 'password', labelKey: 'apiKey' },
+      },
+      createProvider: () => ({}) as any,
+      extraMethods: {
+        getSpeechCapabilities,
+      },
+    } as any
+
+    const metadata = convertProviderDefinitionToMetadata(definition, ((key: string) => key) as any)
+    const capabilities = await metadata.capabilities.getSpeechCapabilities?.({})
+
+    expect(getSpeechCapabilities).toHaveBeenCalledWith({}, {})
+    expect(capabilities?.expressionTags).toEqual([{ tag: '[whisper]', category: 'style' }])
+  })
+
   it('provides generic model listing fallback for model providers', async () => {
     const definition = {
       id: 'test-provider',

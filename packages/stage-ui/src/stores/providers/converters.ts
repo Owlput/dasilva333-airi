@@ -281,6 +281,18 @@ export function convertProviderDefinitionToMetadata(
           }
         }
         : undefined,
+      getSpeechCapabilities: definition.extraMethods?.getSpeechCapabilities
+        ? async (config) => {
+          const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)
+          const provider = await createProviderInstance(definition, effectiveConfig)
+          try {
+            return await definition.extraMethods!.getSpeechCapabilities!(effectiveConfig, provider)
+          }
+          finally {
+            await (provider as { dispose?: () => Promise<void> | void }).dispose?.()
+          }
+        }
+        : undefined,
       loadModel: definition.extraMethods?.loadModel
         ? async (config, hooks) => {
           const effectiveConfig = resolveEffectiveConfig(schemaDefaults, options.fallbackDefaultOptions, config)

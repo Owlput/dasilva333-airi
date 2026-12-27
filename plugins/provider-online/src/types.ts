@@ -67,7 +67,20 @@ export function isModelProvider(providerInstance: ProviderInstance): providerIns
 export interface ProviderExtraMethods<TConfig> {
   listModels?: (config: TConfig, provider: ProviderInstance) => Promise<ModelInfo[]>
   listVoices?: (config: TConfig, provider: ProviderInstance) => Promise<VoiceInfo[]>
+  /** What the vendor's speech output accepts, read from its own capabilities endpoint. */
+  getSpeechCapabilities?: (config: TConfig, provider: ProviderInstance) => Promise<SpeechCapabilitiesInfo | null>
   loadModel?: (config: TConfig, provider: ProviderInstance, hooks?: { onProgress?: (progress: ProgressInfo) => Promise<void> | void }) => Promise<void>
+}
+
+/** Mirrors the application's `SpeechCapabilitiesInfo` without importing stage-ui. */
+export interface SpeechCapabilitiesInfo {
+  supportsPresets?: boolean
+  supportsExpressionTags?: boolean
+  supportsMannerisms?: boolean
+  expressionTags?: Array<{ category: string, tag: string, description?: string }>
+  mannerisms?: Array<{ id: string, label: string, description?: string }>
+  supportsSSML?: boolean
+  supportsPitch?: boolean
 }
 
 export interface ProviderValidationResult {

@@ -1,11 +1,11 @@
 import type { ProviderFormFields } from '@proj-airi/inference-sdk/provider-form'
 import type { SpeechProviderWithExtraOptions } from '@xsai-ext/providers/utils'
 
-import type { ModelInfo, VoiceInfo } from '../../types'
+import type { ModelInfo, SpeechCapabilitiesInfo, VoiceInfo } from '../../types'
 
 import { PROVIDER_SERVICES } from '@proj-airi/inference-sdk/provider-services'
 
-import { apiKeyField, baseUrlField } from '../../fields'
+import { apiKeyField, baseUrlField, speechFieldKey } from '../../fields'
 import { defineProvider } from '../registry'
 import { isUrl, normalizeProviderBaseUrl, toProviderRootBaseUrl, toV1SpeechBaseUrl } from './helpers'
 
@@ -80,12 +80,108 @@ const bundledModels: ModelInfo[] = [
 export interface AiriAudioServerConfig {
   apiKey?: string
   baseUrl?: string
+  speed?: number
 }
 
 const airiAudioServerFields = {
   apiKey: apiKeyField,
   baseUrl: baseUrlField(defaultBaseUrl),
+  speed: {
+    control: 'range',
+    labelKey: `${speechFieldKey('speed')}.label`,
+    descriptionKey: `${speechFieldKey('speed')}.description`,
+    min: 0.5,
+    max: 2,
+    step: 0.05,
+    default: 1,
+  },
 } satisfies ProviderFormFields<AiriAudioServerConfig>
+
+function expressionTagOf(value: unknown): { category: string, tag: string, description?: string } | null {
+  if (typeof value === 'string') {
+    return value ? { category: 'other', tag: value } : null
+  }
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+
+  const tag = (value as { tag?: unknown }).tag
+  if (typeof tag !== 'string' || !tag) {
+    return null
+  }
+
+  const category = (value as { category?: unknown }).category
+  const description = (value as { description?: unknown }).description
+  return {
+    category: typeof category === 'string' && category ? category : 'other',
+    tag,
+    ...(typeof description === 'string' ? { description } : {}),
+  }
+}
+
+async function readSpeechCapabilities(config: AiriAudioServerConfig): Promise<SpeechCapabilitiesInfo | null> {
+  const apiBaseUrl = toV1SpeechBaseUrl(config.baseUrl)
+  if (!apiBaseUrl) {
+    return null
+  }
+
+  const apiKey = typeof config.apiKey === 'string' ? config.apiKey.trim() : ''
+  const headers: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+  const rootBaseUrl = toProviderRootBaseUrl(config.baseUrl)
+  const endpoints = [
+    `${apiBaseUrl}capabilities`,
+    `${rootBaseUrl}capabilities`,
+    `${rootBaseUrl}chatterbox/capabilities`,
+  ]
+
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(endpoint, { headers })
+      if (!response.ok) {
+        continue
+      }
+
+      const data = await response.json()
+      const record = typeof data === 'object' && data !== null
+        ? data as Record<string, unknown>
+        : {}
+      const speech = typeof record.speech === 'object' && record.speech !== null
+        ? record.speech as Record<string, unknown>
+        : {}
+      const rawTags = Array.isArray(speech.expressionTags)
+        ? speech.expressionTags
+        : Array.isArray(record.expressionTags)
+          ? record.expressionTags
+          : Array.isArray(record.tags) ? record.tags : []
+      const expressionTags = rawTags
+        .map(expressionTagOf)
+        .filter((tag): tag is NonNullable<typeof tag> => tag !== null)
+      const mannerisms = Array.isArray(speech.mannerisms)
+        ? speech.mannerisms.filter((mannerism): mannerism is { id: string, label: string, description?: string } =>
+            typeof mannerism === 'object' && mannerism !== null
+            && typeof (mannerism as { id?: unknown }).id === 'string'
+            && typeof (mannerism as { label?: unknown }).label === 'string')
+        : []
+
+      return {
+        supportsExpressionTags: typeof speech.supportsExpressionTags === 'boolean'
+          ? speech.supportsExpressionTags || expressionTags.length > 0
+          : expressionTags.length > 0,
+        ...(typeof speech.supportsPresets === 'boolean' ? { supportsPresets: speech.supportsPresets } : {}),
+        ...(typeof speech.supportsMannerisms === 'boolean' ? { supportsMannerisms: speech.supportsMannerisms } : {}),
+        ...(expressionTags.length > 0 ? { expressionTags } : {}),
+        ...(mannerisms.length > 0 ? { mannerisms } : {}),
+        ...(typeof speech.supportsSSML === 'boolean' ? { supportsSSML: speech.supportsSSML } : {}),
+        ...(typeof speech.supportsPitch === 'boolean' ? { supportsPitch: speech.supportsPitch } : {}),
+      }
+    }
+    catch {
+      // A capability probe is optional: try the next server endpoint shape.
+    }
+  }
+
+  return null
+}
 
 // The server is the user's own box: no key is required, and the base URL is the only
 // thing a user ever edits.
@@ -213,6 +309,7 @@ export const providerAiriAudioServer = defineProvider<AiriAudioServerConfig>({
 
       return bundledModels
     },
+    getSpeechCapabilities: async config => readSpeechCapabilities(config),
   },
 
   // Always validated: a local server has no credential whose absence could make the

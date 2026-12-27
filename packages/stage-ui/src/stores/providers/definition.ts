@@ -1,6 +1,6 @@
 import type { ProviderFieldSpec } from '@proj-airi/inference-sdk/provider-form'
 
-import type { ModelInfo, VoiceInfo } from './types'
+import type { ModelInfo, SpeechCapabilitiesInfo, VoiceInfo } from './types'
 
 /**
  * What the app may ask of a provider definition, as the catalogue hands it over. Add a
@@ -80,6 +80,7 @@ export interface ProviderDefinitionRuntimeValidator<TConfig = unknown> {
 export interface ProviderDefinitionExtraMethods<TConfig = unknown> {
   listModels?: (config: TConfig, provider: unknown) => Promise<ModelInfo[]>
   listVoices?: (config: TConfig, provider: unknown) => Promise<VoiceInfo[]>
+  getSpeechCapabilities?: (config: TConfig, provider: unknown) => Promise<SpeechCapabilitiesInfo | null>
   loadModel?: (
     config: TConfig,
     provider: unknown,

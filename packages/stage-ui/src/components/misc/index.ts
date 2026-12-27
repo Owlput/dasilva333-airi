@@ -1,7 +1,6 @@
 export { default as Alert } from './alert.vue'
 export { default as CharacterAvatar } from './CharacterAvatar.vue'
 export { default as ErrorContainer } from './error-container.vue'
-export { default as ProcessLifecycleCard } from './ProcessLifecycleCard.vue'
 export { default as ProfileSwitcherPopover } from './profile-switcher-popover.vue'
 export { default as RemoteManagedBadge } from './remote-managed-badge.vue'
 export { default as RemoteManagedNotice } from './remote-managed-notice.vue'

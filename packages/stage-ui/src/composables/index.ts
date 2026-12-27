@@ -20,7 +20,6 @@ export * from './use-idle-animations'
 
 export * from './use-native-app-modal'
 export * from './use-optimistic'
-export * from './use-process-spawner'
 export * from './use-producer'
 export * from './use-provider-availability'
 export * from './use-provider-settings-host'

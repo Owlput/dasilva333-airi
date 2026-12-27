@@ -29,14 +29,14 @@ This document serves as the canonical architectural hub for **AIRI Audio Server*
 
 ### Phase 4: Modernization & Dead-Weight Removal in AIRI
 - **Audio Studio Generalization**: AIRI developed [`docs/feat-audio-studio.md`](./feat-audio-studio.md) (`virtual-audio-studio`), centralizing Voice Profiles, Universal Speech Transformers (UST), pitch, speed, EQ, and emoticon/regex replacements into an engine-agnostic virtual provider layer.
-- **Deprecating Legacy CRUD**: The legacy `/chatterbox/presets` and `/chatterbox/profiles` server endpoints are no longer implemented in modern C++ engines. The 1,130-line `chatterbox.vue` monolith was gutted and replaced by a streamlined `airi-audio-server.vue` provider with repo installation guidance and rich dynamic voice/model/tag discovery.
+- **Deprecating Legacy CRUD**: The legacy `/chatterbox/presets` and `/chatterbox/profiles` server endpoints are no longer implemented in modern C++ engines. The former `airi-audio-server.vue` page has since been removed: the provider renders through the generic `ProviderSettingsPage` and declares only standard provider metadata and hooks.
 
 ### Phase 5: First-Class Voice Management, Zero-Shot Reference Text Alignment, and Sidecar Lifecycle
 - **The Missing Voice Management Domain**: While synthesis was deeply integrated, voice curation remained crude: users had to manually drop files into the server's `voices/` folder on disk.
 - **The Critical Importance of Reference Text**: In zero-shot neural voice cloning (OmniVoice, Fish Audio, Higgs), the model uses acoustic cross-attention between the reference waveform and the reference transcript. If the transcript is missing, incorrect, or mismatched, synthesis quality severely degrades or collapses into acoustic noise.
 - **Curated Transcripts vs. Automatic ASR**: While `airi-audio-server` embeds local ASR (Citrinet/Parakeet), users must be able to input, verify, and correct the exact reference text (e.g. for difficult sentences, foreign accents, or environments where local ASR is unconfigured).
 - **Format Flexibility**: Server ingestion accepts `.wav`, `.mp3`, `.ogg`, `.m4a`, and `.flac`, normalizing them through FFmpeg to 24kHz mono PCM WAV.
-- **Sidecar Lifecycle Management**: For same-machine desktop deployments, AIRI Electron supports an optional "Spawn local sidecar binary" toggle (`npx airi-audio-server` or custom executable path), supervising child process startup and shutdown without burdening the desktop app with complex C++/CUDA compilation or GGUF downloading.
+- **Sidecar Lifecycle Management (removed 2026-12-27)**: AIRI no longer spawns, supervises, or stops the server. The audio server is its own package and the user starts it manually; AIRI is only an HTTP client. `useProcessSpawner`, `ProcessLifecycleCard`, and the Electron `execute-shell-command` IPC have been deleted.
 
 ---
 
@@ -165,28 +165,20 @@ OpenAI-compatible transcription endpoint using Parakeet TDT / Citrinet ASR.
 
 ## 4. UI Architecture & Surface Integration
 
-### 1. Settings Voice Curation Studio (`airi-audio-server.vue`)
-- **Voice Roster Card**: Shows all discovered voices from the server with:
-  - Voice title & format badge.
-  - Verification chip: `[✅ Transcript Verified]` vs `[⚠️ Missing Transcript]`.
-  - Preview audio button.
-  - Direct inline transcript editor (modal or expansion).
-  - Archive/Delete button.
-- **Voice Upload Modal & Dropzone**:
-  - Drag-and-drop zone accepting `.wav`, `.mp3`, `.ogg`, `.m4a`.
-  - Voice Name input.
-  - Multi-line Reference Text textarea with explanatory hint on acoustic alignment.
-  - Optional toggle: *"Auto-transcribe using Server ASR if blank"*.
+### 1. Generic Provider Settings
+- The provider has **no dedicated page**. `/settings/providers/speech/airi-audio-server` resolves through the same `[providerId].vue` route as every other provider and renders `ProviderSettingsPage`.
+- Identity, description, icon, the `apiKey` / `baseUrl` / `speed` fields, model browser, speech playground, and validation alerts come from the provider definition and the generic SDK.
+- `extraMethods.listModels`, `listVoices`, `getSpeechCapabilities`, and `validators` are the only HTTP integration points. Speech expression tags are exposed through the generic `getSpeechCapabilities` hook and consumed by the existing acting UI.
+- The former voice-curation studio (upload, transcript editing, delete, preview) is gone with the dedicated page. Onboarding still offers the generic `voiceClone` dropzone.
 
 ### 2. Onboarding V3 Integration (`step-speech.vue`)
 - When `airi-audio-server` is selected in Onboarding V3, the 1-row inline voice clone dropzone routes directly to `POST /v1/voices`.
 - Provides an inline transcript expansion if the user wants to supply or review the prompt transcript during first run.
 
-### 3. Electron Sidecar Process Lifecycle
-- **Decoupled Architecture**: `airi-audio-server` remains an independent microservice capable of running on the local machine or a remote GPU rig across the local network (e.g. Windows PC with RTX 4090).
-- **Local Convenience Toggle**: For users running AIRI and the server on the same host, the desktop app provides an optional toggle: *"Auto-start local audio server on launch"*.
-  - Execution command: `npx airi-audio-server` or custom binary path (e.g. `run_server.bat`).
-  - Electron manages child process PID tracking and graceful shutdown on app exit, without trying to manage complex CUDA/C++ builds or multi-gigabyte GGUF model files.
+### 3. Manual Process Lifecycle
+- **Decoupled Architecture**: `airi-audio-server` remains an independent microservice, run on the local machine or a remote GPU rig across the local network (e.g. Windows PC with RTX 4090). AIRI performs no process management and persists no spawn commands.
+- **Manual Start**: the user launches the server (`npx airi-audio-server` or the server package's own entrypoint) before opening the provider settings or synthesising speech.
+- **Provider Classification**: because AIRI only sends HTTP requests and runs no local inference infrastructure for this provider, the definition lives in `plugins/provider-online` even when the server runs on localhost.
 
 ---
 
@@ -194,13 +186,13 @@ OpenAI-compatible transcription endpoint using Parakeet TDT / Citrinet ASR.
 
 | Surface | File Path | Purpose |
 |---|---|---|
-| **Provider Registry** | [`packages/stage-ui/src/stores/providers/registry/speech.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/stores/providers/registry/speech.ts) | Defines `airi-audio-server` provider metadata, `defaultBaseUrl: 'http://127.0.0.1:8095/v1/'`, dynamic `listVoices` (`/v1/voices`), `listModels` (`/v1/models`), and `getSpeechCapabilities` (`/v1/capabilities`). Includes backwards-compatible `chatterbox` alias. |
-| **Settings UI** | [`packages/stage-pages/src/pages/settings/providers/speech/airi-audio-server.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-pages/src/pages/settings/providers/speech/airi-audio-server.vue) | Configuration page with server status, voice curation table, upload drawer, transcript editor, and test playground. |
-| **Legacy Route** | [`packages/stage-pages/src/pages/settings/providers/speech/chatterbox.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-pages/src/pages/settings/providers/speech/chatterbox.vue) | Seamless redirect component forwarding `/settings/providers/speech/chatterbox` to `/settings/providers/speech/airi-audio-server`. |
-| **Speech Pipeline** | [`packages/stage-ui/src/stores/modules/speech.ts`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/stores/modules/speech.ts) | `transformTextForSpeech` exempts `airi-audio-server` (and `chatterbox`) from aggressive bracket stripping so control tags pass unhindered to the server. |
-| **Streaming Engine** | [`packages/stage-ui/src/components/scenes/ControlStripHost.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/components/scenes/ControlStripHost.vue) | `resolveStreamingSpeechEndpoint` identifies `airi-audio-server` for low-latency incremental SSE streaming playback. |
-| **Onboarding V3** | [`packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-speech.vue`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-speech.vue) | 1-row inline voice clone dropzone hooks into `POST /v1/voices` when `airi-audio-server` is active. |
-| **i18n Locales** | [`packages/i18n/src/locales/en/settings.yaml`](file:///Users/richardpinedo/Projects.nosync/airi/airi_dasilva333/packages/i18n/src/locales/en/settings.yaml) | Translations under `settings.pages.providers.provider.airi-audio-server`. Managed with `scripts/yaml-manager.js`. |
+| **Provider Definition** | [`plugins/provider-online/src/providers/airi-audio-server/index.ts`](../plugins/provider-online/src/providers/airi-audio-server/index.ts) | HTTP-only provider: fields, model/voice listing, `getSpeechCapabilities` (`/v1/capabilities`), streaming path, validators, `voiceClone: { viaServer: true }`. Includes helpers for the legacy `chatterbox` alias's local endpoint. |
+| **Generic Settings UI** | [`packages/inference-sdk/src/provider-settings/provider-settings-page.vue`](../packages/inference-sdk/src/provider-settings/provider-settings-page.vue) | Shared page used by the generic `speech/[providerId].vue` route. No audio-server-specific page exists. |
+| **Speech Capabilities Hook** | [`packages/stage-ui/src/stores/providers/converters.ts`](../packages/stage-ui/src/stores/providers/converters.ts) | Maps `extraMethods.getSpeechCapabilities` from the provider definition into `ProviderMetadata.capabilities.getSpeechCapabilities`. |
+| **Speech Pipeline** | [`packages/stage-ui/src/stores/modules/speech.ts`](../packages/stage-ui/src/stores/modules/speech.ts) | `transformTextForSpeech` exempts `airi-audio-server` (and `chatterbox`) from aggressive bracket stripping so control tags pass unhindered to the server. |
+| **Streaming Engine** | [`packages/stage-ui/src/components/scenes/ControlStripHost.vue`](../packages/stage-ui/src/components/scenes/ControlStripHost.vue) | `resolveStreamingSpeechEndpoint` identifies `airi-audio-server` for low-latency incremental SSE streaming playback. |
+| **Onboarding V3** | [`packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-speech.vue`](../packages/stage-ui/src/components/scenarios/dialogs/onboarding/v3/steps/step-speech.vue) | 1-row inline voice clone dropzone hooks into `POST /v1/voices` when `airi-audio-server` is active. |
+| **i18n Locales** | [`packages/i18n/src/locales/en/settings.yaml`](../packages/i18n/src/locales/en/settings.yaml) | Translations under `settings.pages.providers.provider.airi-audio-server`. Managed with `scripts/yaml-manager.js`. |
 
 ---
 
@@ -210,4 +202,3 @@ OpenAI-compatible transcription endpoint using Parakeet TDT / Citrinet ASR.
 - [`docs/proposal-higgs-audio-v3-tts-integration.md`](./proposal-higgs-audio-v3-tts-integration.md) — Higgs Audio v3 integration and early rebrand proposal.
 - [`docs/design-acting-tab-and-chatterbox.md`](./design-acting-tab-and-chatterbox.md) — Original systems design document for acting tab and paralinguistic tag mapping.
 - [`docs/design-openai-compatible-tts.md`](./design-openai-compatible-tts.md) — Generic OpenAI-compatible speech endpoint contracts.
-

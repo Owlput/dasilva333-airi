@@ -1,5 +1,5 @@
 import { defaultsFromFields } from '@proj-airi/inference-sdk/provider-form'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { providerAiriAudioServer } from './index'
 
@@ -17,6 +17,11 @@ describe('providerAiriAudioServer', () => {
 
     expect(defaults.baseUrl).toBe('http://127.0.0.1:8095/v1/')
     expect(defaults.apiKey).toBeUndefined()
+    expect(defaults.speed).toBe(1)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('builds a speech provider pointed at the local server', async () => {
@@ -33,6 +38,66 @@ describe('providerAiriAudioServer', () => {
     expect(models).toHaveLength(5)
     expect(models.map(model => model.id)).toEqual(expect.arrayContaining(['omnivoice-tts', 'moss-tts']))
     expect(voices).toEqual([])
+  })
+
+  it('exposes the server expression tags through the generic speech capability hook', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === 'http://127.0.0.1:8095/v1/capabilities') {
+        return new Response(JSON.stringify({
+          speech: {
+            supportsExpressionTags: true,
+            expressionTags: [
+              { tag: 'whisper', category: 'style', description: 'Soft whisper' },
+              '[sigh]',
+            ],
+          },
+        }), { status: 200 })
+      }
+      return new Response(null, { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const capabilities = await providerAiriAudioServer.extraMethods!.getSpeechCapabilities!(
+      { baseUrl: 'http://127.0.0.1:8095/v1/' },
+      {} as any,
+    )
+
+    expect(capabilities).toEqual({
+      supportsExpressionTags: true,
+      expressionTags: [
+        { tag: 'whisper', category: 'style', description: 'Soft whisper' },
+        { tag: '[sigh]', category: 'other' },
+      ],
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to the legacy capabilities endpoints and returns null when none answer', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/chatterbox/capabilities')) {
+        return new Response(JSON.stringify({ tags: ['[giggle]'] }), { status: 200 })
+      }
+      return new Response(null, { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const capabilities = await providerAiriAudioServer.extraMethods!.getSpeechCapabilities!(
+      { baseUrl: 'http://127.0.0.1:8095/v1/' },
+      {} as any,
+    )
+
+    expect(capabilities?.expressionTags).toEqual([{ tag: '[giggle]', category: 'other' }])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'http://127.0.0.1:8095/v1/capabilities',
+      'http://127.0.0.1:8095/capabilities',
+      'http://127.0.0.1:8095/chatterbox/capabilities',
+    ])
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })))
+    await expect(providerAiriAudioServer.extraMethods!.getSpeechCapabilities!(
+      { baseUrl: 'http://127.0.0.1:8095/v1/' },
+      {} as any,
+    )).resolves.toBeNull()
   })
 
   it('rejects a base URL that is not absolute before probing anything', async () => {
