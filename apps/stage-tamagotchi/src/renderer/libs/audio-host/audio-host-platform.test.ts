@@ -5,12 +5,12 @@ import { createInMemoryPlatformNetwork, createPlatformInstance } from '@proj-air
 import { registerPlaybackAudioHost } from '@proj-airi/stage-ui/libs/playback-audio-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { startRendererPlatformHost } from '../platform-host'
+import { getRendererPlatformHost } from '../platform-host'
 import { createRendererAudioHostSdkDefinition } from './definition'
 import { requestPlaybackSpeechAnalysis } from './request'
 
 vi.mock('../platform-host', () => ({
-  startRendererPlatformHost: vi.fn(),
+  getRendererPlatformHost: vi.fn(),
 }))
 
 const cleanups: Array<() => void | Promise<void>> = []
@@ -18,7 +18,7 @@ const cleanups: Array<() => void | Promise<void>> = []
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse())
     await cleanup()
-  vi.mocked(startRendererPlatformHost).mockReset()
+  vi.mocked(getRendererPlatformHost).mockReset()
 })
 
 describe('desktop audio-host platform', () => {
@@ -131,7 +131,7 @@ describe('desktop audio-host platform', () => {
     })
     await host.start()
     await consumer.start()
-    vi.mocked(startRendererPlatformHost).mockResolvedValue(consumer)
+    vi.mocked(getRendererPlatformHost).mockReturnValue(Promise.resolve(consumer))
 
     const result = await requestPlaybackSpeechAnalysis()
     expect(result.outcome).toBe('accepted')

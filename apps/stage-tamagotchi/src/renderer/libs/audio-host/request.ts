@@ -11,7 +11,7 @@ import {
   createAudioHostClient,
 } from '@proj-airi/multimodal-sdk'
 
-import { startRendererPlatformHost } from '../platform-host'
+import { getRendererPlatformHost } from '../platform-host'
 
 const PLAYBACK_SPEECH_REQUEST = {
   sourceClass: 'playback',
@@ -48,9 +48,13 @@ export function findPlaybackSpeechAudioHosts(enumeration: PlatformEnumeration): 
 export async function requestPlaybackSpeechAnalysis(options: {
   readonly targetInstanceId?: string
 } = {}): Promise<PlaybackSpeechAnalysisRequestResult> {
+  const platformPromise = getRendererPlatformHost()
+  if (!platformPromise)
+    return { outcome: 'unavailable', reason: 'The desktop platform is not available in this window.' }
+
   let platform
   try {
-    platform = await startRendererPlatformHost()
+    platform = await platformPromise
   }
   catch (error) {
     return { outcome: 'failed', reason: errorMessageFrom(error) ?? String(error) }

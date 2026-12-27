@@ -27,12 +27,20 @@ function wireFailure(error: unknown): PlatformWireReply {
   }
 }
 
+interface RendererPlatformHostGlobal {
+  __airiPlatform?: Promise<PlatformInstance | null>
+}
+
+const rendererGlobal = globalThis as typeof globalThis & RendererPlatformHostGlobal
+
 /**
  * Every desktop renderer window is its own runtime scope. It registers with main, receives
  * main's master id from that boundary, and joins the one explicit master through Eventa.
- * The local instance has no SDK definitions yet; the platform layer itself is now live.
+ *
+ * The instance is a renderer-process global: every module in this window resolves the
+ * same promise. A page reload (including Vite's HMR reload path) drops this global and
+ * starts a new platform instance; sessions held by the previous instance are lost.
  */
-let starting: Promise<PlatformInstance | null> | undefined
 
 export interface RendererPlatformHostOptions {
   /** App-owned SDK definitions registered beside the renderer's inference SDK. */
@@ -40,7 +48,12 @@ export interface RendererPlatformHostOptions {
 }
 
 export function startRendererPlatformHost(options: RendererPlatformHostOptions = {}): Promise<PlatformInstance | null> {
-  return starting ??= startRendererPlatformHostOnce(options)
+  return rendererGlobal.__airiPlatform ??= startRendererPlatformHostOnce(options)
+}
+
+/** The platform started by this renderer entry, exposed through its process global. */
+export function getRendererPlatformHost(): Promise<PlatformInstance | null> | undefined {
+  return rendererGlobal.__airiPlatform
 }
 
 async function startRendererPlatformHostOnce(options: RendererPlatformHostOptions): Promise<PlatformInstance | null> {
